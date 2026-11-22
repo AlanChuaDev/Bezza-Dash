@@ -1,0 +1,2229 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#06080b">
+<title>Bezza Dash</title>
+<style>
+:root{
+  --bg:#06080b; --txt:#eef1f5; --dim:#7b8592; --dim2:#47515c; --accent:#4aa3ff; --accent2:#9ad0ff;
+  --ok:#34d399; --warn:#ffb020; --bad:#ff5a5f;
+  --glass:rgba(255,255,255,.05); --edge:rgba(255,255,255,.09); --card:rgba(14,19,26,.84); --card2:rgba(255,255,255,.06);
+  --map-bg:#0b1118; --shadow:0 1vh 4vh rgba(0,0,0,.45);
+  --bgrad:radial-gradient(60vw 80vh at 78% 55%,#112338 0,transparent 65%),radial-gradient(60vw 60vh at 5% 90%,#170f2c 0,transparent 60%);
+}
+:root[data-theme=light]{
+  --bg:#dfe4ea; --txt:#14181d; --dim:#66707c; --dim2:#a3acb7; --accent:#2b7de0; --accent2:#1b5fb8;
+  --glass:rgba(0,0,0,.045); --edge:rgba(0,0,0,.1); --card:rgba(255,255,255,.88); --card2:rgba(0,0,0,.05);
+  --map-bg:#e8ecef; --shadow:0 1vh 4vh rgba(0,0,0,.14);
+  --bgrad:radial-gradient(60vw 80vh at 78% 55%,#f4f7fb 0,transparent 70%),radial-gradient(60vw 60vh at 5% 90%,#e9eef5 0,transparent 60%);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+input,select{user-select:text;-webkit-user-select:text}
+html,body{height:100%;overflow:hidden;color:var(--txt);font-family:-apple-system,"Segoe UI",Roboto,"Noto Sans SC",sans-serif;
+  background:var(--bgrad),var(--bg);transition:background-color .6s,color .4s}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+svg{display:block}
+.ico{width:3.4vh;height:3.4vh;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#bg{position:fixed;inset:0;z-index:0;pointer-events:none;transition:opacity .6s}
+:root[data-theme=light] #bg{opacity:0}
+.app{position:relative;z-index:1;height:100%;display:grid;grid-template-rows:auto 1fr auto;gap:1.4vh;padding:1.6vh 1.4vw 1.4vh}
+
+/* ---------- 入场 ---------- */
+.rise{opacity:0;transform:translateY(3.5vh);transition:opacity .8s var(--d,0s),transform .8s cubic-bezier(.2,.8,.2,1) var(--d,0s)}
+body.ready .rise{opacity:1;transform:none}
+
+/* ---------- 开机 ---------- */
+#boot{position:fixed;inset:0;z-index:80;background:radial-gradient(60vw 50vh at 50% 50%,#0d1a2b 0,#030406 70%);
+  display:flex;align-items:center;justify-content:center;transition:opacity 1s ease;cursor:pointer;color:#eef1f5}
+#boot.hide{opacity:0;pointer-events:none}
+.bwrap{text-align:center}
+.blogo{font-size:9vh;font-weight:200;letter-spacing:1.1em;padding-left:1.1em;
+  background:linear-gradient(100deg,#566 0%,#566 35%,#fff 50%,#566 65%,#566 100%);background-size:250% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 2.2s ease-in-out forwards,fadein 1s ease both}
+.bsub{margin-top:2vh;font-size:1.9vh;letter-spacing:.7em;padding-left:.7em;color:#9ad0ff;opacity:0;animation:fadein 1s .8s ease forwards}
+.bline{margin:3vh auto 0;height:2px;width:0;background:linear-gradient(90deg,transparent,#4aa3ff,transparent);animation:grow 1.4s .5s ease forwards;box-shadow:0 0 2vh #4aa3ff}
+.bhint{position:absolute;bottom:5vh;left:0;right:0;text-align:center;font-size:1.5vh;color:#3d4550;letter-spacing:.3em}
+@keyframes shine{from{background-position:120% 0}to{background-position:-20% 0}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@keyframes grow{to{width:34vw}}
+
+/* ---------- 顶栏 ---------- */
+.top{display:flex;align-items:center;justify-content:space-between;min-height:5.6vh}
+.clock{font-size:2.8vh;font-weight:500;letter-spacing:.06em}
+.date{font-size:1.4vh;color:var(--dim);margin-top:.2vh}
+.brand{text-align:center;cursor:pointer}
+.brand b{display:block;font-size:1.9vh;font-weight:300;letter-spacing:.7em;padding-left:.7em}
+.brand span{font-size:1.2vh;letter-spacing:.35em;color:var(--dim)}
+.pills{display:flex;gap:1vh}
+.pill{display:flex;align-items:center;gap:.9vh;padding:.9vh 1.6vh;border-radius:99px;background:var(--glass);font-size:1.55vh;color:var(--dim);border:1px solid var(--edge);cursor:pointer;white-space:nowrap}
+.dot{width:.95vh;height:.95vh;border-radius:50%;background:var(--dim)}
+.pill.on .dot{background:var(--ok);box-shadow:0 0 1.2vh var(--ok)}
+.pill.demo .dot{background:var(--warn);box-shadow:0 0 1.2vh var(--warn)}
+.pill.bad .dot{background:var(--bad)}
+.pill svg{width:1.9vh;height:1.9vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 页面容器 ---------- */
+.stage{position:relative;min-height:0}
+.page{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1);transform:translateY(1.5vh);visibility:hidden}
+.page.on{opacity:1;pointer-events:auto;transform:none;visibility:visible}
+#pg-home{display:grid;grid-template-columns:1fr 41%;gap:1.4vw}
+
+/* ---------- 地图面板（右舵：地图在左） ---------- */
+.mapslot{position:relative;min-height:0;border-radius:2.4vh;overflow:hidden;border:1px solid var(--edge);background:var(--map-bg)}
+#pg-map .mapslot{position:absolute;inset:0}
+#mapEl{position:absolute;inset:0}
+#tm{position:absolute;inset:0;overflow:hidden;background:var(--map-bg);touch-action:none}
+.tm-rot{position:absolute;left:50%;top:50%;transform-origin:50% 50%}
+.tm-tiles{position:absolute;inset:0}
+.tm-tiles img{position:absolute;opacity:0;transition:opacity .25s;max-width:none;pointer-events:none;image-rendering:auto}
+.tm-tiles img.ok{opacity:1}
+.tm-vec{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.tm-mk{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}
+.tm-marks{position:absolute;inset:0;pointer-events:none}
+#mapEl.nogps #tm::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.0)}
+.me-mk{width:0;height:0}
+.me-mk .pulse{position:absolute;left:-1.2vh;top:-1.2vh;width:2.4vh;height:2.4vh;border-radius:50%;background:var(--accent);opacity:.5;animation:pulse 2s ease-out infinite}
+.me-mk svg{position:absolute;left:-2.1vh;top:-2.1vh;width:4.2vh;height:4.2vh;filter:drop-shadow(0 .3vh .8vh rgba(0,0,0,.55));transition:transform .4s linear}
+@keyframes pulse{from{transform:scale(1);opacity:.55}to{transform:scale(3.6);opacity:0}}
+.dest-mk svg{position:absolute;left:-1.8vh;top:-4.8vh;width:3.6vh;height:4.8vh;filter:drop-shadow(0 .3vh .6vh rgba(0,0,0,.5))}
+.mo{position:absolute;z-index:5}
+.glass{background:var(--card);border:1px solid var(--edge);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--shadow)}
+.mo-attr{right:.8vh;bottom:.5vh;font-size:1.05vh;color:var(--dim);background:rgba(128,128,128,.12);padding:.2vh .7vh;border-radius:.6vh;pointer-events:none}
+.mo-nogps{left:50%;top:42%;transform:translate(-50%,-50%);padding:1.2vh 2.2vh;border-radius:99px;font-size:1.6vh;color:var(--warn);display:none}
+.mo-nogps.show{display:block}
+
+/* 主页地图上的导航卡 */
+.navcard{left:1.6vh;bottom:1.6vh;width:min(44vh,70%);border-radius:1.8vh;overflow:hidden}
+.navcard .sr{display:flex;align-items:center;gap:1.1vh;padding:1.5vh 1.8vh;font-size:1.9vh;color:var(--dim);cursor:pointer}
+.navcard .sr .ico{width:2.4vh;height:2.4vh}
+.navcard .pl{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--edge)}
+.navcard .pl button{display:flex;align-items:center;justify-content:center;gap:1vh;padding:1.4vh 1vh;font-size:1.7vh}
+.navcard .pl button+button{border-left:1px solid var(--edge)}
+.navcard .pl .ico{width:2.3vh;height:2.3vh}
+.navcard .pl small{color:var(--dim);font-size:1.2vh}
+body[data-nav=on] .navcard{display:none}
+
+/* 转弯卡 + 行程条 */
+.turn{left:1.6vh;top:1.6vh;display:none;align-items:center;gap:1.6vh;padding:1.4vh 2.2vh 1.4vh 1.6vh;border-radius:1.8vh;max-width:70%}
+body[data-nav=on] .turn{display:flex}
+.turn .ar{width:6vh;height:6vh;border-radius:1.4vh;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.turn .ar svg{width:4.2vh;height:4.2vh;stroke:#fff;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.turn .d{font-size:3.6vh;font-weight:300;line-height:1}
+.turn .r{font-size:1.6vh;color:var(--dim);margin-top:.5vh;max-width:32vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eta{left:1.6vh;bottom:1.6vh;display:none;align-items:center;gap:2vh;padding:1.2vh 1.4vh 1.2vh 2.2vh;border-radius:1.8vh}
+body[data-nav=on] .eta{display:flex}
+.eta b{font-size:2.8vh;font-weight:400;display:block;line-height:1.1}
+.eta span{font-size:1.4vh;color:var(--dim)}
+.eta button,.rp button{padding:1.2vh 2vh;border-radius:1.2vh;background:var(--card2);font-size:1.7vh;border:1px solid var(--edge)}
+.eta button.pri,.rp button.pri{background:var(--accent);color:#fff;border-color:transparent}
+
+/* 全屏地图控件 */
+.mo-search{left:1.6vh;top:1.6vh;width:min(52vh,52%);display:none;flex-direction:column;border-radius:1.8vh;overflow:hidden}
+body[data-page=map] .mo-search{display:flex}
+.mo-search .row{display:flex;align-items:center;gap:1vh;padding:.5vh .6vh .5vh 1.6vh}
+.mo-search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt);font-size:2vh;padding:1.1vh .4vh;font-family:inherit}
+.mo-search .row .ico{width:2.4vh;height:2.4vh;color:var(--dim)}
+.mo-search .row button{padding:1vh;border-radius:1.2vh}
+.results{max-height:36vh;overflow:auto;border-top:1px solid var(--edge);display:none}
+.results.show{display:block}
+.results .it{padding:1.2vh 1.8vh;border-bottom:1px solid var(--edge);cursor:pointer}
+.results .it:active{background:var(--card2)}
+.results .it b{display:block;font-size:1.8vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.results .it span{font-size:1.35vh;color:var(--dim);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.3vh}
+.results .msg{padding:1.4vh 1.8vh;font-size:1.5vh;color:var(--dim)}
+.mo-ctl{right:1.6vh;top:1.6vh;display:none;flex-direction:column;gap:1vh}
+body[data-page=map] .mo-ctl{display:flex}
+.mo-ctl button{width:6vh;height:6vh;border-radius:1.6vh;display:flex;align-items:center;justify-content:center}
+.mo-ctl button.act{color:var(--accent)}
+.mo-ctl .ico{width:2.8vh;height:2.8vh}
+.rp{left:1.6vh;bottom:1.6vh;display:none;align-items:center;gap:2vh;padding:1.4vh 1.6vh 1.4vh 2.2vh;border-radius:1.8vh}
+body[data-nav=preview] .rp{display:flex}
+.rp .tt{max-width:34vh}
+.rp b{font-size:2vh;font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp span{font-size:1.45vh;color:var(--dim)}
+body[data-nav=preview] .navcard{display:none}
+body[data-nav=preview] .eta{display:none}
+.back{left:1.6vh;top:1.6vh;display:none}
+body[data-page=map] .mo-search{left:8vh}
+.mo-back{left:1.6vh;top:1.6vh;width:6vh;height:6vh;border-radius:1.6vh;display:none;align-items:center;justify-content:center}
+body[data-page=map] .mo-back{display:flex}
+
+/* ---------- 车面板 ---------- */
+.carpanel{position:relative;display:flex;flex-direction:column;min-height:0;padding:0 .4vw}
+.spdrow{display:flex;justify-content:flex-end;position:relative;z-index:3}
+.spd{text-align:right}
+.spd .n{font-size:10vh;font-weight:200;line-height:1;letter-spacing:-.02em}
+.spd .u{font-size:1.4vh;color:var(--dim);letter-spacing:.3em;margin-top:.4vh}
+.gears{display:flex;gap:2.2vh;margin-top:1.4vh;font-size:2.1vh;color:var(--dim2);justify-content:flex-end}
+.gears span{cursor:pointer;transition:.3s;letter-spacing:.1em}
+.gears span.on{color:var(--txt);text-shadow:0 0 1.4vh var(--accent)}
+.alert{position:absolute;left:0;top:.3vh;z-index:6;display:flex;align-items:center;gap:1.1vh;padding:1.2vh 2vh;border-radius:99px;
+  background:rgba(255,176,32,.16);border:1px solid rgba(255,176,32,.6);color:#d98b00;font-size:1.85vh;
+  box-shadow:0 0 3vh rgba(255,176,32,.2);opacity:0;transform:translateY(-5vh);pointer-events:none;transition:opacity .4s,transform .6s cubic-bezier(.2,1.3,.4,1)}
+:root:not([data-theme=light]) .alert{color:#ffd27a}
+.alert svg{width:2.4vh;height:2.4vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.alert.show{opacity:1;transform:none}
+.alert.danger{background:rgba(255,90,95,.16);border-color:rgba(255,90,95,.65);color:#e03a40;box-shadow:0 0 3vh rgba(255,90,95,.3);animation:blink 1s ease-in-out infinite}
+:root:not([data-theme=light]) .alert.danger{color:#ff9fa2}
+@keyframes blink{50%{box-shadow:0 0 5vh rgba(255,90,95,.6)}}
+
+.stage3d{position:relative;flex:1;min-height:0;perspective:1700px;perspective-origin:50% 38%;overflow:visible;touch-action:none}
+.scene{position:absolute;left:50%;top:52%;width:0;height:0;transform-style:preserve-3d;will-change:transform}
+.scene .layer{position:absolute;left:0;top:0;transform-style:preserve-3d}
+.f{position:absolute;left:0;top:0;transform-origin:0 0;overflow:visible;backface-visibility:visible}
+.f polygon{fill:var(--c);stroke:var(--c);stroke-width:.7;stroke-linejoin:round;transition:fill 1s var(--dl,0s),stroke 1s var(--dl,0s)}
+.scene.wire .f polygon{fill:rgba(74,163,255,.03);stroke:rgba(154,208,255,.8);stroke-width:1.1}
+.scene.wire .f.hide polygon{opacity:0}
+.f.ground polygon{stroke:none;transition:none}
+.scene.wire .f.ground polygon{fill:url(#gGround3);stroke:none}
+.f.lamp polygon{transition:fill .3s,filter .3s}
+.scene.lamps-on .f.lamp polygon{fill:#f6fbff;stroke:#f6fbff;filter:drop-shadow(0 0 6px #bfe3ff)}
+.scene.lamps-on .f.tail polygon{fill:#ff3b44;stroke:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
+.f.beam{opacity:0;transition:opacity .35s}
+.f.beam polygon{fill:url(#gBeam3);stroke:none}
+.scene.lamps-on .f.beam{opacity:1}
+.scene.wire .f.beam{display:none}
+.hinge{position:absolute;left:0;top:0;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.3,1.35,.5,1)}
+.hinge .f.ovl{opacity:0;transition:opacity .4s}
+.hinge .f.ovl polygon{fill:rgba(255,176,32,.58);stroke:#ffd27a;stroke-width:1.2;filter:drop-shadow(0 0 7px rgba(255,176,32,.95))}
+.hinge.open .f.ovl{opacity:1}
+.hinge.lid.open .f polygon{fill:#ffb020;stroke:#ffd27a;filter:drop-shadow(0 0 7px rgba(255,176,32,.9))}
+.hinge.unk .f.ovl{opacity:0}
+
+/* 车图标注线 */
+.callouts{position:absolute;inset:0;pointer-events:none;transition:opacity .4s}
+.stage3d.drag .callouts{opacity:0}
+.co{position:absolute;top:2%;display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer;color:var(--txt);transform:translateX(-50%)}
+.co .lbl{font-size:1.55vh;padding:.6vh 1.2vh;line-height:1.15;text-align:center;min-height:3vh;display:flex;align-items:center;justify-content:center}
+.co .ln{width:1px;background:linear-gradient(var(--dim),transparent);height:var(--h,10vh)}
+.co .lbl svg{width:2.6vh;height:2.6vh}
+.co.lock.locked{color:var(--ok)}.co.lock.unlocked{color:var(--warn)}.co.lock.unk{color:var(--dim)}
+.co.trunk.open{color:var(--warn)}
+.resetview{position:absolute;right:0;bottom:0;width:4.4vh;height:4.4vh;border-radius:50%;display:none;align-items:center;justify-content:center;pointer-events:auto}
+.stage3d.moved .resetview{display:flex}
+
+.warns{min-height:4.4vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5vh;font-size:1.5vh;margin:.4vh 0 .8vh}
+.warns .w{display:flex;align-items:center;gap:.9vh;color:#c98a00;text-align:center;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root:not([data-theme=light]) .warns .w{color:#ffcb5c}
+.warns .w.bad{color:#e03a40}
+:root:not([data-theme=light]) .warns .w.bad{color:#ff8e92}
+.warns .w svg{width:2.3vh;height:2.3vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.warns .more{color:var(--dim);font-size:1.3vh}
+
+/* 音乐卡 */
+.media{border-radius:1.6vh;overflow:hidden}
+.media .top2{display:flex;align-items:center;gap:1.4vh;padding:1.1vh 1.4vh .7vh}
+.media .art{width:5.4vh;height:5.4vh;border-radius:1vh;background:linear-gradient(135deg,var(--accent),#7c5cff);display:flex;align-items:center;justify-content:center;color:#fff;flex:none;opacity:.9}
+.media.idle .art{background:var(--card2);color:var(--dim)}
+.media .art .ico{width:2.8vh;height:2.8vh}
+.media .tt{min-width:0;flex:1}
+.media .tt b{display:block;font-size:1.8vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.media .tt span{display:block;font-size:1.4vh;color:var(--dim);margin-top:.3vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.media .prog{height:.35vh;background:var(--card2);margin:0 1.4vh}
+.media .prog i{display:block;height:100%;width:0;background:var(--txt);opacity:.85;transition:width 1s linear}
+.media .bt{display:grid;grid-template-columns:repeat(3,1fr);padding:.3vh 4vh .5vh}
+.media .bt button{display:flex;justify-content:center;align-items:center;padding:1vh}
+.media .bt .ico{width:2.8vh;height:2.8vh;fill:currentColor;stroke:none}
+.media.idle .bt{opacity:.35;pointer-events:none}
+
+/* ---------- 底栏 ---------- */
+.dock{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1vw;padding:0 .6vw}
+.dk-l,.dk-r{display:flex;align-items:center;gap:1.2vh}
+.dk-l{justify-content:flex-start}.dk-r{justify-content:flex-end}
+.dk-c{display:flex;align-items:center;gap:.4vh}
+.di{display:flex;flex-direction:column;align-items:center;gap:.35vh;padding:.9vh .9vh;border-radius:1.6vh;min-width:6.9vh;color:var(--txt);transition:transform .15s,background .2s,color .3s}
+.di svg{width:3.3vh;height:3.3vh;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.di small{font-size:1.15vh;color:var(--dim);white-space:nowrap}
+.di:active{transform:scale(.93);background:rgba(74,163,255,.15)}
+.di.active{color:var(--accent)}
+.di.cur{background:var(--card2)}
+.di .appic{width:3.5vh;height:3.5vh;border-radius:1.1vh;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1.8vh;color:#fff}
+.sep{width:1px;height:4vh;background:var(--edge);margin:0 .8vh}
+.vol{display:flex;align-items:center;gap:.2vh;position:relative}
+.vol button{padding:1vh 1.2vh;border-radius:1.2vh;color:var(--dim)}
+.vol button:active{background:var(--card2)}
+.vol .sp{color:var(--txt)}
+.vol .ico{width:2.8vh;height:2.8vh}
+.volbub{position:absolute;left:50%;bottom:8vh;transform:translateX(-50%) translateY(1vh);padding:1vh 2vh;border-radius:1.6vh;font-size:1.8vh;opacity:0;pointer-events:none;transition:.25s;white-space:nowrap;display:flex;align-items:center;gap:1.2vh}
+.volbub.show{opacity:1;transform:translateX(-50%)}
+.volbub i{display:block;width:12vh;height:.6vh;border-radius:9px;background:var(--card2);overflow:hidden}
+.volbub i u{display:block;height:100%;background:var(--accent);width:0;text-decoration:none}
+.tempbtn{display:flex;align-items:center;gap:.6vh;font-size:2.6vh;font-weight:300;padding:.8vh 1vh;border-radius:1.2vh}
+.tempbtn small{font-size:1.4vh;color:var(--dim)}
+.tempbtn.warn{color:var(--warn)}.tempbtn.bad{color:var(--bad)}
+.carbtn{padding:1vh 1.4vh;border-radius:1.4vh}
+.carbtn.cur{background:var(--card2)}
+.carbtn .ico{width:3.6vh;height:3.6vh}
+
+/* ---------- 通用卡片/按钮 ---------- */
+.card{background:var(--card);border:1px solid var(--edge);border-radius:2vh}
+.btn{background:var(--glass);border:1px solid var(--edge);border-radius:2vh;padding:1.6vh 1vh;color:var(--txt);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.9vh;font-size:1.7vh;
+  transition:transform .15s,background .2s,border-color .3s,color .3s,box-shadow .3s}
+.btn svg{width:3.6vh;height:3.6vh;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.btn:active{transform:scale(.95);background:rgba(74,163,255,.15)}
+.btn.active{border-color:rgba(74,163,255,.6);color:var(--accent);box-shadow:0 0 2.4vh rgba(74,163,255,.25)}
+.toast{position:fixed;left:50%;top:9vh;transform:translateX(-50%) translateY(-2vh);z-index:90;background:rgba(0,0,0,.78);color:#fff;border:1px solid var(--edge);padding:1.3vh 2.8vh;border-radius:99px;font-size:1.8vh;opacity:0;transition:.3s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.ring{position:absolute;left:50%;top:60%;width:10vh;height:10vh;margin:-5vh 0 0 -5vh;border-radius:50%;border:2px solid var(--c,var(--accent));
+  box-shadow:0 0 2vh var(--c,var(--accent)),inset 0 0 2vh var(--c,var(--accent));animation:ring 1.3s ease-out forwards;pointer-events:none;transform:scaleY(.6)}
+@keyframes ring{from{transform:scale(.4,.24);opacity:.9}to{transform:scale(5,3);opacity:0}}
+
+/* ---------- 车辆页 ---------- */
+#pg-hub{display:grid;grid-template-columns:23vh 1fr;gap:1.4vw}
+.side{display:flex;flex-direction:column;gap:.6vh;padding:1vh;overflow:auto}
+.side button{display:flex;align-items:center;gap:1.4vh;padding:1.5vh 1.4vh;border-radius:1.4vh;font-size:1.8vh;color:var(--dim);text-align:left}
+.side button .ico{width:2.6vh;height:2.6vh}
+.side button.on{background:var(--card2);color:var(--txt)}
+.sub{display:none;min-height:0;overflow:auto;position:relative}
+.sub.on{display:block}
+.sub.flex.on{display:flex}
+.sub::-webkit-scrollbar{width:0}
+.cardx{padding:2vh 2.2vh;margin-bottom:1.4vh}
+.cardx h3{font-size:1.5vh;font-weight:500;color:var(--dim);letter-spacing:.12em;margin-bottom:1.4vh;text-transform:uppercase}
+
+#sub-ctl{display:none;grid-template-columns:36% 1fr;gap:1.4vw}
+#sub-ctl.on{display:grid}
+.car2d{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;padding:1.4vh}
+svg.car{height:100%;width:auto;max-width:100%;overflow:visible}
+.body2{fill:url(#gBody);stroke:var(--dim2);stroke-width:1.4}
+.glass2{fill:url(#gGlass);stroke:rgba(255,255,255,.1);stroke-width:1}
+.roof2{fill:rgba(255,255,255,.05);stroke:rgba(255,255,255,.07);stroke-width:1}
+.wheel2{fill:#06080b;stroke:#222a33;stroke-width:1}
+.crease{fill:none;stroke:rgba(255,255,255,.12);stroke-width:1.2}
+.lamp2{fill:#566170;transition:.3s}.tail2{fill:#4a1a1f;transition:.3s}
+svg.car.lamps-on .beam2{opacity:1}.beam2{opacity:0;transition:opacity .35s}
+svg.car.lamps-on .lamp2{fill:#f3fbff;filter:drop-shadow(0 0 5px #bfe3ff)}
+svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
+.door{cursor:pointer;pointer-events:auto}
+.door .panel{transform-box:fill-box;transition:transform .7s cubic-bezier(.3,1.45,.5,1),fill .3s,stroke .3s}
+.door .gap{opacity:0;transition:opacity .45s}
+.door.nodata .panel{fill:rgba(255,255,255,.03);stroke:rgba(255,255,255,.28);stroke-dasharray:3 3;stroke-width:1}
+.door.closed .panel{fill:rgba(255,255,255,.16);stroke:rgba(255,255,255,.3);stroke-width:1}
+.door.open .panel{fill:#ffb020;stroke:#ffe0a0;stroke-width:1;filter:drop-shadow(0 0 7px rgba(255,176,32,.95))}
+.door.open .gap{opacity:1}
+#d-fl .panel{transform-origin:left top}#d-fl.open .panel{transform:rotate(36deg)}
+#d-fr .panel{transform-origin:right top}#d-fr.open .panel{transform:rotate(-36deg)}
+#d-rl .panel{transform-origin:left top}#d-rl.open .panel{transform:rotate(30deg)}
+#d-rr .panel{transform-origin:right top}#d-rr.open .panel{transform:rotate(-30deg)}
+#d-trunk .panel{transform-origin:center top}
+#d-trunk.open .panel{transform:translateY(-6px) scale(1.07,1.12);fill:rgba(255,176,32,.55);stroke:#ffd27a;filter:drop-shadow(0 0 8px rgba(255,176,32,.9))}
+#d-trunk.closed .panel{fill:rgba(255,255,255,.06);stroke:rgba(255,255,255,.18)}
+.car2d .hint{position:absolute;left:0;right:0;bottom:.4vh;text-align:center;font-size:1.25vh;color:var(--dim)}
+.ctlgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2vh;margin-bottom:1.4vh}
+.ctlgrid .btn{min-height:11vh}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1.2vh;margin-bottom:1.4vh}
+.stat{background:var(--card);border:1px solid var(--edge);border-radius:2vh;padding:1.4vh 1.6vh}
+.stat .k{display:flex;align-items:center;gap:.8vh;font-size:1.4vh;color:var(--dim);margin-bottom:.6vh}
+.stat .k svg{width:1.9vh;height:1.9vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.stat .v{font-size:3.2vh;font-weight:300}
+.stat .v small{font-size:1.6vh;color:var(--dim);margin-left:.4vh}
+.bar{height:.45vh;border-radius:9px;background:var(--card2);margin-top:.9vh;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .8s ease}
+.stat.nodata .v{color:var(--dim2)}
+.stat.warn .v{color:var(--warn)}.stat.bad .v{color:var(--bad)}
+.stat.warn .bar i{background:var(--warn)}.stat.bad .bar i{background:var(--bad)}
+.wlist .w{display:flex;align-items:center;gap:1vh;font-size:1.6vh;padding:.7vh 0;color:#c98a00}
+:root:not([data-theme=light]) .wlist .w{color:#ffcb5c}
+.wlist .w.bad{color:#e03a40}:root:not([data-theme=light]) .wlist .w.bad{color:#ff8e92}
+.wlist .w svg{width:2.2vh;height:2.2vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wlist .ok{color:var(--ok);font-size:1.6vh}
+
+/* 行程 */
+.tgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:1.2vh;margin-bottom:1.4vh}
+.tgrid .stat .v{font-size:3.8vh}
+.row{display:flex;gap:1.2vh;flex-wrap:wrap;align-items:center}
+.pbtn{padding:1.4vh 2.4vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:1.7vh}
+.pbtn.pri{background:var(--accent);color:#fff;border-color:transparent}
+.pbtn.dng{color:var(--bad)}
+.pbtn:disabled,.pbtn.dis{opacity:.4;pointer-events:none}
+.hist .it{display:flex;align-items:center;gap:1.6vh;padding:1.3vh 0;border-bottom:1px solid var(--edge);font-size:1.6vh}
+.hist .it:last-child{border:0}
+.hist .it .m{flex:1;min-width:0}
+.hist .it .m small{display:block;color:var(--dim);font-size:1.3vh;margin-top:.3vh}
+.empty{color:var(--dim);font-size:1.6vh;padding:1.2vh 0}
+.note{font-size:1.35vh;color:var(--dim);line-height:1.55;margin-top:1vh}
+
+/* 看守 / 摄像头 */
+.badge{display:inline-flex;align-items:center;gap:.8vh;padding:.6vh 1.4vh;border-radius:99px;background:var(--card2);color:var(--dim);font-size:1.35vh;border:1px solid var(--edge)}
+.tog{position:relative;width:7vh;height:4vh;border-radius:99px;background:var(--card2);border:1px solid var(--edge);transition:.25s;flex:none}
+.tog::after{content:"";position:absolute;left:.4vh;top:.4vh;width:3.1vh;height:3.1vh;border-radius:50%;background:var(--dim);transition:.25s}
+.tog.on{background:var(--accent);border-color:transparent}
+.tog.on::after{left:3.4vh;background:#fff}
+.tog.dis{opacity:.4;pointer-events:none}
+.sline{display:flex;align-items:center;justify-content:space-between;gap:2vh;padding:1.2vh 0;border-bottom:1px solid var(--edge);font-size:1.7vh}
+.sline:last-child{border:0}
+.sline .lb small{display:block;color:var(--dim);font-size:1.3vh;margin-top:.3vh;line-height:1.4}
+#pg-cam{background:#000;border-radius:2.4vh;overflow:hidden;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge)}
+#camImg{width:100%;height:100%;object-fit:contain;display:none}
+#camImg.live{display:block}
+#camMsg{position:absolute;text-align:center;color:#9aa4b0;font-size:1.9vh;line-height:1.6;padding:3vh}
+#camMsg small{display:block;font-size:1.4vh;color:#69727e;margin-top:1vh}
+.camguide{position:absolute;inset:0;pointer-events:none;display:none}
+.camguide.show{display:block}
+.camclose{position:absolute;right:1.6vh;top:1.6vh;width:6vh;height:6vh;border-radius:1.6vh;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.2);z-index:3}
+.camtag{position:absolute;left:1.6vh;top:1.6vh;padding:.9vh 1.8vh;border-radius:99px;background:rgba(0,0,0,.6);color:#fff;font-size:1.6vh;border:1px solid rgba(255,255,255,.2);z-index:3}
+
+/* 设置 */
+#sub-set{display:none;grid-template-columns:1fr 1fr;gap:0 1.4vw;align-items:start;overflow:auto}
+#sub-set.on{display:grid}
+.sline input[type=text],.sline input[type=number],.sline input[type=time],.sline select{background:var(--card2);border:1px solid var(--edge);border-radius:1.1vh;color:var(--txt);padding:1vh 1.2vh;font-size:1.6vh;min-width:0;width:26vh;font-family:inherit;outline:0}
+.sline input[type=color]{width:6vh;height:4vh;border:0;background:none;padding:0}
+.sline input[type=number]{width:11vh}
+.sline input[type=time]{width:14vh}
+.sline select option{background:#222;color:#fff}
+.sline .grow{flex:1}
+.approw{display:grid;grid-template-columns:1fr 1.7fr auto;gap:1vh;margin-bottom:1vh;align-items:center}
+.approw input{background:var(--card2);border:1px solid var(--edge);border-radius:1.1vh;color:var(--txt);padding:1vh 1.2vh;font-size:1.5vh;min-width:0;font-family:inherit;outline:0}
+.approw button{width:4.4vh;height:4.4vh;border-radius:1.1vh;background:var(--card2);color:var(--bad);font-size:2.2vh;line-height:1}
+.chips{display:flex;gap:.8vh;flex-wrap:wrap;margin-top:.6vh}
+.chip{padding:.7vh 1.4vh;border-radius:99px;background:var(--card2);border:1px solid var(--edge);font-size:1.4vh}
+.swatches{display:flex;gap:1vh}
+.sw{width:4vh;height:4vh;border-radius:50%;border:2px solid transparent;box-shadow:0 0 0 1px var(--edge)}
+.sw.on{border-color:var(--accent)}
+#gpsOut{font-size:1.4vh;color:var(--dim);margin-top:.8vh;line-height:1.5;min-height:2em}
+
+/* 应用抽屉 */
+#pg-apps{display:flex;align-items:flex-start;padding:2vh}
+.appgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(16vh,1fr));gap:1.6vh;width:100%}
+.appgrid .a{display:flex;flex-direction:column;align-items:center;gap:1vh;padding:2vh 1vh;border-radius:2vh;font-size:1.6vh}
+.appgrid .a:active{background:var(--card2)}
+.appgrid .appic{width:7vh;height:7vh;border-radius:2vh;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:3vh;color:#fff}
+.pgtitle{font-size:2.2vh;font-weight:400;margin:0 0 1.6vh;color:var(--dim)}
+.hinge{transform:var(--t) var(--ro0)}
+.hinge.open{transform:var(--t) var(--ro)}
+.f.shadow polygon{fill:url(#gShadow3)!important}
+.f.ground polygon{fill:url(#gGround3)!important}
+.scene.wire .f.shadow{display:none}
+.dis{opacity:.4;pointer-events:none}
+.scanline{position:absolute;left:-5%;right:-5%;top:0;height:14%;opacity:0;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(110,190,255,.5),transparent);z-index:2}
+body.ready .scanline{animation:scanv 2.4s .3s ease-in-out 1 forwards}
+@keyframes scanv{0%{opacity:1;transform:translateY(-10%)}100%{opacity:0;transform:translateY(800%)}}
+
+.co .lbl svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#mapEl{position:absolute;inset:0}
+
+body[data-page=map] .navcard{display:none}
+
+.rp .tt{max-width:22vh}
+.rp button{padding:1.1vh 1.4vh;font-size:1.6vh}
+
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <radialGradient id="gGround3" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#4aa3ff" stop-opacity=".30"/><stop offset="1" stop-color="#4aa3ff" stop-opacity="0"/></radialGradient>
+  <radialGradient id="gShadow3" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".6" stop-color="#000" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+  <linearGradient id="gBeam3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cfeaff" stop-opacity=".55"/><stop offset="1" stop-color="#cfeaff" stop-opacity="0"/></linearGradient>
+</defs></svg>
+
+<div id="boot">
+  <div class="bwrap"><div class="blogo">BEZZA</div><div class="bsub" id="bootSub">1.3 PREMIUM X</div><div class="bline"></div></div>
+  <div class="bhint">轻触跳过</div>
+</div>
+
+<div class="app">
+  <div class="top rise">
+    <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
+    <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
+    <div class="pills">
+      <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
+      <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <!-- 主页：右舵镜像，地图在左，车在右 -->
+    <div class="page on" id="pg-home">
+      <div class="mapslot rise" id="homeMapSlot"></div>
+      <div class="carpanel rise">
+        <div class="spdrow">
+          <div class="alert" id="alert"><svg viewBox="0 0 24 24" data-ico="warn"></svg><span id="alertText"></span></div>
+          <div class="spd">
+            <div class="n" id="speed">--</div>
+            <div class="u" id="speedSrc">KM/H</div>
+            <div class="gears" id="gear"><span>P</span><span>R</span><span>N</span><span>D</span></div>
+          </div>
+        </div>
+        <div class="stage3d" id="stage3d">
+          <div class="scene wire" id="scene"></div>
+          <div class="scanline"></div>
+          <div class="callouts">
+            <div class="co lock unk" id="coLock" style="left:46%"><div class="lbl"><svg viewBox="0 0 24 24" id="coLockIc" data-ico="lock"></svg></div><div class="ln" style="--h:9vh"></div></div>
+            <div class="co trunk" id="coTrunk" style="left:76%"><div class="lbl">开尾箱</div><div class="ln" style="--h:14vh"></div></div>
+          </div>
+          <button class="resetview glass" id="resetView"><svg class="ico" viewBox="0 0 24 24" data-ico="reset"></svg></button>
+        </div>
+        <div class="warns" id="warns"></div>
+        <div class="media glass idle" id="media">
+          <div class="top2">
+            <div class="art"><svg class="ico" viewBox="0 0 24 24" data-ico="music"></svg></div>
+            <div class="tt"><b id="mTitle">没有正在播放</b><span id="mArtist">—</span></div>
+          </div>
+          <div class="prog"><i id="mProg"></i></div>
+          <div class="bt">
+            <button data-media="prev"><svg class="ico" viewBox="0 0 24 24" data-ico="prev"></svg></button>
+            <button data-media="toggle" id="mPlay"><svg class="ico" viewBox="0 0 24 24" data-ico="play"></svg></button>
+            <button data-media="next"><svg class="ico" viewBox="0 0 24 24" data-ico="next"></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 全屏地图 -->
+    <div class="page" id="pg-map"><div class="mapslot" id="fullMapSlot"></div></div>
+
+    <!-- 车辆中心 -->
+    <div class="page" id="pg-hub">
+      <div class="side card" id="hubSide">
+        <button data-sub="ctl"><svg class="ico" viewBox="0 0 24 24" data-ico="car"></svg>控制</button>
+        <button data-sub="trip"><svg class="ico" viewBox="0 0 24 24" data-ico="trip"></svg>行程</button>
+        <button data-sub="sentry"><svg class="ico" viewBox="0 0 24 24" data-ico="eye"></svg>看守</button>
+        <button data-sub="cam"><svg class="ico" viewBox="0 0 24 24" data-ico="camera"></svg>摄像头</button>
+        <button data-sub="set"><svg class="ico" viewBox="0 0 24 24" data-ico="gear"></svg>设置</button>
+      </div>
+      <div style="position:relative;min-height:0;display:flex;flex-direction:column">
+        <div class="sub on" id="sub-ctl" style="flex:1">
+          <div class="car2d card">
+            <svg class="car" id="car2d" viewBox="0 0 220 450" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="gBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b4655"/><stop offset=".55" stop-color="#1b2129"/><stop offset="1" stop-color="#10141a"/></linearGradient>
+                <linearGradient id="gGlass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c4260"/><stop offset="1" stop-color="#0a0e13"/></linearGradient>
+                <linearGradient id="gBeam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#cfeaff" stop-opacity=".5"/><stop offset="1" stop-color="#cfeaff" stop-opacity="0"/></linearGradient>
+                <linearGradient id="gGapL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffb020" stop-opacity=".75"/><stop offset="1" stop-color="#ffb020" stop-opacity="0"/></linearGradient>
+                <linearGradient id="gGapR" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#ffb020" stop-opacity=".75"/><stop offset="1" stop-color="#ffb020" stop-opacity="0"/></linearGradient>
+              </defs>
+              <polygon class="beam2" points="52,34 78,34 104,-70 6,-70" fill="url(#gBeam)"/>
+              <polygon class="beam2" points="168,34 142,34 116,-70 214,-70" fill="url(#gBeam)"/>
+              <rect class="wheel2" x="24" y="66" width="14" height="50" rx="6"/><rect class="wheel2" x="182" y="66" width="14" height="50" rx="6"/>
+              <rect class="wheel2" x="24" y="318" width="14" height="50" rx="6"/><rect class="wheel2" x="182" y="318" width="14" height="50" rx="6"/>
+              <path class="body2" d="M110 14 C160 14 182 56 184 118 L186 338 C186 392 160 434 110 436 C60 434 34 392 34 338 L36 118 C38 56 60 14 110 14 Z"/>
+              <path class="crease" d="M66 98 Q110 80 154 98"/><path class="crease" d="M60 372 Q110 388 160 372"/>
+              <path class="glass2" d="M62 122 Q110 104 158 122 L152 160 Q110 150 68 160 Z"/>
+              <path class="roof2" d="M68 164 Q110 156 152 164 L152 290 Q110 298 68 290 Z"/>
+              <path class="glass2" d="M66 294 Q110 302 154 294 L160 326 Q110 340 60 326 Z"/>
+              <path class="lamp2" d="M48 42 Q60 26 84 30 L80 44 Q62 42 52 54 Z"/><path class="lamp2" d="M172 42 Q160 26 136 30 L140 44 Q158 42 168 54 Z"/>
+              <path class="tail2" d="M50 412 Q66 424 90 428 L88 418 Q68 414 54 400 Z"/><path class="tail2" d="M170 412 Q154 424 130 428 L132 418 Q152 414 166 400 Z"/>
+              <g class="door nodata" id="d-fl" data-k="fl"><rect class="gap" x="38" y="162" width="64" height="68" rx="10" fill="url(#gGapL)"/><rect class="panel" x="29" y="160" width="10" height="68" rx="4"/><rect x="22" y="152" width="84" height="82" fill="rgba(0,0,0,0)"/></g>
+              <g class="door nodata" id="d-fr" data-k="fr"><rect class="gap" x="118" y="162" width="64" height="68" rx="10" fill="url(#gGapR)"/><rect class="panel" x="181" y="160" width="10" height="68" rx="4"/><rect x="114" y="152" width="84" height="82" fill="rgba(0,0,0,0)"/></g>
+              <g class="door nodata" id="d-rl" data-k="rl"><rect class="gap" x="38" y="234" width="64" height="60" rx="10" fill="url(#gGapL)"/><rect class="panel" x="29" y="232" width="10" height="62" rx="4"/><rect x="22" y="234" width="84" height="64" fill="rgba(0,0,0,0)"/></g>
+              <g class="door nodata" id="d-rr" data-k="rr"><rect class="gap" x="118" y="234" width="64" height="60" rx="10" fill="url(#gGapR)"/><rect class="panel" x="181" y="232" width="10" height="62" rx="4"/><rect x="114" y="234" width="84" height="64" fill="rgba(0,0,0,0)"/></g>
+              <g class="door nodata" id="d-trunk" data-k="trunk"><rect class="gap" x="68" y="342" width="84" height="50" rx="12" fill="rgba(255,176,32,.35)"/><rect class="panel" x="72" y="344" width="76" height="46" rx="12"/><rect x="60" y="336" width="100" height="62" fill="rgba(0,0,0,0)"/></g>
+            </svg>
+            <div class="hint" id="hint2d">车头朝上 · 演示模式下可点车门试试</div>
+          </div>
+          <div style="min-width:0">
+            <div class="ctlgrid">
+              <button class="btn" data-cmd="lock"><svg viewBox="0 0 24 24" data-ico="lock"></svg>锁车</button>
+              <button class="btn" data-cmd="unlock"><svg viewBox="0 0 24 24" data-ico="unlock"></svg>开锁</button>
+              <button class="btn" data-cmd="lights" id="b-lights"><svg viewBox="0 0 24 24" data-ico="lights"></svg>车内灯</button>
+              <button class="btn" data-cmd="fan" id="b-fan"><svg viewBox="0 0 24 24" data-ico="fan"></svg>风扇</button>
+              <button class="btn" data-cmd="trunk"><svg viewBox="0 0 24 24" data-ico="trunk"></svg>尾箱</button>
+              <button class="btn" data-cmd="beep"><svg viewBox="0 0 24 24" data-ico="beep"></svg>找车</button>
+            </div>
+            <div class="stats">
+              <div class="stat nodata" id="s-temp"><div class="k"><svg viewBox="0 0 24 24" data-ico="therm"></svg>车内温度</div><div class="v"><span>--</span><small>°C</small></div><div class="bar"><i></i></div></div>
+              <div class="stat nodata" id="s-hum"><div class="k"><svg viewBox="0 0 24 24" data-ico="drop"></svg>湿度</div><div class="v"><span>--</span><small>%</small></div><div class="bar"><i></i></div></div>
+              <div class="stat nodata" id="s-volt"><div class="k"><svg viewBox="0 0 24 24" data-ico="batt"></svg>车电池</div><div class="v"><span>--</span><small>V</small></div><div class="bar"><i></i></div></div>
+              <div class="stat nodata" id="s-trip"><div class="k"><svg viewBox="0 0 24 24" data-ico="trip"></svg>本次里程</div><div class="v"><span>--</span><small>km</small></div><div class="bar"><i></i></div></div>
+            </div>
+            <div class="cardx card" style="margin:0"><h3>车辆提示</h3><div class="wlist" id="wlist"></div></div>
+          </div>
+        </div>
+
+        <div class="sub" id="sub-trip" style="flex:1">
+          <div class="tgrid">
+            <div class="stat"><div class="k">里程</div><div class="v"><span id="t-dist">0.0</span><small>km</small></div></div>
+            <div class="stat"><div class="k">行驶时长</div><div class="v"><span id="t-time">0:00</span><small>h:mm</small></div></div>
+            <div class="stat"><div class="k">平均速度</div><div class="v"><span id="t-avg">--</span><small>km/h</small></div></div>
+            <div class="stat"><div class="k">最高速度</div><div class="v"><span id="t-max">--</span><small>km/h</small></div></div>
+          </div>
+          <div class="cardx card">
+            <div class="row">
+              <button class="pbtn pri" id="tripSave">保存并开始新行程</button>
+              <button class="pbtn dng" id="tripReset">重置</button>
+              <button class="pbtn" id="tripShow">在地图上查看本次轨迹</button>
+            </div>
+            <p class="note" id="tripNote">行程数据来自平板 GPS：车速超过 3 km/h 才计入里程和行驶时长，点太近的抖动点会被忽略。数据保存在平板本地。</p>
+          </div>
+          <div class="cardx card"><h3>历史行程</h3><div class="hist" id="hist"></div></div>
+        </div>
+
+        <div class="sub" id="sub-sentry" style="flex:1">
+          <div class="cardx card">
+            <div class="sline"><div class="lb">看守模式<small>停车后用人体感应和震动传感器守着车，有人靠近或碰车时提醒你</small></div><div class="tog dis" id="sentryTog"></div></div>
+            <div class="sline"><div class="lb">人体感应 (PIR)</div><span class="badge" id="sentryPir">未接入硬件</span></div>
+            <div class="sline"><div class="lb">震动传感器</div><span class="badge" id="sentryVib">未接入硬件</span></div>
+          </div>
+          <div class="cardx card"><h3>触发记录</h3><div class="hist" id="sentryLog"><div class="empty">还没有记录。接上 ESP32 和传感器后，这里会显示触发时间和类型。</div></div></div>
+        </div>
+
+        <div class="sub" id="sub-cam" style="flex:1">
+          <div class="cardx card">
+            <div class="sline"><div class="lb">倒车摄像头<small>在设置里填入 MJPEG 视频流地址。挂 R 挡时可以自动打开画面。</small></div><button class="pbtn pri" id="camOpen">打开画面</button></div>
+            <div class="sline"><div class="lb">当前地址</div><span class="badge" id="camUrlShow">未设置</span></div>
+          </div>
+        </div>
+
+        <div class="sub" id="sub-set" style="flex:1"></div>
+      </div>
+    </div>
+
+    <!-- 应用 -->
+    <div class="page card" id="pg-apps">
+      <div style="width:100%"><div class="pgtitle">应用</div><div class="appgrid" id="appgrid"></div><p class="note" id="appNote"></p></div>
+    </div>
+
+    <!-- 摄像头 -->
+    <div class="page" id="pg-cam">
+      <img id="camImg" alt="">
+      <div id="camMsg">摄像头未设置<small>到 设置 → 摄像头 填入视频流地址</small></div>
+      <svg class="camguide" id="camGuide" viewBox="0 0 100 60" preserveAspectRatio="none"><path d="M18 58 L30 24 M82 58 L70 24" stroke="#4ade80" stroke-width=".5" fill="none"/><path d="M24 42 L76 42" stroke="#facc15" stroke-width=".4" fill="none"/><path d="M28 32 L72 32" stroke="#f87171" stroke-width=".4" fill="none"/></svg>
+      <div class="camtag" id="camTag">摄像头</div>
+      <button class="camclose" id="camClose"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button>
+    </div>
+  </div>
+
+  <!-- 底栏：右舵镜像（音量在左，温度和车在右） -->
+  <div class="dock rise">
+    <div class="dk-l">
+      <div class="vol">
+        <button id="volDn"><svg class="ico" viewBox="0 0 24 24" data-ico="chev-left"></svg></button>
+        <button class="sp" id="volIc"><svg class="ico" viewBox="0 0 24 24" data-ico="speaker" id="volSvg"></svg></button>
+        <button id="volUp"><svg class="ico" viewBox="0 0 24 24" data-ico="chev-right"></svg></button>
+        <div class="volbub glass" id="volBub"><span id="volTxt">50</span><i><u id="volFill"></u></i></div>
+      </div>
+    </div>
+    <div class="dk-c" id="dkC">
+      <button class="di" data-page="map" id="dk-map"><svg viewBox="0 0 24 24" data-ico="map"></svg><small>地图</small></button>
+      <span class="sep"></span>
+      <button class="di" data-cmd="lock"><svg viewBox="0 0 24 24" data-ico="lock"></svg><small>锁车</small></button>
+      <button class="di" data-cmd="unlock"><svg viewBox="0 0 24 24" data-ico="unlock"></svg><small>开锁</small></button>
+      <button class="di" data-cmd="lights" id="dk-lights"><svg viewBox="0 0 24 24" data-ico="lights"></svg><small>车内灯</small></button>
+      <button class="di" data-cmd="fan" id="dk-fan"><svg viewBox="0 0 24 24" data-ico="fan"></svg><small>风扇</small></button>
+      <button class="di" data-cmd="trunk"><svg viewBox="0 0 24 24" data-ico="trunk"></svg><small>尾箱</small></button>
+      <button class="di" data-cmd="beep"><svg viewBox="0 0 24 24" data-ico="beep"></svg><small>找车</small></button>
+      <span class="sep"></span>
+      <span id="dkApps" style="display:contents"></span>
+      <button class="di" data-page="apps" id="dk-apps"><svg viewBox="0 0 24 24" data-ico="grid"></svg><small>更多</small></button>
+    </div>
+    <div class="dk-r">
+      <div class="tempbtn" id="dkTemp"><span id="dkTempV">--</span><small>°C</small></div>
+      <button class="carbtn" id="dkCar" data-page="hub"><svg class="ico" viewBox="0 0 24 24" data-ico="car"></svg></button>
+    </div>
+  </div>
+</div>
+
+<!-- 地图本体：在主页小地图和全屏地图页之间搬家 -->
+<div id="mapEl">
+  <div id="tm"></div>
+  <div class="mo mo-nogps glass" id="noGps">正在获取定位…</div>
+  <button class="mo mo-back glass" id="mapBack"><svg class="ico" viewBox="0 0 24 24" data-ico="chev-left"></svg></button>
+  <div class="mo mo-search glass">
+    <div class="row">
+      <svg class="ico" viewBox="0 0 24 24" data-ico="search"></svg>
+      <input id="q" type="text" placeholder="搜索地点或地址" enterkeyhint="search" autocomplete="off">
+      <button id="qClr"><svg class="ico" viewBox="0 0 24 24" data-ico="x" style="width:2.2vh;height:2.2vh"></svg></button>
+      <button id="qGo" style="color:var(--accent);font-size:1.7vh">搜索</button>
+    </div>
+    <div class="results" id="results"></div>
+  </div>
+  <div class="mo mo-ctl">
+    <button class="glass" id="zIn"><svg class="ico" viewBox="0 0 24 24" data-ico="plus"></svg></button>
+    <button class="glass" id="zOut"><svg class="ico" viewBox="0 0 24 24" data-ico="minus"></svg></button>
+    <button class="glass" id="locBtn"><svg class="ico" viewBox="0 0 24 24" data-ico="target"></svg></button>
+    <button class="glass" id="hdgBtn"><svg class="ico" viewBox="0 0 24 24" data-ico="compass"></svg></button>
+  </div>
+  <div class="mo turn glass" id="turn">
+    <div class="ar"><svg viewBox="0 0 24 24" id="turnIc"></svg></div>
+    <div><div class="d" id="turnD">--</div><div class="r" id="turnR"></div></div>
+  </div>
+  <div class="mo eta glass" id="eta">
+    <div><b id="etaT">--:--</b><span id="etaS">--</span></div>
+    <button id="navEnd">结束</button>
+  </div>
+  <div class="mo rp glass" id="rp">
+    <div class="tt"><b id="rpName">--</b><span id="rpSum">--</span></div>
+    <button id="rpCancel">取消</button><button id="rpWaze">Waze</button><button id="rpGmap">Google</button><button class="pri" id="rpGo">开始导航</button>
+  </div>
+  <div class="mo navcard glass" id="navcard">
+    <div class="sr" id="ncSearch"><svg class="ico" viewBox="0 0 24 24" data-ico="search"></svg>导航</div>
+    <div class="pl">
+      <button id="ncHome"><svg class="ico" viewBox="0 0 24 24" data-ico="home"></svg>住宅<small id="ncHomeS"></small></button>
+      <button id="ncWork"><svg class="ico" viewBox="0 0 24 24" data-ico="work"></svg>公司<small id="ncWorkS"></small></button>
+    </div>
+  </div>
+  <div class="mo mo-attr" id="attr"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   Bezza Dash v4
+   ---------------------------------------------------------------------
+   对外接口（ESP32 / Android 桥接）
+   · window.setData(obj)       ESP32 状态数据（见下方 S）
+   · window.setMedia({title,artist,playing,position,duration})  正在播放
+   · window.setLight(lux)      光线传感器读数（可选，用于自动日夜）
+   · window.Android.*          APK 注入的桥接（没有也能运行，会自动降级）
+        openApp(pkg) setVolume(0-100) getVolume() mediaCommand("play"|"pause"|"next"|"prev")
+        speak(text)（可选） keepScreenOn(bool)（可选）
+   · ESP32 协议扩展：连接后若设置了配对密钥，先发 {"auth":"<密钥>"}；
+     看守模式指令 {"cmd":"sentry","on":true}；
+     ESP32 → app 可带 "sentry":{"armed":true,"pir":false,"vib":false,"log":[{"t":"23:10","type":"vib"}]}
+   ===================================================================== */
+'use strict';
+const VERSION = 'v4.0';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pad2 = n => String(n).padStart(2, '0');
+
+/* ---------- 本地存储（失败也不影响运行） ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('bezzaDash.v4.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('bezzaDash.v4.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------- 设置 ---------- */
+const DEFAULT_APPS = [
+  { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935' },
+  { name: 'Waze', pkg: 'com.waze', color: '#2aa7d6' },
+  { name: 'Spotify', pkg: 'com.spotify.music', color: '#1db954' },
+  { name: 'Google 地图', pkg: 'com.google.android.apps.maps', color: '#4285f4' }
+];
+const APP_PRESETS = [
+  { name: 'YouTube', pkg: 'com.google.android.youtube', color: '#e53935' },
+  { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935' },
+  { name: 'Spotify', pkg: 'com.spotify.music', color: '#1db954' },
+  { name: 'Waze', pkg: 'com.waze', color: '#2aa7d6' },
+  { name: 'Google 地图', pkg: 'com.google.android.apps.maps', color: '#4285f4' },
+  { name: '电话', pkg: 'com.google.android.dialer', color: '#34a853' }
+];
+const DEFAULTS = {
+  wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
+  theme: 'auto', autoBy: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
+  mapProvider: 'carto', customTiles: '', headingUp: true, voice: false,
+  warnVolt: 11.8, warnTemp: 45,
+  camUrl: '', camAuto: true,
+  apps: DEFAULT_APPS, home: null, work: null
+};
+const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
+if (!Array.isArray(CFG.apps) || !CFG.apps.length) CFG.apps = DEFAULT_APPS.slice();
+const saveCfg = () => store.set('settings', CFG);
+
+/* ---------- 车辆状态（null = 暂无数据，界面灰显） ---------- */
+const S = {
+  doors: { fl: null, fr: null, rl: null, rr: null, trunk: null },
+  locked: null, temp: null, hum: null, volt: null, speed: null, gear: null, trip: null, lights: null, fan: null,
+  sentry: { armed: null, pir: null, vib: null, log: [] }
+};
+const DOOR_NAME = { fl: '左前门', fr: '右前门', rl: '左后门', rr: '右后门', trunk: '尾箱' };
+const ESP = { connected: false, lastMsg: 0 };            // ESP32 连接状态
+const MEDIA = { title: '', artist: '', playing: false, position: 0, duration: 0, has: false };
+const BRIDGE = () => (window.Android && typeof window.Android === 'object') ? window.Android : null;
+
+/* ---------- toast ---------- */
+let _tt;
+function toast(m, ms) {
+  const t = $('toast'); t.textContent = m; t.classList.add('show');
+  clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), ms || 1900);
+}
+
+/* ---------- 图标 ---------- */
+const ICONS = {
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7-2.6"/>',
+  lights: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  fan: '<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4C12 6 14 3 17 4s1 5-5 6.4zM13.6 12c4.4 0 7.4 2 6.4 5s-5 1-6.4-5zM12 13.6C12 18 10 21 7 20s-1-5 5-6.4zM10.4 12C6 12 3 10 4 7s5-1 6.4 5z"/>',
+  trunk: '<path d="M3 15l2-6h14l2 6v4H3z"/><path d="M7 9V6h10v3"/>',
+  beep: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/>',
+  map: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  car: '<path d="M5 17v2M19 17v2M3 13l2-6h14l2 6v4H3z"/><circle cx="7.5" cy="14" r="1"/><circle cx="16.5" cy="14" r="1"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  home: '<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',
+  work: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
+  speaker: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/>',
+  mute: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9l5 6M21 9l-5 6"/>',
+  minus: '<path d="M6 12h12"/>', plus: '<path d="M12 6v12M6 12h12"/>',
+  'chev-left': '<path d="M15 5l-7 7 7 7"/>', 'chev-right': '<path d="M9 5l7 7-7 7"/>',
+  target: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  trip: '<path d="M5 19c0-6 14-2 14-12"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="6" r="2"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  camera: '<path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  grid: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+  music: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  warn: '<path d="M12 3L2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.5"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  therm: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
+  drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  batt: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M22 11v2M8 12h4"/>',
+  play: '<path d="M8 5v14l11-7z"/>', pause: '<rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/>',
+  prev: '<rect x="5" y="5" width="2.4" height="14"/><path d="M19 5v14L8.5 12z"/>', next: '<rect x="16.6" y="5" width="2.4" height="14"/><path d="M5 5v14l10.5-7z"/>',
+  reset: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
+  up: '<path d="M12 20V5M6 11l6-6 6 6"/>'
+};
+function icon(name) { return ICONS[name] || ''; }
+function fillIcons(root) {
+  (root || document).querySelectorAll('[data-ico]').forEach(el => {
+    const n = el.getAttribute('data-ico');
+    if (ICONS[n]) el.innerHTML = ICONS[n];
+  });
+}
+
+/* ---------- 地理小工具 ---------- */
+const R_EARTH = 6371000, D2R = Math.PI / 180;
+function haversine(a, b) {                       // a,b = [lat,lng]
+  const dLat = (b[0] - a[0]) * D2R, dLng = (b[1] - a[1]) * D2R;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * D2R) * Math.cos(b[0] * D2R) * Math.sin(dLng / 2) ** 2;
+  return 2 * R_EARTH * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+function bearing(a, b) {
+  const y = Math.sin((b[1] - a[1]) * D2R) * Math.cos(b[0] * D2R);
+  const x = Math.cos(a[0] * D2R) * Math.sin(b[0] * D2R) - Math.sin(a[0] * D2R) * Math.cos(b[0] * D2R) * Math.cos((b[1] - a[1]) * D2R);
+  return (Math.atan2(y, x) / D2R + 360) % 360;
+}
+function fmtDist(m) {
+  if (m == null || !isFinite(m)) return '--';
+  if (m < 950) return (m < 100 ? Math.round(m / 5) * 5 : Math.round(m / 10) * 10) + ' 米';
+  return (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' 公里';
+}
+function fmtDur(s) {
+  const m = Math.round(s / 60);
+  if (m < 60) return Math.max(1, m) + ' 分钟';
+  return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
+}
+function fmtClock(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+/* =====================================================================
+   3D 车身（纯 CSS 3D + SVG 面片，不依赖任何库）
+   世界坐标：x 车头方向，y 向上，z 向车身右侧；单位 cm。
+   以后想换成真正的 glTF 模型，只需要替换这个模块并保留 Car3D.* 这几个方法：
+   setDoor(key,v) setTrunk(v) setLamps(on) reveal() recolor() resize()
+   ===================================================================== */
+const Car3D = (function () {
+  const NS = 'http://www.w3.org/2000/svg';
+  const scene = $('scene'), stage = $('stage3d');
+  const L = 415, W = 166, YB = 22;
+  const REF = [L / 2, 38, 0];                              // 车身中心（世界坐标）
+  const LIGHT = norm([0.35, -0.85, 0.45]);                 // 光源方向（CSS 坐标：y 负 = 上）
+  const faces = [];
+
+  function norm(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const lerp = (a, b, t) => a + (b - a) * t;
+  function hex2rgb(h) { h = (h || '#c9ced6').replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); const n = parseInt(h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+
+  const BASE = {
+    glass: [34, 50, 74], dark: [13, 15, 19], tire: [26, 28, 33], rim: [168, 176, 188], hub: [64, 70, 80],
+    lamp: [92, 102, 118], tail: [104, 26, 32], plate: [206, 210, 214], inside: [8, 9, 11]
+  };
+  function kindColor(kind, lam, ny) {
+    let base = kind === 'body' ? hex2rgb(CFG.bodyColor) : (BASE[kind] || BASE.dark);
+    const sky = ny < 0 ? 0.16 * -ny : 0;                    // 朝上的面多一点天光
+    let k;
+    if (kind === 'glass') k = 0.55 + 1.15 * lam;            // 玻璃高光更明显
+    else if (kind === 'dark' || kind === 'inside') k = 0.9 + 0.3 * lam;
+    else if (kind === 'lamp' || kind === 'tail' || kind === 'plate') k = 0.8 + 0.4 * lam;
+    else k = 0.26 + sky * 0.8 + 0.58 * lam;
+    if (ny > 0.5 && kind !== 'inside') k *= 0.55;           // 朝下的面更暗
+    const c = base.map(v => clamp(Math.round(v * k), 0, 255));
+    return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+  }
+
+  /* 面片：pts 是世界坐标的平面多边形（4 个点以上，顺/逆时针都行） */
+  function face(pts, kind, o) {
+    o = o || {};
+    const og = o.origin || [0, 0, 0];
+    const A = pts.map(p => [p[0], -p[1], p[2]]);                       // 转成 CSS 坐标（y 向下）
+    let n = [0, 0, 0];
+    for (let i = 0; i < A.length; i++) {
+      const a = A[i], b = A[(i + 1) % A.length];
+      n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    n = norm(n);
+    const cen = [0, 0, 0]; A.forEach(p => { cen[0] += p[0]; cen[1] += p[1]; cen[2] += p[2]; });
+    cen[0] /= A.length; cen[1] /= A.length; cen[2] /= A.length;
+    const ref = o.ref || REF, refC = [ref[0], -ref[1], ref[2]];
+    if (dot(n, sub(cen, refC)) < 0) n = [-n[0], -n[1], -n[2]];          // 法线朝外
+    const off = o.off || 0, ogc = [og[0], -og[1], og[2]];
+    const R = A.map(p => [p[0] + n[0] * off - ogc[0], p[1] + n[1] * off - ogc[1], p[2] + n[2] * off - ogc[2]]);
+    // 取离第 0 点最远的点定 u 轴，避免退化
+    let j = 1, best = 0;
+    for (let i = 1; i < R.length; i++) { const d = Math.hypot(...sub(R[i], R[0])); if (d > best) { best = d; j = i; } }
+    const u = norm(sub(R[j], R[0])), v = norm(cross(n, u));
+    const loc = R.map(p => { const d = sub(p, R[0]); return [dot(d, u), dot(d, v)]; });
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    loc.forEach(p => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+    const w = Math.max(x1 - x0, 0.01), h = Math.max(y1 - y0, 0.01);
+    const t = [R[0][0] + u[0] * x0 + v[0] * y0, R[0][1] + u[1] * x0 + v[1] * y0, R[0][2] + u[2] * x0 + v[2] * y0];
+    const el = document.createElementNS(NS, 'svg');
+    el.setAttribute('class', 'f ' + (o.cls || kind));
+    el.setAttribute('width', w.toFixed(2)); el.setAttribute('height', h.toFixed(2));
+    el.setAttribute('viewBox', '0 0 ' + w.toFixed(2) + ' ' + h.toFixed(2));
+    const f = x => x.toFixed(4);
+    el.style.transform = 'matrix3d(' + [u[0], u[1], u[2], 0, v[0], v[1], v[2], 0, n[0], n[1], n[2], 0, t[0], t[1], t[2], 1].map(f).join(',') + ')';
+    el.style.setProperty('--dl', (clamp((L - (cen[0] + ogc[0])) / L, 0, 1) * 1.1).toFixed(2) + 's');
+    const poly = document.createElementNS(NS, 'polygon');
+    poly.setAttribute('points', loc.map(p => (p[0] - x0).toFixed(2) + ',' + (p[1] - y0).toFixed(2)).join(' '));
+    el.appendChild(poly);
+    (o.parent || scene).appendChild(el);
+    const rec = { el, kind, lam: Math.max(0, dot(n, LIGHT)), ny: n[1], fixed: !!o.fixed };
+    faces.push(rec);
+    if (!rec.fixed) el.style.setProperty('--c', kindColor(kind, rec.lam, rec.ny));
+    return rec;
+  }
+  function recolor() { faces.forEach(f => { if (!f.fixed) f.el.style.setProperty('--c', kindColor(f.kind, f.lam, f.ny)); }); }
+
+  function hinge(pos, rot0, rot1, cls, parentKey) {
+    const h = document.createElement('div');
+    h.className = 'hinge ' + cls;
+    h.style.setProperty('--t', 'translate3d(' + pos[0] + 'px,' + (-pos[1]) + 'px,' + pos[2] + 'px)');
+    h.style.setProperty('--ro0', rot0); h.style.setProperty('--ro', rot1);
+    scene.appendChild(h);
+    return h;
+  }
+
+  /* ---------- 轮廓与剖面 ---------- */
+  const TP = [[0, 80], [10, 90], [75, 95], [297, 95], [330, 92], [402, 80], [415, 68]];          // 车身顶部侧视剖面 (x,y)
+  function ytop(x) {
+    for (let i = 0; i < TP.length - 1; i++) {
+      const a = TP[i], b = TP[i + 1];
+      if (x >= a[0] && x <= b[0]) return lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0] || 1));
+    }
+    return x < 0 ? TP[0][1] : TP[TP.length - 1][1];
+  }
+  const OUT = [[0, 40], [8, 70], [36, 83], [379, 83], [407, 70], [415, 42],
+               [415, -42], [407, -70], [379, -83], [36, -83], [8, -70], [0, -40]];                // 俯视轮廓 (x,z)
+  const AXLES = [{ x: 335 }, { x: 90 }], RW = 29.2, RA = 33, WCY = 29.2;
+  function archPts(cx) {                                                                           // 轮拱（从左到右）
+    const a = Math.asin((YB - WCY) / RA), t0 = Math.PI - a, t1 = a, N = 12, out = [];
+    for (let i = 0; i <= N; i++) { const t = t0 + (t1 - t0) * i / N; out.push([cx + RA * Math.cos(t), WCY + RA * Math.sin(t)]); }
+    return out;
+  }
+
+  function wall(p, q) {                                                                            // p,q = [x,z]
+    const bottom = [];
+    const longSide = Math.abs(p[1]) === 83 && Math.abs(q[1]) === 83;
+    if (longSide) {
+      const z = p[1], asc = p[0] < q[0];
+      let seq = [[Math.min(p[0], q[0]), YB]];
+      [90, 335].forEach(cx => { const ar = archPts(cx); seq = seq.concat(ar); });
+      seq.push([Math.max(p[0], q[0]), YB]);
+      seq.sort((a, b) => a[0] - b[0] || 0);
+      // 排序会打乱同一个 x 上的点，所以逐段重建：左端 → 后轮拱 → 前轮拱 → 右端
+      seq = [[Math.min(p[0], q[0]), YB]].concat(archPts(90), archPts(335), [[Math.max(p[0], q[0]), YB]]);
+      if (!asc) seq.reverse();
+      seq.forEach(s => bottom.push([s[0], s[1], z]));
+    } else { bottom.push([p[0], YB, p[1]], [q[0], YB, q[1]]); }
+    // 顶边：从 q 回到 p，沿途加入剖面拐点
+    const top = [[q[0], ytop(q[0]), q[1]]];
+    if (p[0] !== q[0]) {
+      const lo = Math.min(p[0], q[0]), hi = Math.max(p[0], q[0]);
+      const xs = TP.map(t => t[0]).filter(x => x > lo && x < hi);
+      xs.sort((a, b) => q[0] > p[0] ? b - a : a - b);
+      xs.forEach(x => { const t = (x - p[0]) / (q[0] - p[0]); top.push([x, ytop(x), lerp(p[1], q[1], t)]); });
+    }
+    top.push([p[0], ytop(p[0]), p[1]]);
+    face(bottom.concat(top), 'body');
+  }
+
+  function clipX(poly, xmin, xmax) {                                                               // Sutherland–Hodgman，poly=[[x,z]...]
+    function clip(pl, inside, inter) {
+      const out = [];
+      for (let i = 0; i < pl.length; i++) {
+        const a = pl[i], b = pl[(i + 1) % pl.length], ia = inside(a), ib = inside(b);
+        if (ia) out.push(a);
+        if (ia !== ib) out.push(inter(a, b));
+      }
+      return out;
+    }
+    const xi = X => (a, b) => { const t = (X - a[0]) / (b[0] - a[0]); return [X, lerp(a[1], b[1], t)]; };
+    let r = clip(poly, p => p[0] >= xmin, xi(xmin));
+    r = clip(r, p => p[0] <= xmax, xi(xmax));
+    return r;
+  }
+  function lift(poly, xa, ya, xb, yb) { return poly.map(p => [p[0], lerp(ya, yb, (p[0] - xa) / (xb - xa)), p[1]]); }
+
+  /* 沿俯视轮廓一条边上的小矩形（灯、格栅、车门线等） */
+  function edgeQuad(p, q, t0, t1, y0, y1, off, kind, cls, extra) {
+    const P = t => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
+    const a = P(t0), b = P(t1);
+    return face([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], kind, Object.assign({ off, cls }, extra || {}));
+  }
+
+  function circle(cx, cy, cz, r, n, axis) {                                                        // 轴向 z 的圆面
+    const pts = [];
+    for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t), cz]); }
+    return pts;
+  }
+  function box(c, s, kind) {                                                                       // c 中心，s 尺寸
+    const [x, y, z] = c, [a, b, d] = [s[0] / 2, s[1] / 2, s[2] / 2];
+    const P = (i, j, k) => [x + i * a, y + j * b, z + k * d];
+    [[[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]],
+     [[1, -1, -1], [1, -1, 1], [1, 1, 1], [1, 1, -1]], [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]],
+     [[-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]]].forEach(q => face(q.map(r => P(r[0], r[1], r[2])), kind, { ref: c }));
+  }
+
+  /* ---------- 组装 ---------- */
+  const doorHinge = {};
+  let lidHinge = null;
+  function build() {
+    // 地面：蓝色光晕 + 阴影
+    face(circlePoly(L / 2, 0.1, 0, 330, 210, 28), 'dark', { cls: 'ground', fixed: true });
+    face(circlePoly(L / 2, 0.2, 0, 236, 118, 28), 'dark', { cls: 'shadow', fixed: true });
+    // 大灯光束
+    [-1, 1].forEach(s => face([[L, 0.5, s * 44 - 12], [L + 260, 0.5, s * 44 - 70], [L + 260, 0.5, s * 44 + 70], [L, 0.5, s * 44 + 12]], 'dark', { cls: 'beam', fixed: true }));
+    // 车身下半部分：侧墙（含前后保险杠）+ 底 + 顶
+    for (let i = 0; i < OUT.length; i++) wall(OUT[i], OUT[(i + 1) % OUT.length]);
+    face(OUT.map(p => [p[0], YB, p[1]]), 'dark');
+    for (let i = 0; i < TP.length - 1; i++) {
+      if (i === 1) continue;                                                                       // 尾箱盖单独做（可以掀开）
+      const a = TP[i], b = TP[i + 1];
+      face(lift(clipX(OUT, a[0], b[0]), a[0], a[1], b[0], b[1]), 'body');
+    }
+    // 尾箱盖 + 里面的黑洞
+    const lidPoly = clipX(OUT, 10, 75);
+    face(lift(lidPoly, 10, 90, 75, 95).map(p => [p[0], p[1] - 1.2, p[2]]), 'inside', { fixed: false });
+    lidHinge = hinge([75, 95, 0], 'rotateZ(0deg)', 'rotateZ(40deg)', 'lid', 'trunk');
+    face(lift(lidPoly, 10, 90, 75, 95), 'body', { parent: lidHinge, origin: [75, 95, 0], cls: 'body' });
+
+    // 车厢（玻璃房）
+    const zb = 76, zr = 64, yb = 96, yr = 150;
+    const WS = [[292, yb, -zb], [292, yb, zb], [222, yr, zr], [222, yr, -zr]];
+    const RWN = [[70, yb, -zb], [70, yb, zb], [135, yr, zr], [135, yr, -zr]];
+    const SIDE = s => [[292, yb, s * zb], [70, yb, s * zb], [135, yr, s * zr], [222, yr, s * zr]];
+    face([[135, yr, -zr], [222, yr, -zr], [222, yr, zr], [135, yr, zr]], 'body');                    // 车顶
+    face(WS, 'dark'); face(RWN, 'dark'); face(SIDE(1), 'dark'); face(SIDE(-1), 'dark');
+    face(inset(WS, .94), 'glass', { off: .8 }); face(inset(RWN, .93), 'glass', { off: .8 });
+    [1, -1].forEach(s => {
+      face(inset(SIDE(s), .95), 'glass', { off: .8 });
+      face([[209, yb, s * zb], [215, yb, s * zb], [215, yr, s * zr], [209, yr, s * zr]], 'body', { off: 1.2 });   // B 柱
+    });
+    // 后视镜
+    [1, -1].forEach(s => box([284, 101, s * 88], [9, 6, 11], 'body'));
+
+    // 车门线 + 把手（两侧）
+    [1, -1].forEach(s => {
+      const A = [36, s * 83], B = [379, s * 83];
+      const T = x => (x - 36) / 343;
+      [292, 212, 128].forEach(x => edgeQuad(A, B, T(x - .4), T(x + .4), 25, 95, .7, 'dark'));
+      [[222, 236], [138, 152]].forEach(h => edgeQuad(A, B, T(h[0]), T(h[1]), 82, 85, .9, 'dark'));
+    });
+    // 车头：格栅 + 大灯 + 下进气
+    const FC = [415, 42], FD = [415, -42];
+    edgeQuad(FC, FD, .30, .70, 38, 57, .7, 'dark');
+    edgeQuad(FC, FD, .22, .78, 26, 36, .7, 'dark');
+    edgeQuad(FC, FD, 0.02, .22, 51, 65, .6, 'lamp'); edgeQuad(FC, FD, .78, .98, 51, 65, .6, 'lamp');
+    edgeQuad([407, 70], [415, 42], 0.02, .98, 50, 64, .6, 'lamp'); edgeQuad([415, -42], [407, -70], .02, .98, 50, 64, .6, 'lamp');
+    // 车尾：尾灯 + 车牌
+    const RA_ = [0, -40], RB_ = [0, 40];
+    edgeQuad(RA_, RB_, .02, .24, 58, 76, .6, 'tail'); edgeQuad(RA_, RB_, .76, .98, 58, 76, .6, 'tail');
+    edgeQuad([8, -70], [0, -40], .02, .98, 58, 76, .6, 'tail'); edgeQuad([0, 40], [8, 70], .02, .98, 58, 76, .6, 'tail');
+    edgeQuad(RA_, RB_, .35, .65, 44, 56, .7, 'plate');
+
+    // 轮子 + 轮拱内壁
+    AXLES.forEach(ax => [1, -1].forEach(s => {
+      const wc = [ax.x, WCY, s * 73], zo = s * 82, zi = s * 64.5, N = 12;
+      const arch = archPts(ax.x).map(p => [p[0], p[1], s * 66]);
+      face(arch, 'inside', { ref: [ax.x, 30, 0], noflip: true });
+      for (let i = 0; i < N; i++) {
+        const t0 = i / N * Math.PI * 2, t1 = (i + 1) / N * Math.PI * 2;
+        const p = (t, z) => [ax.x + RW * Math.cos(t), WCY + RW * Math.sin(t), z];
+        face([p(t0, zi), p(t1, zi), p(t1, zo), p(t0, zo)], 'tire', { ref: [ax.x, WCY, s * 73] });
+      }
+      face(circle(ax.x, WCY, zi, RW, N), 'tire', { ref: [ax.x, WCY, 0] });
+      face(circle(ax.x, WCY, zo, RW, N), 'tire', { ref: [ax.x, WCY, 0] });
+      face(circle(ax.x, WCY, zo, RW * .66, 14), 'rim', { ref: [ax.x, WCY, 0], off: .5 });
+      face(circle(ax.x, WCY, zo, RW * .2, 10), 'hub', { ref: [ax.x, WCY, 0], off: 1 });
+    }));
+
+    // 车门/尾箱 开启提示：贴在车门外面的橙色面板，开门时向外摆开
+    const mk = (key, hx, rx, up) => {
+      const s = (key[1] === 'r') ? 1 : -1, zs = s * 83;
+      const rot = a => 'rotateY(' + (s * a) + 'deg)';
+      const hg = hinge([hx, 0, zs], rot(0), rot(34), 'door', key);
+      const org = [hx, 0, zs];
+      face([[hx, 24, zs], [rx, 24, zs], [rx, 95, zs], [hx, 95, zs]], 'dark', { parent: hg, origin: org, cls: 'ovl', off: 1.1, ref: [hx, 40, 0], fixed: true });
+      face(up.map(p => [p[0], p[1], s * p[2]]), 'dark', { parent: hg, origin: org, cls: 'ovl', off: 1.1, ref: [hx, 120, 0], fixed: true });
+      doorHinge[key] = hg;
+    };
+    ['fl', 'fr'].forEach(k => mk(k, 292, 212, [[292, 96, 76], [212, 96, 76], [212, 150, 64], [222, 150, 64]]));
+    ['rl', 'rr'].forEach(k => mk(k, 210, 128, [[210, 96, 76], [128, 96, 76], [135, 150, 64], [210, 150, 64]]));
+  }
+  function circlePoly(cx, y, cz, rx, rz, n) {
+    const pts = [];
+    for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; pts.push([cx + rx * Math.cos(t), y, cz + rz * Math.sin(t)]); }
+    return pts;
+  }
+  function inset(pts, k) {
+    const c = [0, 1, 2].map(i => pts.reduce((s, p) => s + p[i], 0) / pts.length);
+    return pts.map(p => [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k, c[2] + (p[2] - c[2]) * k]);
+  }
+
+  /* ---------- 视角、拖动、自动晃动 ---------- */
+  const POSE0 = { yaw: 212, pitch: 24 };
+  const pose = { yaw: POSE0.yaw, pitch: POSE0.pitch }, target = { yaw: POSE0.yaw, pitch: POSE0.pitch };
+  let k = 1, dragging = false, lastX = 0, lastY = 0, idleAt = 0, t0 = performance.now();
+
+  function resize() {
+    const r = stage.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    k = clamp(Math.min(r.width / 470, r.height / 245), 0.3, 2.4);
+    apply();
+  }
+  function apply(sway) {
+    const y = pose.yaw + (sway || 0);
+    scene.style.transform = 'scale(' + k.toFixed(3) + ') rotateX(' + (-pose.pitch).toFixed(2) + 'deg) rotateY(' + y.toFixed(2) + 'deg) translate3d(' + (-L / 2) + 'px,70px,0)';
+  }
+  stage.addEventListener('pointerdown', e => {
+    if (e.target.closest('.co,.resetview')) return;
+    dragging = true; lastX = e.clientX; lastY = e.clientY; stage.setPointerCapture(e.pointerId);
+    stage.classList.add('drag');
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    pose.yaw += (e.clientX - lastX) * 0.45; pose.pitch = clamp(pose.pitch - (e.clientY - lastY) * 0.22, 6, 62);
+    target.yaw = pose.yaw; target.pitch = pose.pitch; lastX = e.clientX; lastY = e.clientY;
+    stage.classList.add('moved'); apply();
+  });
+  const endDrag = () => { if (!dragging) return; dragging = false; stage.classList.remove('drag'); idleAt = performance.now() + 5000; };
+  stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
+  $('resetView').addEventListener('click', () => { idleAt = 0; resetPose(true); });
+  function resetPose(now) {
+    let dy = ((POSE0.yaw - pose.yaw) % 360 + 540) % 360 - 180;
+    target.yaw = pose.yaw + dy; target.pitch = POSE0.pitch;
+    if (now) { pose.yaw = target.yaw; pose.pitch = target.pitch; apply(); }
+    stage.classList.remove('moved');
+  }
+  (function loop(now) {
+    requestAnimationFrame(loop);
+    if (document.body.dataset.page !== 'home' || dragging) return;
+    if (idleAt && now > idleAt) { idleAt = 0; resetPose(false); }
+    if (!idleAt) {                                                                                 // 缓缓回到默认视角
+      pose.yaw += (target.yaw - pose.yaw) * 0.08; pose.pitch += (target.pitch - pose.pitch) * 0.08;
+      if (Math.abs(target.yaw - pose.yaw) < .05) pose.yaw = target.yaw;
+    }
+    const still = !stage.classList.contains('moved');
+    if (!window.__still) apply(still && !idleAt ? Math.sin((now - t0) / 3600) * 5 : 0);
+  })(performance.now());
+  new ResizeObserver(resize).observe(stage);
+
+  build();
+  resize();
+
+  return {
+    faceCount: () => faces.length,
+    recolor,
+    resize,
+    reveal() { scene.classList.remove('wire'); },
+    setLamps(on) { scene.classList.toggle('lamps-on', !!on); },
+    setDoor(key, v) { const h = doorHinge[key]; if (h) h.classList.toggle('open', v === true); },
+    setTrunk(v) { if (lidHinge) lidHinge.classList.toggle('open', v === true); }
+  };
+})();
+
+/* =====================================================================
+   状态渲染、警告、WebSocket、演示数据、音乐、音量
+   ===================================================================== */
+const DOOR_KEYS = ['fl', 'fr', 'rl', 'rr', 'trunk'];
+let prevLocked = null, prevDoors = {}, prevGear = null;
+const GPSS = { fix: null, lastFix: 0, err: null, perm: 'unknown', watching: false, sim: false };
+
+/* 车速：ESP32 优先，没有就用 GPS */
+function currentSpeed() {
+  if (S.speed != null && ESP.connected) return { v: S.speed, src: 'ESP32' };
+  if (CFG.demo && S.speed != null) return { v: S.speed, src: '演示' };
+  const f = GPSS.fix;
+  if (f && Date.now() - GPSS.lastFix < 6000 && f.speed != null && isFinite(f.speed)) return { v: Math.max(0, f.speed * 3.6), src: 'GPS' };
+  return { v: null, src: '' };
+}
+
+/* 警告列表：{lvl:'warn'|'bad', text} */
+function computeWarnings() {
+  const w = [];
+  const open = DOOR_KEYS.filter(k => S.doors[k] === true).map(k => DOOR_NAME[k]);
+  const sp = currentSpeed().v || 0;
+  if (open.length) w.push({ lvl: sp > 5 ? 'bad' : 'warn', text: open.join('、') + (sp > 5 ? ' 未关好（行驶中）' : ' 没关好') });
+  if (S.volt != null && S.volt < CFG.warnVolt) w.push({ lvl: 'bad', text: '车电池电压偏低 ' + S.volt.toFixed(1) + ' V（低于 ' + CFG.warnVolt + ' V）' });
+  if (S.temp != null && S.temp >= CFG.warnTemp) w.push({ lvl: 'bad', text: '车内温度过高 ' + Math.round(S.temp) + '°C，注意儿童和宠物' });
+  if (!CFG.demo && !ESP.connected) w.push({ lvl: 'warn', text: 'ESP32 已断线，车辆数据不可用' });
+  if (GPSS.perm === 'denied') w.push({ lvl: 'warn', text: '没有定位权限，地图和车速不可用' });
+  else if (gpsLost()) w.push({ lvl: 'warn', text: 'GPS 信号丢失' });
+  return w;
+}
+function gpsLost() {
+  if (GPSS.sim) return false;
+  if (!GPSS.watching) return false;
+  return !GPSS.fix || Date.now() - GPSS.lastFix > 15000;
+}
+
+/* ================= 渲染 ================= */
+function render() {
+  const sp = currentSpeed();
+  const moving = (sp.v || 0) > 5;
+
+  // 车门（3D + 2D）
+  const openList = [];
+  for (const k of DOOR_KEYS) {
+    const v = S.doors[k], el = $('d-' + k);
+    if (el) { el.classList.toggle('nodata', v === null); el.classList.toggle('open', v === true); el.classList.toggle('closed', v === false); }
+    if (k === 'trunk') Car3D.setTrunk(v); else Car3D.setDoor(k, v);
+    if (v === true) openList.push(DOOR_NAME[k]);
+    if (prevDoors[k] === false && v === true) pulseRing('var(--warn)');
+    prevDoors[k] = v;
+  }
+  const al = $('alert');
+  if (openList.length) {
+    $('alertText').textContent = moving ? '行驶中，' + openList.join('、') + '未关好' : openList.join('、') + '已打开';
+    al.classList.add('show'); al.classList.toggle('danger', moving);
+  } else al.classList.remove('show', 'danger');
+
+  // 锁
+  const co = $('coLock');
+  co.classList.toggle('locked', S.locked === true); co.classList.toggle('unlocked', S.locked === false); co.classList.toggle('unk', S.locked === null);
+  $('coLockIc').innerHTML = ICONS[S.locked === false ? 'unlock' : 'lock'];
+  $('coTrunk').classList.toggle('open', S.doors.trunk === true);
+  $('coTrunk').firstChild.textContent = S.doors.trunk === true ? '尾箱已开' : '开尾箱';
+  if (prevLocked !== null && S.locked !== null && S.locked !== prevLocked) { flashLights(S.locked ? 2 : 1); pulseRing(S.locked ? 'var(--ok)' : 'var(--warn)'); }
+  prevLocked = S.locked;
+
+  // 车速、挡位
+  $('speed').textContent = sp.v == null ? '--' : Math.round(sp.v);
+  $('speedSrc').textContent = 'KM/H' + (sp.src ? ' · ' + sp.src : '');
+  [...$('gear').children].forEach(e => e.classList.toggle('on', S.gear === e.textContent));
+  if (S.gear !== prevGear) { onGearChange(prevGear, S.gear); prevGear = S.gear; }
+
+  // 数值卡
+  setStat('s-temp', S.temp, 1, v => (v - 15) / 35, v => v >= CFG.warnTemp ? 'bad' : v >= CFG.warnTemp - 7 ? 'warn' : '');
+  setStat('s-hum', S.hum, 0, v => v / 100);
+  setStat('s-volt', S.volt, 1, v => (v - 10) / 5, v => v < CFG.warnVolt ? 'bad' : v < CFG.warnVolt + 0.4 ? 'warn' : '');
+  const tripKm = S.trip != null ? S.trip : (Trip.cur ? Trip.cur.dist / 1000 : null);
+  setStat('s-trip', tripKm, 1, v => Math.min(v / 50, 1));
+  $('b-lights').classList.toggle('active', S.lights === true); $('dk-lights').classList.toggle('active', S.lights === true);
+  $('b-fan').classList.toggle('active', S.fan === true); $('dk-fan').classList.toggle('active', S.fan === true);
+
+  // 底栏温度
+  const dt = $('dkTemp');
+  $('dkTempV').textContent = S.temp == null ? '--' : Math.round(S.temp);
+  dt.classList.toggle('bad', S.temp != null && S.temp >= CFG.warnTemp);
+  dt.classList.toggle('warn', S.temp != null && S.temp >= CFG.warnTemp - 7 && S.temp < CFG.warnTemp);
+
+  // 警告（车图下方 + 车辆页）
+  const ws = computeWarnings(), tri = ICONS.warn;
+  $('warns').innerHTML = ws.slice(0, 2).map(x => '<div class="w ' + (x.lvl === 'bad' ? 'bad' : '') + '"><svg viewBox="0 0 24 24">' + tri + '</svg>' + esc(x.text) + '</div>').join('')
+    + (ws.length > 2 ? '<div class="more">还有 ' + (ws.length - 2) + ' 条，到「车辆」页查看</div>' : '');
+  $('wlist').innerHTML = ws.length ? ws.map(x => '<div class="w ' + (x.lvl === 'bad' ? 'bad' : '') + '"><svg viewBox="0 0 24 24">' + tri + '</svg>' + esc(x.text) + '</div>').join('') : '<div class="ok">一切正常</div>';
+
+  // GPS / 看守小面板
+  renderGpsPill();
+  renderSentry();
+}
+function setStat(id, val, digits, pct, level) {
+  const el = $(id); el.classList.remove('nodata', 'warn', 'bad');
+  el.querySelector('span').textContent = val == null ? '--' : val.toFixed(digits);
+  el.querySelector('.bar i').style.width = val == null ? '0%' : clamp(pct(val), 0, 1) * 100 + '%';
+  if (val == null) el.classList.add('nodata'); else if (level) { const c = level(val); if (c) el.classList.add(c); }
+}
+function renderGpsPill() {
+  const p = $('gpsPill'), t = $('gpsText');
+  p.classList.remove('on', 'bad', 'demo');
+  if (GPSS.perm === 'denied') { p.classList.add('bad'); t.textContent = '无定位权限'; }
+  else if (GPSS.sim) { p.classList.add('demo'); t.textContent = 'GPS 模拟'; }
+  else if (!GPSS.watching) { t.textContent = 'GPS --'; }
+  else if (gpsLost()) { p.classList.add('bad'); t.textContent = 'GPS 丢失'; }
+  else { p.classList.add('on'); t.textContent = 'GPS ±' + Math.round(GPSS.fix.accuracy || 0) + 'm'; }
+}
+function renderSentry() {
+  const sn = S.sentry, tog = $('sentryTog');
+  const hw = sn.armed !== null || sn.pir !== null || sn.vib !== null;
+  tog.classList.toggle('dis', !hw); tog.classList.toggle('on', sn.armed === true);
+  const b = (el, v) => { el.textContent = v === null ? '未接入硬件' : v ? '检测到' : '正常'; };
+  b($('sentryPir'), sn.pir); b($('sentryVib'), sn.vib);
+  $('sentryLog').innerHTML = sn.log && sn.log.length
+    ? sn.log.slice(-30).reverse().map(l => '<div class="it"><div class="m">' + esc(l.type === 'pir' ? '人体靠近' : l.type === 'vib' ? '车身震动' : l.type) + '<small>' + esc(l.t) + '</small></div></div>').join('')
+    : '<div class="empty">还没有记录。接上 ESP32 和传感器后，这里会显示触发时间和类型。</div>';
+}
+
+/* ================= 特效 ================= */
+let _flashT = null;
+function flashLights(n) {
+  clearInterval(_flashT); let i = 0; Car3D.setLamps(false); $('car2d').classList.remove('lamps-on');
+  _flashT = setInterval(() => {
+    const on = !$('car2d').classList.contains('lamps-on');
+    $('car2d').classList.toggle('lamps-on', on); Car3D.setLamps(on);
+    if (++i >= n * 2) { clearInterval(_flashT); $('car2d').classList.remove('lamps-on'); Car3D.setLamps(false); }
+  }, 240);
+}
+function pulseRing(color) {
+  const r = document.createElement('div'); r.className = 'ring'; r.style.setProperty('--c', color || 'var(--accent)');
+  $('stage3d').appendChild(r); setTimeout(() => r.remove(), 1400);
+}
+
+/* ================= 数据入口 ================= */
+function setData(obj) {
+  if (!obj || typeof obj !== 'object') return;
+  for (const k in obj) {
+    if (k === 'doors' && obj.doors) Object.assign(S.doors, obj.doors);
+    else if (k === 'sentry' && obj.sentry) Object.assign(S.sentry, obj.sentry);
+    else if (k in S) S[k] = obj[k];
+  }
+  ESP.lastMsg = Date.now();
+  render();
+}
+window.setData = setData;
+
+/* ================= 指令出口 ================= */
+function sendCommand(cmd, extra) {
+  if (ws && ws.readyState === 1) { ws.send(JSON.stringify(Object.assign({ cmd }, extra || {}))); return true; }
+  if (CFG.demo) { demoCommand(cmd, extra); return true; }
+  toast('ESP32 未连接，指令没有发出'); return false;
+}
+function demoCommand(cmd, extra) {
+  if (cmd === 'lock') { S.locked = true; toast('已上锁（演示）'); }
+  else if (cmd === 'unlock') { S.locked = false; toast('已开锁（演示）'); }
+  else if (cmd === 'lights') S.lights = !S.lights;
+  else if (cmd === 'fan') S.fan = !S.fan;
+  else if (cmd === 'trunk') S.doors.trunk = !S.doors.trunk;
+  else if (cmd === 'beep') { flashLights(3); toast('嘟嘟（演示）'); }
+  else if (cmd === 'sentry') { S.sentry.armed = !!(extra && extra.on); toast(S.sentry.armed ? '看守模式已开启（演示）' : '看守模式已关闭（演示）'); }
+  render();
+}
+
+/* ================= WebSocket ================= */
+let ws = null, wsRetry = null, wsWatch = null;
+function connectWS() {
+  if (CFG.demo) return;
+  clearTimeout(wsRetry);
+  try { ws = new WebSocket(CFG.wsUrl); } catch (e) { return scheduleRetry(); }
+  const mine = ws;
+  ws.onopen = () => {
+    ESP.connected = true; setConn('on', '已连接 ESP32');
+    if (CFG.token) { try { mine.send(JSON.stringify({ auth: CFG.token })); } catch (e) {} }
+    render();
+  };
+  ws.onmessage = e => { try { setData(JSON.parse(e.data)); } catch (_) {} };
+  ws.onclose = () => { if (ws !== mine) return; ESP.connected = false; setConn('', '未连接'); render(); scheduleRetry(); };
+  ws.onerror = () => { try { mine.close(); } catch (e) {} };
+}
+function scheduleRetry() { if (!CFG.demo) { clearTimeout(wsRetry); wsRetry = setTimeout(connectWS, 3000); } }
+function setConn(cls, text) { $('conn').className = 'pill ' + cls; $('connText').textContent = text; }
+
+/* ================= 演示数据 ================= */
+let demoTimer = null;
+function startDemo() {
+  S.doors = { fl: false, fr: false, rl: false, rr: false, trunk: false };
+  S.locked = false; S.gear = 'P'; S.speed = 0; S.lights = false; S.fan = false; S.trip = 0;
+  S.sentry = { armed: null, pir: null, vib: null, log: [] };
+  ESP.connected = false;
+  let t = 0;
+  demoTimer = setInterval(() => {
+    t++;
+    S.temp = 31 + Math.sin(t / 8) * 2; S.hum = 58 + Math.sin(t / 11) * 6; S.volt = 12.6 + Math.sin(t / 6) * 0.3;
+    if (S.gear === 'D' || S.gear === 'R') { S.speed = 45 + Math.sin(t / 5) * 25; S.trip += S.speed / 3600; } else S.speed = 0;
+    render();
+  }, 1000);
+  render();
+}
+function applyMode() {
+  clearInterval(demoTimer); clearTimeout(wsRetry);
+  if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
+  ESP.connected = false;
+  Object.keys(S.doors).forEach(k => S.doors[k] = null);
+  Object.assign(S, { locked: null, temp: null, hum: null, volt: null, speed: null, gear: null, trip: null, lights: null, fan: null });
+  S.sentry = { armed: null, pir: null, vib: null, log: [] };
+  prevLocked = null; prevDoors = {};
+  GPSS.sim = false;
+  if (CFG.demo) { setConn('demo', '演示模式'); startDemo(); }
+  else { setConn('', '连接中…'); render(); connectWS(); }
+  if (typeof GPS !== 'undefined') GPS.refreshMode();
+}
+
+/* ================= 音乐 ================= */
+function setMedia(m) {
+  m = m || {};
+  MEDIA.title = m.title || ''; MEDIA.artist = m.artist || ''; MEDIA.playing = !!m.playing;
+  MEDIA.position = +m.position || 0; MEDIA.duration = +m.duration || 0; MEDIA.has = !!(m.title || m.artist);
+  renderMedia();
+}
+window.setMedia = setMedia;
+function renderMedia() {
+  $('media').classList.toggle('idle', !MEDIA.has);
+  $('mTitle').textContent = MEDIA.has ? (MEDIA.title || '未知曲目') : '没有正在播放';
+  const nb = BRIDGE(); let idle = '需要安装 APK 才能读取播放状态';
+  if (nb) { let ok = true; try { if (nb.hasNotificationAccess) ok = nb.hasNotificationAccess(); } catch (e) {} idle = ok ? '打开音乐 app 开始播放' : '到 设置 → 关于 授权「读取正在播放」'; }
+  $('mArtist').textContent = MEDIA.has ? (MEDIA.artist || '未知歌手') : idle;
+  $('mPlay').firstElementChild.innerHTML = ICONS[MEDIA.playing ? 'pause' : 'play'];
+  $('mProg').style.width = MEDIA.duration > 0 ? clamp(MEDIA.position / MEDIA.duration, 0, 1) * 100 + '%' : '0%';
+}
+function mediaCmd(c) {
+  const b = BRIDGE();
+  if (c === 'toggle') c = MEDIA.playing ? 'pause' : 'play';
+  if (b && b.mediaCommand) { try { b.mediaCommand(c); } catch (e) {} } else toast('需要 APK 桥接才能控制音乐');
+}
+setInterval(() => { if (MEDIA.playing && MEDIA.duration > 0) { MEDIA.position = Math.min(MEDIA.duration, MEDIA.position + 1); renderMedia(); } }, 1000);
+
+/* ================= 音量 ================= */
+let volume = store.get('volume', 50), preMute = 0, _volT = null;
+function volShow() {
+  $('volTxt').textContent = volume; $('volFill').style.width = volume + '%';
+  $('volBub').classList.add('show'); clearTimeout(_volT); _volT = setTimeout(() => $('volBub').classList.remove('show'), 1500);
+  $('volSvg').innerHTML = ICONS[volume === 0 ? 'mute' : 'speaker'];
+}
+function setVol(v, quiet) {
+  volume = clamp(Math.round(v), 0, 100); store.set('volume', volume);
+  const b = BRIDGE();
+  if (b && b.setVolume) { try { b.setVolume(volume); } catch (e) {} } else if (!quiet && !window._volWarned) { window._volWarned = true; toast('音量调节需要 APK 桥接（现在只是界面演示）'); }
+  volShow();
+}
+function volInit() {
+  const b = BRIDGE();
+  if (b && b.getVolume) { try { const v = +b.getVolume(); if (isFinite(v)) volume = clamp(Math.round(v), 0, 100); } catch (e) {} }
+  $('volSvg').innerHTML = ICONS.speaker;
+}
+
+/* =====================================================================
+   内置地图引擎（不依赖 Leaflet / 任何库，直接拉 XYZ 瓦片）
+   · 拖动、双指缩放、滚轮缩放、旋转（车头朝上）
+   · 标记（我的位置 / 目的地）、路线折线、行程轨迹
+   对外：MapView.setCenter / follow / setMe / setRoute / setTrail / fitRoute ...
+   ===================================================================== */
+const MapView = (function () {
+  const root = $('tm');
+  const TS = 256;
+  const view = { lat: 3.139, lng: 101.6869, z: 15, rot: 0 };       // 默认吉隆坡，等到 GPS 定位后会跳过去
+  const st = { follow: true, headingUp: true, me: null, meHdg: 0, dest: null, route: null, trail: null, w: 0, h: 0, hasFix: false, userMoved: 0 };
+
+  const rot = document.createElement('div'); rot.className = 'tm-rot'; root.appendChild(rot);
+  const tilesEl = document.createElement('div'); tilesEl.className = 'tm-tiles'; rot.appendChild(tilesEl);
+  const NS = 'http://www.w3.org/2000/svg';
+  const vec = document.createElementNS(NS, 'svg'); vec.setAttribute('class', 'tm-vec'); rot.appendChild(vec);
+  const trailPath = document.createElementNS(NS, 'path'), routeCase = document.createElementNS(NS, 'path'), routePath = document.createElementNS(NS, 'path');
+  trailPath.setAttribute('fill', 'none'); trailPath.setAttribute('stroke', '#ffb020'); trailPath.setAttribute('stroke-width', '4'); trailPath.setAttribute('stroke-linecap', 'round'); trailPath.setAttribute('stroke-linejoin', 'round'); trailPath.setAttribute('opacity', '.9');
+  routeCase.setAttribute('fill', 'none'); routeCase.setAttribute('stroke', 'rgba(0,0,0,.45)'); routeCase.setAttribute('stroke-width', '11'); routeCase.setAttribute('stroke-linecap', 'round'); routeCase.setAttribute('stroke-linejoin', 'round');
+  routePath.setAttribute('fill', 'none'); routePath.setAttribute('stroke', '#3b9bff'); routePath.setAttribute('stroke-width', '7'); routePath.setAttribute('stroke-linecap', 'round'); routePath.setAttribute('stroke-linejoin', 'round');
+  vec.appendChild(trailPath); vec.appendChild(routeCase); vec.appendChild(routePath);
+  const marks = document.createElement('div'); marks.className = 'tm-marks'; rot.appendChild(marks);
+
+  const meEl = document.createElement('div'); meEl.className = 'tm-mk me-mk';
+  meEl.innerHTML = '<div class="pulse"></div><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="9" fill="#2b86ff" stroke="#fff" stroke-width="3"/><path d="M20 3 L27 15 L20 12 L13 15 Z" fill="#fff" stroke="#2b86ff" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  const destEl = document.createElement('div'); destEl.className = 'tm-mk dest-mk';
+  destEl.innerHTML = '<svg viewBox="0 0 36 48"><path d="M18 46 C18 46 3 28 3 17 a15 15 0 0 1 30 0 C33 28 18 46 18 46z" fill="#ff4d4f" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="17" r="5.5" fill="#fff"/></svg>';
+  meEl.style.display = destEl.style.display = 'none'; marks.appendChild(destEl); marks.appendChild(meEl);
+
+  /* ---------- 坐标换算 ---------- */
+  const worldPx = (lat, lng, z) => {
+    const s = TS * Math.pow(2, z), sin = Math.sin(clamp(lat, -85.05, 85.05) * D2R);
+    return [(lng + 180) / 360 * s, (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * s];
+  };
+  const unproject = (x, y, z) => {
+    const s = TS * Math.pow(2, z), n = Math.PI - 2 * Math.PI * y / s;
+    return [Math.atan(Math.sinh(n)) / D2R, x / s * 360 - 180];
+  };
+  const maxZ = () => 19, minZ = () => 3;
+
+  /* ---------- 瓦片源 ---------- */
+  const tileCache = new Map();
+  function tileSource() {
+    const dark = document.documentElement.dataset.theme !== 'light';
+    const r = (window.devicePixelRatio || 1) > 1.4 ? '@2x' : '';
+    const p = CFG.mapProvider;
+    if (p === 'osm') return { id: 'osm', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '© OpenStreetMap 贡献者', filter: dark ? 'invert(.92) hue-rotate(180deg) saturate(.5) brightness(.9)' : '' , maxNative: 19 };
+    if (p === 'custom' && CFG.customTiles) return { id: 'custom', url: CFG.customTiles, attr: '自定义地图源', filter: '', maxNative: 19 };
+    return { id: 'carto' + (dark ? 'd' : 'l'), url: 'https://{s}.basemaps.cartocdn.com/' + (dark ? 'dark_all' : 'light_all') + '/{z}/{x}/{y}' + r + '.png', attr: '© OpenStreetMap 贡献者 © CARTO', filter: '', maxNative: 19 };
+  }
+  function tileUrl(src, x, y, z) {
+    const s = 'abcd'[(x + y) & 3];
+    return src.url.replace('{s}', s).replace('{z}', z).replace('{x}', x).replace('{y}', y).replace('{r}', '');
+  }
+
+  /* ---------- 绘制 ---------- */
+  let raf = 0;
+  function schedule() { if (!raf) raf = requestAnimationFrame(draw); }
+  function size() {
+    const r = root.getBoundingClientRect(); st.w = r.width; st.h = r.height;
+  }
+  const lineCoords = (pts, cxw, cyw, z, maxPts) => {
+    if (!pts || !pts.length) return '';
+    const step = Math.max(1, Math.floor(pts.length / (maxPts || 2500)));
+    let d = '';
+    for (let i = 0; i < pts.length; i += step) {
+      const w = worldPx(pts[i][0], pts[i][1], z);
+      d += (i === 0 ? 'M' : 'L') + (w[0] - cxw).toFixed(1) + ' ' + (w[1] - cyw).toFixed(1);
+    }
+    if ((pts.length - 1) % step) { const w = worldPx(pts[pts.length - 1][0], pts[pts.length - 1][1], z); d += 'L' + (w[0] - cxw).toFixed(1) + ' ' + (w[1] - cyw).toFixed(1); }
+    return d;
+  };
+  let lastSrcId = '';
+  function draw() {
+    raf = 0;
+    if (!st.w || !st.h) { size(); if (!st.w) return; }
+    const src = tileSource();
+    if (src.id !== lastSrcId) { lastSrcId = src.id; tilesEl.innerHTML = ''; tileCache.clear(); $('attr').textContent = src.attr; root.style.background = ''; }
+    tilesEl.style.filter = src.filter || '';
+    const z = clamp(view.z, minZ(), maxZ());
+    rot.style.transform = 'translate(-50%,-50%) rotate(' + (-view.rot).toFixed(2) + 'deg)';
+    const [cx, cy] = worldPx(view.lat, view.lng, z);
+    // 瓦片
+    const zi = clamp(Math.round(z), 0, src.maxNative), f = Math.pow(2, z - zi);
+    const [cxi, cyi] = worldPx(view.lat, view.lng, zi);
+    const rad = Math.hypot(st.w, st.h) / 2 / f + TS;
+    const x0 = Math.floor((cxi - rad) / TS), x1 = Math.floor((cxi + rad) / TS), y0 = Math.max(0, Math.floor((cyi - rad) / TS)), y1 = Math.min(Math.pow(2, zi) - 1, Math.floor((cyi + rad) / TS));
+    const n = Math.pow(2, zi), want = new Set();
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      const wx = ((tx % n) + n) % n, key = zi + '/' + wx + '/' + ty;
+      const id = zi + '/' + tx + '/' + ty; want.add(id);
+      let im = tileCache.get(id);
+      if (!im) {
+        im = document.createElement('img'); im.draggable = false; im.alt = '';
+        im.onload = () => im.classList.add('ok'); im.onerror = () => { im.dataset.fail = '1'; };
+        im.src = tileUrl(src, wx, ty, zi); tilesEl.appendChild(im); tileCache.set(id, im);
+      }
+      im.style.left = ((tx * TS - cxi) * f).toFixed(2) + 'px'; im.style.top = ((ty * TS - cyi) * f).toFixed(2) + 'px';
+      im.style.width = im.style.height = (TS * f + 0.6).toFixed(2) + 'px';
+    }
+    if (tileCache.size > 220) {
+      for (const [id, im] of tileCache) { if (!want.has(id)) { im.remove(); tileCache.delete(id); } if (tileCache.size <= 160) break; }
+    }
+    // 矢量 / 标记
+    routePath.setAttribute('d', lineCoords(st.route, cx, cy, z)); routeCase.setAttribute('d', routePath.getAttribute('d'));
+    trailPath.setAttribute('d', lineCoords(st.trail, cx, cy, z, 1800));
+    const place = (el, ll) => { const w = worldPx(ll[0], ll[1], z); el.style.transform = 'translate(' + (w[0] - cx).toFixed(1) + 'px,' + (w[1] - cy).toFixed(1) + 'px)'; el.style.display = ''; };
+    if (st.me) { place(meEl, st.me); meEl.querySelector('svg').style.transform = 'rotate(' + (st.meHdg - (st.headingUp ? 0 : 0) + view.rot).toFixed(1) + 'deg)'; } else meEl.style.display = 'none';
+    if (st.dest) place(destEl, st.dest); else destEl.style.display = 'none';
+    destEl.firstChild.style.transform = 'rotate(' + view.rot.toFixed(1) + 'deg)';
+    destEl.firstChild.style.transformOrigin = '50% 100%';
+    updateButtons();
+  }
+  function updateButtons() {
+    $('locBtn').classList.toggle('act', st.follow);
+    $('hdgBtn').classList.toggle('act', st.headingUp);
+  }
+
+  /* ---------- 操作 ---------- */
+  function setView(lat, lng, z, r) {
+    if (lat != null) { view.lat = clamp(lat, -84, 84); view.lng = ((lng + 540) % 360) - 180; }
+    if (z != null) view.z = clamp(z, minZ(), maxZ());
+    if (r != null) view.rot = ((r % 360) + 360) % 360;
+    schedule();
+  }
+  function panBy(dx, dy) {                              // dx,dy 屏幕像素；要先按旋转反推
+    const a = view.rot * D2R, c = Math.cos(a), s = Math.sin(a);
+    const rx = dx * c - dy * s, ry = dx * s + dy * c;
+    const [cx, cy] = worldPx(view.lat, view.lng, view.z);
+    const ll = unproject(cx - rx, cy - ry, view.z);
+    setView(ll[0], ll[1]);
+  }
+  function zoomAt(dz, px, py) {                         // 以屏幕点缩放
+    const oz = view.z, nz = clamp(oz + dz, minZ(), maxZ());
+    if (nz === oz) return;
+    if (px == null) { view.z = nz; schedule(); return; }
+    const a = view.rot * D2R, c = Math.cos(a), s = Math.sin(a);
+    const ox = px - st.w / 2, oy = py - st.h / 2, rx = ox * c - oy * s, ry = ox * s + oy * c;
+    const [cx, cy] = worldPx(view.lat, view.lng, oz);
+    const pt = unproject(cx + rx, cy + ry, oz);          // 手指下的经纬度
+    view.z = nz;
+    const [px2, py2] = worldPx(pt[0], pt[1], nz);
+    const ll = unproject(px2 - rx, py2 - ry, nz);
+    view.lat = ll[0]; view.lng = ll[1]; schedule();
+  }
+
+  /* ---------- 手势 ---------- */
+  const ptrs = new Map(); let g = null;
+  root.addEventListener('pointerdown', e => {
+    if (e.target.closest('.mo')) return;
+    root.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    g = { moved: 0, d0: ptrs.size === 2 ? pdist() : 0, z0: view.z };
+  });
+  root.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    if (ptrs.size === 1) { g.moved += Math.abs(dx) + Math.abs(dy); if (g.moved > 4) { panBy(dx, dy); userMoved(); } }
+    else if (ptrs.size === 2) {
+      const d = pdist(); if (!g.d0) { g.d0 = d; g.z0 = view.z; }
+      const mid = pmid(), r = root.getBoundingClientRect();
+      const target = g.z0 + Math.log2(d / g.d0);
+      zoomAt(target - view.z, mid[0] - r.left, mid[1] - r.top); userMoved();
+    }
+  });
+  const up = e => { ptrs.delete(e.pointerId); g = ptrs.size ? { moved: 99, d0: 0, z0: view.z } : null; };
+  root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up);
+  root.addEventListener('wheel', e => { e.preventDefault(); const r = root.getBoundingClientRect(); zoomAt(-e.deltaY * 0.0015, e.clientX - r.left, e.clientY - r.top); userMoved(); }, { passive: false });
+  const pdist = () => { const a = [...ptrs.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1; };
+  const pmid = () => { const a = [...ptrs.values()]; return [(a[0].x + a[1].x) / 2, (a[0].y + a[1].y) / 2]; };
+  function userMoved() { if (st.follow) { st.follow = false; updateButtons(); } st.userMoved = Date.now(); }
+
+  new ResizeObserver(() => { size(); schedule(); }).observe(root);
+
+  /* ---------- API ---------- */
+  const api = {
+    view, state: st, worldPx, unproject,
+    resize() { size(); schedule(); },
+    redraw() { lastSrcId = ''; schedule(); },
+    zoom(d) { zoomAt(d); },
+    setMe(ll, hdg, speedKmh) {
+      st.me = ll; if (hdg != null && isFinite(hdg)) st.meHdg = hdg; st.hasFix = true;
+      if (st.follow) {
+        let r = view.rot;
+        if (st.headingUp && (speedKmh == null || speedKmh > 4) && hdg != null && isFinite(hdg)) { const d = ((hdg - view.rot + 540) % 360) - 180; r = view.rot + d * 0.5; }
+        else if (!st.headingUp) r = 0;
+        setView(ll[0], ll[1], null, r);
+      } else schedule();
+    },
+    follow(on) {
+      st.follow = on;
+      if (on && st.me) { setView(st.me[0], st.me[1], Math.max(view.z, 16), st.headingUp ? view.rot : 0); }
+      updateButtons();
+    },
+    setHeadingUp(on) { st.headingUp = on; if (!on) setView(null, null, null, 0); else if (st.follow) setView(null, null, null, st.meHdg); updateButtons(); schedule(); },
+    toggleHeadingUp() { api.setHeadingUp(!st.headingUp); CFG.headingUp = st.headingUp; saveCfg(); return st.headingUp; },
+    setDest(ll) { st.dest = ll; schedule(); },
+    setRoute(pts) { st.route = pts; schedule(); },
+    setTrail(pts) { st.trail = pts; schedule(); },
+    fit(pts, pad) {
+      if (!pts || !pts.length) return;
+      size(); let a = 90, b = -90, c = 180, d = -180;
+      pts.forEach(p => { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); });
+      const mlat = (a + b) / 2, mlng = (c + d) / 2, pd = pad || 90;
+      let z = maxZ();
+      for (; z > minZ(); z -= 0.25) {
+        const p0 = worldPx(b, c, z), p1 = worldPx(a, d, z);
+        if (Math.abs(p1[0] - p0[0]) < st.w - pd * 2 && Math.abs(p1[1] - p0[1]) < st.h - pd * 2) break;
+      }
+      st.follow = false; setView(mlat, mlng, Math.min(z, 17), 0); updateButtons();
+    }
+  };
+  return api;
+})();
+
+/* 地图按钮 */
+$('zIn').addEventListener('click', () => MapView.zoom(1));
+$('zOut').addEventListener('click', () => MapView.zoom(-1));
+$('locBtn').addEventListener('click', () => { if (!MapView.state.me) { toast('还没有定位'); return; } MapView.follow(true); });
+$('hdgBtn').addEventListener('click', () => { const on = MapView.toggleHeadingUp(); toast(on ? '车头朝上' : '北向朝上'); });
+
+/* =====================================================================
+   GPS 定位 + 行程统计 + 轨迹记录
+   ===================================================================== */
+const GPS = (function () {
+  let wid = null, simT = null, simI = 0, simPos = [3.1578, 101.7117];
+  const listeners = [];
+  const SIM_LOOP = [[3.1578, 101.7117], [3.1590, 101.7160], [3.1560, 101.7200], [3.1520, 101.7180], [3.1510, 101.7130], [3.1545, 101.7100], [3.1578, 101.7117]];
+
+  function onFix(pos) {
+    const c = pos.coords;
+    GPSS.fix = { lat: c.latitude, lng: c.longitude, accuracy: c.accuracy, speed: c.speed, heading: c.heading, ts: pos.timestamp };
+    GPSS.lastFix = Date.now(); GPSS.err = null; GPSS.perm = 'granted'; GPSS.sim = false;
+    listeners.forEach(fn => fn(GPSS.fix));
+    $('noGps').classList.remove('show');
+    render();
+  }
+  function onErr(e) {
+    GPSS.err = e;
+    if (e && e.code === 1) { GPSS.perm = 'denied'; $('noGps').textContent = '没有定位权限，请在系统里允许定位'; $('noGps').classList.add('show'); }
+    else if (!GPSS.fix) { $('noGps').textContent = '正在获取定位…'; $('noGps').classList.add('show'); }
+    render();
+  }
+  function start() {
+    if (wid != null || !('geolocation' in navigator)) { if (!('geolocation' in navigator)) { GPSS.err = { code: -1 }; GPS.refreshMode(); } return; }
+    GPSS.watching = true;
+    try { wid = navigator.geolocation.watchPosition(onFix, onErr, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); } catch (e) { onErr(e); }
+    $('noGps').textContent = '正在获取定位…'; $('noGps').classList.add('show');
+    try { navigator.permissions && navigator.permissions.query({ name: 'geolocation' }).then(p => { GPSS.perm = p.state === 'prompt' ? 'unknown' : p.state; p.onchange = () => { GPSS.perm = p.state; render(); }; render(); }).catch(() => {}); } catch (e) {}
+  }
+  /* 演示模式下如果真的没有 GPS，就用一条假路线跑起来，方便预览地图和导航 */
+  function refreshMode() {
+    clearInterval(simT);
+    if (CFG.demo && (!('geolocation' in navigator) || GPSS.err || !GPSS.fix)) {
+      setTimeout(() => {
+        if (!CFG.demo || (GPSS.fix && Date.now() - GPSS.lastFix < 5000)) return;
+        GPSS.sim = true; $('noGps').classList.remove('show');
+        simI = 0; simPos = SIM_LOOP[0].slice();
+        simT = setInterval(simStep, 1000); simStep();
+      }, 2500);
+    } else { GPSS.sim = false; }
+  }
+  function simStep() {
+    if (!GPSS.sim) { clearInterval(simT); return; }
+    const v = S.gear === 'D' ? Math.max(20, S.speed || 40) : 0;                      // 挂 D 挡才会动
+    let hdg = GPSS.fix ? GPSS.fix.heading : 0;
+    if (v > 0) {
+      let step = v / 3.6;
+      while (step > 0) {
+        const tgt = SIM_LOOP[(simI + 1) % SIM_LOOP.length], d = haversine(simPos, tgt);
+        hdg = bearing(simPos, tgt);
+        if (d <= step) { simPos = tgt.slice(); simI = (simI + 1) % SIM_LOOP.length; step -= d; }
+        else { const t = step / d; simPos = [simPos[0] + (tgt[0] - simPos[0]) * t, simPos[1] + (tgt[1] - simPos[1]) * t]; step = 0; }
+      }
+    }
+    GPSS.fix = { lat: simPos[0], lng: simPos[1], accuracy: 5, speed: v / 3.6, heading: hdg || 0, ts: Date.now() };
+    GPSS.lastFix = Date.now();
+    listeners.forEach(fn => fn(GPSS.fix));
+    render();
+  }
+  return { start, refreshMode, onFix: fn => listeners.push(fn) };
+})();
+
+/* ================= 行程 ================= */
+const Trip = {
+  cur: null, hist: store.get('tripHist', []), last: null, recording: store.get('trackOn', true), showing: false,
+  fresh() { return { start: Date.now(), dist: 0, moveMs: 0, max: 0, pts: [] }; },
+  load() { const t = store.get('trip', null); this.cur = t && t.start ? t : this.fresh(); },
+  save() { store.set('trip', this.cur); },
+  update(f) {
+    if (!this.cur) this.load();
+    const c = this.cur, now = f.ts || Date.now();
+    if (f.accuracy != null && f.accuracy > 40) return;
+    const ll = [f.lat, f.lng];
+    let sp = f.speed != null && isFinite(f.speed) ? f.speed * 3.6 : null;
+    if (this.last) {
+      const d = haversine(this.last.ll, ll), dt = (now - this.last.ts) / 1000;
+      if (sp == null && dt > 0) sp = d / dt * 3.6;
+      if (dt > 0 && dt < 60 && sp != null && sp > 3 && d < 500 && d / dt < 70) {            // 超过 250km/h 的跳点丢掉
+        c.dist += d; c.moveMs += dt * 1000; c.max = Math.max(c.max, sp);
+      }
+      const lp = c.pts.length ? c.pts[c.pts.length - 1] : null;
+      if (this.recording && (!lp || haversine(lp, ll) >= 15) && (sp == null || sp > 3)) { c.pts.push([+ll[0].toFixed(6), +ll[1].toFixed(6)]); if (c.pts.length > 6000) c.pts.splice(0, 1000); }
+    }
+    this.last = { ll, ts: now };
+    if (!this._sv || now - this._sv > 10000) { this._sv = now; this.save(); }
+    if (this.showing) MapView.setTrail(c.pts);
+    this.renderStats();
+  },
+  renderStats() {
+    const c = this.cur || this.fresh();
+    $('t-dist').textContent = (c.dist / 1000).toFixed(1);
+    const m = Math.round(c.moveMs / 60000); $('t-time').textContent = Math.floor(m / 60) + ':' + pad2(m % 60);
+    const avg = c.moveMs > 5000 ? c.dist / (c.moveMs / 1000) * 3.6 : null;
+    $('t-avg').textContent = avg == null ? '--' : Math.round(avg);
+    $('t-max').textContent = c.max > 0 ? Math.round(c.max) : '--';
+    $('hist').innerHTML = this.hist.length ? this.hist.slice().reverse().map(h => {
+      const d = new Date(h.start), mm = Math.round(h.moveMs / 60000);
+      return '<div class="it"><div class="m">' + esc((d.getMonth() + 1) + '月' + d.getDate() + '日 ' + fmtClock(d)) + '<small>' + (h.dist / 1000).toFixed(1) + ' 公里 · ' + Math.floor(mm / 60) + ':' + pad2(mm % 60) + ' · 最高 ' + Math.round(h.max) + ' km/h</small></div></div>';
+    }).join('') : '<div class="empty">还没有保存的行程</div>';
+  }
+};
+Trip.load();
+GPS.onFix(f => Trip.update(f));
+
+/* =====================================================================
+   导航：Nominatim 搜索 → OSRM 路线 → 逐向指引
+   · Nominatim 规则：每秒最多 1 次请求，不做边打边搜，必须带识别来源（APK 里用自带 User-Agent）
+   · OSRM 公共演示服务器仅适合个人轻量使用；以后量大或想稳定，换成自己的 OSRM / Valhalla
+   ===================================================================== */
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
+const Nav = {
+  state: 'idle',                 // idle | preview | active
+  dest: null, route: null, steps: [], cum: [], stepStart: [], progress: 0, off: 0, lastReroute: 0, spoken: {}, lastSearch: 0, pending: null,
+
+  /* ---------- 搜索 ---------- */
+  async search(q) {
+    q = (q || '').trim(); if (!q) return;
+    const box = $('results'); box.classList.add('show'); box.innerHTML = '<div class="msg">搜索中…</div>';
+    const wait = 1100 - (Date.now() - this.lastSearch);
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    this.lastSearch = Date.now();
+    let url = NOMINATIM + '?format=jsonv2&limit=7&addressdetails=0&accept-language=zh-CN,en&q=' + encodeURIComponent(q);
+    const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] });
+    if (f) url += '&viewbox=' + [f.lng - 1, f.lat + 1, f.lng + 1, f.lat - 1].join(',');
+    try {
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+      const r = await fetch(url, { signal: ctl.signal, headers: { 'Accept': 'application/json' } }); clearTimeout(to);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const arr = await r.json();
+      if (!arr.length) { box.innerHTML = '<div class="msg">找不到「' + esc(q) + '」，试试换个写法或加上城市名</div>'; return; }
+      this.lastResults = arr.map(p => ({ name: (p.name || p.display_name.split(',')[0]), sub: p.display_name, ll: [+p.lat, +p.lon] }));
+      box.innerHTML = this.lastResults.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + esc(p.name) + '</b><span>' + esc(p.sub) + '</span></div>').join('');
+    } catch (e) {
+      box.innerHTML = '<div class="msg">搜索失败：' + (navigator.onLine === false ? '没有网络，检查手机热点' : '网络或服务器不可用，稍后再试') + '</div>';
+    }
+  },
+  pick(i) {
+    const p = this.lastResults && this.lastResults[i]; if (!p) return;
+    $('results').classList.remove('show'); $('q').blur();
+    this.preview(p.name, p.ll);
+  },
+
+  /* ---------- 路线 ---------- */
+  async preview(name, ll) {
+    const f = GPSS.fix; if (!f) { toast('还没有定位，无法规划路线'); return; }
+    this.dest = { name, ll }; this.setState('preview');
+    $('rpName').textContent = name; $('rpSum').textContent = '正在规划路线…'; $('rpGo').classList.add('dis');
+    MapView.setDest(ll); MapView.setRoute(null);
+    try {
+      const url = OSRM + f.lng + ',' + f.lat + ';' + ll[1] + ',' + ll[0] + '?overview=full&geometries=geojson&steps=true';
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+      const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
+      const j = await r.json();
+      if (j.code !== 'Ok' || !j.routes || !j.routes.length) throw new Error(j.message || j.code);
+      this.setRoute(j.routes[0]);
+      $('rpSum').textContent = fmtDist(this.total) + ' · ' + fmtDur(j.routes[0].duration) + ' · 预计 ' + fmtClock(new Date(Date.now() + j.routes[0].duration * 1000)) + ' 到达';
+      $('rpGo').classList.remove('dis');
+      MapView.fit(this.pts.concat([[f.lat, f.lng]]), 110);
+    } catch (e) {
+      $('rpSum').textContent = '规划失败：' + (navigator.onLine === false ? '没有网络' : '服务器不可用或找不到可行驶路线');
+    }
+  },
+  setRoute(rt) {
+    this.pts = rt.geometry.coordinates.map(c => [c[1], c[0]]);
+    this.route = rt; this.duration = rt.duration;
+    this.cum = [0];
+    for (let i = 1; i < this.pts.length; i++) this.cum.push(this.cum[i - 1] + haversine(this.pts[i - 1], this.pts[i]));
+    this.total = this.cum[this.cum.length - 1] || rt.distance;
+    // 每一步的起点在路线折线上的位置：按 step 几何顺序累加
+    this.steps = []; this.stepStart = []; let acc = 0;
+    (rt.legs || []).forEach(leg => leg.steps.forEach(s => {
+      this.stepStart.push(acc); this.steps.push(s);
+      const g = s.geometry && s.geometry.coordinates || [];
+      for (let i = 1; i < g.length; i++) acc += haversine([g[i - 1][1], g[i - 1][0]], [g[i][1], g[i][0]]);
+    }));
+    this.progress = 0; this.off = 0; this.spoken = {};
+    MapView.setRoute(this.pts);
+  },
+  start() {
+    if (!this.route) return;
+    this.setState('active'); MapView.follow(true); MapView.setHeadingUp(CFG.headingUp);
+    if (document.body.dataset.page === 'map') Pages.go('home');                                 // 开始导航回主页，和 Tesla 一样
+    this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
+  },
+  end(quiet) {
+    this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = [];
+    MapView.setDest(null); MapView.setRoute(null);
+    if (!quiet) toast('已结束导航');
+  },
+  setState(s) { this.state = s; document.body.dataset.nav = s === 'idle' ? '' : s === 'active' ? 'on' : 'preview'; },
+
+  /* ---------- 逐向指引 ---------- */
+  update() {
+    if (this.state !== 'active' || !this.pts || !GPSS.fix) return;
+    const here = [GPSS.fix.lat, GPSS.fix.lng];
+    // 找最近的折线点（只在当前进度附近往前找，避免折返路线误判）
+    let bi = this.progress, bd = 1e12;
+    const from = Math.max(0, this.progress - 5), to = Math.min(this.pts.length - 1, this.progress + 400);
+    for (let i = from; i <= to; i++) { const d = haversine(here, this.pts[i]); if (d < bd) { bd = d; bi = i; } }
+    if (bd > 120 && to < this.pts.length - 1) { for (let i = 0; i < this.pts.length; i++) { const d = haversine(here, this.pts[i]); if (d < bd) { bd = d; bi = i; } } }
+    this.progress = bi;
+    const done = this.cum[bi], remain = Math.max(0, this.total - done);
+    // 偏离路线 → 重新规划
+    this.off = bd > 60 ? this.off + 1 : 0;
+    if (this.off >= 3 && Date.now() - this.lastReroute > 15000) {
+      this.lastReroute = Date.now(); this.off = 0; toast('偏离路线，重新规划…'); this.reroute(); return;
+    }
+    if (remain < 30) { this.say('已到达目的地'); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
+    // 当前处于哪一步，下一步动作在哪
+    let si = 0; for (let i = 0; i < this.stepStart.length; i++) if (this.stepStart[i] <= done + 1) si = i;
+    const next = this.steps[si + 1] || this.steps[si];
+    const distTo = Math.max(0, (this.stepStart[si + 1] != null ? this.stepStart[si + 1] : this.total) - done);
+    const m = next.maneuver || {};
+    $('turnIc').innerHTML = this.arrow(m.type, m.modifier);
+    $('turnD').textContent = fmtDist(distTo);
+    $('turnR').textContent = this.text(m.type, m.modifier) + (next.name ? ' · ' + next.name : '');
+    // ETA
+    const spd = GPSS.fix.speed != null && GPSS.fix.speed > 3 ? GPSS.fix.speed : null;
+    const eta = (this.duration || 0) * (remain / (this.total || 1));
+    $('etaT').textContent = fmtClock(new Date(Date.now() + eta * 1000));
+    $('etaS').textContent = fmtDist(remain) + ' · ' + fmtDur(eta);
+    // 语音：500m / 150m / 即将
+    const key = si + '|' + (distTo < 120 ? 'n' : distTo < 400 ? 'm' : 'f');
+    if (!this.spoken[key] && m.type !== 'depart') {
+      this.spoken[key] = 1;
+      if (distTo < 120) this.say(this.text(m.type, m.modifier) + (next.name ? '，进入 ' + next.name : ''));
+      else if (distTo < 400) this.say(fmtDist(distTo) + '后' + this.text(m.type, m.modifier));
+    }
+  },
+  async reroute() {
+    const f = GPSS.fix, ll = this.dest.ll;
+    try {
+      const r = await fetch(OSRM + f.lng + ',' + f.lat + ';' + ll[1] + ',' + ll[0] + '?overview=full&geometries=geojson&steps=true');
+      const j = await r.json(); if (j.code === 'Ok') { this.setRoute(j.routes[0]); this.say('已重新规划路线'); }
+    } catch (e) { toast('重新规划失败，网络不可用'); }
+  },
+  text(type, mod) {
+    const dir = { 'left': '左转', 'right': '右转', 'slight left': '向左前方行驶', 'slight right': '向右前方行驶', 'sharp left': '向左后方急转', 'sharp right': '向右后方急转', 'straight': '直行', 'uturn': '掉头' }[mod] || '';
+    switch (type) {
+      case 'depart': return '出发';
+      case 'arrive': return '到达目的地';
+      case 'roundabout': case 'rotary': return '进入环岛';
+      case 'exit roundabout': case 'exit rotary': return '驶出环岛';
+      case 'merge': return '汇入' + (dir ? '，' + dir : '');
+      case 'on ramp': return '驶入匝道';
+      case 'off ramp': return '驶出匝道';
+      case 'fork': return mod && mod.includes('left') ? '靠左行驶' : '靠右行驶';
+      case 'end of road': return dir || '前方道路尽头转弯';
+      case 'continue': return dir || '继续直行';
+      default: return dir || '直行';
+    }
+  },
+  arrow(type, mod) {
+    if (type === 'arrive') return ICONS.flag;
+    if (mod === 'uturn') return '<path d="M8 20V9a4 4 0 0 1 8 0v4M12 10l4 4 4-4"/>';
+    if (type === 'roundabout' || type === 'rotary') return '<circle cx="12" cy="14" r="4"/><path d="M12 10V3M9 5l3-3 3 3"/>';
+    switch (mod) {
+      case 'left': return '<path d="M18 20v-8a3 3 0 0 0-3-3H6M10 5L5 9l5 4"/>';
+      case 'right': return '<path d="M6 20v-8a3 3 0 0 1 3-3h9M14 5l5 4-5 4"/>';
+      case 'slight left': return '<path d="M16 20v-6L9 7M9 12V7h5"/>';
+      case 'slight right': return '<path d="M8 20v-6l7-7M15 12V7h-5"/>';
+      case 'sharp left': return '<path d="M18 20L7 9M7 15V9h6"/>';
+      case 'sharp right': return '<path d="M6 20L17 9M17 15V9h-6"/>';
+      default: return '<path d="M12 20V5M6 11l6-6 6 6"/>';
+    }
+  },
+  say(t) {
+    if (!CFG.voice) return;
+    const b = BRIDGE();
+    if (b && b.speak) { try { b.speak(t); } catch (e) {} return; }
+    try { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(t); u.lang = 'zh-CN'; speechSynthesis.cancel(); speechSynthesis.speak(u); } } catch (e) {}
+  }
+};
+GPS.onFix(f => {
+  MapView.setMe([f.lat, f.lng], f.heading, f.speed != null ? f.speed * 3.6 : null);
+  Nav.update();
+});
+
+/* ---- 事件 ---- */
+$('qGo').addEventListener('click', () => Nav.search($('q').value));
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') Nav.search($('q').value); });
+$('qClr').addEventListener('click', () => { $('q').value = ''; $('results').classList.remove('show'); });
+$('results').addEventListener('click', e => { const it = e.target.closest('.it'); if (it) Nav.pick(+it.dataset.i); });
+$('rpGo').addEventListener('click', () => Nav.start());
+function externalNav(app) {
+  if (!Nav.dest) return;
+  const ll = Nav.dest.ll, b = BRIDGE();
+  if (b && b.navigateExternal) {
+    let ok = false; try { ok = b.navigateExternal(app, ll[0], ll[1]); } catch (e) {}
+    if (!ok) toast((app === 'waze' ? 'Waze' : 'Google 地图') + ' 没有安装或打不开');
+  } else window.open(app === 'waze' ? 'https://waze.com/ul?ll=' + ll[0] + ',' + ll[1] + '&navigate=yes' : 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1] + '&travelmode=driving', '_blank');
+}
+$('rpWaze').addEventListener('click', () => externalNav('waze'));
+$('rpGmap').addEventListener('click', () => externalNav('google'));
+$('rpCancel').addEventListener('click', () => Nav.end(true));
+$('navEnd').addEventListener('click', () => Nav.end());
+$('ncSearch').addEventListener('click', () => { Pages.go('map'); setTimeout(() => $('q').focus(), 350); });
+$('mapBack').addEventListener('click', () => Pages.go('home'));
+function goPlace(kind) {
+  const p = CFG[kind];
+  if (!p) {
+    if (!GPSS.fix) { toast('还没有定位，无法设置'); return; }
+    CFG[kind] = { name: kind === 'home' ? '住宅' : '公司', ll: [GPSS.fix.lat, GPSS.fix.lng] }; saveCfg(); updatePlaces();
+    toast((kind === 'home' ? '住宅' : '公司') + '已设为当前位置（可在设置里清除）'); return;
+  }
+  Nav.preview(p.name, p.ll);
+}
+function updatePlaces() { $('ncHomeS').textContent = CFG.home ? '' : '点一下设为当前位置'; $('ncWorkS').textContent = CFG.work ? '' : '点一下设为当前位置'; }
+$('ncHome').addEventListener('click', () => goPlace('home'));
+$('ncWork').addEventListener('click', () => goPlace('work'));
+
+/* =====================================================================
+   页面切换、底栏、应用、主题、摄像头、设置页
+   ===================================================================== */
+const Pages = {
+  cur: 'home', prev: 'home',
+  go(p, sub) {
+    if (p === this.cur && !sub) return;
+    if (p !== 'cam') this.prev = this.cur === 'cam' ? this.prev : this.cur;
+    this.cur = p; document.body.dataset.page = p;
+    document.querySelectorAll('.page').forEach(el => el.classList.toggle('on', el.id === 'pg-' + p));
+    // 地图在小地图 / 全屏地图之间搬家
+    const slot = p === 'map' ? $('fullMapSlot') : $('homeMapSlot');
+    if (p === 'home' || p === 'map') { if ($('mapEl').parentNode !== slot) slot.appendChild($('mapEl')); $('mapEl').style.display = ''; setTimeout(() => MapView.resize(), 60); setTimeout(() => MapView.resize(), 420); }
+    else $('mapEl').style.display = 'none';
+    if (p === 'hub') this.sub(sub || store.get('sub', 'ctl'));
+    if (p === 'cam') Cam.open();
+    document.querySelectorAll('button[data-page]').forEach(b => b.classList.toggle('cur', b.dataset.page === p));
+    if (p === 'home') setTimeout(() => Car3D.resize(), 60);
+  },
+  sub(k) {
+    store.set('sub', k);
+    document.querySelectorAll('#hubSide button').forEach(b => b.classList.toggle('on', b.dataset.sub === k));
+    document.querySelectorAll('.sub').forEach(el => el.classList.toggle('on', el.id === 'sub-' + k));
+    if (k === 'trip') Trip.renderStats();
+    if (k === 'set') Settings.refresh();
+  }
+};
+document.body.dataset.page = 'home';
+document.querySelectorAll('button[data-page]').forEach(b => b.addEventListener('click', () => {
+  const p = b.dataset.page;
+  if (p === 'hub' || p === 'apps' || p === 'map') Pages.go(Pages.cur === p ? 'home' : p);
+  else Pages.go(p);
+}));
+$('hubSide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) Pages.sub(b.dataset.sub); });
+$('brand').addEventListener('click', () => Pages.go('home'));
+$('clock').addEventListener('click', () => Pages.go('home'));
+$('gpsPill').addEventListener('click', () => { Pages.go('hub', 'set'); });
+
+/* ---------- 控制按钮 ---------- */
+document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', () => sendCommand(b.dataset.cmd)));
+document.querySelectorAll('[data-media]').forEach(b => b.addEventListener('click', () => mediaCmd(b.dataset.media)));
+$('coLock').addEventListener('click', () => sendCommand(S.locked === true ? 'unlock' : 'lock'));
+$('coTrunk').addEventListener('click', () => sendCommand('trunk'));
+$('conn').addEventListener('click', () => { CFG.demo = !CFG.demo; saveCfg(); applyMode(); toast(CFG.demo ? '已切换：演示模式' : '已切换：真实连接'); Settings.refresh(); });
+document.querySelectorAll('.door').forEach(d => d.addEventListener('click', () => { if (!CFG.demo) return; const k = d.dataset.k; S.doors[k] = !S.doors[k]; render(); }));
+$('gear').addEventListener('click', () => { if (!CFG.demo) return; const g = ['P', 'R', 'N', 'D']; S.gear = g[(g.indexOf(S.gear) + 1) % 4]; if (S.gear === 'P' || S.gear === 'N') S.speed = 0; render(); });
+$('volUp').addEventListener('click', () => setVol(volume + 10));
+$('volDn').addEventListener('click', () => setVol(volume - 10));
+$('volIc').addEventListener('click', () => { if (volume > 0) { preMute = volume; setVol(0); } else setVol(preMute || 40); });
+$('sentryTog').addEventListener('click', () => { if ($('sentryTog').classList.contains('dis')) return; sendCommand('sentry', { on: !S.sentry.armed }); });
+$('tripSave').addEventListener('click', () => {
+  const c = Trip.cur; if (!c || c.dist < 100) { toast('这次行程太短（不到 100 米），没有保存'); return; }
+  Trip.hist.push({ start: c.start, dist: c.dist, moveMs: c.moveMs, max: c.max }); Trip.hist = Trip.hist.slice(-30); store.set('tripHist', Trip.hist);
+  Trip.cur = Trip.fresh(); Trip.save(); Trip.renderStats(); toast('已保存，开始新行程');
+});
+$('tripReset').addEventListener('click', () => { Trip.cur = Trip.fresh(); Trip.save(); Trip.renderStats(); Trip.showing = false; MapView.setTrail(null); toast('行程已重置'); });
+$('tripShow').addEventListener('click', () => {
+  const c = Trip.cur; if (!c || c.pts.length < 2) { toast('还没有轨迹，开车后才会记录'); return; }
+  Trip.showing = true; MapView.setTrail(c.pts); Pages.go('map'); setTimeout(() => MapView.fit(c.pts, 120), 450);
+});
+
+/* ---------- 应用 ---------- */
+function appIcon(a, cls) { return '<div class="appic" style="background:' + esc(a.color || '#555') + '">' + esc((a.name || '?').trim().charAt(0).toUpperCase()) + '</div>'; }
+function openApp(a) {
+  const b = BRIDGE();
+  if (b && b.openApp) { try { b.openApp(a.pkg); } catch (e) { toast('打不开 ' + a.name + '，检查包名'); } }
+  else toast('打开 ' + a.name + ' 需要 APK 桥接（包名 ' + a.pkg + '）', 2600);
+}
+function renderApps() {
+  $('dkApps').innerHTML = CFG.apps.slice(0, 4).map((a, i) => '<button class="di" data-app="' + i + '">' + appIcon(a) + '<small>' + esc(a.name.length > 7 ? a.name.slice(0, 7) + '…' : a.name) + '</small></button>').join('');
+  $('appgrid').innerHTML = CFG.apps.map((a, i) => '<button class="a" data-app="' + i + '">' + appIcon(a) + '<span>' + esc(a.name) + '</span></button>').join('');
+  $('appNote').textContent = BRIDGE() ? '底栏显示前 4 个应用，可在 设置 → 快捷应用 里增删和调整顺序。' : '现在在浏览器里预览，点应用只会提示。装成 APK 后可以直接打开。底栏显示前 4 个应用，可在 设置 → 快捷应用 里编辑。';
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-app]'); if (b) { const a = CFG.apps[+b.dataset.app]; if (a) openApp(a); } });
+
+/* ---------- 日夜主题 ---------- */
+const Theme = {
+  lux: null, luxAt: 0,
+  isNight() {
+    if (CFG.autoBy === 'light' && this.lux != null && Date.now() - this.luxAt < 120000) return this.lux < 25;
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), p = s => { const a = (s || '00:00').split(':'); return (+a[0]) * 60 + (+a[1]); };
+    const day = p(CFG.dayStart), night = p(CFG.nightStart);
+    return day <= night ? (m < day || m >= night) : !(m >= night && m < day);
+  },
+  apply() {
+    const night = CFG.theme === 'auto' ? this.isNight() : CFG.theme === 'dark';
+    const t = night ? 'dark' : 'light';
+    if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; MapView.redraw(); }
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = night ? '#06080b' : '#dfe4ea';
+  }
+};
+window.setLight = lux => { Theme.lux = +lux; Theme.luxAt = Date.now(); if (CFG.theme === 'auto' && CFG.autoBy === 'light') Theme.apply(); };
+try { if ('AmbientLightSensor' in window) { const s = new AmbientLightSensor({ frequency: 0.2 }); s.onreading = () => window.setLight(s.illuminance); s.start(); } } catch (e) {}
+setInterval(() => Theme.apply(), 30000);
+
+/* ---------- 屏幕常亮 ---------- */
+let wakeLock = null;
+async function applyKeepAwake() {
+  const b = BRIDGE();
+  if (b && b.keepScreenOn) { try { b.keepScreenOn(!!CFG.keepAwake); } catch (e) {} }
+  try {
+    if (CFG.keepAwake && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => { wakeLock = null; }; }
+    else if (!CFG.keepAwake && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyKeepAwake(); });
+
+/* ---------- 倒车摄像头 ---------- */
+const Cam = {
+  open() {
+    const img = $('camImg');
+    if (!CFG.camUrl) { img.classList.remove('live'); img.removeAttribute('src'); $('camMsg').style.display = ''; $('camMsg').innerHTML = '摄像头未设置<small>到 设置 → 摄像头 填入 MJPEG 视频流地址</small>'; $('camGuide').classList.remove('show'); return; }
+    $('camMsg').style.display = ''; $('camMsg').innerHTML = '正在连接摄像头…<small>' + esc(CFG.camUrl) + '</small>';
+    img.onload = () => { img.classList.add('live'); $('camMsg').style.display = 'none'; $('camGuide').classList.add('show'); };
+    img.onerror = () => { img.classList.remove('live'); $('camMsg').style.display = ''; $('camMsg').innerHTML = '连不上摄像头<small>检查地址和 ESP32-CAM 是否通电</small>'; $('camGuide').classList.remove('show'); };
+    img.src = CFG.camUrl + (CFG.camUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+  },
+  close() { const img = $('camImg'); img.removeAttribute('src'); img.classList.remove('live'); Pages.go(Pages.prev === 'cam' ? 'home' : Pages.prev); }
+};
+$('camOpen').addEventListener('click', () => Pages.go('cam'));
+$('camClose').addEventListener('click', () => Cam.close());
+function onGearChange(from, to) {
+  if (!CFG.camAuto || !CFG.camUrl) return;
+  if (to === 'R' && Pages.cur !== 'cam') { Pages.go('cam'); }
+  else if (from === 'R' && to !== 'R' && Pages.cur === 'cam') { Cam.close(); }
+}
+
+/* ---------- 设置页 ---------- */
+const Settings = {
+  build() {
+    const el = $('sub-set');
+    const sw = (id, label, sub) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><div class="tog" data-tog="' + id + '"></div></div>';
+    const tx = (id, label, sub, ph) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="text" data-in="' + id + '" placeholder="' + (ph || '') + '" autocomplete="off" spellcheck="false"></div>';
+    const nm = (id, label, sub, step) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="number" data-in="' + id + '" step="' + (step || 1) + '"></div>';
+    const sl = (id, label, opts) => '<div class="sline"><div class="lb">' + label + '</div><select data-in="' + id + '">' + opts.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select></div>';
+    el.innerHTML =
+      '<div class="cardx card"><h3>ESP32 连接</h3>'
+      + tx('wsUrl', 'WebSocket 地址', '格式 ws://地址/ws', 'ws://192.168.4.1/ws')
+      + tx('token', '配对密钥', '连上后先发送 {"auth":"密钥"}，ESP32 校验通过才接受指令；留空则不发送')
+      + sw('demo', '演示模式', '用假数据预览全部界面，不连接 ESP32')
+      + sw('boot', '开机动画')
+      + '</div>'
+      + '<div class="cardx card"><h3>外观</h3>'
+      + sl('theme', '主题', [['auto', '自动（日夜切换）'], ['light', '白天（浅色）'], ['dark', '夜晚（深色）']])
+      + sl('autoBy', '自动依据', [['time', '时间'], ['light', '光线传感器（有读数才生效）']])
+      + '<div class="sline"><div class="lb">白天开始</div><input type="time" data-in="dayStart"></div>'
+      + '<div class="sline"><div class="lb">夜晚开始</div><input type="time" data-in="nightStart"></div>'
+      + '<div class="sline"><div class="lb">车身颜色<small>3D 车图的颜色</small></div><div class="swatches" id="swatches"></div></div>'
+      + sw('keepAwake', '屏幕常亮')
+      + '</div>'
+      + '<div class="cardx card"><h3>地图与导航</h3>'
+      + sl('mapProvider', '地图样式', [['carto', 'CARTO（自动深浅色）'], ['osm', 'OpenStreetMap 标准'], ['custom', '自定义瓦片地址']])
+      + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
+      + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
+      + sw('voice', '语音播报', '需要 APK 桥接的 speak()；浏览器里会用系统语音')
+      + '<div class="sline"><div class="lb">住宅 / 公司<small>在地图页底部点一下即设为当前位置</small></div><div class="row"><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
+      + '<p class="note">Google 地图的瓦片和导航不能直接放进自己的 app（服务条款不允许）。想用 Google 地图，把它加到「快捷应用」，一点就切过去。</p>'
+      + '</div>'
+      + '<div class="cardx card"><h3>警告阈值</h3>'
+      + nm('warnVolt', '车电池电压低于（V）', '建议 11.8', 0.1)
+      + nm('warnTemp', '车内温度高于（°C）', '建议 45', 1)
+      + '</div>'
+      + '<div class="cardx card"><h3>摄像头</h3>'
+      + tx('camUrl', 'MJPEG 视频流地址', '例如 ESP32-CAM：http://192.168.4.2:81/stream', 'http://…/stream')
+      + sw('camAuto', '挂 R 挡自动打开', '需要 ESP32 发送挡位')
+      + '</div>'
+      + '<div class="cardx card"><h3>快捷应用</h3><div id="appEdit"></div>'
+      + '<div class="row"><button class="pbtn" id="appAdd">添加空白</button></div>'
+      + '<div class="chips" id="appPresets"></div>'
+      + '<p class="note">包名要和手机上安装的版本一致。不确定时：在手机上长按应用图标 → 应用信息，或在 Play 商店网址里看 id= 后面那串。</p>'
+      + '</div>'
+      + '<div class="cardx card"><h3>定位 (GPS)</h3>'
+      + '<div class="row"><button class="pbtn pri" id="gpsCheck">检测定位</button></div><div id="gpsOut"></div>'
+      + '</div>'
+      + '<div class="cardx card"><h3>关于</h3>'
+      + '<div class="sline"><div class="lb">版本</div><span class="badge">Bezza Dash ' + VERSION + '</span></div>'
+      + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
+      + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
+      + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
+      + '<p class="note">地图数据 © OpenStreetMap 贡献者；底图 © CARTO；搜索 Nominatim；路线 OSRM。</p>'
+      + '</div>';
+    const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
+    $('swatches').innerHTML = SW.map(c => '<button class="sw" style="background:' + c + '" data-sw="' + c + '"></button>').join('');
+    $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
+
+    el.addEventListener('click', e => {
+      const t = e.target.closest('[data-tog]'); if (t) { const k = t.dataset.tog; CFG[k] = !CFG[k]; saveCfg(); this.apply(k); this.refresh(); return; }
+      const s = e.target.closest('[data-sw]'); if (s) { CFG.bodyColor = s.dataset.sw; saveCfg(); Car3D.recolor(); this.refresh(); return; }
+      const p = e.target.closest('[data-preset]'); if (p) { CFG.apps.push(Object.assign({}, APP_PRESETS[+p.dataset.preset])); saveCfg(); renderApps(); this.refresh(); return; }
+      const d = e.target.closest('[data-appdel]'); if (d) { CFG.apps.splice(+d.dataset.appdel, 1); saveCfg(); renderApps(); this.refresh(); return; }
+      const u = e.target.closest('[data-appup]'); if (u) { const i = +u.dataset.appup; if (i > 0) { const a = CFG.apps; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCfg(); renderApps(); this.refresh(); } return; }
+    });
+    el.addEventListener('change', e => {
+      const i = e.target.closest('[data-in]'); if (i) {
+        const k = i.dataset.in; let v = i.value;
+        if (i.type === 'number') { v = parseFloat(v); if (!isFinite(v)) return; }
+        CFG[k] = v; saveCfg(); this.apply(k); return;
+      }
+      const a = e.target.closest('[data-appf]'); if (a) { const [idx, f] = a.dataset.appf.split('.'); CFG.apps[+idx][f] = a.value.trim(); saveCfg(); renderApps(); }
+    });
+    $('appAdd').addEventListener('click', () => { CFG.apps.push({ name: '新应用', pkg: 'com.example.app', color: '#6b7280' }); saveCfg(); renderApps(); this.refresh(); });
+    $('clrHome').addEventListener('click', () => { CFG.home = null; saveCfg(); updatePlaces(); toast('已清除住宅'); });
+    $('clrWork').addEventListener('click', () => { CFG.work = null; saveCfg(); updatePlaces(); toast('已清除公司'); });
+    $('replayBoot').addEventListener('click', () => { store.set('replayBoot', 1); location.reload(); });
+    $('resetCfg').addEventListener('click', () => { if (confirm('恢复默认设置？行程记录会保留。')) { try { localStorage.removeItem('bezzaDash.v4.settings'); } catch (e) {} location.reload(); } });
+    $('gpsCheck').addEventListener('click', () => this.checkGps());
+    $('notifBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) b.openNotificationAccess(); else toast('只有安装 APK 后才需要这一步'); });
+  },
+  apply(k) {
+    if (k === 'demo') { applyMode(); }
+    else if (k === 'wsUrl' || k === 'token') { if (!CFG.demo) applyMode(); }
+    else if (['theme', 'autoBy', 'dayStart', 'nightStart'].includes(k)) Theme.apply();
+    else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
+    else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
+    else if (k === 'keepAwake') applyKeepAwake();
+    else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
+    render();
+  },
+  refresh() {
+    const el = $('sub-set'); if (!el.firstChild) return;
+    el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
+    el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
+    el.querySelectorAll('[data-sw]').forEach(s => s.classList.toggle('on', s.dataset.sw === CFG.bodyColor));
+    $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
+    $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
+    { const b = BRIDGE(); let ok = null; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {} $('aboutNotif').textContent = ok === null ? '仅 APK' : ok ? '已授权' : '未授权'; }
+    $('camUrlShow').textContent = CFG.camUrl || '未设置';
+  },
+  checkGps() {
+    const out = $('gpsOut'); out.textContent = '检测中…';
+    const lines = [];
+    lines.push('浏览器定位接口：' + ('geolocation' in navigator ? '可用' : '不可用'));
+    lines.push('安全环境：' + (window.isSecureContext ? '是' : '否（http 页面在手机浏览器里会被拒绝；APK 内不受影响）'));
+    const done = () => { out.innerHTML = lines.map(esc).join('<br>'); };
+    const perm = navigator.permissions ? navigator.permissions.query({ name: 'geolocation' }).then(p => { lines.push('权限：' + ({ granted: '已允许', denied: '被拒绝', prompt: '尚未询问' }[p.state] || p.state)); }).catch(() => {}) : Promise.resolve();
+    perm.then(() => {
+      if (!('geolocation' in navigator)) return done();
+      navigator.geolocation.getCurrentPosition(p => {
+        lines.push('定位成功，精度 ±' + Math.round(p.coords.accuracy) + ' 米');
+        lines.push('GPS 速度：' + (p.coords.speed == null ? '暂无（停车时通常为空）' : (p.coords.speed * 3.6).toFixed(1) + ' km/h'));
+        lines.push('坐标：' + p.coords.latitude.toFixed(5) + ', ' + p.coords.longitude.toFixed(5)); done();
+      }, e => { lines.push('定位失败：' + ({ 1: '权限被拒绝', 2: '位置不可用', 3: '超时' }[e.code] || e.message)); done(); }, { enableHighAccuracy: true, timeout: 10000 });
+    });
+  }
+};
+
+/* =====================================================================
+   开机流程 + 启动
+   ===================================================================== */
+let revealed = false;
+function reveal() {
+  if (revealed) return; revealed = true;
+  $('boot').classList.add('hide'); document.body.classList.add('ready');
+  setTimeout(() => Car3D.reveal(), 2300);
+  setTimeout(() => Car3D.setLamps(true), 2900);
+  setTimeout(() => pulseRing('var(--accent)'), 3000);
+  setTimeout(() => Car3D.setLamps(false), 5200);
+  setTimeout(() => toast('欢迎回来'), 3000);
+  setTimeout(() => { const b = $('boot'); if (b) b.remove(); }, 1200);
+  setTimeout(() => document.querySelectorAll('.rise').forEach(e => e.classList.remove('rise')), 3200);
+}
+function boot() {
+  document.querySelectorAll('.rise').forEach((e, i) => e.style.setProperty('--d', (0.5 + i * 0.07) + 's'));
+  const replay = store.get('replayBoot', 0); if (replay) store.set('replayBoot', 0);
+  if (!CFG.boot && !replay) { $('boot').remove(); Car3D.reveal(); document.body.classList.add('ready'); revealed = true; document.querySelectorAll('.rise').forEach(e => e.classList.remove('rise')); return; }
+  $('boot').addEventListener('click', reveal);
+  setTimeout(reveal, 2800);
+}
+
+/* 背景粒子（夜间） */
+const cv = $('bg'), cx2 = cv.getContext('2d'); let BW = 0, BH = 0;
+const PART = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.5 + .4, v: Math.random() * .0004 + .0001, a: Math.random() * .35 + .08 }));
+function bgResize() { BW = cv.width = innerWidth; BH = cv.height = innerHeight; }
+addEventListener('resize', bgResize); bgResize();
+(function bgLoop() {
+  requestAnimationFrame(bgLoop);
+  if (document.documentElement.dataset.theme === 'light') return;
+  cx2.clearRect(0, 0, BW, BH); cx2.fillStyle = '#9cc9ff';
+  for (const p of PART) { p.y -= p.v; if (p.y < 0) { p.y = 1; p.x = Math.random(); } cx2.globalAlpha = p.a; cx2.beginPath(); cx2.arc(p.x * BW, p.y * BH, p.r, 0, 6.283); cx2.fill(); }
+})();
+
+function tick() {
+  const d = new Date();
+  $('clock').textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  $('date').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + '日一二三四五六'[d.getDay()];
+}
+setInterval(tick, 1000); tick();
+setInterval(() => { renderGpsPill(); if (!CFG.demo) { if (ESP.connected && Date.now() - ESP.lastMsg > 30000 && ESP.lastMsg) { /* 长时间没数据，但连接还在：不处理 */ } } render(); }, 3000);
+
+/* 启动 */
+fillIcons();
+MapView.setHeadingUp(CFG.headingUp !== false);
+Theme.apply(); Settings.build(); Settings.refresh();
+renderApps(); updatePlaces(); renderMedia(); volInit();
+Trip.renderStats(); applyKeepAwake();
+const _firstTap = () => { applyKeepAwake(); removeEventListener('pointerdown', _firstTap); }; addEventListener('pointerdown', _firstTap);
+applyMode(); boot();
+GPS.start();
+GPS.refreshMode();
+$('homeMapSlot').appendChild($('mapEl')); document.body.dataset.page = 'home';
+setTimeout(() => { MapView.resize(); Car3D.resize(); }, 80);
+
+
+</script>
+</body>
+</html>
