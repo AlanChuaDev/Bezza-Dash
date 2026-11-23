@@ -71,6 +71,41 @@
   }
 
   /* ---------- 引擎 ---------- */
+  /* ---------- 特斯拉风配色：按图层的种类直接上色（白天、夜间各一套），隐藏商店类小图标文字，画面干净 ---------- */
+  const TESLA = {
+    night: { bg: '#1b1d21', land: '#1e2125', park: '#1d2521', water: '#172331', building: '#25282d', minor: '#33363c', major: '#464a51', motorway: '#5a5f67', casing: '#141619', rail: '#2b2e33', boundary: '#3a3e45', text: '#9ca3ab', halo: '#15171a' },
+    day: { bg: '#e8eaed', land: '#e3e6e9', park: '#d5e5cf', water: '#b4cde4', building: '#d9dce1', minor: '#ffffff', major: '#ffffff', motorway: '#fbfbfb', casing: '#c9ced5', rail: '#c3c7cd', boundary: '#b9bec6', text: '#5c636d', halo: '#ffffff' }
+  };
+  function teslaStyle(day, dark) {
+    const P = dark ? TESLA.night : TESLA.day, s = JSON.parse(JSON.stringify(day));
+    (s.layers || []).forEach(l => {
+      const id = l.id.toLowerCase(), p = l.paint = l.paint || {};
+      if (l.type === 'background') { p['background-color'] = P.bg; return; }
+      if (l.type === 'symbol') {
+        if (/poi|aeroway|housenum|transit|rail.*label/.test(id)) { (l.layout = l.layout || {}).visibility = 'none'; return; }   // 少文字：不显示商店、门牌
+        p['text-color'] = P.text; p['text-halo-color'] = P.halo; p['text-halo-width'] = 1.4; return;
+      }
+      if (l.type === 'fill') {
+        p['fill-color'] = /water|ocean|lake|river/.test(id) ? P.water : /park|wood|grass|forest|cemetery|golf|pitch|green|scrub/.test(id) ? P.park
+          : /building/.test(id) ? P.building : /ice|glacier/.test(id) ? P.land : P.land;
+        if (/building/.test(id)) p['fill-opacity'] = dark ? 0.9 : 0.8;
+        return;
+      }
+      if (l.type === 'line') {
+        let c = P.minor;
+        if (/water|river|stream|canal/.test(id)) c = P.water;
+        else if (/rail|transit|subway/.test(id)) c = P.rail;
+        else if (/boundary|admin/.test(id)) c = P.boundary;
+        else if (/casing|outline/.test(id)) c = P.casing;
+        else if (/motorway|trunk/.test(id)) c = P.motorway;
+        else if (/major|primary|secondary|tertiary/.test(id)) c = P.major;
+        p['line-color'] = c; return;
+      }
+      for (const k of Object.keys(p)) if (/color$/.test(k)) p[k] = dark ? mapColors(p[k], 'fill') : p[k];
+    });
+    return s;
+  }
+
   window.makeGLMap = function (env) {
     const ml = window.maplibregl;
     if (!ml) return null;
@@ -79,6 +114,7 @@
       if (!(c.getContext('webgl2') || c.getContext('webgl'))) return null;
     } catch (e) { return null; }
     const { mapEl, clamp, isDark, onButtons, onFail } = env;
+    env.autoZoom = env.autoZoom || (() => true); env.followDrive = env.followDrive || (() => true); env.fpsMode = env.fpsMode || (() => 'auto');
     const holder = document.createElement('div'); holder.id = 'glmap'; holder.style.cssText = 'position:absolute;inset:0';
     mapEl.insertBefore(holder, mapEl.firstChild);
 
@@ -96,7 +132,15 @@
 
     /* ----- 标记（我的位置 / 目的地 / 附近地点）----- */
     const meEl = document.createElement('div'); meEl.className = 'me-mk gl-me';
-    meEl.innerHTML = '<div class="pulse"></div><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="9" fill="#2b86ff" stroke="#fff" stroke-width="3"/><path d="M20 3 L27 15 L20 12 L13 15 Z" fill="#fff" stroke="#2b86ff" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+    // 车标：Bezza 俯视图（车身颜色和照片一样的咖啡色），车头朝上，跟着行驶方向转
+    meEl.innerHTML = '<svg class="gl-car" viewBox="0 0 40 72">'
+      + '<ellipse cx="20" cy="37" rx="17" ry="33" fill="rgba(0,0,0,.35)"/>'
+      + '<path d="M20 3 C31 3 34 9 34.5 18 L35 54 C35 64 30 69 20 69 C10 69 5 64 5 54 L5.5 18 C6 9 9 3 20 3 Z" fill="#6e4b40" stroke="#fff" stroke-width="2"/>'
+      + '<path d="M9 22 Q20 16 31 22 L29.5 30 Q20 27 10.5 30 Z" fill="#1c2733"/>'
+      + '<path d="M11 33 Q20 31 29 33 L29 47 Q20 49 11 47 Z" fill="#8a6457"/>'
+      + '<path d="M10.5 51 Q20 54 29.5 51 L30.5 57 Q20 61 9.5 57 Z" fill="#1c2733"/>'
+      + '<path d="M8 8 Q11 5 15 5 L14 8 Z M32 8 Q29 5 25 5 L26 8 Z" fill="#fff6d8"/>'
+      + '</svg>';
     const meMk = new ml.Marker({ element: meEl, rotationAlignment: 'map', pitchAlignment: 'map' });
     const destEl = document.createElement('div'); destEl.className = 'dest-mk gl-dest';
     destEl.innerHTML = '<svg viewBox="0 0 36 48"><path d="M18 46 C18 46 3 28 3 17 a15 15 0 0 1 30 0 C33 28 18 46 18 46z" fill="#ff4d4f" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="17" r="5.5" fill="#fff"/></svg>';
@@ -129,7 +173,7 @@
       try {
         const d = await loadDay();
         realPending = true;
-        map.setStyle(dark ? nightStyle(d) : d, { diff: false });
+        map.setStyle(teslaStyle(d, dark), { diff: false });
       } catch (e) {
         if (loaded) return;
         if (e.net) { clearTimeout(applyTheme.retry); applyTheme.retry = setTimeout(() => applyTheme(true), 8000); }   // 没网：8 秒后再试，不换引擎
@@ -152,9 +196,11 @@
       if (!map.getSource('bz-route')) map.addSource('bz-route', { type: 'geojson', data: empty });
       if (!map.getSource('bz-trail')) map.addSource('bz-trail', { type: 'geojson', data: empty });
       if (!map.getLayer('bz-trail')) map.addLayer({ id: 'bz-trail', type: 'line', source: 'bz-trail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffb020', 'line-width': 4, 'line-opacity': 0.9 } });
-      if (!map.getLayer('bz-alt')) map.addLayer({ id: 'bz-alt', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? '#6d7a8a' : '#8f9bab', 'line-width': 7, 'line-opacity': 0.85 } });
-      if (!map.getLayer('bz-case')) map.addLayer({ id: 'bz-case', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(0,0,0,.45)', 'line-width': 11 } });
-      if (!map.getLayer('bz-line')) map.addLayer({ id: 'bz-line', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#3b9bff', 'line-width': 7 } });
+      if (!map.getLayer('bz-alt')) map.addLayer({ id: 'bz-alt', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? '#5d6875' : '#9aa5b3', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 7, 18, 12], 'line-opacity': 0.85 } });
+      if (!map.getSource('bz-done')) map.addSource('bz-done', { type: 'geojson', data: empty });
+      if (!map.getLayer('bz-done')) map.addLayer({ id: 'bz-done', type: 'line', source: 'bz-done', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? '#4a515c' : '#aab2bd', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 8, 18, 15], 'line-opacity': 0.9 } });
+      if (!map.getLayer('bz-case')) map.addLayer({ id: 'bz-case', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? 'rgba(10,30,60,.85)' : 'rgba(25,70,150,.55)', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 15, 12, 18, 22] } });
+      if (!map.getLayer('bz-line')) map.addLayer({ id: 'bz-line', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#3e8bff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 8, 18, 15] } });
       pushRoute(); pushTrail(); applyTraffic();
     }
     map.on('style.load', () => { if (realPending) loaded = true; addOverlays(); });
@@ -187,22 +233,127 @@
     }
 
     /* ----- 手动拖、缩放、旋转 → 不再跟随 ----- */
-    // 手指缩放：继续跟着车，只改远近；拖动、旋转、倾斜：暂停跟随（导航中 8 秒没碰就自动回来）
+    /* =================================================================
+       顺滑跟随（像 Waze / Google 地图 / 特斯拉）
+       · GPS 每秒一次只是「采样」：记下那一刻的位置、车速、方向
+       · 每一帧（60 次/秒）推算「现在」车在哪：导航时沿路线往前走 车速×时间，没导航时沿行驶方向往前推（最多 1.6 秒）
+       · 屏幕上的位置、方向、远近都平滑地追过去，所以不会一跳一跳
+       · 停车、地图没显示、没在跟随时自动停下，不耗显卡
+       ================================================================= */
+    const D2R = Math.PI / 180, R_E = 6371000;
+    const dist = (a, b) => { const dLa = (b[0] - a[0]) * D2R, dLo = (b[1] - a[1]) * D2R, x = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * D2R) * Math.cos(b[0] * D2R) * Math.sin(dLo / 2) ** 2; return 2 * R_E * Math.asin(Math.min(1, Math.sqrt(x))); };
+    const brg = (a, b) => { const y = Math.sin((b[1] - a[1]) * D2R) * Math.cos(b[0] * D2R), x = Math.cos(a[0] * D2R) * Math.sin(b[0] * D2R) - Math.sin(a[0] * D2R) * Math.cos(b[0] * D2R) * Math.cos((b[1] - a[1]) * D2R); return (Math.atan2(y, x) / D2R + 360) % 360; };
+    const move = (p, h, m) => { const d = m / R_E, t = h * D2R, la = p[0] * D2R, lo = p[1] * D2R; const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(t)); return [la2 / D2R, (lo + Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2))) / D2R]; };
+    const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
+    const lerp = (a, b, k) => a + (b - a) * k;
+
+    const tr = { fix: null, pos: null, hdg: 0, zoom: null, pitch: 0, raf: 0, last: 0, gest: false, nextTurn: 1e9,
+      route: null, cum: null, segI: 0, sFix: null, doneAt: 0, fps: 60, frames: [], half: false, skip: false, fast: false, tracking: false };
+
+    /* ----- 路线（导航时把车「贴」在路线上）----- */
+    function setTrackRoute(pts) {
+      tr.route = pts && pts.length > 1 ? pts : null; tr.segI = 0; tr.sFix = null;
+      if (!tr.route) { tr.cum = null; return; }
+      tr.cum = [0]; for (let i = 1; i < pts.length; i++) tr.cum.push(tr.cum[i - 1] + dist(pts[i - 1], pts[i]));
+    }
+    function snap(ll) {                                           // 投影到路线上：返回 {s 沿路线的米数, d 离路线多远}
+      const R = tr.route; if (!R) return null;
+      let best = null; const from = Math.max(0, tr.segI - 3), to = Math.min(R.length - 2, tr.segI + 60);
+      for (let i = from; i <= to; i++) {
+        const a = R[i], b = R[i + 1], k = Math.cos(a[0] * D2R);
+        const bx = (b[1] - a[1]) * k, by = b[0] - a[0], px = (ll[1] - a[1]) * k, py = ll[0] - a[0];
+        const L = bx * bx + by * by, t = L ? Math.max(0, Math.min(1, (px * bx + py * by) / L)) : 0;
+        const q = [a[0] + by * t, a[1] + (bx * t) / (k || 1)], d = dist(ll, q);
+        if (!best || d < best.d) best = { d, i, s: tr.cum[i] + dist(a, q) };
+      }
+      if (best && best.d < 40) { tr.segI = best.i; return best; }
+      return null;
+    }
+    function atS(sv) {                                            // 路线上第 s 米的位置和方向
+      const R = tr.route, C = tr.cum; let i = tr.segI;
+      while (i < R.length - 2 && C[i + 1] < sv) i++;
+      while (i > 0 && C[i] > sv) i--;
+      const seg = C[i + 1] - C[i] || 1, k = Math.max(0, Math.min(1, (sv - C[i]) / seg));
+      return { ll: [lerp(R[i][0], R[i + 1][0], k), lerp(R[i][1], R[i + 1][1], k)], hdg: brg(R[i], R[i + 1]), i };
+    }
+
+    /* ----- 手势：拖动 / 旋转 / 倾斜 → 暂停跟随；缩放 → 继续跟随，只改远近 ----- */
     const userMoved = e => { if (!e || !e.originalEvent) return; if (st.follow) { st.follow = false; onButtons(st); } st.userMoved = Date.now(); };
     ['dragstart', 'rotatestart', 'pitchstart'].forEach(ev => map.on(ev, userMoved));
-    map.on('zoomstart', e => { if (e && e.originalEvent) st.userMoved = Date.now(); });
-    map.on('zoom', e => { if (e && e.originalEvent) st.zoomWant = map.getZoom(); });                // 手指缩放后，跟随时保持你选的远近
+    map.on('zoomstart', e => { if (e && e.originalEvent) { tr.gest = true; st.userMoved = Date.now(); } });
+    map.on('zoom', e => { if (e && e.originalEvent) { st.zoomWant = map.getZoom(); st.zoomWantAt = Date.now(); } });
+    map.on('zoomend', () => { if (tr.gest) { tr.gest = false; tr.zoom = map.getZoom(); kick(); } });
+    ['dragend', 'rotateend', 'pitchend'].forEach(ev => map.on(ev, e => { if (e && e.originalEvent) kick(); }));
 
-    function camera(ll, hdg, extra) {
-      const pitch = (st.tilt || st.navTilt) ? 55 : 0;
-      const h = holder.clientHeight || 600;
-      const opts = { center: [ll[1], ll[0]], pitch, bearing: st.headingUp ? (hdg != null && isFinite(hdg) ? hdg : map.getBearing()) : 0,
-        padding: pitch ? { top: h * 0.42, bottom: 0, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 } };
-      // 记住想要的缩放：后面每秒一次的跟随镜头也带上它，不会把「放大到 17 级」的动画打断
-      if (extra && extra.zoom != null) st.zoomWant = extra.zoom;
-      if (st.zoomWant != null) opts.zoom = st.zoomWant;
-      map.easeTo(Object.assign(opts, extra || {}, { zoom: opts.zoom, duration: (extra && extra.duration) || 900, easing: t => t }));
+    /* ----- 想要的远近：手动缩放过（20 秒内）就用你的；否则按车速 + 快到转弯时拉近 ----- */
+    function wantZoom() {
+      if (st.zoomWant != null && (!env.autoZoom() || Date.now() - (st.zoomWantAt || 0) < 20000)) return st.zoomWant;
+      if (!env.autoZoom()) return tr.zoom != null ? tr.zoom : map.getZoom();
+      const v = tr.fix ? tr.fix.v * 3.6 : 0;
+      let z = v < 30 ? lerp(17.6, 17.2, v / 30) : v < 60 ? lerp(17.2, 16.6, (v - 30) / 30) : v < 90 ? lerp(16.6, 16.0, (v - 60) / 30) : Math.max(15.4, lerp(16.0, 15.5, (v - 90) / 30));
+      if (st.navTilt && tr.nextTurn < 250) z += 0.6 * (1 - tr.nextTurn / 250);    // 快到路口：拉近一点
+      return Math.min(18, z);
     }
+    const wantPitch = () => (st.tilt || (st.navTilt && st.navPitch !== false)) ? 55 : 0;
+
+    /* ----- 每一帧 ----- */
+    function kick() { if (!tr.raf) { tr.last = performance.now(); tr.raf = requestAnimationFrame(frame); } }
+    function frame(now) {
+      tr.raf = 0;
+      const dt = Math.min(0.1, Math.max(0.001, (now - tr.last) / 1000)); tr.last = now;
+      // 量帧数：连续 2 秒低于 45 帧 → 降到 30 帧（每两帧处理一次）；回到很顺再升回 60
+      tr.frames.push(dt); if (tr.frames.length > 120) tr.frames.shift();
+      const mode = env.fpsMode();
+      if (tr.frames.length >= 60) {
+        const avg = tr.frames.reduce((a, b) => a + b, 0) / tr.frames.length; tr.fps = Math.round(1 / avg);
+        if (mode === 'auto') { if (!tr.half && avg > 1 / 45) { tr.half = true; tr.frames.length = 0; } else if (tr.half && avg < 1 / 55) { tr.half = false; tr.frames.length = 0; } }
+      }
+      const half = mode === '30' || (mode === 'auto' && tr.half);
+      if (half && (tr.skip = !tr.skip)) { tr.raf = requestAnimationFrame(frame); return; }
+      if (env.onFps) env.onFps(half ? Math.min(30, tr.fps) : tr.fps);
+
+      const f = tr.fix; if (!f || !holder.offsetParent) { setTracking(false); return; }      // 地图没显示：停
+      const age = Math.min(1.6, (now - f.at) / 1000);
+      let target, thdg = f.hdg;
+      if (st.navTilt && tr.route && tr.sFix != null) {                                          // 导航：沿路线往前走
+        const p = atS(Math.min(tr.cum[tr.cum.length - 1], tr.sFix + f.v * age)); target = p.ll; thdg = p.hdg; tr.segI = p.i;
+      } else target = f.v > 0.6 ? move(f.ll, f.hdg, f.v * age) : f.ll;                         // 没导航：沿行驶方向往前推
+      if (!tr.pos) { tr.pos = target.slice(); tr.hdg = thdg; }
+      const kp = 1 - Math.exp(-dt / 0.35), kh = 1 - Math.exp(-dt / 0.3), kz = 1 - Math.exp(-dt / 0.8);
+      tr.pos = [lerp(tr.pos[0], target[0], kp), lerp(tr.pos[1], target[1], kp)];
+      if (f.v * 3.6 > 5 || (st.navTilt && tr.route && tr.sFix != null)) tr.hdg = (tr.hdg + angDiff(tr.hdg, thdg) * kh + 360) % 360;   // 慢于 5 km/h 方向不动
+      st.me = tr.pos; st.meHdg = tr.hdg;
+      meMk.setLngLat([tr.pos[1], tr.pos[0]]).setRotation(tr.hdg); if (!meMk._map) meMk.addTo(map);
+
+      // 自动回到跟随：导航中，或开着「开车时跟随」且在行驶，8 秒没碰地图
+      if (!st.follow && (st.navTilt || (env.followDrive() && f.v * 3.6 > 8)) && Date.now() - st.userMoved > 8000) { st.follow = true; tr.zoom = map.getZoom(); onButtons(st); }
+      let moving = (f.v > 0.6 && age < 1.6) || dist(tr.pos, target) > 0.3 || Math.abs(angDiff(tr.hdg, thdg)) > 0.5;
+      if (st.follow && !tr.gest && Date.now() - st.userMoved > 600) {
+        const h = holder.clientHeight || 600, pz = wantZoom(), pp = wantPitch();
+        if (tr.zoom == null) tr.zoom = map.getZoom();
+        tr.zoom = lerp(tr.zoom, pz, kz); tr.pitch = lerp(tr.pitch, pp, kz);
+        const sp = tr.pitch / 55;
+        map.jumpTo({ center: [tr.pos[1], tr.pos[0]], zoom: tr.zoom, pitch: tr.pitch, bearing: st.headingUp ? tr.hdg : lerp(map.getBearing(), 0, kz),
+          padding: { top: h * 0.42 * sp, bottom: 0, left: 0, right: 0 } });
+        moving = moving || Math.abs(tr.zoom - pz) > 0.01 || Math.abs(tr.pitch - pp) > 0.2 || (!st.headingUp && Math.abs(map.getBearing()) > 0.2);
+      }
+      // 车速快时藏 3D 建筑（高速上看不到细节，省显卡）
+      const fast = f.v * 3.6 > 60; if (fast !== tr.fast && map.getLayer('bz-3d')) { tr.fast = fast; map.setLayoutProperty('bz-3d', 'visibility', fast ? 'none' : 'visible'); }
+      if (st.navTilt && tr.route && now - tr.doneAt > 500) { tr.doneAt = now; pushDone(); }
+      setTracking(moving && st.follow);
+      if (moving) tr.raf = requestAnimationFrame(frame);
+    }
+    function setTracking(on) { if (on !== tr.tracking) { tr.tracking = on; if (env.onTracking) env.onTracking(on); } }
+
+    /* ----- 走过的路线变灰 ----- */
+    function pushDone() {
+      const s1 = map.getSource && map.getSource('bz-done'); if (!s1) return;
+      if (!tr.route || !st.navTilt || !tr.pos) { s1.setData(empty); return; }
+      const pts = tr.route.slice(0, tr.segI + 1).concat([tr.pos]);
+      s1.setData(pts.length > 1 ? { type: 'Feature', properties: {}, geometry: line(pts) } : empty);
+    }
+
+    function camera() { kick(); }                                // 旧接口：现在由每一帧的跟随器负责
 
     const api = {
       engine: 'gl', state: st, map,
@@ -212,25 +363,36 @@
       theme() { applyTheme(false); },
       zoom(d) { const z = clamp((st.zoomWant != null ? st.zoomWant : map.getZoom()) + d, 3, 19); st.zoomWant = z; map.easeTo({ zoom: z, duration: 250 }); },
       setMe(ll, hdg, speedKmh) {
-        st.me = ll; st.hasFix = true;
-        if (hdg != null && isFinite(hdg) && (speedKmh == null || speedKmh > 4)) st.meHdg = hdg;
-        meMk.setLngLat([ll[1], ll[0]]).setRotation(st.meHdg); if (!meMk._map) meMk.addTo(map);
-        if (!st.follow && st.navTilt && Date.now() - st.userMoved > 8000) { st.follow = true; onButtons(st); }   // 导航中：8 秒没碰地图就回到跟随
-        if (st.follow && Date.now() - st.userMoved > 1500) camera(ll, st.meHdg);                                    // 手指刚动过地图时先别抢镜头
+        st.hasFix = true;
+        const v = speedKmh != null && isFinite(speedKmh) ? Math.max(0, speedKmh / 3.6) : (tr.fix ? tr.fix.v : 0);
+        let h = tr.fix ? tr.fix.hdg : 0;
+        if (hdg != null && isFinite(hdg) && v * 3.6 > 5) h = hdg;
+        else if (tr.fix && v * 3.6 > 5 && dist(tr.fix.ll, ll) > 3) h = brg(tr.fix.ll, ll);       // 没有方向数据：用前后两点算
+        tr.fix = { ll, v, hdg: h, at: performance.now() };
+        if (st.navTilt && tr.route) { const sn = snap(ll); tr.sFix = sn ? sn.s : null; }
+        if (!tr.pos) { st.me = ll; meMk.setLngLat([ll[1], ll[0]]).setRotation(h); if (!meMk._map) meMk.addTo(map); }
+        kick();
       },
       follow(on) {
         st.follow = on;
-        if (on && st.me) { st.userMoved = 0; camera(st.me, st.meHdg, st.zoomWant == null && map.getZoom() < 15.5 ? { zoom: 16.5, duration: 600 } : null); }
+        if (on) { st.userMoved = 0; st.zoomWant = null; tr.zoom = map.getZoom(); kick(); }
         onButtons(st);
       },
-      setHeadingUp(on) { st.headingUp = on; if (!on) map.easeTo({ bearing: 0, duration: 400 }); else if (st.follow && st.me) camera(st.me, st.meHdg); onButtons(st); },
+      setHeadingUp(on) { st.headingUp = on; if (!on && !st.follow) map.easeTo({ bearing: 0, duration: 400 }); kick(); onButtons(st); },
       toggleHeadingUp() { api.setHeadingUp(!st.headingUp); return st.headingUp; },
       /* 3D 视角：手动开关（st.tilt）+ 导航时自动（st.navTilt） */
-      setTilt(on) { st.tilt = !!on; if (st.follow && st.me) camera(st.me, st.meHdg); else map.easeTo({ pitch: on ? 55 : 0, duration: 400 }); onButtons(st); },
-      setNavTilt(on) { st.navTilt = !!on; if (on) { st.follow = true; st.userMoved = 0; onButtons(st); } if (st.me) camera(st.me, st.meHdg, on ? { zoom: 17, duration: 800 } : null); },   // 开始导航：一次放大到 17 级并跟着车
+      setTilt(on) { st.tilt = !!on; if (st.follow && tr.fix) kick(); else map.easeTo({ pitch: on ? 55 : 0, duration: 400 }); onButtons(st); },
+      setNavTilt(on, pitch) {                                    // 开始 / 结束导航：路线交给跟随器（贴路线、走过的变灰）；pitch = 导航时要不要 3D 视角
+        st.navTilt = !!on; st.navPitch = pitch !== false;
+        setTrackRoute(on && st.routes.length ? st.routes[st.sel] : null);
+        if (on) { st.follow = true; st.userMoved = 0; st.zoomWant = null; tr.zoom = map.getZoom(); onButtons(st); if (tr.fix) { const sn = snap(tr.fix.ll); tr.sFix = sn ? sn.s : null; } }
+        pushDone(); kick();
+      },
+      setNextTurn(m) { tr.nextTurn = isFinite(m) ? m : 1e9; },
+      get fps() { return tr.fps; },
       setDest(ll) { st.dest = ll; if (ll) destMk.setLngLat([ll[1], ll[0]]).addTo(map); else destMk.remove(); },
       setRoute(pts) { st.routes = pts ? [pts] : []; st.sel = 0; pushRoute(); },
-      setRoutes(list, sel, onSelect) { st.routes = list || []; st.sel = sel || 0; st.onSelect = onSelect || null; pushRoute(); },
+      setRoutes(list, sel, onSelect) { st.routes = list || []; st.sel = sel || 0; st.onSelect = onSelect || null; pushRoute(); if (st.navTilt) setTrackRoute(st.routes[st.sel] || null); },
       setTrail(pts) { st.trail = pts; pushTrail(); },
       fit(pts, pad) {
         if (!pts || !pts.length) return;
