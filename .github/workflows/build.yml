@@ -58,8 +58,23 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      # 固定签名：仓库 Settings → Secrets 里有 BEZZA_KEYSTORE 才用（签名文件不放进仓库）
+      - name: 准备固定签名
+        if: steps.chk.outputs.ready == 'true'
+        env:
+          KS: ${{ secrets.BEZZA_KEYSTORE }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > app/bezza-dash.keystore
+            echo "使用固定签名"
+          else
+            echo "没有设置 BEZZA_KEYSTORE，使用默认签名（App 内更新不能直接覆盖安装）"
+          fi
+
       - name: 编译 APK
         if: steps.chk.outputs.ready == 'true'
+        env:
+          BEZZA_KS_PASS: ${{ secrets.BEZZA_KS_PASS }}
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: 整理 APK
