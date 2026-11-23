@@ -569,6 +569,24 @@ public class MainActivity extends Activity {
     private void closeEmbedded() {
         boolean wasOverlay = overlayOn;
         if (overlayOn) { ui.removeCallbacks(overlayCheck); ui.postDelayed(overlayCheck, 500); }
+        // 新办法：直接关掉覆盖层那一叠，并请系统用「往下滑出」的动画（系统接受的话就是往下收）
+        if (wasOverlay && overlayStack != null) {
+            try {
+                Set<ActivityStack> set = new HashSet<>();
+                set.add(overlayStack);
+                ActivityEmbeddingController.getInstance(this).finishActivityStacks(set);
+                overridePendingTransition(R.anim.bz_hold, R.anim.bz_slide_down_out);
+                ui.postDelayed(() -> {                    // 0.8 秒后还没关掉：用旧办法（把本界面拉回最前）
+                    if (!overlayOn || taskActivityCount() <= 1) return;
+                    try {
+                        Intent i = new Intent(this, MainActivity.class);
+                        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                        startActivity(i);
+                    } catch (Exception ignored) { }
+                }, 800);
+                return;
+            } catch (Throwable ignored) { }
+        }
         // 先用「把本界面拉回最前」的方式关：可以带自定义动画（YT Music 往下滑出）
         try {
             Intent i = new Intent(this, MainActivity.class);
@@ -861,7 +879,8 @@ public class MainActivity extends Activity {
         public void setVolume(int level) {
             int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
             int v = Math.max(0, Math.min(max, Math.round(level / 100f * max)));
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0);
+            // YT Music 盖在上面时，同时显示系统自带的音量条（系统界面在所有 App 之上，100% 看得见）
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, v, embedActive ? AudioManager.FLAG_SHOW_UI : 0);
         }
 
         @JavascriptInterface
