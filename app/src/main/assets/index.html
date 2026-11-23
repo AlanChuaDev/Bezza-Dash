@@ -2241,11 +2241,13 @@ const TT = {
   photo(id) { return this.B + 'poiPhoto?' + this.k() + '&id=' + encodeURIComponent(id) + '&width=640&height=400'; }
 };
 /* 多个来源的结果合并：同名且很近（或几乎同一点）算同一个地方，资料互相补；按离你远近排 */
-function mergePlaces(lists, here) {
+function mergePlaces(lists, here, loose) {
   const out = [], norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+  const w1 = x => (String(x || '').toLowerCase().match(/[a-z0-9\u4e00-\u9fff]+/) || [''])[0];
   for (const L of lists) for (const p of (L || [])) {
     if (!p || !p.ll || !isFinite(p.ll[0]) || !isFinite(p.ll[1])) continue;
-    const dup = out.find(o => { const d = haversine(o.ll, p.ll); return d < 25 || (d < 250 && norm(o.name) && norm(o.name) === norm(p.name)); });
+    const dup = out.find(o => { const d = haversine(o.ll, p.ll); return d < 25 || (d < 250 && norm(o.name) && norm(o.name) === norm(p.name))
+      || (loose && d < 150 && w1(o.name) && (w1(o.name) === w1(p.name) || w1(o.info && o.info.brand) === w1(p.name) || w1(p.info && p.info.brand) === w1(o.name))); });
     if (dup) { dup.info = Object.assign({}, p.info || {}, dup.info || {}); if (!dup.sub && p.sub) dup.sub = p.sub; continue; }
     out.push(Object.assign({}, p));
   }
@@ -2842,36 +2844,38 @@ var NavSheet = {
     for (let i = 0; i < P.length; i++) { if (C[i] >= nextAt && C[i] <= done + 40000) { poly.push(P[i]); nextAt = C[i] + 700; } }
     if (poly.length < 2) poly.push(P[P.length - 1]);
     const ps = poly.slice(0, 70).map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(',');
-    // 先用 TomTom「沿路线搜索」（会算绕路要多久），不行再用 OpenStreetMap
-    if (TT.on() && c.tt) {
-      try {
-        const pts = []; let nx = done;
-        for (let i = 0; i < P.length && pts.length < 400; i++) { if (C[i] >= nx && C[i] <= done + 40000) { pts.push(P[i]); nx = C[i] + 150; } }
-        if (pts.length >= 2) {
-          const r = await TT.alongRoute(c.en, c.tt, pts, ctl.signal);
-          if (ctl.signal.aborted || this.mode !== 'stop') return;
-          if (r.length) {
-            this.list = r.map(x => { const a = alongRoute(x.ll); return { name: x.name, brand: x.info.brand && x.info.brand !== x.name ? x.info.brand : '', ll: x.ll, ahead: a[0] - done, off: a[1], detour: x.info.detour, info: x.info }; })
-              .filter(x => x.ahead > -30).sort((a, b) => a.ahead - b.ahead).slice(0, 25);
-            if (this.list.length) { this.renderStops(c); return; }
-          }
-        }
-      } catch (e) { if (ctl.signal.aborted) return; }
-    }
-    try {
+    // TomTom（会算绕路几分钟）和 OpenStreetMap（油站很全）同时查，合并后按前方远近排
+    const fromTT = async () => {
+      if (!TT.on() || !c.tt) return [];
+      const pts = []; let nx = done;
+      for (let i = 0; i < P.length && pts.length < 400; i++) { if (C[i] >= nx && C[i] <= done + 40000) { pts.push(P[i]); nx = C[i] + 150; } }
+      if (pts.length < 2) return [];
+      const r = await TT.alongRoute(c.en, c.tt, pts, ctl.signal);
+      return r.map(x => { const a = alongRoute(x.ll); return { name: x.name, ll: x.ll, ahead: a[0] - done, off: a[1], detour: x.info.detour, info: x.info }; });
+    };
+    const fromOSM = async () => {
       const els = await overpassQ('(' + c.q.split(';').map(x => x + '(around:700,' + ps + ');').join('') + ');out center 150;', 25000);
-      if (ctl.signal.aborted || this.mode !== 'stop') return;
-      const seen = new Set();
-      this.list = els.map(e => {
+      return els.map(e => {
         const t = e.tags || {}, ll = [e.lat != null ? e.lat : e.center && e.center.lat, e.lon != null ? e.lon : e.center && e.center.lon];
         if (!isFinite(ll[0])) return null;
         const r = alongRoute(ll);
-        return { name: t['name:zh'] || t.name || t.brand || c.n, brand: t.brand && t.brand !== t.name ? t.brand : '', ll, ahead: r[0] - done, off: r[1] };
-      }).filter(x => x && x.ahead > -30 && x.off < 900)
-        .filter(x => { const k = x.name + '|' + Math.round(x.ll[0] * 3000) + '|' + Math.round(x.ll[1] * 3000); if (seen.has(k)) return false; seen.add(k); return true; })
-        .sort((a, b) => a.ahead - b.ahead).slice(0, 25);
+        return { name: t['name:zh'] || t.name || t.brand || c.n, ll, ahead: r[0] - done, off: r[1], info: { src: 'osm', brand: t.brand || '' } };
+      }).filter(Boolean);
+    };
+    const parts = { tt: null, osm: null };
+    const show = () => {
+      if (ctl.signal.aborted || this.mode !== 'stop') return;
+      const pending = parts.tt === null || parts.osm === null;
+      this.list = mergePlaces([parts.tt || [], parts.osm || []], null, true)
+        .filter(x => x.ahead > -30 && x.off < 900).sort((a, b) => a.ahead - b.ahead).slice(0, 30)
+        .map(x => Object.assign(x, { brand: x.info && x.info.brand && x.info.brand !== x.name ? x.info.brand : '' }));
+      if (!this.list.length && pending) return;
+      if (!this.list.length && parts.ttErr && parts.osmErr) { $('nsBody').innerHTML = '<div class="msg">找不到：' + (navigator.onLine === false ? '没有网络' : '服务器忙，稍后再试') + '</div>'; return; }
       this.renderStops(c);
-    } catch (e) { if (!ctl.signal.aborted) $('nsBody').innerHTML = '<div class="msg">找不到：' + (navigator.onLine === false ? '没有网络' : '服务器忙，稍后再试') + '</div>'; }
+      if (pending) $('nsBody').insertAdjacentHTML('beforeend', '<div class="msg ld">还在找更多…</div>');
+    };
+    const run = (key, fn) => fn().then(r => { parts[key] = r; }, e => { parts[key] = []; parts[key + 'Err'] = e; }).then(show);
+    await Promise.all([run('tt', fromTT), run('osm', fromOSM)]);
   },
   renderStops(c) {
     $('nsBody').innerHTML = this.list.length ? this.list.map((x, i) => '<div class="it" data-si="' + i + '"><div class="ar"><svg viewBox="0 0 24 24">' + c.ico + '</svg></div><div class="tx"><b>' + esc(x.name) + '</b><span>' + (x.brand ? esc(x.brand) + ' · ' : '')
@@ -3264,44 +3268,46 @@ const Nearby = {
   async open(k) {
     if (this.cat === k) { this.clear(); return; }
     const c = CATS.find(x => x.k === k); if (!c) return;
-    if (this.ctl) this.ctl.abort(); this.ctl = new AbortController();
+    if (this.ctl) this.ctl.abort(); const ctl = this.ctl = new AbortController();
     this.cat = k; this.render();
     const f = GPSS.fix, center = f ? [f.lat, f.lng] : [MapView.view.lat, MapView.view.lng];
     const box = $('results'); box.classList.add('show'); box.innerHTML = '<div class="msg ld" data-ni="-1">正在找附近的' + c.n + '…</div>';
-    try {
-      // 先用 TomTom（快、店全），没有密钥或出错再用 OpenStreetMap
-      let tt = null;
-      if (TT.on() && c.tt) {
-        try {
-          tt = await TT.nearby(c.tt, center, 3000, 50, this.ctl.signal);
-          if (tt.length < 4) tt = await TT.nearby(c.tt, center, 8000, 50, this.ctl.signal);
-        } catch (e) { if (this.cat !== k) return; tt = null; }
-      }
-      if (this.cat !== k) return;
-      let els = [];
-      if (!tt || !tt.length) {
-        els = await this.query(c, center, 3000);
-        if (els.length < 4) els = await this.query(c, center, 8000);
-      }
-      if (this.cat !== k) return;
-      const seen = new Set();
-      this.list = (tt && tt.length ? tt.map(x => ({ name: x.name, sub: [x.info.brand && x.info.brand !== x.name ? x.info.brand : '', x.sub].filter(Boolean).join(' · '), ll: x.ll, info: x.info, d: haversine(center, x.ll) })) : els.map(e => {
+    // TomTom 和 OpenStreetMap 同时查：谁先回来先显示，另一边到了再合并（TomTom 快，OpenStreetMap 全 —— 第一版只用 OpenStreetMap 时油站很全）
+    const fromTT = async () => {
+      if (!TT.on() || !c.tt) return [];
+      let r = await TT.nearby(c.tt, center, 3000, 50, ctl.signal);
+      if (r.length < 4) r = await TT.nearby(c.tt, center, 8000, 50, ctl.signal);
+      return r.map(x => ({ name: x.name, sub: [x.info.brand && x.info.brand !== x.name ? x.info.brand : '', x.sub].filter(Boolean).join(' · '), ll: x.ll, info: x.info }));
+    };
+    const fromOSM = async () => {
+      let els = await this.query(c, center, 3000);
+      if (els.length < 4) els = await this.query(c, center, 8000);
+      return els.map(e => {
         const t = e.tags || {}, ll = [e.lat != null ? e.lat : e.center && e.center.lat, e.lon != null ? e.lon : e.center && e.center.lon];
         const name = t['name:zh'] || t.name || t.brand || c.n;
-        const sub = [t.brand && t.brand !== name ? t.brand : '', t['addr:street'], t['addr:city']].filter(Boolean).join(' · ');
-        return { name, sub, ll, d: isFinite(ll[0]) ? haversine(center, ll) : 1e9, info: { src: 'osm', phone: t.phone || '', hoursText: t.opening_hours || '' } };
-      })).filter(x => isFinite(x.ll[0]) && isFinite(x.ll[1]))
-        .sort((a, b) => a.d - b.d)
-        .filter(x => { const key = x.name + '|' + Math.round(x.ll[0] * 2000) + '|' + Math.round(x.ll[1] * 2000); if (seen.has(key)) return false; seen.add(key); return true; })
-        .slice(0, 30);
-      if (!this.list.length) { box.innerHTML = '<div class="msg" data-ni="-1">附近 8 公里内没找到' + c.n + '</div>'; MapView.setPois(null); return; }
-      box.innerHTML = this.list.map((x, i) => '<div class="it" data-ni="' + i + '"><b><span class="dist">' + fmtDist(x.d) + '</span>' + esc(x.name) + '</b>' + (x.sub ? '<span>' + esc(x.sub) + '</span>' : '') + '</div>').join('');
+        return { name, sub: [t.brand && t.brand !== name ? t.brand : '', t['addr:street'], t['addr:city']].filter(Boolean).join(' · '), ll,
+          info: { src: 'osm', brand: t.brand || '', phone: t.phone || '', hoursText: t.opening_hours || '' } };
+      }).filter(x => isFinite(x.ll[0]) && isFinite(x.ll[1]));
+    };
+    const parts = { tt: null, osm: null }; let fitted = false;
+    const show = () => {
+      if (this.cat !== k || ctl.signal.aborted) return;
+      const pending = parts.tt === null || parts.osm === null;
+      this.list = mergePlaces([parts.tt || [], parts.osm || []], center, true).slice(0, 40);
+      if (!this.list.length) {
+        if (!pending) {
+          box.innerHTML = '<div class="msg" data-ni="-1">' + (parts.ttErr && parts.osmErr ? '找不到：' + (navigator.onLine === false ? '没有网络' : '服务器忙，稍后再试') : '附近 8 公里内没找到' + c.n) + '</div>';
+          MapView.setPois(null);
+        }
+        return;
+      }
+      box.innerHTML = this.list.map((x, i) => '<div class="it" data-ni="' + i + '"><b><span class="dist">' + fmtDist(x.d) + '</span>' + esc(x.name) + '</b>' + (x.sub ? '<span>' + esc(x.sub) + '</span>' : '') + '</div>').join('')
+        + (pending ? '<div class="msg ld" data-ni="-1">还在找更多…</div>' : '');
       MapView.setPois(this.list.map(x => ({ ll: x.ll, label: x.name })), c.ico, i => this.pick(i));
-      MapView.fit(this.list.slice(0, 12).map(x => x.ll).concat([center]), 90);
-    } catch (e) {
-      if (e.name === 'AbortError' && this.cat !== k) return;
-      box.innerHTML = '<div class="msg" data-ni="-1">找不到：' + (navigator.onLine === false ? '没有网络' : '服务器忙，稍后再试') + '</div>';
-    }
+      if (!fitted) { fitted = true; MapView.fit(this.list.slice(0, 12).map(x => x.ll).concat([center]), 90); }
+    };
+    const run = (key, fn) => fn().then(r => { parts[key] = r; }, e => { parts[key] = []; parts[key + 'Err'] = e; }).then(show);
+    await Promise.all([run('tt', fromTT), run('osm', fromOSM)]);
   },
   pick(i) { const x = this.list[i]; if (!x) return; $('results').classList.remove('show'); Nav.preview(x.name, x.ll, x.sub, x.info); }
 };
