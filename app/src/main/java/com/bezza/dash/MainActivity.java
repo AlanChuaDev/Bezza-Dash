@@ -50,6 +50,8 @@ import android.os.Build;
 import androidx.core.util.Consumer;
 import androidx.window.embedding.RuleController;
 import androidx.window.embedding.SplitAttributes;
+import androidx.window.embedding.SplitAttributesCalculatorParams;
+import kotlin.jvm.functions.Function1;
 import androidx.window.embedding.SplitController;
 import androidx.window.embedding.SplitInfo;
 import androidx.window.embedding.SplitPairFilter;
@@ -82,6 +84,8 @@ public class MainActivity extends Activity {
     private SplitControllerCallbackAdapter splitAdapter;
     private Consumer<List<SplitInfo>> splitListener;
     private boolean embedActive = false;
+    private boolean calculatorOn = false;               // 已装上动态比例计算器（宽度可以跟着分隔线实时变）
+    private boolean liveResizeOk = true;                 // 系统是否支持「立刻重新计算比例」
 
     // 分享进来的地点：网页还没加载完时先存着
     private boolean pageReady = false;
@@ -367,10 +371,7 @@ public class MainActivity extends Activity {
                 null);
         Set<SplitPairFilter> filters = new HashSet<>();
         filters.add(filter);
-        SplitAttributes attrs = new SplitAttributes.Builder()
-                .setSplitType(SplitAttributes.SplitType.ratio(1f - embedLeftShare))   // ratio = 本应用（主界面）占的比例
-                .setLayoutDirection(SplitAttributes.LayoutDirection.RIGHT_TO_LEFT)   // 主界面在右，嵌入的应用在左
-                .build();
+        SplitAttributes attrs = currentAttrs();   // ratio = 本应用（主界面）占的比例；主界面在右，嵌入的应用在左
         SplitPairRule rule = new SplitPairRule.Builder(filters)
                 .setDefaultSplitAttributes(attrs)
                 .setMinWidthDp(600)
@@ -384,11 +385,49 @@ public class MainActivity extends Activity {
     }
 
     /** 嵌入启动；做不到（系统不支持、没装、规则出错）就返回 false，由调用方退回普通启动。 */
+    private SplitAttributes currentAttrs() {
+        return new SplitAttributes.Builder()
+                .setSplitType(SplitAttributes.SplitType.ratio(1f - embedLeftShare))
+                .setLayoutDirection(SplitAttributes.LayoutDirection.RIGHT_TO_LEFT)
+                .build();
+    }
+
+    /** 装上比例计算器：系统每次布局分屏时都来问当前比例，这样拖分隔线就能实时改宽度。需要较新的系统窗口扩展，不支持就保持固定比例。 */
+    private void installCalculator() {
+        if (calculatorOn || Build.VERSION.SDK_INT < 32) return;
+        try {
+            SplitController.getInstance(this).setSplitAttributesCalculator(
+                    new Function1<SplitAttributesCalculatorParams, SplitAttributes>() {
+                        @Override public SplitAttributes invoke(SplitAttributesCalculatorParams params) {
+                            if (!params.getAreDefaultConstraintsSatisfied()) {
+                                return new SplitAttributes.Builder().setSplitType(SplitAttributes.SplitType.SPLIT_TYPE_EXPAND).build();
+                            }
+                            return currentAttrs();
+                        }
+                    });
+            calculatorOn = true;
+        } catch (Throwable t) {
+            calculatorOn = false;
+        }
+    }
+
+    /** 拖分隔线时调用：改比例并让系统立刻重新布局。 */
+    private void applyLeftShareLive(float share) {
+        embedLeftShare = Math.max(0.25f, Math.min(0.75f, share));
+        if (!calculatorOn || !liveResizeOk) return;
+        try {
+            SplitController.getInstance(this).invalidateTopVisibleSplitAttributes();
+        } catch (Throwable t) {
+            liveResizeOk = false;
+        }
+    }
+
     private boolean launchEmbedded(String pkg) {
         if (!embeddingAvailable()) return false;
         try {
             Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
             if (i == null) return false;
+            installCalculator();
             ensureEmbedRule(pkg);
             i.setFlags(0);                                // 关键：不要 FLAG_ACTIVITY_NEW_TASK
             startActivity(i);
@@ -417,11 +456,13 @@ public class MainActivity extends Activity {
     }
 
     private void setEmbedLeftShare(float share) {
-        float v = Math.max(0.3f, Math.min(0.7f, share));
+        float v = Math.max(0.25f, Math.min(0.75f, share));
         if (Math.abs(v - embedLeftShare) < 0.001f) return;
+        if (embedActive) { applyLeftShareLive(v); return; }   // 分屏中：实时改（不支持时保持原宽度）
         embedLeftShare = v;
+        if (calculatorOn) return;                         // 有计算器：下次分屏自动用新比例
         try { RuleController.getInstance(this).clearRules(); } catch (Throwable ignored) { }
-        embedRules.clear();                               // 下次启动时按新比例重新加规则
+        embedRules.clear();                               // 没计算器：下次启动时按新比例重新加规则
     }
 
     private void startSplitWatch() {
@@ -583,6 +624,23 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean embedActive() { return embedActive; }
+
+        /** 整块屏幕的宽度（网页像素）。分屏时网页自己的 screen.width 可能只报本窗口宽度，所以从系统读。 */
+        @JavascriptInterface
+        public float screenWidthCss() {
+            try {
+                int px = Build.VERSION.SDK_INT >= 30
+                        ? getWindowManager().getMaximumWindowMetrics().getBounds().width()
+                        : getResources().getDisplayMetrics().widthPixels;
+                return px / getResources().getDisplayMetrics().density;
+            } catch (Throwable t) {
+                return 0f;
+            }
+        }
+
+        /** 分屏中能否拖动实时改宽度（装了计算器、系统也支持立刻重新布局）。 */
+        @JavascriptInterface
+        public boolean embedLiveResize() { return calculatorOn && liveResizeOk; }
 
         @JavascriptInterface
         public void closeEmbedded() { runOnUiThread(MainActivity.this::closeEmbedded); }

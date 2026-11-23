@@ -64,8 +64,13 @@ body.ready .rise{opacity:1;transform:none}
 .pill.bad .dot{background:var(--bad)}
 .pill svg{width:1.9vh;height:1.9vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-#embedClose{display:none}
-body.embedded #embedClose{display:flex}
+/* 嵌入应用时贴在左边缘的窄标题条（嵌入窗口是系统并排摆的，网页画不到它上面，所以条放在本界面这一侧） */
+#embedBar{display:none;position:fixed;left:0;top:8.2vh;z-index:40;align-items:center;gap:.2vh;padding:.5vh;border-radius:0 1.4vh 1.4vh 0;border-left:0}
+body.embedded #embedBar{display:flex}
+#embedBar button{display:flex;align-items:center;gap:.6vh;padding:.8vh 1.2vh;border-radius:1vh;font-size:1.45vh;color:var(--txt)}
+#embedBar button:active{background:var(--card2)}
+#embedBar svg{width:2.1vh;height:2.1vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.embedded .splitter::before{background:var(--accent);opacity:.9}
 
 /* ---------- 页面容器 ---------- */
 .stage{position:relative;min-height:0}
@@ -478,7 +483,6 @@ body[data-page=map] .navcard{display:none}
     <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
     <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
     <div class="pills">
-      <div class="pill" id="embedClose"><svg viewBox="0 0 24 24" data-ico="chev-left"></svg><span>收起左侧</span></div>
       <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
       <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
     </div>
@@ -713,6 +717,7 @@ body[data-page=map] .navcard{display:none}
   <div class="mo mo-attr" id="attr"></div>
 </div>
 <div class="toast" id="toast"></div>
+<div id="embedBar" class="glass"><button id="ebMap"><svg viewBox="0 0 24 24" data-ico="map"></svg>地图</button><button id="ebClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div>
 
 <script>
 /* =====================================================================
@@ -1935,14 +1940,43 @@ function openApp(a) {
   if (!b || !b.openApp) { toast('打开 ' + a.name + ' 需要 APK 桥接（包名 ' + a.pkg + '）', 2600); return; }
   try {
     if (a.embed && b.openAppEmbedded) {
-      if (b.setEmbedLeftShare) b.setEmbedLeftShare((CFG.embedShare || 50) / 100);
+      if (b.setEmbedLeftShare && !Embed.on) b.setEmbedLeftShare(Embed.startShare());
       if (!b.openAppEmbedded(a.pkg)) toast('这台设备不支持嵌入，已用普通方式打开 ' + a.name, 2400);
     } else b.openApp(a.pkg);
   } catch (e) { toast('打不开 ' + a.name + '，检查包名'); }
 }
 /* 嵌入状态（APK 回调）：左边有嵌入应用时，顶栏显示「收起」 */
-window.onEmbedState = on => { document.body.classList.toggle('embedded', !!on); setTimeout(() => { MapView.resize(); Car3D.resize(); }, 120); };
-$('embedClose').addEventListener('click', () => { const b = BRIDGE(); if (b && b.closeEmbedded) try { b.closeEmbedded(); } catch (e) {} });
+/* =====================================================================
+   嵌入应用（YT Music / CoMaps 盖在左边地图的位置）
+   · 打开时宽度 = 当前地图的宽度（地图没开就用设置里的默认宽度）
+   · 嵌入期间本界面只显示车（地图区让给嵌入的应用），拖左边的分隔线实时改嵌入应用的宽度
+   · 左上角窄条：「地图」= 关掉嵌入应用并打开地图；「✕」= 关掉嵌入应用，回到原来的样子
+   ===================================================================== */
+const Embed = {
+  on: false, prevSplit: 0, wantMap: false,
+  _sw: 0,
+  screenW() {                                    // 整块屏幕宽度：优先问 APK（分屏时网页的 screen.width 不一定准），记住最大值
+    const b = BRIDGE(); let w = 0;
+    try { if (b && b.screenWidthCss) w = +b.screenWidthCss(); } catch (e) {}
+    if (!(w > 0)) w = Math.max((window.screen && screen.width) || 0, innerWidth);
+    this._sw = Math.max(this._sw, w); return this._sw;
+  },
+  startShare() {
+    const ms = $('homeMapSlot').getBoundingClientRect().width;
+    const v = Pages.cur === 'home' && Split.get() > 0.05 && ms > 0 ? (ms + $('splitter').getBoundingClientRect().width / 2) / innerWidth : (CFG.embedShare || 50) / 100;
+    return clamp(v, 0.3, 0.7);
+  },
+  close(toMap) { this.wantMap = !!toMap; const b = BRIDGE(); if (b && b.closeEmbedded) try { b.closeEmbedded(); } catch (e) {} }
+};
+window.onEmbedState = on => {
+  on = !!on; if (on === Embed.on) return; Embed.on = on;
+  document.body.classList.toggle('embedded', on);
+  if (on) { Embed.screenW(); Embed.prevSplit = Split.get(); if (Pages.cur !== 'home') Pages.go('home'); Split.temp(0); }
+  else { Split.temp(Embed.wantMap ? Math.max(Embed.prevSplit, 0.55) : Embed.prevSplit); Embed.wantMap = false; }
+  setTimeout(() => { MapView.resize(); Car3D.resize(); }, 150);
+};
+$('ebMap').addEventListener('click', () => Embed.close(true));
+$('ebClose').addEventListener('click', () => Embed.close(false));
 function renderApps() {
   $('dkApps').innerHTML = CFG.apps.slice(0, 4).map((a, i) => '<button class="di" data-app="' + i + '">' + appIcon(a) + '<small>' + esc(a.name.length > 7 ? a.name.slice(0, 7) + '…' : a.name) + '</small></button>').join('');
   const ed = AppEdit.on;
@@ -2057,12 +2091,28 @@ const Split = (function () {
   function usable() { const r = pg.getBoundingClientRect(), h = sp.getBoundingClientRect().width; return Math.max(1, r.width - h); }
   function down(e, fromCar) {
     if (e.button > 0) return;
-    if (fromCar && e.target.closest('button,a,.co,.media,input')) return;
-    drag = { x: e.clientX, y: e.clientY, mw, on: !fromCar, car: fromCar, moved: false, id: e.pointerId, el: e.currentTarget };
+    if (fromCar && e.target.closest('button,a,.co,.media,.navcard,input')) return;
+    drag = { x: e.clientX, y: e.clientY, mw, on: !fromCar, car: fromCar, moved: false, id: e.pointerId, el: e.currentTarget, embed: Embed.on };
+  }
+  /* 嵌入中拖动：手指在整块屏幕上的位置 = 网页里的位置 + 左边嵌入应用的宽度（屏幕宽 - 本窗口宽） */
+  let lastSent = 0;
+  function embedMove(e, final) {
+    const b = BRIDGE(); if (!b || !b.setEmbedLeftShare) return;
+    if (!drag.checked) {
+      drag.checked = true; let ok = false; try { ok = !b.embedLiveResize || b.embedLiveResize(); } catch (_) {}
+      drag.ok = ok; if (!ok) toast('这台平板不支持拖动改宽度，可在 设置 → 嵌入应用 改默认宽度', 2800);
+    }
+    if (!drag.ok) return;
+    const sw = Embed.screenW(), share = clamp((e.clientX + (sw - innerWidth)) / sw, 0.25, 0.75);
+    if (final || Date.now() - lastSent > 60) { lastSent = Date.now(); try { b.setEmbedLeftShare(share); } catch (_) {} }
   }
   function move(e) {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (drag.embed) {
+      if (!drag.on) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4) { drag.on = true; try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} } else return; }
+      embedMove(e, false); e.preventDefault(); return;
+    }
     if (!drag.on) {
       if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.4) { drag.on = true; drag.x = e.clientX; try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} }
       else return;
@@ -2078,6 +2128,7 @@ const Split = (function () {
     if (!drag || (e && e.pointerId !== drag.id)) return;
     const d = drag; drag = null; pg.classList.remove('dragging');
     if (!d.on) return;
+    if (d.embed) { if (d.ok && e) { drag = d; embedMove(e, true); drag = null; } return; }
     if (!d.moved && !d.car) { apply(mw < 0.02 ? 0.55 : 0, true); return; }
     apply(mw < 0.1 ? 0 : mw > 0.9 ? 1 : mw, true);
   }
@@ -2085,7 +2136,7 @@ const Split = (function () {
   cp.addEventListener('pointerdown', e => down(e, true));
   for (const el of [sp, cp]) { el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
   apply(mw, false);
-  return { set: v => apply(v, true), get: () => mw };
+  return { set: v => apply(v, true), temp: v => apply(v, false), get: () => mw };
 })();
 
 /* ---------- 日夜主题 ---------- */
