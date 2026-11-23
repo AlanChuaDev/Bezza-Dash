@@ -289,6 +289,33 @@ body[data-page=map] .mo-back{display:flex}
 .gears{display:flex;gap:calc(2.2vh * var(--spdS,1));margin-top:calc(1.4vh * var(--spdS,1));font-size:calc(2.1vh * var(--spdS,1));color:var(--dim2);justify-content:flex-end}
 .gears span{cursor:pointer;transition:.3s;letter-spacing:.1em}
 .gears span.on{color:var(--txt);text-shadow:0 0 1.4vh var(--accent)}
+/* 限速牌（白底红圈，在车速左边）+ 超速变红 + 测速提醒 */
+.spd{position:relative}
+.lim{display:none;align-items:center;justify-content:center;border-radius:50%;background:#fff;color:#111;font-weight:600;box-sizing:border-box;font-variant-numeric:tabular-nums}
+.spd .lim{position:absolute;right:calc(100% + 1.8vh * var(--spdS,1));top:calc(1.6vh * var(--spdS,1));width:calc(6.6vh * var(--spdS,1));height:calc(6.6vh * var(--spdS,1));border:calc(.8vh * var(--spdS,1)) solid #e0262b;font-size:calc(2.5vh * var(--spdS,1))}
+.lim.show{display:flex}
+.spd.over .n{color:#ff4d4f;text-shadow:0 0 2vh rgba(255,77,79,.45)}
+.spd.over .lim{animation:limPulse 1s ease-in-out infinite}
+@keyframes limPulse{50%{transform:scale(1.08)}}
+.camw{display:none;align-items:center;justify-content:flex-end;gap:.8vh;color:#ffb020;font-size:calc(1.6vh * var(--spdS,1));margin-top:calc(1.2vh * var(--spdS,1));white-space:nowrap}
+.camw.show{display:flex}
+.camw svg{width:calc(2.2vh * var(--spdS,1));height:calc(2.2vh * var(--spdS,1));stroke:currentColor;fill:none;stroke-width:2}
+.mo-lim{right:1.6vh;bottom:3.4vh;display:none;flex-direction:column;align-items:flex-end;gap:.8vh;pointer-events:none}
+body[data-page=map] .mo-lim.on{display:flex}
+.mo-lim .lim{width:6vh;height:6vh;border:.75vh solid #e0262b;font-size:2.3vh;box-shadow:0 .4vh 1.4vh rgba(0,0,0,.3)}
+.mo-lim .lim:not(.show){display:none}
+.mo-lim .camw{margin:0;padding:.7vh 1.2vh;border-radius:99px;background:var(--card);border:1px solid var(--edge);font-size:1.6vh}
+.mo-lim .camw svg{width:2.2vh;height:2.2vh}
+/* 车道指引（转弯卡下面一排箭头，要走的车道亮） */
+.turn{flex-wrap:wrap}
+.turn .lanes{flex-basis:100%;display:none;gap:.5vh;justify-content:flex-start;padding-top:.9vh;margin-top:.2vh;border-top:1px solid var(--edge)}
+.turn .lanes.show{display:flex}
+.turn .lanes i{width:4.2vh;height:4.6vh;border-radius:.8vh;display:flex;align-items:center;justify-content:center;background:var(--card2);color:var(--dim2)}
+.turn .lanes i.go{background:rgba(62,139,255,.18);color:var(--txt)}
+.turn .lanes svg{width:3vh;height:3vh;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+/* 行程卡进度条上的塞车段 */
+.trip .tc-prog span b{position:absolute;top:0;bottom:0;background:#ff9d2a}
+.trip .tc-prog span b.r{background:#e5383b}
 .alert{position:absolute;left:0;top:.3vh;z-index:6;display:flex;align-items:center;gap:1.1vh;padding:1.2vh 2vh;border-radius:99px;
   background:rgba(255,176,32,.16);border:1px solid rgba(255,176,32,.6);color:#d98b00;font-size:1.85vh;
   box-shadow:0 0 3vh rgba(255,176,32,.2);opacity:0;transform:translateY(-5vh);pointer-events:none;transition:opacity .4s,transform .6s cubic-bezier(.2,1.3,.4,1)}
@@ -662,9 +689,11 @@ body[data-page=map] .navcard{display:none}
         <div class="spdrow">
           <div class="alert" id="alert"><svg viewBox="0 0 24 24" data-ico="warn"></svg><span id="alertText"></span></div>
           <div class="spd">
+            <div class="lim" id="spdLim"><b id="spdLimV">--</b></div>
             <div class="n" id="speed">--</div>
             <div class="u" id="speedSrc">KM/H</div>
             <div class="gears" id="gear"><span>P</span><span>R</span><span>N</span><span>D</span></div>
+            <div class="camw" id="spdCam"><svg viewBox="0 0 24 24" data-ico="camera"></svg><span id="spdCamT"></span></div>
           </div>
         </div>
         <div class="stage3d" id="stage3d">
@@ -684,7 +713,7 @@ body[data-page=map] .navcard{display:none}
           <div class="trip glass" id="tripCard">
             <div class="tc-turn" id="tcTurn"><span class="ar"><svg viewBox="0 0 24 24" id="tcTurnIc"></svg></span><b id="tcTurnD">--</b><span class="r" id="tcTurnR"></span></div>
             <div class="tc-main"><div class="l"><b id="tcEta">--:--</b><span id="tcDest">--</span></div><div class="r" id="tcRem">--</div></div>
-            <div class="tc-prog" id="tcProg"><i id="tcProgI"></i></div>
+            <div class="tc-prog" id="tcProg"><i id="tcProgI"></i><span id="tcJams"></span></div>
             <div class="tc-bt"><button id="tcEnd">结束</button><button class="more" id="tcMore" aria-label="更多"><svg class="ico" viewBox="0 0 24 24" data-ico="more"></svg></button></div>
           </div>
           <div class="media glass idle" id="media">
@@ -873,7 +902,9 @@ body[data-page=map] .navcard{display:none}
   <div class="mo turn glass" id="turn">
     <div class="ar"><svg viewBox="0 0 24 24" id="turnIc"></svg></div>
     <div><div class="d" id="turnD">--</div><div class="r" id="turnR"></div></div>
+    <div class="lanes" id="turnLanes"></div>
   </div>
+  <div class="mo mo-lim" id="mapLim"><div class="lim show"><b id="mapLimV">--</b></div><div class="camw" id="mapCam"><svg viewBox="0 0 24 24" data-ico="camera"></svg><span id="mapCamT"></span></div></div>
   <div class="mo eta glass" id="eta">
     <div><b id="etaT">--:--</b><span id="etaS">--</span></div>
     <button id="navEnd">结束</button><button class="more" id="navMore" aria-label="更多"><svg class="ico" viewBox="0 0 24 24" data-ico="more"></svg></button>
@@ -951,7 +982,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showLimit: true, overBeep: false, camAlert: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -2042,7 +2073,10 @@ const Routing = {
   async tomtom(from, to, opt) {
     const url = 'https://api.tomtom.com/routing/1/calculateRoute/' + from[0] + ',' + from[1] + ':' + to[0] + ',' + to[1] + '/json?key=' + encodeURIComponent(CFG.tomtomKey)
       + '&traffic=true&travelMode=car&routeType=fastest&maxAlternatives=2&instructionsType=coded&sectionType=tollRoad&language=en-GB' + (opt.avoidToll ? '&avoid=tollRoads' : '');
-    const j = await this.getJSON(url);
+    // 多要三种分段：塞车段、车道、限速。万一密钥/接口不支持，就退回只要收费路段
+    let j = null;
+    try { j = await this.getJSON(url + '&sectionType=traffic&sectionType=lanes&sectionType=speedLimit'); } catch (e) { j = null; }
+    if (!j || !j.routes || !j.routes.length) j = await this.getJSON(url);
     if (!j || !j.routes || !j.routes.length) throw new Error((j && j.error && j.error.description) || 'no route');
     return j.routes.map(rt => {
       const pts = [].concat(...(rt.legs || []).map(l => l.points.map(p => [p.latitude, p.longitude])));
@@ -2051,8 +2085,11 @@ const Routing = {
       const tollRoads = [];
       ins.forEach(i => { if (tollSecs.some(x => i.pointIndex >= x.startPointIndex && i.pointIndex <= x.endPointIndex)) { const n = (i.roadNumbers && i.roadNumbers[0]) || i.street; if (n && !tollRoads.includes(n)) tollRoads.push(n); } });
       const steps = ins.map(i => { const m = TT_MANEUVER[i.maneuver] || ['continue', 'straight']; return { at: i.routeOffsetInMeters || 0, maneuver: { type: m[0], modifier: m[1] }, name: i.street || (i.roadNumbers || []).join(' / ') }; });
-      const sm = rt.summary || {};
-      return { pts, distance: sm.lengthInMeters, duration: sm.travelTimeInSeconds, delay: sm.trafficDelayInSeconds || 0, steps, toll: tollSecs.length > 0, tollRoads: tollRoads.slice(0, 3), src: 'tomtom' };
+      const sm = rt.summary || {}, secs = rt.sections || [];
+      const jams = secs.filter(x => x.sectionType === 'TRAFFIC').map(x => ({ a: x.startPointIndex, b: x.endPointIndex, mag: x.magnitudeOfDelay || 0, closed: x.simpleCategory === 'ROAD_CLOSURE', delay: x.delayInSeconds || 0 }));
+      const lanes = secs.filter(x => x.sectionType === 'LANES' && Array.isArray(x.lanes) && x.lanes.length > 1).map(x => ({ a: x.startPointIndex, b: x.endPointIndex, lanes: x.lanes.map(l => ({ dirs: l.directions || [], follow: l.follow || null })) }));
+      const limits = secs.filter(x => x.sectionType === 'SPEED_LIMIT' && x.maxSpeedLimitInKmh).map(x => ({ a: x.startPointIndex, b: x.endPointIndex, kmh: x.maxSpeedLimitInKmh }));
+      return { pts, distance: sm.lengthInMeters, duration: sm.travelTimeInSeconds, delay: sm.trafficDelayInSeconds || 0, steps, toll: tollSecs.length > 0, tollRoads: tollRoads.slice(0, 3), src: 'tomtom', jams, lanes, limits };
     });
   }
 };
@@ -2163,7 +2200,13 @@ const Nav = {
     this.total = this.cum[this.cum.length - 1] || rt.distance;
     this.steps = rt.steps.length ? rt.steps : [{ at: 0, maneuver: { type: 'depart' }, name: '' }];
     this.stepStart = this.steps.map(s => s.at);
-    this.progress = 0; this.off = 0; this.spoken = {};
+    this.progress = 0; this.off = 0; this.spoken = {}; this.done = 0;
+    // TomTom 的分段（按折线点编号）→ 换成沿线米数
+    const at = i => this.cum[Math.max(0, Math.min(this.cum.length - 1, i))] || 0;
+    this.jams = (rt.jams || []).map(j => ({ from: at(j.a), to: at(j.b), mag: j.mag, closed: j.closed, pts: this.pts.slice(j.a, j.b + 1) })).filter(j => j.pts.length > 1);
+    this.lanes = (rt.lanes || []).map(l => ({ from: at(l.a), to: at(l.b), lanes: l.lanes }));
+    this.limits = (rt.limits || []).map(l => ({ from: at(l.a), to: at(l.b), kmh: l.kmh }));
+    this._jamN = -1; this.paintJams();
   },
   start() {
     if (!this.route) return;
@@ -2180,8 +2223,27 @@ const Nav = {
     if (this.state === 'active' && this._prevSplit != null) { Split.temp(this._prevSplit); this._prevSplit = null; }   // 导航结束：地图恢复导航前的样子
     this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = []; MapView.setNavTilt(false);
     if (window.NavMenu) NavMenu.close(); if (GPS.driving()) GPS.drive(false);
+    this.jams = []; this.lanes = []; this.limits = []; this.routeLimit = null; this._jamN = -1; this.paintJams(); $('turnLanes').classList.remove('show');
     MapView.setDest(null); MapView.setRoutes([], 0); this.routes = []; $('rpOpts').innerHTML = '';
     if (!quiet) toast('已结束导航');
+  },
+  /* 路线上的塞车段：地图上盖在蓝线上（橙 = 慢、红 = 塞），行程卡进度条上也标出来；走过的段去掉 */
+  paintJams() {
+    const left = (this.jams || []).filter(j => j.to > (this.done || 0));
+    if (left.length === this._jamN) return; this._jamN = left.length;
+    if (MapView.setJams) MapView.setJams(left);
+    const T = this.total || 1;
+    $('tcJams').innerHTML = left.map(j => '<b class="' + (j.mag >= 3 || j.closed ? 'r' : '') + '" style="left:' + (100 * j.from / T).toFixed(2) + '%;width:' + Math.max(0.8, 100 * (j.to - j.from) / T).toFixed(2) + '%"></b>').join('');
+  },
+  /* 车道指引：前方 700 米内有车道信息就显示 */
+  paintLanes(done) {
+    const L = (this.lanes || []).find(l => l.from >= done - 5 && l.from - done < 700);
+    const el = $('turnLanes');
+    if (!L) { if (el.classList.contains('show')) { el.classList.remove('show'); el.innerHTML = ''; } return; }
+    const key = L.from + '|' + L.lanes.length; if (el.dataset.k === key && el.classList.contains('show')) return;
+    const MOD = { STRAIGHT: 'straight', LEFT: 'left', RIGHT: 'right', SLIGHT_LEFT: 'slight left', SLIGHT_RIGHT: 'slight right', SHARP_LEFT: 'sharp left', SHARP_RIGHT: 'sharp right', U_TURN_LEFT: 'uturn', U_TURN_RIGHT: 'uturn' };
+    el.innerHTML = L.lanes.map(l => { const d = l.follow || l.dirs[0] || 'STRAIGHT'; return '<i class="' + (l.follow ? 'go' : '') + '"><svg viewBox="0 0 24 24">' + this.arrow('turn', MOD[d] || 'straight') + '</svg></i>'; }).join('');
+    el.dataset.k = key; el.classList.add('show');
   },
   setState(s) { this.state = s; document.body.dataset.nav = s === 'idle' ? '' : s === 'active' ? 'on' : 'preview'; },
 
@@ -2203,8 +2265,10 @@ const Nav = {
       scan(Math.max(0, this.progress - 5), Math.min(P.length - 1, this.progress + 400));
       if (bd > 120) scan(0, P.length - 1);
     }
-    this.progress = bi;
+    this.progress = bi; this.done = done;
     const remain = Math.max(0, this.total - done);
+    this.paintJams(); this.paintLanes(done);
+    const lim = (this.limits || []).find(l => done >= l.from && done < l.to); this.routeLimit = lim ? lim.kmh : null;
     // 偏离路线 → 重新规划
     this.off = bd > 60 ? this.off + 1 : 0;
     if (this.off >= 3 && Date.now() - this.lastReroute > 15000) {
@@ -2286,7 +2350,156 @@ const Nav = {
 GPS.onFix(f => {
   MapView.setMe([f.lat, f.lng], f.heading, f.speed != null ? f.speed * 3.6 : null);
   Nav.update();
+  try { SpeedLimit.onFix(f); Cams.onFix(f); } catch (e) {}
 });
+
+/* ---------- 小工具：点到折线的距离 + 那一段的方向；Overpass 查询（两台服务器轮流试） ---------- */
+function nearSeg(here, pts) {
+  const kx = Math.cos(here[0] * D2R) * 111320, ky = 110540; let best = 1e12, hdg = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const ax = pts[i - 1][1] * kx, ay = pts[i - 1][0] * ky, bx = pts[i][1] * kx, by = pts[i][0] * ky, px = here[1] * kx, py = here[0] * ky;
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2));
+    const d = Math.hypot(ax + dx * t - px, ay + dy * t - py);
+    if (d < best) { best = d; hdg = (Math.atan2(dx, dy) / D2R + 360) % 360; }
+  }
+  return [best, hdg];
+}
+async function overpassQ(q, ms) {
+  const body = 'data=' + encodeURIComponent('[out:json][timeout:20];' + q);
+  let last;
+  for (const url of OVERPASS) {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms || 20000);
+    try {
+      const r = await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return (await r.json()).elements || [];
+    } catch (e) { last = e; } finally { clearTimeout(to); }
+  }
+  throw last;
+}
+const angDiff = (a, b) => { const d = Math.abs(((a - b) % 360 + 540) % 360 - 180); return d; };
+
+/* ---------- 叮一声（WebAudio，不用音频文件） ---------- */
+function chime(hi) {
+  try {
+    const A = chime.ctx || (chime.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    const t = A.currentTime, o = A.createOscillator(), g = A.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(hi ? 1320 : 880, t); o.frequency.setValueAtTime(hi ? 1760 : 1175, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    o.connect(g); g.connect(A.destination); o.start(t); o.stop(t + 0.5);
+  } catch (e) {}
+}
+
+/* =====================================================================
+   限速：导航用 TomTom 路线自带的限速；没有就查 OpenStreetMap 附近道路的 maxspeed
+   · 查询很省：一次拿附近 80 米内所有标了限速的路，开在这些路上就不用再查；同一个地方没数据就不再问
+   ===================================================================== */
+const SpeedLimit = {
+  ways: [], busy: false, lastQ: 0, lastAt: null, cur: null, over: false, lastBeep: 0,
+  parse(v) {
+    if (!v) return null; v = String(v).split(';')[0].trim();
+    const n = parseFloat(v); if (!isFinite(n) || n <= 0) return null;
+    return /mph/i.test(v) ? Math.round(n * 1.609) : Math.round(n);
+  },
+  async query(here) {
+    this.busy = true; this.lastQ = Date.now(); this.lastAt = here;
+    try {
+      const els = await overpassQ('way(around:80,' + here[0].toFixed(5) + ',' + here[1].toFixed(5) + ')["highway"]["maxspeed"];out tags geom 60;', 15000);
+      const got = els.map(e => ({ id: e.id, kmh: this.parse(e.tags && e.tags.maxspeed), pts: (e.geometry || []).map(g => [g.lat, g.lon]) })).filter(w => w.kmh && w.pts.length > 1);
+      const ids = new Set(got.map(w => w.id));
+      this.ways = got.concat(this.ways.filter(w => !ids.has(w.id))).slice(0, 300);
+    } catch (e) { /* 没网 / 服务器忙：下次再说 */ }
+    finally { this.busy = false; }
+  },
+  fromOsm(f) {
+    const here = [f.lat, f.lng], hdg = f.heading, moving = (f.speed || 0) > 3;
+    let best = null, bd = 22;
+    for (const w of this.ways) {
+      const r = nearSeg(here, w.pts); if (r[0] >= bd) continue;
+      if (moving && hdg != null && Math.min(angDiff(r[1], hdg), angDiff(r[1], hdg + 180)) > 35) continue;   // 路口：方向对不上的横路不算
+      bd = r[0]; best = w;
+    }
+    if (best) return best.kmh;
+    const moved = this.lastAt ? haversine(here, this.lastAt) : 1e9;
+    if (!this.busy && Date.now() - this.lastQ > 12000 && moved > 120 && navigator.onLine !== false) this.query(here);
+    return null;
+  },
+  onFix(f) {
+    if (!CFG.showLimit) { this.show(null); return; }
+    let lim = Nav.state === 'active' && Nav.routeLimit ? Nav.routeLimit : null;
+    if (lim == null) lim = this.fromOsm(f);
+    this.show(lim);
+  },
+  show(lim) {
+    this.cur = lim;
+    $('spdLim').classList.toggle('show', !!lim); $('spdLimV').textContent = lim || '';
+    $('mapLimV').textContent = lim || ''; $('mapLim').querySelector('.lim').classList.toggle('show', !!lim);
+    $('mapLim').classList.toggle('on', !!lim || $('mapCam').classList.contains('show'));
+    const v = currentSpeed().v, over = !!lim && v != null && v > lim + 5;
+    document.querySelector('.spd').classList.toggle('over', over);
+    if (over && !this.over && CFG.overBeep && Date.now() - this.lastBeep > 30000) { this.lastBeep = Date.now(); chime(true); }
+    this.over = over;
+  }
+};
+
+/* =====================================================================
+   测速摄像头（OpenStreetMap 的 highway=speed_camera）
+   · 导航时：一次查整条路线的范围，只提醒路线上前方的
+   · 不导航：查附近 5 公里，提醒行驶方向前方的
+   ===================================================================== */
+const Cams = {
+  list: [], forRoute: null, lastAt: null, lastQ: 0, busy: false, warned: {},
+  async load(q, routeKey, here) {
+    this.busy = true; this.lastQ = Date.now(); if (here) this.lastAt = here;
+    try {
+      const els = await overpassQ(q, 25000);
+      this.list = els.filter(e => isFinite(e.lat)).map(e => ({ id: e.id, ll: [e.lat, e.lon], max: SpeedLimit.parse(e.tags && e.tags.maxspeed) }));
+      this.forRoute = routeKey;
+      if (routeKey && Nav.pts) this.list.forEach(c => { const r = nearSeg(c.ll, Nav.pts); c.onRoute = r[0] < 45; });
+    } catch (e) { this.lastQ = Date.now() - 40000; }                // 失败：20 秒后可以再试
+    finally { this.busy = false; }
+  },
+  onFix(f) {
+    if (!CFG.camAlert) { this.show(null); return; }
+    const here = [f.lat, f.lng], nav = Nav.state === 'active' && Nav.pts;
+    if (nav) {
+      const key = Nav.pts;
+      if (this.forRoute !== key && !this.busy) {
+        let s = 90, w = 180, n = -90, e = -180; for (const p of Nav.pts) { s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); }
+        if (n - s < 4 && e - w < 4) this.load('node["highway"="speed_camera"](' + [s - 0.01, w - 0.01, n + 0.01, e + 0.01].map(x => x.toFixed(4)).join(',') + ');out 400;', key);
+        else this.forRoute = key;                                      // 路线太长（跨州）：不查，免得太慢
+      }
+    } else if (!this.busy && (f.speed || 0) > 4 && Date.now() - this.lastQ > 60000 && (!this.lastAt || haversine(here, this.lastAt) > 2500 || this.forRoute)) {
+      this.load('node["highway"="speed_camera"](around:5000,' + here[0].toFixed(4) + ',' + here[1].toFixed(4) + ');out 200;', null, here);
+    }
+    let best = null, bd = 600;
+    for (const c of this.list) {
+      let d;
+      if (nav && this.forRoute === Nav.pts) {
+        if (!c.onRoute) continue;
+        if (c.s == null || c.sFor !== Nav.pts) { c.s = Cams.along(c.ll); c.sFor = Nav.pts; }
+        d = c.s - (Nav.done || 0); if (d < -20) continue;
+      } else {
+        d = haversine(here, c.ll);
+        if (f.heading == null || angDiff(bearing(here, c.ll), f.heading) > 30) continue;
+      }
+      if (d < bd) { bd = d; best = c; }
+    }
+    this.show(best ? { d: Math.max(0, bd), max: best.max, id: best.id } : null);
+  },
+  along(ll) {                                                       // 摄像头在路线上的沿线米数
+    const P = Nav.pts, C = Nav.cum; let bi = 0, bd = 1e12;
+    for (let i = 0; i < P.length; i++) { const d = haversine(ll, P[i]); if (d < bd) { bd = d; bi = i; } }
+    return C[bi] || 0;
+  },
+  show(c) {
+    const txt = c ? '测速 ' + fmtDist(c.d) + (c.max ? ' · 限 ' + c.max : '') : '';
+    $('spdCam').classList.toggle('show', !!c); $('spdCamT').textContent = txt;
+    $('mapCam').classList.toggle('show', !!c); $('mapCamT').textContent = txt;
+    $('mapLim').classList.toggle('on', !!c || $('mapLim').querySelector('.lim').classList.contains('show'));
+    if (c && !this.warned[c.id]) { this.warned[c.id] = Date.now(); chime(false); Nav.say('前方' + fmtDist(c.d) + '有测速照相'); }
+  }
+};
 
 /* =====================================================================
    接收分享的地点（手机 Google 地图「分享」→ 平板 Bezza Dash）
@@ -3047,6 +3260,9 @@ const Settings = {
       + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
       + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
       + sw('voice', '语音播报', '需要 APK 桥接的 speak()；浏览器里会用系统语音')
+      + sw('showLimit', '显示限速', '车速旁边显示当前路段限速，超速时车速变红。数据来自 TomTom（导航时）或 OpenStreetMap，小路可能没有')
+      + sw('overBeep', '超速提示音', '超过限速 5 km/h 时「叮」一声（每 30 秒最多一次）')
+      + sw('camAlert', '测速摄像头提醒', '前方 600 米有测速照相时提醒（数据来自 OpenStreetMap，不一定全）')
       + '<div class="sline"><div class="lb">住宅 / 公司<small>输入地址或在地图上放大头针；导航卡上长按也能改</small></div><div class="row"><button class="pbtn" id="setHome">设置住宅</button><button class="pbtn" id="setWork">设置公司</button><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
       + '<p class="note">Google 地图的瓦片和导航不能直接放进自己的 app（服务条款不允许）。想用 Google 地图，把它加到「快捷应用」，一点就切过去。</p>'
       + '</div>'
