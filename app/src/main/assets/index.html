@@ -177,6 +177,24 @@ body[data-pick] .pickbar{display:flex;left:1.6vh;right:auto;bottom:1.6vh;align-i
 .pickbar button.pri{background:var(--accent);color:#fff;border-color:transparent}
 body[data-pick] .rp,body[data-pick] .navcard,body[data-pick] .eta,body[data-pick] .turn{display:none!important}
 
+/* 搜索框下拉：住宅 / 公司、收藏、最近 */
+.qp{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--edge)}
+.qp-b{display:flex;align-items:center;gap:1.2vh;padding:1.4vh 1.6vh;text-align:left;min-width:0}
+.qp-b+.qp-b{border-left:1px solid var(--edge)}
+.qp-b svg{width:2.6vh;height:2.6vh;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;padding:.8vh;box-sizing:content-box;border-radius:50%;background:var(--card2)}
+.qp-b span{min-width:0}.qp-b b{display:block;font-size:1.75vh;font-weight:500}
+.qp-b small{display:block;font-size:1.3vh;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.psec{display:flex;justify-content:space-between;align-items:center;padding:1.2vh 1.8vh .4vh;font-size:1.35vh;color:var(--dim)}
+.pclr{font-size:1.35vh;color:var(--accent)}
+.pit{display:flex;align-items:center;gap:1.4vh;padding:1vh 1vh 1vh 1.8vh;cursor:pointer}
+.pit:active{background:var(--card2)}
+.pit .pic svg{width:2.2vh;height:2.2vh;stroke:var(--dim);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pit .m{flex:1;min-width:0}.pit b{display:block;font-size:1.7vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pit .m span{display:block;font-size:1.3vh;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.2vh}
+.pdel{width:3.6vh;height:3.6vh;border-radius:1vh;color:var(--dim);font-size:1.5vh;flex:none}
+#rpFav svg{width:2.4vh;height:2.4vh;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round}
+#rpFav{padding:1vh 1.2vh}#rpFav.on{color:#f5b301}#rpFav.on svg{fill:#f5b301}
+
 /* 全屏地图控件 */
 .mo-search{left:1.6vh;top:1.6vh;width:min(52vh,52%);display:none;flex-direction:column;border-radius:1.8vh;overflow:hidden}
 body[data-page=map] .mo-search{display:flex}
@@ -184,7 +202,7 @@ body[data-page=map] .mo-search{display:flex}
 .mo-search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt);font-size:2vh;padding:1.1vh .4vh;font-family:inherit}
 .mo-search .row .ico{width:2.4vh;height:2.4vh;color:var(--dim)}
 .mo-search .row button{padding:1vh;border-radius:1.2vh}
-.results{max-height:36vh;overflow:auto;border-top:1px solid var(--edge);display:none}
+.results{max-height:56vh;overflow:auto;border-top:1px solid var(--edge);display:none}
 .results.show{display:block}
 .results .it{padding:1.2vh 1.8vh;border-bottom:1px solid var(--edge);cursor:pointer}
 .results .it:active{background:var(--card2)}
@@ -763,7 +781,7 @@ body[data-page=map] .navcard{display:none}
   </div>
   <div class="mo rp glass" id="rp">
     <div class="tt"><b id="rpName">--</b><span id="rpSum">--</span></div>
-    <button id="rpCancel">取消</button><button id="rpWaze">Waze</button><button id="rpGmap">Google</button><button class="pri" id="rpGo">开始导航</button>
+    <button id="rpFav" aria-label="收藏"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button><button id="rpCancel">取消</button><button id="rpWaze">Waze</button><button id="rpGmap">Google</button><button class="pri" id="rpGo">开始导航</button>
   </div>
   <div class="mo navcard glass" id="navcard">
     <div class="sr" id="ncSearch"><svg class="ico" viewBox="0 0 24 24" data-ico="search"></svg>导航</div>
@@ -1748,13 +1766,14 @@ const Nav = {
     const p = this.lastResults && this.lastResults[i]; if (!p) return;
     if (PlacePick.kind) { PlacePick.jump(p.name, p.ll); return; }
     $('results').classList.remove('show'); $('q').blur();
-    this.preview(p.name, p.ll);
+    this.preview(p.name, p.ll, p.sub);
   },
 
   /* ---------- 路线 ---------- */
-  async preview(name, ll) {
+  async preview(name, ll, sub) {
+    Places.addRecent({ name, sub: sub || '', ll });
     const f = GPSS.fix; if (!f) { toast('还没有定位，无法规划路线'); return; }
-    this.dest = { name, ll }; this.setState('preview');
+    this.dest = { name, ll, sub: sub || '' }; Places.renderFav(); this.setState('preview');
     $('rpName').textContent = name; $('rpSum').textContent = '正在规划路线…'; $('rpGo').classList.add('dis');
     MapView.setDest(ll); MapView.setRoute(null);
     try {
@@ -1984,12 +2003,68 @@ $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(
 $('q').addEventListener('input', () => {
   clearTimeout(Nav._sugT);
   const v = $('q').value.trim();
-  if (!v) { $('results').classList.remove('show'); if (Nav._sugCtl) Nav._sugCtl.abort(); return; }
+  if (!v) { if (Nav._sugCtl) Nav._sugCtl.abort(); Places.showPanel(); return; }
   if (v.length < 2 || Share.looksShared(v)) return;
   Nav._sugT = setTimeout(() => Nav.suggest(v), 300);                                  // 停手 0.3 秒再查，不是每个字都发请求
 });
-$('qClr').addEventListener('click', () => { $('q').value = ''; clearTimeout(Nav._sugT); $('results').classList.remove('show'); });
-$('results').addEventListener('click', e => { const it = e.target.closest('.it'); if (it) Nav.pick(+it.dataset.i); });
+$('qClr').addEventListener('click', () => { $('q').value = ''; clearTimeout(Nav._sugT); Places.showPanel(); $('q').focus(); });
+$('results').addEventListener('click', e => {
+  if (Places.onClick(e)) return;
+  const it = e.target.closest('.it'); if (it) Nav.pick(+it.dataset.i);
+});
+$('q').addEventListener('focus', () => { if (!$('q').value.trim()) Places.showPanel(); });
+
+/* =====================================================================
+   搜索框没打字时的列表（像 Google 地图）：住宅 / 公司、收藏、最近
+   · 最近：出过路线的地点（搜索、分享、收藏都算），最新在前，最多 20 个
+   · 收藏：路线预览卡上点 ☆ 收藏 / 取消
+   ===================================================================== */
+const Places = {
+  recent: store.get('recent', []), favs: store.get('favs', []),
+  same(a, b) { return a && b && Math.abs(a.ll[0] - b.ll[0]) < 1e-4 && Math.abs(a.ll[1] - b.ll[1]) < 1e-4; },
+  addRecent(p) {
+    if (!p || !p.ll || !isFinite(p.ll[0])) return;
+    this.recent = [{ name: p.name, sub: p.sub || '', ll: [+(+p.ll[0]).toFixed(6), +(+p.ll[1]).toFixed(6)] }].concat(this.recent.filter(x => !this.same(x, p))).slice(0, 20);
+    store.set('recent', this.recent);
+  },
+  isFav(p) { return this.favs.some(x => this.same(x, p)); },
+  toggleFav(p) {
+    if (!p) return;
+    if (this.isFav(p)) { this.favs = this.favs.filter(x => !this.same(x, p)); toast('已取消收藏'); }
+    else { this.favs.unshift({ name: p.name, sub: p.sub || '', ll: p.ll }); toast('已收藏 ' + p.name); }
+    store.set('favs', this.favs); this.renderFav();
+  },
+  renderFav() { const on = !!(Nav.dest && this.isFav(Nav.dest)); $('rpFav').classList.toggle('on', on); },
+  row(p, key, icon) {
+    return '<div class="pit" data-pk="' + key + '"><span class="pic">' + icon + '</span><div class="m"><b>' + esc(p.name) + '</b>' + (p.sub ? '<span>' + esc(p.sub) + '</span>' : '') + '</div><button class="pdel" data-pdel="' + key + '" aria-label="删除">✕</button></div>';
+  },
+  showPanel() {
+    const box = $('results'), clock = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>', star = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg>';
+    const q = k => { const p = CFG[k]; return '<button class="qp-b" data-qp="' + k + '"><svg viewBox="0 0 24 24">' + ICONS[k] + '</svg><span><b>' + PLACE_NAME[k] + '</b><small>' + esc(p ? (p.addr || '已设置') : '点此设置') + '</small></span></button>'; };
+    let h = '<div class="qp">' + q('home') + q('work') + '</div>';
+    if (this.favs.length) h += '<div class="psec">收藏</div>' + this.favs.map((p, i) => this.row(p, 'f' + i, star)).join('');
+    h += '<div class="psec">最近' + (this.recent.length ? '<button class="pclr" data-pclr="1">清除</button>' : '') + '</div>';
+    h += this.recent.length ? this.recent.map((p, i) => this.row(p, 'r' + i, clock)).join('') : '<div class="msg">还没有记录。搜索过、导航过的地点会出现在这里</div>';
+    box.innerHTML = h; box.classList.add('show');
+  },
+  /* 列表里的点击：返回 true 表示已处理 */
+  onClick(e) {
+    const del = e.target.closest('[data-pdel]');
+    if (del) { const k = del.dataset.pdel, i = +k.slice(1); if (k[0] === 'f') { this.favs.splice(i, 1); store.set('favs', this.favs); } else { this.recent.splice(i, 1); store.set('recent', this.recent); } this.showPanel(); return true; }
+    if (e.target.closest('[data-pclr]')) { this.recent = []; store.set('recent', []); this.showPanel(); return true; }
+    const qp = e.target.closest('[data-qp]');
+    if (qp) { const k = qp.dataset.qp; $('results').classList.remove('show'); $('q').blur(); if (PlacePick.kind || !CFG[k]) PlacePick.start(k); else goPlace(k); return true; }
+    const it = e.target.closest('[data-pk]');
+    if (it) {
+      const k = it.dataset.pk, p = (k[0] === 'f' ? this.favs : this.recent)[+k.slice(1)]; if (!p) return true;
+      $('results').classList.remove('show'); $('q').blur();
+      if (PlacePick.kind) PlacePick.jump(p.name, p.ll); else Nav.preview(p.name, p.ll, p.sub);
+      return true;
+    }
+    return false;
+  }
+};
+$('rpFav').addEventListener('click', () => Places.toggleFav(Nav.dest));
 $('rpGo').addEventListener('click', () => Nav.start());
 function externalNav(app) {
   if (!Nav.dest) return;
