@@ -97,6 +97,30 @@ public class MainActivity extends Activity {
     private MediaSessionManager sessionManager;
     private MediaController controller;
     private String lastArtKey = null;
+    // ---- 提示声 / 语音播报时把别的 app 的音乐调小（音频焦点：系统会自己渐小、播完渐回） ----
+    private volatile boolean duckMusic = true;
+    private Object duckReq = null;
+    private final Runnable unduck = () -> {
+        try { if (Build.VERSION.SDK_INT >= 26 && duckReq != null) audio.abandonAudioFocusRequest((android.media.AudioFocusRequest) duckReq); } catch (Exception ignored) { }
+    };
+    private void duckFor(final long ms) {
+        if (!duckMusic) return;
+        ui.post(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    if (duckReq == null) duckReq = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                            .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                            .setOnAudioFocusChangeListener(fc -> { }).build();
+                    audio.requestAudioFocus((android.media.AudioFocusRequest) duckReq);
+                }
+                ui.removeCallbacks(unduck);
+                ui.postDelayed(unduck, Math.max(300, ms));
+            } catch (Exception ignored) { }
+        });
+    }
+    private long lastRmsAt = 0;
     private volatile String lastArtData = "";  // 现在这首歌的封面（网页重新载入后可以再要）
     // ---- 语音指令：按一下麦克风说话（安卓自带语音识别，免费） ----
     private android.speech.SpeechRecognizer recog;
@@ -114,7 +138,10 @@ public class MainActivity extends Activity {
                 recog.setRecognitionListener(new android.speech.RecognitionListener() {
                     @Override public void onReadyForSpeech(Bundle b) { voiceJs("{\"state\":\"ready\"}"); }
                     @Override public void onBeginningOfSpeech() { }
-                    @Override public void onRmsChanged(float db) { }
+                    @Override public void onRmsChanged(float db) {
+                        long now = System.currentTimeMillis(); if (now - lastRmsAt < 70) return; lastRmsAt = now;   // 说话音量 → 语音框里的波形
+                        voiceJs("{\"rms\":" + Math.round(db * 10) / 10f + "}");
+                    }
                     @Override public void onBufferReceived(byte[] buf) { }
                     @Override public void onEndOfSpeech() { voiceJs("{\"state\":\"end\"}"); }
                     @Override public void onError(int err) { voiceJs("{\"error\":" + err + "}"); }
@@ -248,6 +275,17 @@ public class MainActivity extends Activity {
             if (status == TextToSpeech.SUCCESS) {
                 int r = tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
                 ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+                try {
+                    tts.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                    // 念的时候把音乐调小，念完 0.4 秒后恢复
+                    tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                        @Override public void onStart(String id) { duckFor(60000); }
+                        @Override public void onDone(String id) { ui.removeCallbacks(unduck); ui.postDelayed(unduck, 400); }
+                        @Override public void onError(String id) { ui.removeCallbacks(unduck); ui.postDelayed(unduck, 200); }
+                    });
+                } catch (Exception ignored) { }
             }
         });
 
@@ -1162,7 +1200,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void speak(String text) {
-            if (ttsReady && text != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav");
+            if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav"); }
         }
 
         /* 现在这首歌的封面（网页重新载入、或中间丢了封面时主动来要） */
@@ -1177,7 +1215,38 @@ public class MainActivity extends Activity {
         public void voiceStop() { runOnUiThread(() -> { try { if (recog != null) recog.stopListening(); } catch (Exception ignored) { } }); }
 
         @JavascriptInterface
-        public void speakNow(String text) { if (ttsReady && text != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "test"); }
+        public void speakNow(String text) { if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "test"); } }
+
+        /* 语音点歌：交给音乐 app 搜索并播放（安卓标准「按名字播放」，Google 助理也是这样叫 YT Music 的）
+           · 音乐 app 正在运行：直接用它的播放控制换歌，不跳画面
+           · 没在运行：发「搜索并播放」请求给它（会打开它）
+           返回 "session" / "intent" / "fail" */
+        @JavascriptInterface
+        public String playSong(String query) {
+            if (query == null || query.trim().isEmpty()) return "fail";
+            final String q = query.trim();
+            MediaController c = controller;
+            if (c != null) {
+                try { c.getTransportControls().playFromSearch(q, new Bundle()); return "session"; } catch (Exception ignored) { }
+            }
+            try {
+                Intent i = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+                i.putExtra(android.app.SearchManager.QUERY, q);
+                i.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*");
+                i.setPackage(musicPkg);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (i.resolveActivity(getPackageManager()) == null) return "fail";
+                startActivity(i);
+                return "intent";
+            } catch (Exception e) { return "fail"; }
+        }
+
+        /* 提示声要响之前叫一下：音乐调小 ms 毫秒后恢复 */
+        @JavascriptInterface
+        public void duck(int ms) { duckFor(ms); }
+
+        @JavascriptInterface
+        public void setDuckMusic(boolean on) { duckMusic = on; }
 
         /* 拖动音乐进度条 */
         @JavascriptInterface
