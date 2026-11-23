@@ -1731,7 +1731,18 @@ const GPS = (function () {
     else if (!GPSS.fix) { $('noGps').textContent = '正在获取定位…'; $('noGps').classList.add('show'); }
     render();
   }
+  /* APK 里优先用原生 GPS（Java 每秒推送，带车速和行驶方向）；浏览器预览才用网页定位 */
+  let native = false;
+  window.onNativeFix = f => {
+    if (!f || !isFinite(f.lat)) return;
+    native = true;
+    if (wid != null) { try { navigator.geolocation.clearWatch(wid); } catch (e) {} wid = null; }   // 有原生定位就不用网页那套了
+    onFix({ coords: { latitude: f.lat, longitude: f.lng, accuracy: f.acc, speed: f.speed != null ? f.speed : null, heading: f.hdg != null ? f.hdg : null }, timestamp: f.t || Date.now() });
+  };
   function start() {
+    const nb = BRIDGE();
+    if (nb && nb.nativeLocation && !native) { try { nb.nativeLocation(true); } catch (e) {} }
+    if (native) return;
     if (wid != null || !('geolocation' in navigator)) { if (!('geolocation' in navigator)) { GPSS.err = { code: -1 }; GPS.refreshMode(); } return; }
     GPSS.watching = true;
     try { wid = navigator.geolocation.watchPosition(onFix, onErr, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); } catch (e) { onErr(e); }

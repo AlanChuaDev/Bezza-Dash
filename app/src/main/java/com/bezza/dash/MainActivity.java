@@ -71,6 +71,9 @@ import androidx.window.embedding.EmbeddingConfiguration;
 import android.app.ActivityOptions;
 import android.app.ActivityManager;
 import android.os.Handler;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.os.Looper;
 import kotlinx.coroutines.BuildersKt;
 import kotlinx.coroutines.CoroutineStart;
@@ -327,6 +330,7 @@ public class MainActivity extends Activity {
             geoCallback = null;
         }
         if (pageReady && web != null) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
+        startNativeLocation();                            // 刚授权定位：马上开始
     }
 
     // ---------------- 正在播放 ----------------
@@ -672,6 +676,56 @@ public class MainActivity extends Activity {
         if (pageReady) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
     }
 
+    // ---------------- 原生 GPS（比网页自己要定位更稳、更及时）----------------
+    // 直接向系统要卫星定位，每秒一次，带车速和行驶方向；没有卫星时用网络定位兜底
+    private LocationManager locMgr;
+    private boolean nativeLocWanted = false, nativeLocOn = false;
+    private long lastGpsFixAt = 0;
+    private final LocationListener locListener = new LocationListener() {
+        @Override public void onLocationChanged(Location l) { pushFix(l); }
+        @Override public void onProviderEnabled(String p) { }
+        @Override public void onProviderDisabled(String p) { }
+        @Override public void onStatusChanged(String p, int status, Bundle extras) { }
+    };
+
+    private void pushFix(Location l) {
+        if (l == null || web == null || !pageReady) return;
+        boolean gps = LocationManager.GPS_PROVIDER.equals(l.getProvider());
+        long now = System.currentTimeMillis();
+        if (gps) lastGpsFixAt = now;
+        else if (now - lastGpsFixAt < 4000) return;      // 有卫星定位时，不要网络定位来捣乱
+        try {
+            JSONObject o = new JSONObject();
+            o.put("lat", l.getLatitude()); o.put("lng", l.getLongitude());
+            o.put("acc", l.hasAccuracy() ? l.getAccuracy() : 50);
+            if (l.hasSpeed()) o.put("speed", l.getSpeed());          // 米/秒
+            if (l.hasBearing()) o.put("hdg", l.getBearing());        // 行驶方向（度）
+            o.put("t", l.getTime()); o.put("gps", gps);
+            final String js = "window.onNativeFix&&window.onNativeFix(" + o + ")";
+            web.evaluateJavascript(js, null);
+        } catch (Exception ignored) { }
+    }
+
+    @SuppressWarnings("MissingPermission")
+    private void startNativeLocation() {
+        if (!nativeLocWanted || nativeLocOn || !hasLocationPermission()) return;
+        try {
+            if (locMgr == null) locMgr = (LocationManager) getSystemService(LOCATION_SERVICE);
+            if (locMgr.isProviderEnabled(LocationManager.GPS_PROVIDER))
+                locMgr.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, locListener, Looper.getMainLooper());
+            if (locMgr.isProviderEnabled(LocationManager.NETWORK_PROVIDER))
+                locMgr.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000, 0, locListener, Looper.getMainLooper());
+            nativeLocOn = true;
+            Location last = locMgr.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            if (last != null && System.currentTimeMillis() - last.getTime() < 60000) pushFix(last);
+        } catch (Exception e) { nativeLocOn = false; }
+    }
+
+    private void stopNativeLocation() {
+        try { if (locMgr != null) locMgr.removeUpdates(locListener); } catch (Exception ignored) { }
+        nativeLocOn = false;
+    }
+
     // ---------------- 系统深浅色 ----------------
     private boolean systemDark() {
         return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
@@ -696,10 +750,12 @@ public class MainActivity extends Activity {
         if (web != null) web.onResume();
         startSplitWatch();
         startOverlayWatch();
+        startNativeLocation();
     }
 
     @Override
     protected void onStop() {
+        stopNativeLocation();                             // 退到后台不耗电
         stopSplitWatch();
         web.onPause();                                    // 真正退到后台才暂停网页
         super.onStop();
@@ -947,6 +1003,18 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean hasNotificationAccess() { return MainActivity.this.hasNotificationAccess(); }
+
+        /** 网页说要用原生 GPS：开始每秒推送定位（window.onNativeFix）。返回是否已开始。 */
+        @JavascriptInterface
+        public boolean nativeLocation(final boolean on) {
+            runOnUiThread(() -> { nativeLocWanted = on; if (on) startNativeLocation(); else stopNativeLocation(); });
+            return hasLocationPermission();
+        }
+
+        @JavascriptInterface
+        public boolean gpsEnabled() {
+            try { LocationManager m = (LocationManager) getSystemService(LOCATION_SERVICE); return m.isProviderEnabled(LocationManager.GPS_PROVIDER); } catch (Exception e) { return false; }
+        }
 
         @JavascriptInterface
         public boolean isSystemDark() { return systemDark(); }
