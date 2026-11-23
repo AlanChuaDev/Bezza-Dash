@@ -97,6 +97,7 @@ public class MainActivity extends Activity {
     private MediaSessionManager sessionManager;
     private MediaController controller;
     private String lastArtKey = null;
+    private volatile String lastArtData = "";  // 现在这首歌的封面（网页重新载入后可以再要）
     // ---- 语音指令：按一下麦克风说话（安卓自带语音识别，免费） ----
     private android.speech.SpeechRecognizer recog;
     private boolean voiceWant = false;
@@ -490,6 +491,7 @@ public class MainActivity extends Activity {
                                 art = "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
                             }
                         } catch (Exception ignored) { }
+                        lastArtData = art;
                         o.put("art", art);
                     }
                 }
@@ -1162,6 +1164,10 @@ public class MainActivity extends Activity {
         public void speak(String text) {
             if (ttsReady && text != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav");
         }
+
+        /* 现在这首歌的封面（网页重新载入、或中间丢了封面时主动来要） */
+        @JavascriptInterface
+        public String mediaArt() { return lastArtData == null ? "" : lastArtData; }
 
         /* 语音指令 */
         @JavascriptInterface

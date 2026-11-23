@@ -1659,7 +1659,11 @@ function setMedia(m) {
   MEDIA.title = m.title || ''; MEDIA.artist = m.artist || ''; MEDIA.playing = !!m.playing;
   MEDIA.position = +m.position || 0; MEDIA.duration = +m.duration || 0; MEDIA.has = !!(m.title || m.artist);
   if ('art' in m) MEDIA.art = m.art || '';                 // 封面只在换歌时传
-  if (!MEDIA.has) MEDIA.art = '';
+  else if (MEDIA.has && (!MEDIA.art || MEDIA.artFor !== MEDIA.title + '|' + MEDIA.artist)) {
+    // 网页重新载入过、或中间丢了封面：主动向 APK 要现在这首歌的封面
+    const b = BRIDGE(); try { if (b && b.mediaArt) MEDIA.art = b.mediaArt() || ''; } catch (e) {}
+  }
+  if (MEDIA.has) MEDIA.artFor = MEDIA.title + '|' + MEDIA.artist;   // 暂停时（没有歌曲资料）不清掉封面，换歌才换
   if (MEDIA.has && (!lastMedia || lastMedia.title !== MEDIA.title || lastMedia.artist !== MEDIA.artist)) { lastMedia = { title: MEDIA.title, artist: MEDIA.artist }; store.set('lastMedia', lastMedia); }
   renderMedia();
 }
