@@ -666,10 +666,23 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 要打开的界面：有链接（例如 YT Music 的搜索页）且该 app 能打开就用链接，否则打开它的首页 */
+    private String launchUri = null;
+    private Intent appIntent(String pkg) {
+        String u = launchUri; launchUri = null;
+        if (u != null) {
+            try {
+                Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(u)); v.setPackage(pkg);
+                if (v.resolveActivity(getPackageManager()) != null) return v;
+            } catch (Exception ignored) { }
+        }
+        return getPackageManager().getLaunchIntentForPackage(pkg);
+    }
+
     private boolean launchOverlay(String pkg) {
         if (!overlayAvailable()) return false;
         try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent i = appIntent(pkg);
             if (i == null) return false;
             startOverlayWatch();
             configureDim();
@@ -697,7 +710,7 @@ public class MainActivity extends Activity {
     private boolean launchEmbedded(String pkg) {
         if (!embeddingAvailable()) return false;
         try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent i = appIntent(pkg);
             if (i == null) return false;
             installCalculator();
             ensureEmbedRule(pkg);
@@ -711,7 +724,7 @@ public class MainActivity extends Activity {
 
     private void launchNormal(String pkg) {
         try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent i = appIntent(pkg);
             if (i == null) i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
@@ -1059,6 +1072,20 @@ public class MainActivity extends Activity {
             return true;
         }
 
+        /** 和 openAppEmbedded 一样，但打开 app 里的某个链接（语音点歌：YT Music 搜索结果页） */
+        @JavascriptInterface
+        public boolean openAppEmbeddedUri(final String pkg, final String uri) {
+            runOnUiThread(() -> {
+                if (embedActive && overlayOn) {                     // YT Music 已经盖在上面：直接让它打开这个链接
+                    try { Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(uri)); v.setPackage(pkg); v.setFlags(0); startActivity(v); return; } catch (Exception ignored) { }
+                }
+                launchUri = uri; boolean ok = embeddingAvailable() && launchOverlay(pkg);
+                if (!ok) { launchUri = uri; ok = embeddingAvailable() && launchEmbedded(pkg); }
+                if (!ok) { launchUri = uri; launchNormal(pkg); }
+            });
+            return embeddingAvailable();
+        }
+
         /** 嵌入方式："overlay"（盖在地图上）/ "split"（左右分屏）/ "none"（不支持，普通打开）。 */
         @JavascriptInterface
         public String embedMode() { return overlayAvailable() ? "overlay" : embeddingAvailable() ? "split" : "none"; }
@@ -1225,20 +1252,12 @@ public class MainActivity extends Activity {
         public String playSong(String query) {
             if (query == null || query.trim().isEmpty()) return "fail";
             final String q = query.trim();
+            // 只用「正在播放的那个 app」的播放控制（不跳画面）；没在播放就交给网页改用嵌入的搜索页
             MediaController c = controller;
             if (c != null) {
                 try { c.getTransportControls().playFromSearch(q, new Bundle()); return "session"; } catch (Exception ignored) { }
             }
-            try {
-                Intent i = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
-                i.putExtra(android.app.SearchManager.QUERY, q);
-                i.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*");
-                i.setPackage(musicPkg);
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (i.resolveActivity(getPackageManager()) == null) return "fail";
-                startActivity(i);
-                return "intent";
-            } catch (Exception e) { return "fail"; }
+            return "nosession";
         }
 
         /* 提示声要响之前叫一下：音乐调小 ms 毫秒后恢复 */
