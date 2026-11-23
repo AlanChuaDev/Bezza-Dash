@@ -201,7 +201,10 @@
       if (!map.getLayer('bz-done')) map.addLayer({ id: 'bz-done', type: 'line', source: 'bz-done', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? '#4a515c' : '#aab2bd', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 8, 18, 15], 'line-opacity': 0.9 } });
       if (!map.getLayer('bz-case')) map.addLayer({ id: 'bz-case', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? 'rgba(10,30,60,.85)' : 'rgba(25,70,150,.55)', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 15, 12, 18, 22] } });
       if (!map.getLayer('bz-line')) map.addLayer({ id: 'bz-line', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#3e8bff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 8, 18, 15] } });
-      pushRoute(); pushTrail(); applyTraffic();
+      if (!map.getSource('bz-jam')) map.addSource('bz-jam', { type: 'geojson', data: empty });
+      if (!map.getLayer('bz-jam')) map.addLayer({ id: 'bz-jam', type: 'line', source: 'bz-jam', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['case', ['get', 'closed'], '#7a1a1e', ['>=', ['get', 'mag'], 3], '#e5383b', '#ff9d2a'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 8, 18, 15] } });
+      pushRoute(); pushTrail(); pushJams(); applyTraffic();
     }
     map.on('style.load', () => { if (realPending) loaded = true; addOverlays(); });
     map.on('click', 'bz-alt', e => { const f = e.features && e.features[0]; if (f && st.onSelect) st.onSelect(f.properties.idx); });
@@ -216,20 +219,93 @@
     }
     function pushTrail() { const s = map.getSource && map.getSource('bz-trail'); if (s) s.setData(st.trail ? { type: 'Feature', properties: {}, geometry: line(st.trail) } : empty); }
 
-    /* ----- 路况（TomTom 路况图块，叠在文字下面）----- */
-    let trafficTimer = null;
-    // 省额度：512 像素大图块（一块顶四块）、15 级以上放大旧图块不再下载、5 分钟刷新一次
-    function trafficUrl() { return 'https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=' + encodeURIComponent(st.traffic.key) + '&tileSize=512&t=' + Math.floor(Date.now() / 300000); }
+    /* ----- 路况（TomTom）-----
+       · 优先用矢量路况：我们自己画线 —— 细（和马路差不多宽）、只画慢（橙）和塞（红）、压在导航线下面，放大到哪一级都清楚
+       · 第一次打开先下载一块矢量图块看看里面的图层名和字段名；拿不到（密钥不支持 / 没网）就退回图片路况（放大上限提高到 17 级，不再糊）
+       · 5 分钟刷新一次；地图没显示时不刷新 */
+    let trafficTimer = null, tMode = null, tLayer = 'Traffic flow', tKey = 'traffic_level', probing = false;
+    const T5 = () => Math.floor(Date.now() / 300000);
+    function vecUrl() { return 'https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf?key=' + encodeURIComponent(st.traffic.key) + '&t=' + T5(); }
+    function rasUrl() { return 'https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=' + encodeURIComponent(st.traffic.key) + '&tileSize=512&t=' + T5(); }
+    /* 极简 protobuf 读取：只读出矢量图块里每个图层的名字和字段名 */
+    function pbfLayers(buf) {
+      const out = [], dec = new TextDecoder();
+      function read(b, onField) {                                // 逐个字段读；长度型字段交给 onField，其余跳过
+        let i = 0;
+        const vint = () => { let r = 0, sh = 0, c; do { c = b[i++]; r += (c & 0x7f) * Math.pow(2, sh); sh += 7; } while ((c & 0x80) && i < b.length); return r; };
+        while (i < b.length) {
+          const tag = vint(), f = Math.floor(tag / 8), wt = tag & 7;
+          if (wt === 0) vint(); else if (wt === 1) i += 8; else if (wt === 5) i += 4;
+          else if (wt === 2) { const n = vint(); onField(f, b.subarray(i, i + n)); i += n; }
+          else break;
+        }
+      }
+      read(buf, (f, layer) => {
+        if (f !== 3) return;
+        const L = { name: '', keys: [] };
+        read(layer, (f2, v) => { if (f2 === 1) L.name = dec.decode(v); else if (f2 === 3) L.keys.push(dec.decode(v)); });
+        out.push(L);
+      });
+      return out;
+    }
+    async function probe() {
+      if (tMode || probing) return; probing = true;
+      try {
+        const c = map.getCenter(), z = 13, n = Math.pow(2, z), la = c.lat * Math.PI / 180;
+        const x = Math.floor((c.lng + 180) / 360 * n), y = Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n);
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+        const r = await fetch(vecUrl().replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: ctl.signal }); clearTimeout(to);
+        if (r.status === 204) { tMode = 'vector'; return; }                       // 这块没路况数据，但矢量能用
+        if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { hard: r.status === 401 || r.status === 403 || r.status === 400 });
+        const layers = pbfLayers(new Uint8Array(await r.arrayBuffer()));
+        const L = layers.find(l => l.keys.includes('traffic_level')) || layers.find(l => /flow/i.test(l.name));
+        if (!layers.length) { tMode = 'vector'; return; }                          // 空图块：按默认名字用
+        if (!L || !L.keys.includes('traffic_level')) throw Object.assign(new Error('no traffic_level'), { hard: true });
+        tLayer = L.name; tMode = 'vector';
+      } catch (e) {
+        tMode = e.hard ? 'raster' : null;                                          // 没网：下次再试；密钥/格式不对：退回图片路况
+        if (!tMode) { clearTimeout(probe.t); probe.t = setTimeout(applyTraffic, 20000); }
+      } finally { probing = false; if (tMode) applyTraffic(); }
+    }
+    function trafficPaint() {
+      const L = ['to-number', ['get', tKey], 1], closed = ['==', ['get', 'road_closure'], true];
+      const C = curDark ? ['#d9822b', '#d0403f', '#8e2328', '#6b1a1e'] : ['#f29a2e', '#e2403f', '#a8222a', '#7a1a1e'];
+      return {
+        filter: ['any', closed, ['<', L, 0.7]],
+        paint: {
+          'line-color': ['case', closed, C[3], ['<', L, 0.3], C[2], ['<', L, 0.5], C[1], C[0]],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 1.8, 16, 3.2, 19, 6],
+          'line-offset': ['interpolate', ['linear'], ['zoom'], 12, 0, 16, ['case', ['==', ['get', 'left_hand_traffic'], true], -2.5, 2.5], 19, ['case', ['==', ['get', 'left_hand_traffic'], true], -5, 5]],
+          'line-opacity': 0.92
+        }
+      };
+    }
+    function dropTraffic() { if (map.getLayer('bz-traffic')) map.removeLayer('bz-traffic'); if (map.getSource('bz-traffic')) map.removeSource('bz-traffic'); }
     function applyTraffic() {
       if (!map.isStyleLoaded || !map.getStyle()) return;
       const want = st.traffic.on && st.traffic.key;
-      if (!want) { if (map.getLayer('bz-traffic')) map.removeLayer('bz-traffic'); if (map.getSource('bz-traffic')) map.removeSource('bz-traffic'); return; }
-      if (!map.getSource('bz-traffic')) map.addSource('bz-traffic', { type: 'raster', tiles: [trafficUrl()], tileSize: 512, minzoom: 11, maxzoom: 15 });   // 11 级以下看全城时不显示路况（没意义又费额度）
-      if (!map.getLayer('bz-traffic')) map.addLayer({ id: 'bz-traffic', type: 'raster', source: 'bz-traffic', paint: { 'raster-opacity': 0.9, 'raster-fade-duration': 0 } }, map.getLayer('bz-alt') ? 'bz-alt' : firstSymbol());
+      if (!want) { dropTraffic(); return; }
+      if (!tMode) { dropTraffic(); probe(); return; }
+      const before = map.getLayer('bz-trail') ? 'bz-trail' : firstSymbol();
+      const src = map.getSource('bz-traffic');
+      if (src && src.type !== (tMode === 'vector' ? 'vector' : 'raster')) dropTraffic();
+      if (tMode === 'vector') {
+        if (!map.getSource('bz-traffic')) map.addSource('bz-traffic', { type: 'vector', tiles: [vecUrl()], minzoom: 10, maxzoom: 16 });   // 16 级以上直接放大矢量（不糊、不再下载）
+        if (!map.getLayer('bz-traffic')) { const tp = trafficPaint(); map.addLayer({ id: 'bz-traffic', type: 'line', source: 'bz-traffic', 'source-layer': tLayer, filter: tp.filter, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: tp.paint }, before); }
+      } else {
+        if (!map.getSource('bz-traffic')) map.addSource('bz-traffic', { type: 'raster', tiles: [rasUrl()], tileSize: 512, minzoom: 11, maxzoom: 17 });
+        if (!map.getLayer('bz-traffic')) map.addLayer({ id: 'bz-traffic', type: 'raster', source: 'bz-traffic', paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 0 } }, before);
+      }
     }
     function refreshTraffic() {
       if (!holder.offsetParent) return;                         // 地图没显示（在车辆页、地图收起）就不刷新
-      const s = map.getSource && map.getSource('bz-traffic'); if (s && s.setTiles) s.setTiles([trafficUrl()]);
+      const s = map.getSource && map.getSource('bz-traffic'); if (s && s.setTiles) s.setTiles([tMode === 'vector' ? vecUrl() : rasUrl()]);
+    }
+
+    /* ----- 路线上的塞车段（TomTom 规划时给的），叠在蓝色导航线上面 ----- */
+    function pushJams() {
+      const s = map.getSource && map.getSource('bz-jam'); if (!s) return;
+      s.setData({ type: 'FeatureCollection', features: (st.jams || []).map(j => ({ type: 'Feature', properties: { mag: j.mag || 0, closed: !!j.closed }, geometry: line(j.pts) })) });
     }
 
     /* ----- 手动拖、缩放、旋转 → 不再跟随 ----- */
@@ -412,7 +488,9 @@
           poiMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
         });
       },
+      setJams(list) { st.jams = list || []; pushJams(); },
       setTraffic(on, key) {
+        if (key !== st.traffic.key) { tMode = null; dropTraffic(); }               // 换了密钥：重新探测
         st.traffic = { on: !!on, key: key || '' }; applyTraffic();
         clearInterval(trafficTimer); if (on && key) trafficTimer = setInterval(refreshTraffic, 300000);   // 5 分钟刷新一次
       },
