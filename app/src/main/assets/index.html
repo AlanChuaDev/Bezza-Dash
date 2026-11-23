@@ -1054,7 +1054,7 @@ const Callouts = (function () {
   const NS = 'http://www.w3.org/2000/svg';
   const box = $('callouts'), svg = $('coLines'), stage = $('stage3d'), img = document.querySelector('#carPhoto .cd');
   const items = [{ k: 'lock', el: $('coLock') }, { k: 'trunk', el: $('coTrunk') }];
-  let raf = 0, lastKey = '';
+  let raf = 0;
   function schedule() { if (!raf) raf = requestAnimationFrame(layout); }
 
   /* 一维排布：pos 为期望起点，size 为长度；先两两对称推开，再整体收进 [lo, hi] */
@@ -1077,9 +1077,19 @@ const Callouts = (function () {
     if (!sr.width || !sr.height || !ir.width || !ir.height) return;
     const g = GEO[document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'];
     const W = sr.width, H = sr.height, vh = innerHeight / 100;
-    const key = Math.round(W) + 'x' + Math.round(H) + (document.documentElement.dataset.theme || '');
-    if (key !== lastKey) { lastKey = key; if (stage.style.getPropertyValue('--carH')) { stage.style.removeProperty('--carH'); schedule(); return; } }   // 车区大小变了：先恢复原大小再重新算要不要缩小
     const gap = 0.8 * vh, minLine = 2.4 * vh, edge = 0.4 * vh;
+    // 车图该多大：直接按车区长宽算（照片原本是 min(122cqh,112cqw)）。车顶上方放不下标注就缩小，
+    // 一次算好、只在数值变了才改 —— 拖动分隔线时不会「恢复→缩小→恢复」来回抽搐
+    {
+      const lh0 = Math.max(...items.map(it => it.el.offsetHeight));
+      const natural = Math.min(1.22 * H, 1.12 * W), maxH = (H * 1.06 - (lh0 + minLine * 1.6 + 1.2 * vh)) / (1 - g.roof);
+      const target = natural > maxH ? Math.max(natural * 0.62, maxH) : 0;
+      const cur = parseFloat(stage.style.getPropertyValue('--carH')) || 0;
+      if (Math.abs(target - cur) > 1) {
+        if (target) stage.style.setProperty('--carH', target.toFixed(0) + 'px'); else stage.style.removeProperty('--carH');
+        schedule(); return;                                    // 车图大小下一帧生效后再摆标注
+      }
+    }
     const ix = ir.left - sr.left, iy = ir.top - sr.top;
     const P = items.map(it => ({ k: it.k, el: it.el, ax: ix + g[it.k][0] * ir.width, ay: iy + g[it.k][1] * ir.height, w: it.el.offsetWidth, h: it.el.offsetHeight }));
     const lh = Math.max(...P.map(p => p.h)), lw = Math.max(...P.map(p => p.w));
@@ -1088,11 +1098,6 @@ const Callouts = (function () {
 
     let mode = 'above';
     // 特斯拉式：标注永远在车上方，竖直引线往下指（锁 → 车顶，尾箱 → 车尾）。车顶上面放不下 → 车图缩小一点往下挪，空出位置
-    const needTop = lh + minLine * 1.6 + 1.2 * vh;
-    if (roomAbove < minLine * 0.6) {
-      const cur = ir.height, want = Math.max(cur * 0.62, (H * 1.06 - needTop) / (1 - g.roof));
-      if (want < cur - 2) { stage.style.setProperty('--carH', want.toFixed(0) + 'px'); schedule(); return; }
-    }
     const sumW = P.reduce((s, p) => s + p.w, 0) + gap * (P.length - 1);
     if (mode === 'above' && sumW > W - 2 * edge) {
       // 车区太窄，横着放不下：上下叠放（尾箱在上，锁在下），各自尽量对准锚点
