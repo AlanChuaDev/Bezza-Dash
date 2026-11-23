@@ -165,6 +165,49 @@ body[data-nav=on] .eta{display:flex}
 .eta button,.rp button{padding:1.2vh 2vh;border-radius:1.2vh;background:var(--card2);font-size:1.7vh;border:1px solid var(--edge)}
 .eta button.pri,.rp button.pri{background:var(--accent);color:#fff;border-color:transparent}
 
+/* 设置住宅 / 公司：地图中央的大头针 + 底部确认条 */
+.pickpin,.pickbar{display:none}
+body[data-pick] .pickpin{display:block;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.pickpin svg{position:absolute;left:-2.1vh;top:-5.6vh;width:4.2vh;height:5.6vh;filter:drop-shadow(0 .4vh .8vh rgba(0,0,0,.45))}
+.pickpin i{position:absolute;left:-.5vh;top:-.25vh;width:1vh;height:.5vh;border-radius:50%;background:rgba(0,0,0,.35)}
+body[data-pick] .pickbar{display:flex;left:1.6vh;right:auto;bottom:1.6vh;align-items:center;gap:1.4vh;padding:1.4vh 1.6vh 1.4vh 2.2vh;border-radius:1.8vh;max-width:calc(100% - 3.2vh)}
+.pickbar .tt{min-width:0;max-width:40vh}.pickbar b{display:block;font-size:2vh;font-weight:500}
+.pickbar span{display:block;font-size:1.45vh;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pickbar button{padding:1.2vh 2vh;border-radius:1.2vh;background:var(--card2);font-size:1.7vh;border:1px solid var(--edge);white-space:nowrap}
+.pickbar button.pri{background:var(--accent);color:#fff;border-color:transparent}
+body[data-pick] .rp,body[data-pick] .navcard,body[data-pick] .eta,body[data-pick] .turn{display:none!important}
+
+/* 搜索框下拉：住宅 / 公司、收藏、最近 */
+.qp{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--edge)}
+.qp-b{display:flex;align-items:center;gap:1.2vh;padding:1.4vh 1.6vh;text-align:left;min-width:0}
+.qp-b+.qp-b{border-left:1px solid var(--edge)}
+.qp-b svg{width:2.6vh;height:2.6vh;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;padding:.8vh;box-sizing:content-box;border-radius:50%;background:var(--card2)}
+.qp-b span{min-width:0}.qp-b b{display:block;font-size:1.75vh;font-weight:500}
+.qp-b small{display:block;font-size:1.3vh;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.psec{display:flex;justify-content:space-between;align-items:center;padding:1.2vh 1.8vh .4vh;font-size:1.35vh;color:var(--dim)}
+.pclr{font-size:1.35vh;color:var(--accent)}
+.pit{display:flex;align-items:center;gap:1.4vh;padding:1vh 1vh 1vh 1.8vh;cursor:pointer}
+.pit:active{background:var(--card2)}
+.pit .pic svg{width:2.2vh;height:2.2vh;stroke:var(--dim);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pit .m{flex:1;min-width:0}.pit b{display:block;font-size:1.7vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pit .m span{display:block;font-size:1.3vh;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.2vh}
+.pdel{width:3.6vh;height:3.6vh;border-radius:1vh;color:var(--dim);font-size:1.5vh;flex:none}
+#rpFav svg{width:2.4vh;height:2.4vh;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round}
+#rpFav{padding:1vh 1.2vh}#rpFav.on{color:#f5b301}#rpFav.on svg{fill:#f5b301}
+
+/* 搜索框右边的分类按钮（油站、停车场…）+ 地图上的附近地点图钉 */
+.mo-cats{display:none;top:1.6vh;left:calc(9.6vh + min(52vh,52%));right:9.6vh;gap:.8vh;overflow-x:auto;scrollbar-width:none;padding:.3vh .4vh 2.6vh;margin-top:-.3vh;pointer-events:none}
+.mo-cats .cat{box-shadow:0 .3vh 1.2vh rgba(0,0,0,.14);pointer-events:auto}
+.mo-cats::-webkit-scrollbar{display:none}
+body[data-page=map]:not([data-pick]) .mo-cats{display:flex}
+.cat{display:flex;align-items:center;gap:.7vh;padding:1.1vh 1.6vh;border-radius:99px;font-size:1.6vh;white-space:nowrap;flex:none}
+.cat svg{width:2.1vh;height:2.1vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cat.on{background:var(--accent);color:#fff;border-color:transparent}
+.poi-mk{pointer-events:auto}
+.poi-mk button{position:absolute;left:-1.9vh;top:-1.9vh;width:3.8vh;height:3.8vh;border-radius:50%;background:var(--accent);border:.3vh solid #fff;box-shadow:0 .3vh .9vh rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff}
+.poi-mk svg{width:2vh;height:2vh;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.results .it .dist{float:right;color:var(--dim);font-size:1.35vh;margin-left:1vh}
+
 /* 全屏地图控件 */
 .mo-search{left:1.6vh;top:1.6vh;width:min(52vh,52%);display:none;flex-direction:column;border-radius:1.8vh;overflow:hidden}
 body[data-page=map] .mo-search{display:flex}
@@ -172,7 +215,7 @@ body[data-page=map] .mo-search{display:flex}
 .mo-search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt);font-size:2vh;padding:1.1vh .4vh;font-family:inherit}
 .mo-search .row .ico{width:2.4vh;height:2.4vh;color:var(--dim)}
 .mo-search .row button{padding:1vh;border-radius:1.2vh}
-.results{max-height:36vh;overflow:auto;border-top:1px solid var(--edge);display:none}
+.results{max-height:56vh;overflow:auto;border-top:1px solid var(--edge);display:none}
 .results.show{display:block}
 .results .it{padding:1.2vh 1.8vh;border-bottom:1px solid var(--edge);cursor:pointer}
 .results .it:active{background:var(--card2)}
@@ -417,6 +460,9 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .sline input[type=time]{width:14vh}
 .sline select option{background:#222;color:#fff}
 .sline .grow{flex:1}
+.seg{display:flex;padding:.4vh;border-radius:1.2vh;background:var(--card2);border:1px solid var(--edge);gap:.3vh;flex-wrap:wrap;justify-content:flex-end}
+.seg button{padding:.9vh 1.5vh;border-radius:.9vh;font-size:1.5vh;color:var(--dim);white-space:nowrap}
+.seg button.on{background:var(--accent);color:#fff}
 .approw{display:grid;grid-template-columns:1fr 1.7fr auto;gap:1vh;margin-bottom:1vh;align-items:center}
 .approw input{background:var(--card2);border:1px solid var(--edge);border-radius:1.1vh;color:var(--txt);padding:1vh 1.2vh;font-size:1.5vh;min-width:0;font-family:inherit;outline:0}
 .approw .embtn{width:auto;padding:0 1.2vh;font-size:1.4vh;color:var(--dim);border:1px solid var(--edge)}
@@ -732,6 +778,7 @@ body[data-page=map] .navcard{display:none}
     </div>
     <div class="results" id="results"></div>
   </div>
+  <div class="mo mo-cats" id="cats"></div>
   <div class="mo mo-ctl">
     <button class="glass" id="zIn"><svg class="ico" viewBox="0 0 24 24" data-ico="plus"></svg></button>
     <button class="glass" id="zOut"><svg class="ico" viewBox="0 0 24 24" data-ico="minus"></svg></button>
@@ -748,7 +795,7 @@ body[data-page=map] .navcard{display:none}
   </div>
   <div class="mo rp glass" id="rp">
     <div class="tt"><b id="rpName">--</b><span id="rpSum">--</span></div>
-    <button id="rpCancel">取消</button><button id="rpWaze">Waze</button><button id="rpGmap">Google</button><button class="pri" id="rpGo">开始导航</button>
+    <button id="rpFav" aria-label="收藏"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button><button id="rpCancel">取消</button><button id="rpWaze">Waze</button><button id="rpGmap">Google</button><button class="pri" id="rpGo">开始导航</button>
   </div>
   <div class="mo navcard glass" id="navcard">
     <div class="sr" id="ncSearch"><svg class="ico" viewBox="0 0 24 24" data-ico="search"></svg>导航</div>
@@ -757,6 +804,8 @@ body[data-page=map] .navcard{display:none}
       <button id="ncWork"><svg class="ico" viewBox="0 0 24 24" data-ico="work"></svg>公司<small id="ncWorkS"></small></button>
     </div>
   </div>
+  <div class="mo pickpin" id="pickPin"><svg viewBox="0 0 36 48"><path d="M18 46 C18 46 3 28 3 17 a15 15 0 0 1 30 0 C33 28 18 46 18 46z" fill="var(--accent)" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="17" r="5.5" fill="#fff"/></svg><i></i></div>
+  <div class="mo pickbar glass" id="pickBar"><div class="tt"><b id="pickTitle">设置住宅</b><span id="pickSub"></span></div><button id="pickCancel">取消</button><button class="pri" id="pickOk">确定</button></div>
   <div class="mo mo-attr" id="attr"></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -813,7 +862,7 @@ const APP_PRESETS = [
 ];
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
-  theme: 'auto', autoBy: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
+  theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   mapProvider: 'osm', customTiles: '', headingUp: true, voice: false,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
@@ -824,7 +873,7 @@ const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
 if (!Array.isArray(CFG.apps) || !CFG.apps.length) CFG.apps = DEFAULT_APPS.slice();
 const saveCfg = () => store.set('settings', CFG);
 /* 设置迁移：旧版本存过的值在这里改掉（只改 DEFAULTS 对已保存的设置不起作用） */
-const CFG_VER = 5;
+const CFG_VER = 6;
 if ((CFG.cfgVer || 0) < 2) {
   // v2：CARTO 瓦片现在要 API 密钥（满屏 "API KEY REQUIRED"），改成 OpenStreetMap；自定义地址里填的 CARTO 也一起清掉
   if (CFG.mapProvider === 'carto' || !CFG.mapProvider) CFG.mapProvider = 'osm';
@@ -852,6 +901,11 @@ function newRelayTopic() {
   return 'bezza-' + t;
 }
 if (!CFG.relayTopic) CFG.relayTopic = newRelayTopic();
+if ((CFG.cfgVer || 0) < 6) {
+  // v6：日夜模式改成 白天 / 夜间 / 跟随系统 / 自定义时间；原来的「自动」= 按时间，保留已设的时间
+  if (!['light', 'dark', 'system', 'time'].includes(CFG.theme)) CFG.theme = 'time';
+  delete CFG.autoBy;
+}
 if ((CFG.cfgVer || 0) !== CFG_VER) { CFG.cfgVer = CFG_VER; saveCfg(); }
 
 /* ---------- 车辆状态（null = 暂无数据，界面灰显） ---------- */
@@ -1358,6 +1412,7 @@ const MapView = (function () {
   routePath.setAttribute('fill', 'none'); routePath.setAttribute('stroke', '#3b9bff'); routePath.setAttribute('stroke-width', '7'); routePath.setAttribute('stroke-linecap', 'round'); routePath.setAttribute('stroke-linejoin', 'round');
   vec.appendChild(trailPath); vec.appendChild(routeCase); vec.appendChild(routePath);
   const marks = document.createElement('div'); marks.className = 'tm-marks'; rot.appendChild(marks);
+  const poiEls = [];
 
   const meEl = document.createElement('div'); meEl.className = 'tm-mk me-mk';
   meEl.innerHTML = '<div class="pulse"></div><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="9" fill="#2b86ff" stroke="#fff" stroke-width="3"/><path d="M20 3 L27 15 L20 12 L13 15 Z" fill="#fff" stroke="#2b86ff" stroke-width="1.2" stroke-linejoin="round"/></svg>';
@@ -1445,6 +1500,7 @@ const MapView = (function () {
     const place = (el, ll) => { const w = worldPx(ll[0], ll[1], z); el.style.transform = 'translate(' + (w[0] - cx).toFixed(1) + 'px,' + (w[1] - cy).toFixed(1) + 'px)'; el.style.display = ''; };
     if (st.me) { place(meEl, st.me); meEl.querySelector('svg').style.transform = 'rotate(' + (st.meHdg - (st.headingUp ? 0 : 0) + view.rot).toFixed(1) + 'deg)'; } else meEl.style.display = 'none';
     if (st.dest) place(destEl, st.dest); else destEl.style.display = 'none';
+    for (const pe of poiEls) { place(pe, pe._ll); pe.firstChild.style.transform = 'rotate(' + view.rot.toFixed(1) + 'deg)'; }
     destEl.firstChild.style.transform = 'rotate(' + view.rot.toFixed(1) + 'deg)';
     destEl.firstChild.style.transformOrigin = '50% 100%';
     updateButtons();
@@ -1485,7 +1541,7 @@ const MapView = (function () {
   /* ---------- 手势 ---------- */
   const ptrs = new Map(); let g = null;
   root.addEventListener('pointerdown', e => {
-    if (e.target.closest('.mo')) return;
+    if (e.target.closest('.mo') || e.target.closest('.poi-mk')) return;
     root.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     g = { moved: 0, d0: ptrs.size === 2 ? pdist() : 0, z0: view.z };
   });
@@ -1534,6 +1590,17 @@ const MapView = (function () {
     setDest(ll) { st.dest = ll; schedule(); },
     setRoute(pts) { st.route = pts; schedule(); },
     setTrail(pts) { st.trail = pts; schedule(); },
+    /* 附近地点的图钉：list = [{ll, label}]，点图钉回调 onTap(index) */
+    setPois(list, icon, onTap) {
+      poiEls.forEach(el => el.remove()); poiEls.length = 0;
+      (list || []).forEach((p, i) => {
+        const el = document.createElement('div'); el.className = 'tm-mk poi-mk'; el._ll = p.ll;
+        el.innerHTML = '<button aria-label="' + esc(p.label || '') + '"><svg viewBox="0 0 24 24">' + (icon || '') + '</svg></button>';
+        el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
+        marks.insertBefore(el, destEl); poiEls.push(el);
+      });
+      schedule();
+    },
     fit(pts, pad) {
       if (!pts || !pts.length) return;
       size(); let a = 90, b = -90, c = 180, d = -180;
@@ -1724,14 +1791,16 @@ const Nav = {
   },
   pick(i) {
     const p = this.lastResults && this.lastResults[i]; if (!p) return;
+    if (PlacePick.kind) { PlacePick.jump(p.name, p.ll); return; }
     $('results').classList.remove('show'); $('q').blur();
-    this.preview(p.name, p.ll);
+    this.preview(p.name, p.ll, p.sub);
   },
 
   /* ---------- 路线 ---------- */
-  async preview(name, ll) {
+  async preview(name, ll, sub) {
+    Places.addRecent({ name, sub: sub || '', ll });
     const f = GPSS.fix; if (!f) { toast('还没有定位，无法规划路线'); return; }
-    this.dest = { name, ll }; this.setState('preview');
+    this.dest = { name, ll, sub: sub || '' }; Places.renderFav(); this.setState('preview');
     $('rpName').textContent = name; $('rpSum').textContent = '正在规划路线…'; $('rpGo').classList.add('dis');
     MapView.setDest(ll); MapView.setRoute(null);
     try {
@@ -1766,6 +1835,7 @@ const Nav = {
   },
   start() {
     if (!this.route) return;
+    if (typeof Nearby !== 'undefined' && Nearby.cat) Nearby.clear();
     this.setState('active'); MapView.follow(true); MapView.setHeadingUp(CFG.headingUp);
     if (document.body.dataset.page === 'map') Pages.go('home');                                 // 开始导航回主页，和 Tesla 一样
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
@@ -1961,12 +2031,135 @@ $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(
 $('q').addEventListener('input', () => {
   clearTimeout(Nav._sugT);
   const v = $('q').value.trim();
-  if (!v) { $('results').classList.remove('show'); if (Nav._sugCtl) Nav._sugCtl.abort(); return; }
+  if (!v) { if (Nav._sugCtl) Nav._sugCtl.abort(); Places.showPanel(); return; }
   if (v.length < 2 || Share.looksShared(v)) return;
   Nav._sugT = setTimeout(() => Nav.suggest(v), 300);                                  // 停手 0.3 秒再查，不是每个字都发请求
 });
-$('qClr').addEventListener('click', () => { $('q').value = ''; clearTimeout(Nav._sugT); $('results').classList.remove('show'); });
-$('results').addEventListener('click', e => { const it = e.target.closest('.it'); if (it) Nav.pick(+it.dataset.i); });
+$('qClr').addEventListener('click', () => { $('q').value = ''; clearTimeout(Nav._sugT); Places.showPanel(); $('q').focus(); });
+$('results').addEventListener('click', e => {
+  const ni = e.target.closest('[data-ni]'); if (ni) { if (+ni.dataset.ni >= 0) Nearby.pick(+ni.dataset.ni); return; }
+  if (Places.onClick(e)) return;
+  const it = e.target.closest('.it'); if (it) Nav.pick(+it.dataset.i);
+});
+$('q').addEventListener('focus', () => { if (!$('q').value.trim()) Places.showPanel(); });
+
+/* =====================================================================
+   搜索框没打字时的列表（像 Google 地图）：住宅 / 公司、收藏、最近
+   · 最近：出过路线的地点（搜索、分享、收藏都算），最新在前，最多 20 个
+   · 收藏：路线预览卡上点 ☆ 收藏 / 取消
+   ===================================================================== */
+/* =====================================================================
+   附近：点分类按钮 → 用 OpenStreetMap 的 Overpass 服务找附近 3 公里（太少就 8 公里）
+   → 地图上插图钉 + 列表按距离排；点一个就出路线预览。再点同一个按钮 = 清掉
+   ===================================================================== */
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const CATS = [
+  { k: 'fuel', n: '油站', q: 'nwr["amenity"="fuel"]', ico: '<path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M6 8h6M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/>' },
+  { k: 'parking', n: '停车场', q: 'nwr["amenity"="parking"]', ico: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/>' },
+  { k: 'food', n: '餐厅', q: 'nwr["amenity"~"^(restaurant|fast_food|food_court)$"]', ico: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 2-3 5s1 4 3 4v9"/>' },
+  { k: 'cafe', n: '咖啡', q: 'nwr["amenity"="cafe"]', ico: '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3"/>' },
+  { k: 'hotel', n: '酒店', q: 'nwr["tourism"~"^(hotel|motel|guest_house|hostel)$"]', ico: '<path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11" r="2"/>' },
+  { k: 'shop', n: '超市', q: 'nwr["shop"~"^(supermarket|convenience)$"]', ico: '<path d="M3 4h2l2.4 11h11l2-8H6.2"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>' },
+  { k: 'atm', n: 'ATM', q: 'nwr["amenity"="atm"];nwr["amenity"="bank"]["atm"="yes"]', ico: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/>' }
+];
+const Nearby = {
+  cat: null, list: [], ctl: null,
+  render() { $('cats').innerHTML = CATS.map(c => '<button class="cat glass' + (this.cat === c.k ? ' on' : '') + '" data-cat="' + c.k + '"><svg viewBox="0 0 24 24">' + c.ico + '</svg>' + c.n + '</button>').join(''); },
+  clear() { this.cat = null; this.list = []; if (this.ctl) this.ctl.abort(); MapView.setPois(null); this.render(); if ($('results').querySelector('[data-ni]')) $('results').classList.remove('show'); },
+  async query(c, center, r) {
+    const parts = c.q.split(';').map(x => x + '(around:' + r + ',' + center[0].toFixed(5) + ',' + center[1].toFixed(5) + ');').join('');
+    const body = 'data=' + encodeURIComponent('[out:json][timeout:15];(' + parts + ');out center 80;');
+    let last;
+    for (const url of OVERPASS) {
+      try {
+        const to = setTimeout(() => this.ctl.abort(), 16000);
+        const res = await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: this.ctl.signal }); clearTimeout(to);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return (await res.json()).elements || [];
+      } catch (e) { last = e; if (e.name === 'AbortError') throw e; }
+    }
+    throw last;
+  },
+  async open(k) {
+    if (this.cat === k) { this.clear(); return; }
+    const c = CATS.find(x => x.k === k); if (!c) return;
+    if (this.ctl) this.ctl.abort(); this.ctl = new AbortController();
+    this.cat = k; this.render();
+    const f = GPSS.fix, center = f ? [f.lat, f.lng] : [MapView.view.lat, MapView.view.lng];
+    const box = $('results'); box.classList.add('show'); box.innerHTML = '<div class="msg" data-ni="-1">正在找附近的' + c.n + '…</div>';
+    try {
+      let els = await this.query(c, center, 3000);
+      if (els.length < 4) els = await this.query(c, center, 8000);
+      if (this.cat !== k) return;
+      const seen = new Set();
+      this.list = els.map(e => {
+        const t = e.tags || {}, ll = [e.lat != null ? e.lat : e.center && e.center.lat, e.lon != null ? e.lon : e.center && e.center.lon];
+        const name = t['name:zh'] || t.name || t.brand || c.n;
+        const sub = [t.brand && t.brand !== name ? t.brand : '', t['addr:street'], t['addr:city']].filter(Boolean).join(' · ');
+        return { name, sub, ll, d: isFinite(ll[0]) ? haversine(center, ll) : 1e9 };
+      }).filter(x => isFinite(x.ll[0]) && isFinite(x.ll[1]))
+        .sort((a, b) => a.d - b.d)
+        .filter(x => { const key = x.name + '|' + Math.round(x.ll[0] * 2000) + '|' + Math.round(x.ll[1] * 2000); if (seen.has(key)) return false; seen.add(key); return true; })
+        .slice(0, 30);
+      if (!this.list.length) { box.innerHTML = '<div class="msg" data-ni="-1">附近 8 公里内没找到' + c.n + '</div>'; MapView.setPois(null); return; }
+      box.innerHTML = this.list.map((x, i) => '<div class="it" data-ni="' + i + '"><b><span class="dist">' + fmtDist(x.d) + '</span>' + esc(x.name) + '</b>' + (x.sub ? '<span>' + esc(x.sub) + '</span>' : '') + '</div>').join('');
+      MapView.setPois(this.list.map(x => ({ ll: x.ll, label: x.name })), c.ico, i => this.pick(i));
+      MapView.fit(this.list.slice(0, 12).map(x => x.ll).concat([center]), 90);
+    } catch (e) {
+      if (e.name === 'AbortError' && this.cat !== k) return;
+      box.innerHTML = '<div class="msg" data-ni="-1">找不到：' + (navigator.onLine === false ? '没有网络' : '服务器忙，稍后再试') + '</div>';
+    }
+  },
+  pick(i) { const x = this.list[i]; if (!x) return; $('results').classList.remove('show'); Nav.preview(x.name, x.ll, x.sub); }
+};
+$('cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) Nearby.open(b.dataset.cat); });
+
+const Places = {
+  recent: store.get('recent', []), favs: store.get('favs', []),
+  same(a, b) { return a && b && Math.abs(a.ll[0] - b.ll[0]) < 1e-4 && Math.abs(a.ll[1] - b.ll[1]) < 1e-4; },
+  addRecent(p) {
+    if (!p || !p.ll || !isFinite(p.ll[0])) return;
+    this.recent = [{ name: p.name, sub: p.sub || '', ll: [+(+p.ll[0]).toFixed(6), +(+p.ll[1]).toFixed(6)] }].concat(this.recent.filter(x => !this.same(x, p))).slice(0, 20);
+    store.set('recent', this.recent);
+  },
+  isFav(p) { return this.favs.some(x => this.same(x, p)); },
+  toggleFav(p) {
+    if (!p) return;
+    if (this.isFav(p)) { this.favs = this.favs.filter(x => !this.same(x, p)); toast('已取消收藏'); }
+    else { this.favs.unshift({ name: p.name, sub: p.sub || '', ll: p.ll }); toast('已收藏 ' + p.name); }
+    store.set('favs', this.favs); this.renderFav();
+  },
+  renderFav() { const on = !!(Nav.dest && this.isFav(Nav.dest)); $('rpFav').classList.toggle('on', on); },
+  row(p, key, icon) {
+    return '<div class="pit" data-pk="' + key + '"><span class="pic">' + icon + '</span><div class="m"><b>' + esc(p.name) + '</b>' + (p.sub ? '<span>' + esc(p.sub) + '</span>' : '') + '</div><button class="pdel" data-pdel="' + key + '" aria-label="删除">✕</button></div>';
+  },
+  showPanel() {
+    const box = $('results'), clock = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>', star = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg>';
+    const q = k => { const p = CFG[k]; return '<button class="qp-b" data-qp="' + k + '"><svg viewBox="0 0 24 24">' + ICONS[k] + '</svg><span><b>' + PLACE_NAME[k] + '</b><small>' + esc(p ? (p.addr || '已设置') : '点此设置') + '</small></span></button>'; };
+    let h = '<div class="qp">' + q('home') + q('work') + '</div>';
+    if (this.favs.length) h += '<div class="psec">收藏</div>' + this.favs.map((p, i) => this.row(p, 'f' + i, star)).join('');
+    h += '<div class="psec">最近' + (this.recent.length ? '<button class="pclr" data-pclr="1">清除</button>' : '') + '</div>';
+    h += this.recent.length ? this.recent.map((p, i) => this.row(p, 'r' + i, clock)).join('') : '<div class="msg">还没有记录。搜索过、导航过的地点会出现在这里</div>';
+    box.innerHTML = h; box.classList.add('show');
+  },
+  /* 列表里的点击：返回 true 表示已处理 */
+  onClick(e) {
+    const del = e.target.closest('[data-pdel]');
+    if (del) { const k = del.dataset.pdel, i = +k.slice(1); if (k[0] === 'f') { this.favs.splice(i, 1); store.set('favs', this.favs); } else { this.recent.splice(i, 1); store.set('recent', this.recent); } this.showPanel(); return true; }
+    if (e.target.closest('[data-pclr]')) { this.recent = []; store.set('recent', []); this.showPanel(); return true; }
+    const qp = e.target.closest('[data-qp]');
+    if (qp) { const k = qp.dataset.qp; $('results').classList.remove('show'); $('q').blur(); if (PlacePick.kind || !CFG[k]) PlacePick.start(k); else goPlace(k); return true; }
+    const it = e.target.closest('[data-pk]');
+    if (it) {
+      const k = it.dataset.pk, p = (k[0] === 'f' ? this.favs : this.recent)[+k.slice(1)]; if (!p) return true;
+      $('results').classList.remove('show'); $('q').blur();
+      if (PlacePick.kind) PlacePick.jump(p.name, p.ll); else Nav.preview(p.name, p.ll, p.sub);
+      return true;
+    }
+    return false;
+  }
+};
+$('rpFav').addEventListener('click', () => Places.toggleFav(Nav.dest));
 $('rpGo').addEventListener('click', () => Nav.start());
 function externalNav(app) {
   if (!Nav.dest) return;
@@ -1981,19 +2174,62 @@ $('rpGmap').addEventListener('click', () => externalNav('google'));
 $('rpCancel').addEventListener('click', () => Nav.end(true));
 $('navEnd').addEventListener('click', () => Nav.end());
 $('ncSearch').addEventListener('click', () => { Pages.go('map'); setTimeout(() => $('q').focus(), 350); });
-$('mapBack').addEventListener('click', () => Pages.go('home'));
+$('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exit(); Pages.go('home'); });
+/* =====================================================================
+   设置住宅 / 公司：输入地址（边打边出联想）或拖动地图把大头针对准，再点「确定」
+   ===================================================================== */
+const PLACE_NAME = { home: '住宅', work: '公司' };
+const PlacePick = {
+  kind: null, label: '',
+  start(kind) {
+    this.kind = kind; this.label = '';
+    if (Pages.cur !== 'map') Pages.go('map');
+    if (Nav.state !== 'idle') Nav.end(true);
+    document.body.dataset.pick = kind;
+    $('pickTitle').textContent = '设置' + PLACE_NAME[kind];
+    $('pickSub').textContent = '输入地址，或拖动地图把大头针对准';
+    $('q').value = ''; $('q').placeholder = '输入' + PLACE_NAME[kind] + '地址'; $('results').classList.remove('show');
+    const cur = CFG[kind], f = GPSS.fix;
+    MapView.follow(false);
+    setTimeout(() => { if (cur) MapView.fit([cur.ll]); else if (f) MapView.fit([[f.lat, f.lng]]); }, 400);
+    setTimeout(() => $('q').focus(), 450);
+  },
+  /* 从搜索结果选了地址：地图跳过去，大头针对准，可以再微调 */
+  jump(name, ll) { this.label = name; $('pickSub').textContent = name; $('results').classList.remove('show'); $('q').blur(); MapView.fit([ll]); },
+  async confirm() {
+    const kind = this.kind; if (!kind) return;
+    const v = MapView.view, ll = [+v.lat.toFixed(6), +v.lng.toFixed(6)];
+    let label = this.label;
+    if (!label) {                                  // 没选搜索结果：查一下大头针位置的地址，显示用
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
+        const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=zh-CN,en&lat=' + ll[0] + '&lon=' + ll[1], { signal: ctl.signal }); clearTimeout(to);
+        const j = await r.json(); if (j && j.display_name) label = j.display_name.split(',').slice(0, 2).join(',').trim();
+      } catch (e) {}
+    }
+    CFG[kind] = { name: PLACE_NAME[kind], addr: label || '', ll }; saveCfg(); updatePlaces();
+    toast(PLACE_NAME[kind] + '已设置' + (label ? '：' + label : ''), 2400);
+    this.exit();
+  },
+  exit() { this.kind = null; delete document.body.dataset.pick; $('q').placeholder = '搜索地点，或贴上 Google 地图链接'; $('q').value = ''; $('results').classList.remove('show'); }
+};
+$('pickOk').addEventListener('click', () => PlacePick.confirm());
+$('pickCancel').addEventListener('click', () => PlacePick.exit());
 function goPlace(kind) {
   const p = CFG[kind];
-  if (!p) {
-    if (!GPSS.fix) { toast('还没有定位，无法设置'); return; }
-    CFG[kind] = { name: kind === 'home' ? '住宅' : '公司', ll: [GPSS.fix.lat, GPSS.fix.lng] }; saveCfg(); updatePlaces();
-    toast((kind === 'home' ? '住宅' : '公司') + '已设为当前位置（可在设置里清除）'); return;
-  }
+  if (!p) { PlacePick.start(kind); return; }
   Nav.preview(p.name, p.ll);
 }
-function updatePlaces() { $('ncHomeS').textContent = CFG.home ? '' : '未设置'; $('ncWorkS').textContent = CFG.work ? '' : '未设置'; }   // 未设置时点一下即设为当前位置
-$('ncHome').addEventListener('click', () => goPlace('home'));
-$('ncWork').addEventListener('click', () => goPlace('work'));
+function updatePlaces() { $('ncHomeS').textContent = CFG.home ? '' : '未设置'; $('ncWorkS').textContent = CFG.work ? '' : '未设置'; }
+/* 点：去那里（没设置就进入设置）；长按：重新设置 */
+function placeButton(el, kind) {
+  let t = null, long = false;
+  el.addEventListener('pointerdown', () => { long = false; clearTimeout(t); t = setTimeout(() => { long = true; PlacePick.start(kind); }, 600); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(t)));
+  el.addEventListener('click', () => { if (!long) goPlace(kind); });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+placeButton($('ncHome'), 'home'); placeButton($('ncWork'), 'work');
 
 /* =====================================================================
    页面切换、底栏、应用、主题、摄像头、设置页
@@ -2003,6 +2239,7 @@ const Pages = {
   go(p, sub) {
     if (p === this.cur && !sub) return;
     if (p !== 'cam') this.prev = this.cur === 'cam' ? this.prev : this.cur;
+    if (p !== 'map' && typeof PlacePick !== 'undefined' && PlacePick.kind) PlacePick.exit();   // 离开地图页 = 不设置了
     this.cur = p; document.body.dataset.page = p;
     document.querySelectorAll('.page').forEach(el => el.classList.toggle('on', el.id === 'pg-' + p));
     // 地图在小地图 / 全屏地图之间搬家
@@ -2325,23 +2562,29 @@ const Split = (function () {
 })();
 
 /* ---------- 日夜主题 ---------- */
+/* 日夜模式：light 白天 / dark 夜间 / system 跟随系统 / time 自定义时间 */
 const Theme = {
-  lux: null, luxAt: 0,
+  lux: null, luxAt: 0, sysDark: null,
+  systemDark() {
+    if (this.sysDark != null) return this.sysDark;
+    const b = BRIDGE(); try { if (b && b.isSystemDark) return !!b.isSystemDark(); } catch (e) {}
+    try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { return true; }
+  },
   isNight() {
-    if (CFG.autoBy === 'light' && this.lux != null && Date.now() - this.luxAt < 120000) return this.lux < 25;
     const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), p = s => { const a = (s || '00:00').split(':'); return (+a[0]) * 60 + (+a[1]); };
     const day = p(CFG.dayStart), night = p(CFG.nightStart);
     return day <= night ? (m < day || m >= night) : !(m >= night && m < day);
   },
   apply() {
-    const night = CFG.theme === 'auto' ? this.isNight() : CFG.theme === 'dark';
+    const night = CFG.theme === 'time' ? this.isNight() : CFG.theme === 'system' ? this.systemDark() : CFG.theme === 'dark';
     const t = night ? 'dark' : 'light';
     if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; MapView.resize(); }   // 同一个瓦片源只换滤镜，不用重新下载
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = night ? '#06080b' : '#dfe4ea';
   }
 };
-window.setLight = lux => { Theme.lux = +lux; Theme.luxAt = Date.now(); if (CFG.theme === 'auto' && CFG.autoBy === 'light') Theme.apply(); };
-try { if ('AmbientLightSensor' in window) { const s = new AmbientLightSensor({ frequency: 0.2 }); s.onreading = () => window.setLight(s.illuminance); s.start(); } } catch (e) {}
+window.setLight = lux => { Theme.lux = +lux; Theme.luxAt = Date.now(); };          // 保留给 ESP32 光线传感器用（暂不参与切换）
+window.setSystemDark = on => { Theme.sysDark = !!on; if (CFG.theme === 'system') Theme.apply(); };
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { if (!BRIDGE()) { Theme.sysDark = e.matches; if (CFG.theme === 'system') Theme.apply(); } }); } catch (e) {}
 setInterval(() => Theme.apply(), 30000);
 
 /* ---------- 屏幕常亮 ---------- */
@@ -2392,10 +2635,9 @@ const Settings = {
       + sw('boot', '开机动画')
       + '</div>'
       + '<div class="cardx card"><h3>外观</h3>'
-      + sl('theme', '主题', [['auto', '自动（日夜切换）'], ['light', '白天（浅色）'], ['dark', '夜晚（深色）']])
-      + sl('autoBy', '自动依据', [['time', '时间'], ['light', '光线传感器（有读数才生效）']])
-      + '<div class="sline"><div class="lb">白天开始</div><input type="time" data-in="dayStart"></div>'
-      + '<div class="sline"><div class="lb">夜晚开始</div><input type="time" data-in="nightStart"></div>'
+      + '<div class="sline"><div class="lb">日夜模式</div><div class="seg" data-seg="theme"><button data-v="light">白天</button><button data-v="dark">夜间</button><button data-v="system">跟随系统</button><button data-v="time">自定义时间</button></div></div>'
+      + '<div class="sline themetime"><div class="lb">白天开始</div><input type="time" data-in="dayStart"></div>'
+      + '<div class="sline themetime"><div class="lb">夜晚开始</div><input type="time" data-in="nightStart"></div>'
       + sw('keepAwake', '屏幕常亮')
       + '</div>'
       + '<div class="cardx card"><h3>地图与导航</h3>'
@@ -2403,7 +2645,7 @@ const Settings = {
       + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
       + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
       + sw('voice', '语音播报', '需要 APK 桥接的 speak()；浏览器里会用系统语音')
-      + '<div class="sline"><div class="lb">住宅 / 公司<small>在地图页底部点一下即设为当前位置</small></div><div class="row"><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
+      + '<div class="sline"><div class="lb">住宅 / 公司<small>输入地址或在地图上放大头针；导航卡上长按也能改</small></div><div class="row"><button class="pbtn" id="setHome">设置住宅</button><button class="pbtn" id="setWork">设置公司</button><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
       + '<p class="note">Google 地图的瓦片和导航不能直接放进自己的 app（服务条款不允许）。想用 Google 地图，把它加到「快捷应用」，一点就切过去。</p>'
       + '</div>'
       + '<div class="cardx card"><h3>警告阈值</h3>'
@@ -2441,12 +2683,13 @@ const Settings = {
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
       + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
-      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim / Photon（komoot）；路线 OSRM；天气 Open-Meteo.com（CC BY 4.0）；手机转发 ntfy.sh。</p>'
+      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim / Photon（komoot）；路线 OSRM；附近地点 Overpass（OpenStreetMap）；天气 Open-Meteo.com（CC BY 4.0）；手机转发 ntfy.sh。</p>'
       + '</div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
 
     el.addEventListener('click', e => {
+      const sg = e.target.closest('.seg [data-v]'); if (sg) { const k = sg.parentNode.dataset.seg; CFG[k] = sg.dataset.v; saveCfg(); this.apply(k); this.refresh(); return; }
       const t = e.target.closest('[data-tog]'); if (t) { const k = t.dataset.tog; CFG[k] = !CFG[k]; saveCfg(); this.apply(k); this.refresh(); return; }
       const p = e.target.closest('[data-preset]'); if (p) { CFG.apps.push(Object.assign({}, APP_PRESETS[+p.dataset.preset])); saveCfg(); renderApps(); this.refresh(); return; }
       const d = e.target.closest('[data-appdel]'); if (d) { CFG.apps.splice(+d.dataset.appdel, 1); saveCfg(); renderApps(); this.refresh(); return; }
@@ -2462,6 +2705,8 @@ const Settings = {
       const a = e.target.closest('[data-appf]'); if (a) { const [idx, f] = a.dataset.appf.split('.'); CFG.apps[+idx][f] = a.value.trim(); saveCfg(); renderApps(); }
     });
     $('appAdd').addEventListener('click', () => { CFG.apps.push({ name: '新应用', pkg: 'com.example.app', color: '#6b7280' }); saveCfg(); renderApps(); this.refresh(); });
+    $('setHome').addEventListener('click', () => PlacePick.start('home'));
+    $('setWork').addEventListener('click', () => PlacePick.start('work'));
     $('clrHome').addEventListener('click', () => { CFG.home = null; saveCfg(); updatePlaces(); toast('已清除住宅'); });
     $('clrWork').addEventListener('click', () => { CFG.work = null; saveCfg(); updatePlaces(); toast('已清除公司'); });
     $('replayBoot').addEventListener('click', () => { store.set('replayBoot', 1); location.reload(); });
@@ -2473,7 +2718,7 @@ const Settings = {
   apply(k) {
     if (k === 'demo') { applyMode(); }
     else if (k === 'wsUrl' || k === 'token') { if (!CFG.demo) applyMode(); }
-    else if (['theme', 'autoBy', 'dayStart', 'nightStart'].includes(k)) Theme.apply();
+    else if (['theme', 'dayStart', 'nightStart'].includes(k)) Theme.apply();
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
@@ -2485,6 +2730,8 @@ const Settings = {
   refresh() {
     const el = $('sub-set'); if (!el.firstChild) return;
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
+    el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', CFG[g.dataset.seg] === b.dataset.v)));
+    el.querySelectorAll('.themetime').forEach(r => r.style.display = CFG.theme === 'time' ? '' : 'none');
     el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
     $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button class="embtn' + (a.embed ? ' on' : '') + '" data-appemb="' + i + '">嵌入</button><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
     $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
@@ -2644,7 +2891,7 @@ $('pmLater').addEventListener('click', () => { Perm.later = true; $('perm').clas
 window.onAppResume = () => { Perm.render(); renderMedia(); if (Pages.cur === 'hub') Settings.refresh(); };
 
 /* 启动 */
-fillIcons(); Weather.render(); Battery.start(); Relay.connect();
+fillIcons(); Nearby.render(); Weather.render(); Battery.start(); Relay.connect();
 MapView.setHeadingUp(CFG.headingUp !== false);
 Theme.apply(); Settings.build(); Settings.refresh();
 renderApps(); updatePlaces(); syncMusicPkg(); renderMedia(); volInit();

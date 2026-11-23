@@ -67,6 +67,7 @@ import androidx.window.embedding.OverlayAttributes;
 import androidx.window.embedding.OverlayController;
 import androidx.window.embedding.OverlayCreateParams;
 import androidx.window.embedding.OverlayInfo;
+import androidx.window.embedding.EmbeddingConfiguration;
 import android.app.ActivityOptions;
 import android.app.ActivityManager;
 import android.os.Handler;
@@ -191,7 +192,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 pageReady = true;
-                pushMedia(); pushEmbedState();
+                pushMedia(); pushEmbedState(); pushSystemTheme();
                 if (pendingShareJs != null) { final String js = pendingShareJs; pendingShareJs = null; web.postDelayed(() -> web.evaluateJavascript(js, null), 1500); }
             }
         });
@@ -473,6 +474,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 系统给覆盖层加的「背景变暗」只作用在 YT Music 自己那块，不要蒙住 Bezza Dash（否则整页像蒙了一层白雾）。 */
+    private boolean dimConfigured = false;
+    private void configureDim() {
+        if (dimConfigured || Build.VERSION.SDK_INT < 32) return;
+        dimConfigured = true;
+        try {
+            if (WindowSdkExtensions.getInstance().getExtensionVersion() < 5) return;
+            ActivityEmbeddingController.getInstance(this).setEmbeddingConfiguration(
+                    new EmbeddingConfiguration.Builder()
+                            .setDimAreaBehavior(EmbeddingConfiguration.DimAreaBehavior.ON_ACTIVITY_STACK)
+                            .build());
+        } catch (Throwable ignored) { }
+    }
+
     private OverlayAttributes overlayAttrs() {
         float w = Math.max(0.2f, Math.min(0.95f, overlayW)), h = Math.max(0.3f, Math.min(0.99f, overlayH));
         return new OverlayAttributes(new EmbeddingBounds(EmbeddingBounds.Alignment.ALIGN_LEFT,
@@ -504,8 +519,10 @@ public class MainActivity extends Activity {
             Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
             if (i == null) return false;
             startOverlayWatch();
+            configureDim();
             i.setFlags(0);                                // 和分屏一样，不能带 NEW_TASK
-            Bundle opts = ActivityOptions.makeBasic().toBundle();
+            // 打开动画：YT Music 从下往上滑入，Bezza Dash 不动（系统不接受时会用默认动画）
+            Bundle opts = ActivityOptions.makeCustomAnimation(this, R.anim.bz_slide_up_in, R.anim.bz_hold).toBundle();
             ActivityEmbeddingOptions.setOverlayCreateParams(opts, this, new OverlayCreateParams(OVERLAY_TAG, overlayAttrs()));
             startActivity(i, opts);
             overlayOn = true;                             // 不等系统回报，先当作已打开（网页马上画面板框和把手）
@@ -550,20 +567,24 @@ public class MainActivity extends Activity {
 
     /** 收起左边的嵌入应用：重新把本界面拉到最前（singleTask + CLEAR_TOP 会关掉叠在上面的嵌入界面）。 */
     private void closeEmbedded() {
+        boolean wasOverlay = overlayOn;
         if (overlayOn) { ui.removeCallbacks(overlayCheck); ui.postDelayed(overlayCheck, 500); }
-        if (overlayStack != null) {                       // 覆盖层：直接关掉那一叠界面（系统动画收起）
+        // 先用「把本界面拉回最前」的方式关：可以带自定义动画（YT Music 往下滑出）
+        try {
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            if (wasOverlay) startActivity(i, ActivityOptions.makeCustomAnimation(this, R.anim.bz_hold, R.anim.bz_slide_down_out).toBundle());
+            else startActivity(i);
+        } catch (Exception ignored) { }
+        // 0.7 秒后还没关掉（个别系统不认这种方式）：直接关掉覆盖层那一叠界面
+        if (wasOverlay) ui.postDelayed(() -> {
+            if (!overlayOn || overlayStack == null || taskActivityCount() <= 1) return;
             try {
                 Set<ActivityStack> set = new HashSet<>();
                 set.add(overlayStack);
                 ActivityEmbeddingController.getInstance(this).finishActivityStacks(set);
-                return;
             } catch (Throwable ignored) { }
-        }
-        try {
-            Intent i = new Intent(this, MainActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(i);
-        } catch (Exception ignored) { }
+        }, 700);
     }
 
     private void setEmbedLeftShare(float share) {
@@ -629,9 +650,28 @@ public class MainActivity extends Activity {
         if (pageReady) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
     }
 
+    // ---------------- 系统深浅色 ----------------
+    private boolean systemDark() {
+        return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void pushSystemTheme() {
+        if (web == null || !pageReady) return;
+        web.evaluateJavascript("window.setSystemDark&&window.setSystemDark(" + systemDark() + ")", null);
+    }
+
+    /** Manifest 里声明了 uiMode，系统切深浅色时不会重建界面，只会走这里 → 通知网页（「跟随系统」时马上切）。 */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        pushSystemTheme();
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
+        if (web != null) web.onResume();
         startSplitWatch();
         startOverlayWatch();
     }
@@ -639,12 +679,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         stopSplitWatch();
+        web.onPause();                                    // 真正退到后台才暂停网页
         super.onStop();
     }
 
     @Override
     protected void onPause() {
-        web.onPause();
+        // YT Music 盖在上面时本界面会进入 onPause，但仍然看得见：不暂停网页，地图、车速照常更新
         super.onPause();
     }
 
@@ -883,6 +924,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean hasNotificationAccess() { return MainActivity.this.hasNotificationAccess(); }
+
+        @JavascriptInterface
+        public boolean isSystemDark() { return systemDark(); }
 
         @JavascriptInterface
         public boolean hasLocationPermission() { return MainActivity.this.hasLocationPermission(); }
