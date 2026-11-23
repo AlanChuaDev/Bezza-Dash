@@ -948,8 +948,9 @@ public class MainActivity extends Activity {
     // ---------------- 网页能调用的功能（window.Android.*） ----------------
 
     /** 把应用图标缩成 96px 的 PNG（base64），给网页里的应用抽屉用。 */
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> APP_ICONS = new java.util.concurrent.ConcurrentHashMap<>();   // 画过的应用图标
     static String iconB64(Drawable d) {
-        int sz = 96;
+        int sz = 72;                                      // 72 像素够用（以前 96，体积大一倍）
         Bitmap bm = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bm);
         d.setBounds(0, 0, sz, sz); d.draw(c);
@@ -1038,14 +1039,27 @@ public class MainActivity extends Activity {
                         rows.add(new String[]{String.valueOf(ri.loadLabel(pm)), pkg});
                     }
                     Collections.sort(rows, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+                    // 1) 先只送名字（很快），列表马上出来
                     JSONArray arr = new JSONArray();
                     for (String[] r : rows) {
                         JSONObject o = new JSONObject();
                         o.put("n", r[0]); o.put("p", r[1]);
-                        try { o.put("i", iconB64(pm.getApplicationIcon(r[1]))); } catch (Throwable t) { o.put("i", ""); }
+                        String ic = APP_ICONS.get(r[1]); o.put("i", ic == null ? "" : ic);
                         arr.put(o);
                     }
-                    out = arr.toString();
+                    final String js = "window.onInstalledApps && window.onInstalledApps(" + JSONObject.quote(arr.toString()) + ")";
+                    runOnUiThread(() -> web.evaluateJavascript(js, null));
+                    // 2) 图标在后台一批一批画好再送（画过的记住，下次不用再画）
+                    JSONObject batch = new JSONObject(); int n = 0;
+                    for (String[] r : rows) {
+                        if (APP_ICONS.containsKey(r[1])) continue;
+                        String ic; try { ic = iconB64(pm.getApplicationIcon(r[1])); } catch (Throwable e) { ic = ""; }
+                        APP_ICONS.put(r[1], ic); if (ic.isEmpty()) continue;
+                        batch.put(r[1], ic); n++;
+                        if (n >= 16) { final String bj = "window.onAppIcons && window.onAppIcons(" + JSONObject.quote(batch.toString()) + ")"; runOnUiThread(() -> web.evaluateJavascript(bj, null)); batch = new JSONObject(); n = 0; }
+                    }
+                    if (n > 0) { final String bj = "window.onAppIcons && window.onAppIcons(" + JSONObject.quote(batch.toString()) + ")"; runOnUiThread(() -> web.evaluateJavascript(bj, null)); }
+                    return;
                 } catch (Throwable t) { out = "[]"; }
                 final String js = "window.onInstalledApps && window.onInstalledApps(" + JSONObject.quote(out) + ")";
                 runOnUiThread(() -> web.evaluateJavascript(js, null));

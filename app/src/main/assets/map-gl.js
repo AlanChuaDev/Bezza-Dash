@@ -152,7 +152,7 @@
     const destEl = document.createElement('div'); destEl.className = 'dest-mk gl-dest';
     destEl.innerHTML = '<svg viewBox="0 0 36 48"><path d="M18 46 C18 46 3 28 3 17 a15 15 0 0 1 30 0 C33 28 18 46 18 46z" fill="#ff4d4f" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="17" r="5.5" fill="#fff"/></svg>';
     const destMk = new ml.Marker({ element: destEl });
-    let poiMks = [];
+    let fuelMks = [], poiMks = [];
 
     /* ----- 样式：白天直接用，夜间逐层改深色 ----- */
     const CACHE_KEY = 'bezzaDash.v4.glStyle';
@@ -199,6 +199,19 @@
         map.addLayer({ id: 'bz-3d', type: 'fill-extrusion', source: src, 'source-layer': 'building', minzoom: 15,
           paint: { 'fill-extrusion-color': curDark ? '#272d35' : '#d6dbe2', 'fill-extrusion-opacity': 0.75,
             'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] } }, before);
+      }
+      // 店名 / 地点名：底图本身不带，自己从地图数据里的 poi 层画出来（放大到街道级才显示，小圆点颜色分类型）
+      if (src && !map.getLayer('bz-poi')) {
+        const P = curDark ? { t: '#9aa3ad', h: '#16181c' } : { t: '#5b6470', h: '#eef0f2' };
+        const dot = ['match', ['get', 'class'], ['restaurant', 'fast_food', 'cafe', 'bar', 'beer', 'ice_cream', 'bakery'], '#e8894a', ['shop', 'grocery', 'clothing_store', 'convenience', 'supermarket', 'mall', 'department_store'], '#5b8def',
+          ['fuel'], '#e5484d', ['hospital', 'doctors', 'pharmacy', 'dentist'], '#d6497c', ['lodging', 'hotel'], '#9b6be0', ['bank', 'atm'], '#3fa37a', ['school', 'college', 'university', 'library'], '#b38b3e', ['place_of_worship'], '#8a8f98', ['parking'], '#4a90c8', '#7d8691'];
+        const flt = ['all', ['has', 'name'], ['<=', ['to-number', ['get', 'rank'], 99], 40]];
+        map.addLayer({ id: 'bz-poi-dot', type: 'circle', source: src, 'source-layer': 'poi', minzoom: 15.5, filter: flt,
+          paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15.5, 2.2, 18, 3.6], 'circle-color': dot, 'circle-stroke-width': 1, 'circle-stroke-color': P.h, 'circle-opacity': 0.9 } }, before);
+        map.addLayer({ id: 'bz-poi', type: 'symbol', source: src, 'source-layer': 'poi', minzoom: 15.5, filter: flt,
+          layout: { 'text-field': ['coalesce', ['get', 'name'], ['get', 'name_en']], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15.5, 10.5, 18, 12.5],
+            'text-anchor': 'top', 'text-offset': [0, 0.45], 'text-max-width': 8, 'symbol-sort-key': ['to-number', ['get', 'rank'], 99], 'text-padding': 4 },
+          paint: { 'text-color': P.t, 'text-halo-color': P.h, 'text-halo-width': 1.3 } }, before);
       }
       if (!map.getSource('bz-route')) map.addSource('bz-route', { type: 'geojson', data: empty });
       if (!map.getSource('bz-trail')) map.addSource('bz-trail', { type: 'geojson', data: empty });
@@ -530,6 +543,17 @@
           el.firstChild.setAttribute('aria-label', p.label || '');
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           poiMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
+        });
+      },
+      /* 地图上的油站（小红圈，和搜索结果的大图钉分开） */
+      setFuel(list, icon, onTap) {
+        fuelMks.forEach(m => m.remove()); fuelMks = [];
+        (list || []).forEach((p, i) => {
+          const el = document.createElement('div'); el.className = 'fuel-mk gl-poi';
+          el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (icon || '') + '</svg></button>';
+          el.firstChild.setAttribute('aria-label', p.label || '油站');
+          el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
+          fuelMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
         });
       },
       setJams(list) { st.jams = list || []; pushJams(); },
