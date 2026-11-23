@@ -389,11 +389,12 @@ body[data-page=map] .mo-lim.on{display:flex}
 .media{position:relative;isolation:isolate}
 .media .prog{position:relative;height:.35vh;background:var(--card2);margin:0 1.4vh;border-radius:99px;cursor:pointer;touch-action:none}
 .media .prog::before{content:"";position:absolute;left:-1vh;right:-1vh;top:-1.6vh;bottom:-1.6vh}   /* 手指好按：上下各多 1.6vh 的触摸区 */
-.media .prog i{display:block;height:100%;width:0;background:var(--txt);opacity:.85;transition:width 1s linear;border-radius:99px;position:relative}
-.media .prog i::after{content:"";position:absolute;right:-.8vh;top:50%;width:1.6vh;height:1.6vh;margin-top:-.8vh;border-radius:50%;background:var(--txt);opacity:0;transition:opacity .2s}
+.media .prog i{display:block;height:100%;width:100%;background:var(--txt);opacity:.85;transform-origin:0 50%;transform:scaleX(0);transition:transform 1s linear;border-radius:99px;will-change:transform}
+/* 进度条用「拉伸」而不是改宽度：不需要整页重新排版（以前每帧都在排版） */
+.media .prog::after{content:"";position:absolute;left:calc(var(--f,0) * 100%);top:50%;width:1.6vh;height:1.6vh;margin:-.8vh 0 0 -.8vh;border-radius:50%;background:var(--txt);opacity:0;transition:opacity .2s;pointer-events:none}
 .media .prog.seek{height:.6vh}
 .media .prog.seek i{transition:none}
-.media .prog.seek i::after{opacity:1}
+.media .prog.seek::after{opacity:1}
 .media .prog b{position:absolute;bottom:1.4vh;transform:translateX(-50%);font-size:1.3vh;font-weight:500;padding:.3vh .8vh;border-radius:.6vh;background:var(--card2);display:none;white-space:nowrap}
 .media .prog.seek b{display:block}
 .media.idle .prog{pointer-events:none}
@@ -473,7 +474,7 @@ body[data-nav=on] #pg-home.mapoff .trip{display:flex}
 .trip .tc-main .l span{display:block;font-size:1.4vh;color:var(--dim);margin-top:.2vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .trip .tc-main .r{font-size:1.45vh;color:var(--dim);white-space:nowrap;padding-bottom:.2vh}
 .trip .tc-prog{position:relative;height:.45vh;background:var(--card2);margin:0 1.4vh;border-radius:99px;overflow:hidden}
-.trip .tc-prog i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent);border-radius:99px;transition:width 1s linear}
+.trip .tc-prog i{position:absolute;left:0;top:0;bottom:0;width:100%;background:var(--accent);border-radius:99px;transform-origin:0 50%;transform:scaleX(0);transition:transform 1s linear;will-change:transform}
 .trip .tc-bt{display:grid;grid-template-columns:1fr auto;align-items:center}
 .trip .tc-bt button{padding:1.1vh 1.4vh;font-size:1.6vh}
 .trip .tc-bt .more{border-left:1px solid var(--edge);padding:1.1vh 2.2vh}
@@ -626,7 +627,7 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .stat .v{font-size:3.2vh;font-weight:300}
 .stat .v small{font-size:1.6vh;color:var(--dim);margin-left:.4vh}
 .bar{height:.45vh;border-radius:9px;background:var(--card2);margin-top:.9vh;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .8s ease}
+.bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));transform-origin:0 50%;transform:scaleX(0);transition:transform .8s ease}
 .stat.nodata .v{color:var(--dim2)}
 .stat.warn .v{color:var(--warn)}.stat.bad .v{color:var(--bad)}
 .stat.warn .bar i{background:var(--warn)}.stat.bad .bar i{background:var(--bad)}
@@ -1472,7 +1473,7 @@ function render() {
 function setStat(id, val, digits, pct, level) {
   const el = $(id); el.classList.remove('nodata', 'warn', 'bad');
   el.querySelector('span').textContent = val == null ? '--' : val.toFixed(digits);
-  el.querySelector('.bar i').style.width = val == null ? '0%' : clamp(pct(val), 0, 1) * 100 + '%';
+  el.querySelector('.bar i').style.transform = 'scaleX(' + (val == null ? 0 : clamp(pct(val), 0, 1)).toFixed(3) + ')';
   if (val == null) el.classList.add('nodata'); else if (level) { const c = level(val); if (c) el.classList.add(c); }
 }
 function renderGpsPill() {
@@ -1609,7 +1610,7 @@ function renderMedia() {
   else if (lastMedia && nb && ok) { $('mTitle').textContent = lastMedia.title || '上次播放'; $('mArtist').textContent = '上次播放' + (lastMedia.artist ? ' · ' + lastMedia.artist : '') + ' · 点 ▶ 继续'; }
   else { $('mTitle').textContent = '没有正在播放'; $('mArtist').textContent = idle; }
   $('mPlay').firstElementChild.innerHTML = ICONS[MEDIA.playing ? 'pause' : 'play'];
-  if (!Seek.on) $('mProg').style.width = MEDIA.duration > 0 ? clamp(MEDIA.position / MEDIA.duration, 0, 1) * 100 + '%' : '0%';
+  if (!Seek.on) $('mProg').style.transform = 'scaleX(' + (MEDIA.duration > 0 ? clamp(MEDIA.position / MEDIA.duration, 0, 1) : 0).toFixed(4) + ')';
   const art = MEDIA.has && MEDIA.art ? MEDIA.art : '';
   if ($('mArt').dataset.src !== art) {
     $('mArt').dataset.src = art; if (art) $('mArt').src = art; else $('mArt').removeAttribute('src');
@@ -1622,7 +1623,7 @@ var Seek = {
   on: false, frac: 0,
   at(e) { const r = $('mProgBar').getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); },
   show() {
-    $('mProg').style.width = (this.frac * 100).toFixed(2) + '%';
+    $('mProg').style.transform = 'scaleX(' + this.frac.toFixed(4) + ')'; $('mProgBar').style.setProperty('--f', this.frac.toFixed(4));
     const t = Math.round(this.frac * MEDIA.duration), mm = Math.floor(t / 60), ss = t % 60;
     $('mProgT').textContent = mm + ':' + pad2(ss); $('mProgT').style.left = (this.frac * 100).toFixed(2) + '%';
   }
@@ -2540,7 +2541,7 @@ const Nav = {
     $('tcTurn').classList.toggle('soon', distTo < 200 && m.type !== 'depart');
     $('tcEta').textContent = $('etaT').textContent; $('tcDest').textContent = this.dest ? this.dest.name : '';
     $('tcRem').textContent = fmtDur(eta) + ' · ' + fmtDist(remain);
-    $('tcProgI').style.width = (this.total ? Math.min(100, 100 * done / this.total) : 0).toFixed(1) + '%';
+    $('tcProgI').style.transform = 'scaleX(' + (this.total ? Math.min(1, done / this.total) : 0).toFixed(4) + ')';
     // 语音：500m / 150m / 即将
     const key = si + '|' + (distTo < 120 ? 'n' : distTo < 400 ? 'm' : 'f');
     if (!this.spoken[key] && m.type !== 'depart') {
@@ -4229,11 +4230,14 @@ addEventListener('resize', () => {
     Embed.placeFrame(o);
   }, 250);
 });
+/* 星点很慢，每秒画 30 次就够（看起来一样，省一半）；全屏地图页、白天、开车跟随时不画 */
+let bgOdd = false;
 (function bgLoop() {
   requestAnimationFrame(bgLoop);
-  if (document.documentElement.dataset.theme === 'light' || Perf.isQuiet() || document.body.classList.contains('tracking')) return;   // 开车跟随时不画背景星点
+  if ((bgOdd = !bgOdd)) return;
+  if (document.documentElement.dataset.theme === 'light' || Perf.isQuiet() || document.body.classList.contains('tracking') || document.body.dataset.page === 'map') return;
   cx2.clearRect(0, 0, BW, BH); cx2.fillStyle = '#9cc9ff';
-  for (const p of PART) { p.y -= p.v; if (p.y < 0) { p.y = 1; p.x = Math.random(); } cx2.globalAlpha = p.a; cx2.beginPath(); cx2.arc(p.x * BW, p.y * BH, p.r, 0, 6.283); cx2.fill(); }
+  for (const p of PART) { p.y -= p.v * 2; if (p.y < 0) { p.y = 1; p.x = Math.random(); } cx2.globalAlpha = p.a; cx2.beginPath(); cx2.arc(p.x * BW, p.y * BH, p.r, 0, 6.283); cx2.fill(); }
 })();
 
 function tick() {

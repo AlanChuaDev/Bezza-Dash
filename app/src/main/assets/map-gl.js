@@ -346,7 +346,7 @@
 
     /* ----- 路线（导航时把车「贴」在路线上）----- */
     function setTrackRoute(pts) {
-      tr.route = pts && pts.length > 1 ? pts : null; tr.segI = 0; tr.sFix = null;
+      tr.route = pts && pts.length > 1 ? pts : null; tr.segI = 0; tr.sFix = null; tr.sCur = null;   // 换路线：车的沿线位置重新算
       if (!tr.route) { tr.cum = null; return; }
       tr.cum = [0]; for (let i = 1; i < pts.length; i++) tr.cum.push(tr.cum[i - 1] + dist(pts[i - 1], pts[i]));
     }
@@ -406,22 +406,37 @@
       if (half && (tr.skip = !tr.skip)) { tr.raf = requestAnimationFrame(frame); return; }
       if (env.onFps) env.onFps(half ? Math.min(30, tr.fps) : tr.fps);
 
-      const f = tr.fix; if (!f || !holder.offsetParent) { setTracking(false); return; }      // 地图没显示：停
+      // 地图没显示（在车辆页、或主页地图收起成 0 宽）：停，不浪费显卡
+      const f = tr.fix; if (!f || !holder.offsetParent || holder.clientWidth < 20 || holder.clientHeight < 20) { setTracking(false); return; }
       const age = Math.min(1.6, (now - f.at) / 1000);
       let target, thdg = f.hdg;
-      if (st.navTilt && tr.route && tr.sFix != null) {                                          // 导航：沿路线往前走
-        const p = atS(Math.min(tr.cum[tr.cum.length - 1], tr.sFix + f.v * age)); target = p.ll; thdg = p.hdg; tr.segI = p.i;
-      } else target = f.v > 0.6 ? move(f.ll, f.hdg, f.v * age) : f.ll;                         // 没导航：沿行驶方向往前推
-      if (!tr.pos) { tr.pos = target.slice(); tr.hdg = thdg; }
       const kp = 1 - Math.exp(-dt / 0.35), kh = 1 - Math.exp(-dt / 0.3), kz = 1 - Math.exp(-dt / 0.8);
-      tr.pos = [lerp(tr.pos[0], target[0], kp), lerp(tr.pos[1], target[1], kp)];
-      if (f.v * 3.6 > 5 || (st.navTilt && tr.route && tr.sFix != null)) tr.hdg = (tr.hdg + angDiff(tr.hdg, thdg) * kh + 360) % 360;   // 慢于 5 km/h 方向不动
+      const onRoute = st.navTilt && tr.route && tr.sFix != null;
+      if (onRoute) {
+        // 导航：车「走在路线上」—— 只沿路线前后移动，不会被 GPS 误差拉到路线两边晃；
+        // GPS 稍微落后（25 米内）时不往回退，只是放慢等它，所以不会一前一后地抖
+        const end = tr.cum[tr.cum.length - 1], ts = Math.min(end, tr.sFix + f.v * age);
+        if (tr.sCur == null || Math.abs(ts - tr.sCur) > 80) tr.sCur = ts;                     // 第一次 / 重新规划 / 跳太远：直接到位
+        else if (ts > tr.sCur) tr.sCur = lerp(tr.sCur, ts, kp);
+        else if (tr.sCur - ts > 25) tr.sCur = lerp(tr.sCur, ts, kp);
+        const p = atS(tr.sCur); target = p.ll; thdg = p.hdg; tr.segI = p.i;
+        tr.pos = target.slice();
+        if (tr.hdgInit !== tr.route) { tr.hdg = thdg; tr.hdgInit = tr.route; }
+      } else {
+        tr.sCur = null;
+        target = f.v > 0.6 ? move(f.ll, f.hdg, f.v * age) : f.ll;                               // 没导航：沿行驶方向往前推
+        if (!tr.pos) { tr.pos = target.slice(); tr.hdg = thdg; }
+        tr.pos = [lerp(tr.pos[0], target[0], kp), lerp(tr.pos[1], target[1], kp)];
+      }
+      const turning = f.v * 3.6 > 5 || onRoute;                                                // 慢于 5 km/h 方向不动
+      if (turning) tr.hdg = (tr.hdg + angDiff(tr.hdg, thdg) * kh + 360) % 360;
       st.me = tr.pos; st.meHdg = tr.hdg;
       meMk.setLngLat([tr.pos[1], tr.pos[0]]).setRotation(tr.hdg); if (!meMk._map) meMk.addTo(map);
 
       // 自动回到跟随：导航中，或开着「开车时跟随」且在行驶，8 秒没碰地图
       if (!st.follow && (st.navTilt || (env.followDrive() && f.v * 3.6 > 8)) && Date.now() - st.userMoved > 8000) { st.follow = true; tr.zoom = map.getZoom(); onButtons(st); }
-      let moving = (f.v > 0.6 && age < 1.6) || dist(tr.pos, target) > 0.3 || Math.abs(angDiff(tr.hdg, thdg)) > 0.5;
+      // 还要不要继续画：车在动、位置还没追上、或方向还在转（停车时方向不更新，就不算「在转」—— 以前这里会让停着的车一直每秒画 60 次）
+      let moving = (f.v > 0.6 && age < 1.6) || dist(tr.pos, target) > 0.3 || (turning && Math.abs(angDiff(tr.hdg, thdg)) > 0.5);
       if (st.follow && !tr.gest && Date.now() - st.userMoved > 600) {
         const h = holder.clientHeight || 600, pz = wantZoom(), pp = wantPitch();
         if (tr.zoom == null) tr.zoom = map.getZoom();
@@ -429,6 +444,8 @@
         const sp = tr.pitch / 55;
         map.jumpTo({ center: [tr.pos[1], tr.pos[0]], zoom: tr.zoom, pitch: tr.pitch, bearing: st.headingUp ? tr.hdg : lerp(map.getBearing(), 0, kz),
           padding: { top: h * 0.42 * sp, bottom: 0, left: 0, right: 0 } });
+        // 马上把这一帧的地图画出来：车图标（网页元素）和地图画面同一帧更新，车就不会相对路线抖动（以前地图慢一帧）
+        try { map.redraw(); } catch (e) {}
         moving = moving || Math.abs(tr.zoom - pz) > 0.01 || Math.abs(tr.pitch - pp) > 0.2 || (!st.headingUp && Math.abs(map.getBearing()) > 0.2);
       }
       // 车速快时藏 3D 建筑（高速上看不到细节，省显卡）
