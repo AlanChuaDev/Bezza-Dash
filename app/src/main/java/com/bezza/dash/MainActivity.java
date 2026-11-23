@@ -192,7 +192,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 pageReady = true;
-                pushMedia(); pushEmbedState();
+                pushMedia(); pushEmbedState(); pushSystemTheme();
                 if (pendingShareJs != null) { final String js = pendingShareJs; pendingShareJs = null; web.postDelayed(() -> web.evaluateJavascript(js, null), 1500); }
             }
         });
@@ -650,6 +650,24 @@ public class MainActivity extends Activity {
         if (pageReady) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
     }
 
+    // ---------------- 系统深浅色 ----------------
+    private boolean systemDark() {
+        return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void pushSystemTheme() {
+        if (web == null || !pageReady) return;
+        web.evaluateJavascript("window.setSystemDark&&window.setSystemDark(" + systemDark() + ")", null);
+    }
+
+    /** Manifest 里声明了 uiMode，系统切深浅色时不会重建界面，只会走这里 → 通知网页（「跟随系统」时马上切）。 */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        pushSystemTheme();
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
@@ -906,6 +924,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean hasNotificationAccess() { return MainActivity.this.hasNotificationAccess(); }
+
+        @JavascriptInterface
+        public boolean isSystemDark() { return systemDark(); }
 
         @JavascriptInterface
         public boolean hasLocationPermission() { return MainActivity.this.hasLocationPermission(); }

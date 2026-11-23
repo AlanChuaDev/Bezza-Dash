@@ -417,6 +417,9 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .sline input[type=time]{width:14vh}
 .sline select option{background:#222;color:#fff}
 .sline .grow{flex:1}
+.seg{display:flex;padding:.4vh;border-radius:1.2vh;background:var(--card2);border:1px solid var(--edge);gap:.3vh;flex-wrap:wrap;justify-content:flex-end}
+.seg button{padding:.9vh 1.5vh;border-radius:.9vh;font-size:1.5vh;color:var(--dim);white-space:nowrap}
+.seg button.on{background:var(--accent);color:#fff}
 .approw{display:grid;grid-template-columns:1fr 1.7fr auto;gap:1vh;margin-bottom:1vh;align-items:center}
 .approw input{background:var(--card2);border:1px solid var(--edge);border-radius:1.1vh;color:var(--txt);padding:1vh 1.2vh;font-size:1.5vh;min-width:0;font-family:inherit;outline:0}
 .approw .embtn{width:auto;padding:0 1.2vh;font-size:1.4vh;color:var(--dim);border:1px solid var(--edge)}
@@ -813,7 +816,7 @@ const APP_PRESETS = [
 ];
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
-  theme: 'auto', autoBy: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
+  theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   mapProvider: 'osm', customTiles: '', headingUp: true, voice: false,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
@@ -824,7 +827,7 @@ const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
 if (!Array.isArray(CFG.apps) || !CFG.apps.length) CFG.apps = DEFAULT_APPS.slice();
 const saveCfg = () => store.set('settings', CFG);
 /* 设置迁移：旧版本存过的值在这里改掉（只改 DEFAULTS 对已保存的设置不起作用） */
-const CFG_VER = 5;
+const CFG_VER = 6;
 if ((CFG.cfgVer || 0) < 2) {
   // v2：CARTO 瓦片现在要 API 密钥（满屏 "API KEY REQUIRED"），改成 OpenStreetMap；自定义地址里填的 CARTO 也一起清掉
   if (CFG.mapProvider === 'carto' || !CFG.mapProvider) CFG.mapProvider = 'osm';
@@ -852,6 +855,11 @@ function newRelayTopic() {
   return 'bezza-' + t;
 }
 if (!CFG.relayTopic) CFG.relayTopic = newRelayTopic();
+if ((CFG.cfgVer || 0) < 6) {
+  // v6：日夜模式改成 白天 / 夜间 / 跟随系统 / 自定义时间；原来的「自动」= 按时间，保留已设的时间
+  if (!['light', 'dark', 'system', 'time'].includes(CFG.theme)) CFG.theme = 'time';
+  delete CFG.autoBy;
+}
 if ((CFG.cfgVer || 0) !== CFG_VER) { CFG.cfgVer = CFG_VER; saveCfg(); }
 
 /* ---------- 车辆状态（null = 暂无数据，界面灰显） ---------- */
@@ -2325,23 +2333,29 @@ const Split = (function () {
 })();
 
 /* ---------- 日夜主题 ---------- */
+/* 日夜模式：light 白天 / dark 夜间 / system 跟随系统 / time 自定义时间 */
 const Theme = {
-  lux: null, luxAt: 0,
+  lux: null, luxAt: 0, sysDark: null,
+  systemDark() {
+    if (this.sysDark != null) return this.sysDark;
+    const b = BRIDGE(); try { if (b && b.isSystemDark) return !!b.isSystemDark(); } catch (e) {}
+    try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { return true; }
+  },
   isNight() {
-    if (CFG.autoBy === 'light' && this.lux != null && Date.now() - this.luxAt < 120000) return this.lux < 25;
     const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), p = s => { const a = (s || '00:00').split(':'); return (+a[0]) * 60 + (+a[1]); };
     const day = p(CFG.dayStart), night = p(CFG.nightStart);
     return day <= night ? (m < day || m >= night) : !(m >= night && m < day);
   },
   apply() {
-    const night = CFG.theme === 'auto' ? this.isNight() : CFG.theme === 'dark';
+    const night = CFG.theme === 'time' ? this.isNight() : CFG.theme === 'system' ? this.systemDark() : CFG.theme === 'dark';
     const t = night ? 'dark' : 'light';
     if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; MapView.resize(); }   // 同一个瓦片源只换滤镜，不用重新下载
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = night ? '#06080b' : '#dfe4ea';
   }
 };
-window.setLight = lux => { Theme.lux = +lux; Theme.luxAt = Date.now(); if (CFG.theme === 'auto' && CFG.autoBy === 'light') Theme.apply(); };
-try { if ('AmbientLightSensor' in window) { const s = new AmbientLightSensor({ frequency: 0.2 }); s.onreading = () => window.setLight(s.illuminance); s.start(); } } catch (e) {}
+window.setLight = lux => { Theme.lux = +lux; Theme.luxAt = Date.now(); };          // 保留给 ESP32 光线传感器用（暂不参与切换）
+window.setSystemDark = on => { Theme.sysDark = !!on; if (CFG.theme === 'system') Theme.apply(); };
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { if (!BRIDGE()) { Theme.sysDark = e.matches; if (CFG.theme === 'system') Theme.apply(); } }); } catch (e) {}
 setInterval(() => Theme.apply(), 30000);
 
 /* ---------- 屏幕常亮 ---------- */
@@ -2392,10 +2406,9 @@ const Settings = {
       + sw('boot', '开机动画')
       + '</div>'
       + '<div class="cardx card"><h3>外观</h3>'
-      + sl('theme', '主题', [['auto', '自动（日夜切换）'], ['light', '白天（浅色）'], ['dark', '夜晚（深色）']])
-      + sl('autoBy', '自动依据', [['time', '时间'], ['light', '光线传感器（有读数才生效）']])
-      + '<div class="sline"><div class="lb">白天开始</div><input type="time" data-in="dayStart"></div>'
-      + '<div class="sline"><div class="lb">夜晚开始</div><input type="time" data-in="nightStart"></div>'
+      + '<div class="sline"><div class="lb">日夜模式</div><div class="seg" data-seg="theme"><button data-v="light">白天</button><button data-v="dark">夜间</button><button data-v="system">跟随系统</button><button data-v="time">自定义时间</button></div></div>'
+      + '<div class="sline themetime"><div class="lb">白天开始</div><input type="time" data-in="dayStart"></div>'
+      + '<div class="sline themetime"><div class="lb">夜晚开始</div><input type="time" data-in="nightStart"></div>'
       + sw('keepAwake', '屏幕常亮')
       + '</div>'
       + '<div class="cardx card"><h3>地图与导航</h3>'
@@ -2447,6 +2460,7 @@ const Settings = {
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
 
     el.addEventListener('click', e => {
+      const sg = e.target.closest('.seg [data-v]'); if (sg) { const k = sg.parentNode.dataset.seg; CFG[k] = sg.dataset.v; saveCfg(); this.apply(k); this.refresh(); return; }
       const t = e.target.closest('[data-tog]'); if (t) { const k = t.dataset.tog; CFG[k] = !CFG[k]; saveCfg(); this.apply(k); this.refresh(); return; }
       const p = e.target.closest('[data-preset]'); if (p) { CFG.apps.push(Object.assign({}, APP_PRESETS[+p.dataset.preset])); saveCfg(); renderApps(); this.refresh(); return; }
       const d = e.target.closest('[data-appdel]'); if (d) { CFG.apps.splice(+d.dataset.appdel, 1); saveCfg(); renderApps(); this.refresh(); return; }
@@ -2473,7 +2487,7 @@ const Settings = {
   apply(k) {
     if (k === 'demo') { applyMode(); }
     else if (k === 'wsUrl' || k === 'token') { if (!CFG.demo) applyMode(); }
-    else if (['theme', 'autoBy', 'dayStart', 'nightStart'].includes(k)) Theme.apply();
+    else if (['theme', 'dayStart', 'nightStart'].includes(k)) Theme.apply();
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
@@ -2485,6 +2499,8 @@ const Settings = {
   refresh() {
     const el = $('sub-set'); if (!el.firstChild) return;
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
+    el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', CFG[g.dataset.seg] === b.dataset.v)));
+    el.querySelectorAll('.themetime').forEach(r => r.style.display = CFG.theme === 'time' ? '' : 'none');
     el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
     $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button class="embtn' + (a.embed ? ' on' : '') + '" data-appemb="' + i + '">嵌入</button><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
     $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
