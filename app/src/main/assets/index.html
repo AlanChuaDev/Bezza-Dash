@@ -90,7 +90,7 @@ body.embedded .splitter::before{background:var(--accent);opacity:.9}
 body.overlaid #ovFrame{display:block}
 #ovHead{position:relative;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
 #ovHead i{display:block;width:7vh;height:.65vh;border-radius:99px;background:rgba(255,255,255,.55)}
-#ovClose{position:absolute;right:1vh;top:50%;transform:translateY(-50%);width:4.2vh;height:4.2vh;border-radius:1.2vh;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75)}
+#ovClose{position:absolute;right:.6vh;top:50%;transform:translateY(-50%);width:6vh;height:3.2vh;border-radius:1.2vh;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75)}
 #ovClose:active{background:rgba(255,255,255,.12)}
 #ovClose svg{width:2.2vh;height:2.2vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
 body.overlaid .splitter{pointer-events:none;opacity:.3}
@@ -265,9 +265,10 @@ body[data-page=map] .mo-back{display:flex}
 .carpanel{position:relative;display:flex;flex-direction:column;min-height:0;padding:0 .4vw}
 .spdrow{display:flex;justify-content:flex-end;position:relative;z-index:3}
 .spd{text-align:right}
-.spd .n{font-size:10vh;font-weight:200;line-height:1;letter-spacing:-.02em}
-.spd .u{font-size:1.4vh;color:var(--dim);letter-spacing:.3em;margin-top:.4vh}
-.gears{display:flex;gap:2.2vh;margin-top:1.4vh;font-size:2.1vh;color:var(--dim2);justify-content:flex-end}
+/* 车速区：--spdS 是设置里的「车速显示大小」，三部分一起缩放 */
+.spd .n{font-size:calc(10vh * var(--spdS,1));font-weight:200;line-height:1;letter-spacing:-.02em}
+.spd .u{font-size:calc(1.4vh * var(--spdS,1));color:var(--dim);letter-spacing:.3em;margin-top:calc(.4vh * var(--spdS,1))}
+.gears{display:flex;gap:calc(2.2vh * var(--spdS,1));margin-top:calc(1.4vh * var(--spdS,1));font-size:calc(2.1vh * var(--spdS,1));color:var(--dim2);justify-content:flex-end}
 .gears span{cursor:pointer;transition:.3s;letter-spacing:.1em}
 .gears span.on{color:var(--txt);text-shadow:0 0 1.4vh var(--accent)}
 .alert{position:absolute;left:0;top:.3vh;z-index:6;display:flex;align-items:center;gap:1.1vh;padding:1.2vh 2vh;border-radius:99px;
@@ -282,7 +283,7 @@ body[data-page=map] .mo-back{display:flex}
 
 .stage3d{position:relative;flex:1;min-height:0;overflow:visible;container-type:size}
 .carphoto{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;pointer-events:none}
-.carphoto img{position:absolute;left:50%;bottom:-6%;height:min(122cqh,112cqw);max-width:none;width:auto;transform:translateX(-50%);object-fit:contain;transition:opacity 1s;will-change:opacity}
+.carphoto img{position:absolute;left:50%;bottom:-6%;height:min(122cqh,112cqw,var(--carH,9999px));max-width:none;width:auto;transform:translateX(-50%);object-fit:contain;transition:opacity 1s;will-change:opacity}
 .carphoto .cn{opacity:0;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 52%,#000 35%,transparent 98%);mask-image:radial-gradient(ellipse 50% 50% at 50% 52%,#000 35%,transparent 98%)}
 :root:not([data-theme=light]) .carphoto .cn{opacity:1}
 :root:not([data-theme=light]) .carphoto .cd{opacity:0}
@@ -354,8 +355,9 @@ body[data-nav=on] .hc-nav,body[data-nav=preview] .hc-nav{display:none!important}
 .vol button:active{background:var(--card2)}
 .vol .sp{color:var(--txt)}
 .vol .ico{width:2.8vh;height:2.8vh}
-.volbub{position:absolute;left:50%;bottom:8vh;transform:translateX(-50%) translateY(1vh);padding:1vh 2vh;border-radius:1.6vh;font-size:1.8vh;opacity:0;pointer-events:none;transition:.25s;white-space:nowrap;display:flex;align-items:center;gap:1.2vh}
-.volbub.show{opacity:1;transform:translateX(-50%)}
+/* 音量提示：挂在页面最上层，出现在音量按钮右边同一行（底栏这一行永远不会被盖住） */
+.volbub{position:fixed;z-index:200;left:0;top:0;transform:translate(-1vh,-50%);padding:1vh 2vh;border-radius:1.6vh;font-size:1.8vh;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap;display:flex;align-items:center;gap:1.2vh}
+.volbub.show{opacity:1;transform:translate(0,-50%)}
 .volbub i{display:block;width:12vh;height:.6vh;border-radius:9px;background:var(--card2);overflow:hidden}
 .volbub i u{display:block;height:100%;background:var(--accent);width:0;text-decoration:none}
 .tempbtn{display:flex;align-items:center;gap:.6vh;font-size:2.6vh;font-weight:300;padding:.8vh 1vh;border-radius:1.2vh}
@@ -528,13 +530,13 @@ body[data-page=map] .navcard{display:none}
   .dk-c .di{flex:none}
   .dk-l,.dk-r{gap:.4vh}
   #dkTemp{display:none}
-  .spd .n{font-size:8vh}
+  .spd .n{font-size:calc(8vh * var(--spdS,1))}
   .carpanel{padding:0}
 }
 @media (max-aspect-ratio:9/10){
   .tc .brand{display:none}
   .dk-l .vol button:not(.sp){display:none}
-  .gears{font-size:1.9vh}
+  .gears{font-size:calc(1.9vh * var(--spdS,1))}
 }
 
 .appgrid .a{position:relative}
@@ -888,7 +890,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false,
+  spdScale: 100, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -1046,13 +1048,13 @@ const Car3D = {
    ===================================================================== */
 const Callouts = (function () {
   const GEO = {
-    light: { lock: [0.752, 0.330], trunk: [0.893, 0.300], roof: 0.17, right: 0.915 },
-    dark: { lock: [0.754, 0.372], trunk: [0.893, 0.350], roof: 0.235, right: 0.92 }
+    light: { lock: [0.640, 0.180], trunk: [0.885, 0.292], roof: 0.17, right: 0.915 },
+    dark: { lock: [0.640, 0.245], trunk: [0.885, 0.345], roof: 0.235, right: 0.92 }
   };
   const NS = 'http://www.w3.org/2000/svg';
   const box = $('callouts'), svg = $('coLines'), stage = $('stage3d'), img = document.querySelector('#carPhoto .cd');
   const items = [{ k: 'lock', el: $('coLock') }, { k: 'trunk', el: $('coTrunk') }];
-  let raf = 0;
+  let raf = 0, lastKey = '';
   function schedule() { if (!raf) raf = requestAnimationFrame(layout); }
 
   /* 一维排布：pos 为期望起点，size 为长度；先两两对称推开，再整体收进 [lo, hi] */
@@ -1075,6 +1077,8 @@ const Callouts = (function () {
     if (!sr.width || !sr.height || !ir.width || !ir.height) return;
     const g = GEO[document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'];
     const W = sr.width, H = sr.height, vh = innerHeight / 100;
+    const key = Math.round(W) + 'x' + Math.round(H) + (document.documentElement.dataset.theme || '');
+    if (key !== lastKey) { lastKey = key; if (stage.style.getPropertyValue('--carH')) { stage.style.removeProperty('--carH'); schedule(); return; } }   // 车区大小变了：先恢复原大小再重新算要不要缩小
     const gap = 0.8 * vh, minLine = 2.4 * vh, edge = 0.4 * vh;
     const ix = ir.left - sr.left, iy = ir.top - sr.top;
     const P = items.map(it => ({ k: it.k, el: it.el, ax: ix + g[it.k][0] * ir.width, ay: iy + g[it.k][1] * ir.height, w: it.el.offsetWidth, h: it.el.offsetHeight }));
@@ -1082,7 +1086,13 @@ const Callouts = (function () {
     const roofY = iy + g.roof * ir.height, carRight = ix + g.right * ir.width;
     const roomAbove = roofY - minLine - lh, roomRight = W - edge - (carRight + minLine) - lw;
 
-    let mode = roomAbove >= 0 ? 'above' : roomRight >= 0 ? 'side' : (roomAbove >= roomRight ? 'above' : 'side');
+    let mode = 'above';
+    // 特斯拉式：标注永远在车上方，竖直引线往下指（锁 → 车顶，尾箱 → 车尾）。车顶上面放不下 → 车图缩小一点往下挪，空出位置
+    const needTop = lh + minLine * 1.6 + 1.2 * vh;
+    if (roomAbove < minLine * 0.6) {
+      const cur = ir.height, want = Math.max(cur * 0.62, (H * 1.06 - needTop) / (1 - g.roof));
+      if (want < cur - 2) { stage.style.setProperty('--carH', want.toFixed(0) + 'px'); schedule(); return; }
+    }
     const sumW = P.reduce((s, p) => s + p.w, 0) + gap * (P.length - 1);
     if (mode === 'above' && sumW > W - 2 * edge) {
       // 车区太窄，横着放不下：上下叠放（尾箱在上，锁在下），各自尽量对准锚点
@@ -1091,7 +1101,7 @@ const Callouts = (function () {
       order.forEach(p => { p.x = Math.max(edge, Math.min(W - edge - p.w, p.ax - p.w / 2)); p.y = y; p.lx = p.x + p.w / 2; p.ly = y + p.h; y += lh + gap; });
       mode = 'stack';
     } else if (mode === 'above') {
-      const top = Math.max(0, Math.min(roomAbove, roofY - minLine - lh));
+      const top = Math.max(0, Math.min(roomAbove, roofY - minLine * 1.6 - lh));
       const arr = P.map(p => ({ p, pos: p.ax - p.w / 2, size: p.w }));
       spread(arr, gap, edge, W - edge);
       arr.forEach(a => { a.p.x = a.pos; a.p.y = top + (lh - a.p.h) / 2; a.p.lx = a.pos + a.p.w / 2; a.p.ly = a.p.y + a.p.h; });
@@ -1147,7 +1157,7 @@ function computeWarnings() {
   if (open.length) w.push({ lvl: sp > 5 ? 'bad' : 'warn', text: open.join('、') + (sp > 5 ? ' 未关好（行驶中）' : ' 没关好') });
   if (S.volt != null && S.volt < CFG.warnVolt) w.push({ lvl: 'bad', text: '车电池电压偏低 ' + S.volt.toFixed(1) + ' V（低于 ' + CFG.warnVolt + ' V）' });
   if (S.temp != null && S.temp >= CFG.warnTemp) w.push({ lvl: 'bad', text: '车内温度过高 ' + Math.round(S.temp) + '°C，注意儿童和宠物' });
-  if (!CFG.demo && !ESP.connected) w.push({ lvl: 'warn', text: 'ESP32 已断线，车辆数据不可用' });
+  if (!CFG.demo && !ESP.connected && store.get('espSeen', false)) w.push({ lvl: 'warn', text: 'ESP32 已断线，车辆数据不可用' });   // 从没连上过（还没装 ESP32）就不提示
   if (GPSS.perm === 'denied') w.push({ lvl: 'warn', text: '没有定位权限，地图和车速不可用' });
   else if (gpsLost()) w.push({ lvl: 'warn', text: 'GPS 信号丢失' });
   return w;
@@ -1297,7 +1307,7 @@ function connectWS() {
   try { ws = new WebSocket(CFG.wsUrl); } catch (e) { return scheduleRetry(); }
   const mine = ws;
   ws.onopen = () => {
-    ESP.connected = true; setConn('on', '已连接 ESP32');
+    ESP.connected = true; setConn('on', '已连接 ESP32'); store.set('espSeen', true);
     if (CFG.token) { try { mine.send(JSON.stringify({ auth: CFG.token })); } catch (e) {} }
     render();
   };
@@ -1399,6 +1409,8 @@ setInterval(() => { if (MEDIA.playing && MEDIA.duration > 0) { MEDIA.position = 
 /* ================= 音量 ================= */
 let volume = store.get('volume', 50), preMute = 0, _volT = null;
 function volShow() {
+  const bub = $('volBub'); if (bub.parentNode !== document.body) document.body.appendChild(bub);
+  const r = $('volUp').getBoundingClientRect(); bub.style.left = (r.right + innerHeight * 0.008) + 'px'; bub.style.top = (r.top + r.height / 2) + 'px';
   $('volTxt').textContent = volume; $('volFill').style.width = volume + '%';
   $('volBub').classList.add('show'); clearTimeout(_volT); _volT = setTimeout(() => $('volBub').classList.remove('show'), 1500);
   $('volSvg').innerHTML = ICONS[volume === 0 ? 'mute' : 'speaker'];
@@ -1516,6 +1528,7 @@ function makeClassicMap() {
       im.style.left = ((tx * TS - cxi) * f).toFixed(2) + 'px'; im.style.top = ((ty * TS - cyi) * f).toFixed(2) + 'px';
       im.style.width = im.style.height = (TS * f + 0.6).toFixed(2) + 'px';
     }
+    for (const [id, im] of tileCache) { const on = want.has(id); if ((im.style.display !== 'none') !== on) im.style.display = on ? '' : 'none'; }   // 不是当前缩放级别 / 不在画面里的旧图块藏起来，不然拖动时会错位重叠
     if (tileCache.size > 220) {
       for (const [id, im] of tileCache) { if (!want.has(id)) { im.remove(); tileCache.delete(id); } if (tileCache.size <= 160) break; }
     }
@@ -1979,9 +1992,12 @@ const Nav = {
     MapView.setRoutes([this.pts], 0);                                                             // 开始导航：只留选中的那条
     this.setState('active'); MapView.setNavTilt(CFG.navTilt !== false); MapView.follow(true); MapView.setHeadingUp(CFG.headingUp);
     if (document.body.dataset.page === 'map') Pages.go('home');                                 // 开始导航回主页，和 Tesla 一样
+    this._prevSplit = null;
+    if (!document.body.classList.contains('embedded') && Split.get() < 0.75) { this._prevSplit = Split.get(); Split.temp(0.75); }   // 地图自动展开到左边 75%
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
   end(quiet) {
+    if (this.state === 'active' && this._prevSplit != null) { Split.temp(this._prevSplit); this._prevSplit = null; }   // 导航结束：地图恢复导航前的样子
     this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = []; MapView.setNavTilt(false);
     MapView.setDest(null); MapView.setRoutes([], 0); this.routes = []; $('rpOpts').innerHTML = '';
     if (!quiet) toast('已结束导航');
@@ -2487,9 +2503,11 @@ const Embed = {
      上面留：一条地图 + 面板标题栏（把手、✕）；下面对称留空，不压到底栏 */
   OV_W: 0.70,
   overlayBounds() {
-    const slot = $('homeMapSlot').getBoundingClientRect(), H = innerHeight, W = innerWidth, vh = H / 100;
-    const head = 5.2 * vh, strip = 1.6 * vh;                      // 标题栏高度、上方露出的地图
-    const top = Math.max(slot.top + strip + head, H - slot.bottom + vh);
+    const H = innerHeight, W = innerWidth, vh = H / 100;
+    const dockTop = document.querySelector('.dock').getBoundingClientRect().top, topBot = document.querySelector('.top').getBoundingClientRect().bottom;
+    const head = 3.2 * vh;                                                     // 标题栏（把手、✕），薄一点才能让面板往下盖满
+    // 往下一直盖到底栏上边；系统规定上下居中，所以上边对称往上，标题栏紧贴在顶部状态栏下面
+    const top = Math.max(H - dockTop + 0.3 * vh, topBot + 0.3 * vh + head);
     const h = clamp(1 - 2 * top / H, 0.35, 0.98);
     return { w: this.OV_W, h, top, bottom: top + h * H, right: this.OV_W * W, head };
   },
@@ -2783,6 +2801,7 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card"><h3>外观</h3>'
       + '<div class="sline"><div class="lb">日夜模式</div><div class="seg" data-seg="theme"><button data-v="light">白天</button><button data-v="dark">夜间</button><button data-v="system">跟随系统</button><button data-v="time">自定义时间</button></div></div>'
+      + '<div class="sline"><div class="lb">车速显示大小<small>车速数字、KM/H、P R N D 一起放大缩小</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="70" max="150" step="10" data-in="spdScale" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="spdScaleV"></span></div></div>'
       + '<div class="sline themetime"><div class="lb">白天开始</div><input type="time" data-in="dayStart"></div>'
       + '<div class="sline themetime"><div class="lb">夜晚开始</div><input type="time" data-in="nightStart"></div>'
       + sw('keepAwake', '屏幕常亮')
@@ -2846,10 +2865,11 @@ const Settings = {
       const em = e.target.closest('[data-appemb]'); if (em) { const a = CFG.apps[+em.dataset.appemb]; a.embed = !a.embed; saveCfg(); this.refresh(); toast(a.name + (a.embed ? ' 将嵌在左侧打开' : ' 改为普通打开')); return; }
       const u = e.target.closest('[data-appup]'); if (u) { const i = +u.dataset.appup; if (i > 0) { const a = CFG.apps; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCfg(); renderApps(); this.refresh(); } return; }
     });
+    el.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.in === 'spdScale') { CFG.spdScale = +e.target.value; applySpdScale(); } });   // 拖滑块时即时看到效果
     el.addEventListener('change', e => {
       const i = e.target.closest('[data-in]'); if (i) {
         const k = i.dataset.in; let v = i.value;
-        if (i.type === 'number' || k === 'embedShare') { v = parseFloat(v); if (!isFinite(v)) return; }
+        if (i.type === 'number' || i.type === 'range' || k === 'embedShare') { v = parseFloat(v); if (!isFinite(v)) return; }
         CFG[k] = v; saveCfg(); this.apply(k); return;
       }
       const a = e.target.closest('[data-appf]'); if (a) { const [idx, f] = a.dataset.appf.split('.'); CFG.apps[+idx][f] = a.value.trim(); saveCfg(); renderApps(); }
@@ -2870,6 +2890,7 @@ const Settings = {
     else if (k === 'wsUrl' || k === 'token') { if (!CFG.demo) applyMode(); }
     else if (['theme', 'dayStart', 'nightStart'].includes(k)) Theme.apply();
     else if (k === 'tomtomKey') { CFG.tomtomKey = String(CFG.tomtomKey || '').trim(); saveCfg(); if (CFG.tomtomKey && CFG.traffic == null) CFG.traffic = true; applyTraffic(); }
+    else if (k === 'spdScale') applySpdScale();
     else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
@@ -2890,6 +2911,7 @@ const Settings = {
     { const b = BRIDGE(); let ok = null; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {} $('aboutNotif').textContent = ok === null ? '仅 APK' : ok ? '已授权' : '未授权'; }
     $('camUrlShow').textContent = CFG.camUrl || '未设置';
     Relay.setState(Relay.state);
+    $('spdScaleV').textContent = (CFG.spdScale || 100) + '%';
     { const b = BRIDGE(); let lv = ''; try { if (b && b.windowExtensionLevel) lv = ' · 扩展 ' + b.windowExtensionLevel() + ' 级'; } catch (e) {}
       $('embedSup').textContent = !b ? '仅 APK' : ({ overlay: '盖在地图上（特斯拉式）', split: '左右分屏', none: '不支持（普通打开）' }[Embed.sysMode()] || '') + lv; }
   },
@@ -3041,6 +3063,13 @@ $('pmNtfBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.o
 $('pmInfo').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openAppDetails) { toast('右上角 ⋮ → 允许受限设置', 3000); try { b.openAppDetails(); } catch (e) {} } });
 $('pmLater').addEventListener('click', () => { Perm.later = true; $('perm').classList.remove('show'); toast('可以在 设置 → 关于 里再打开'); });
 window.onAppResume = () => { Perm.render(); renderMedia(); if (Pages.cur === 'hub') Settings.refresh(); };
+
+function applySpdScale() {
+  const v = clamp(+CFG.spdScale || 100, 70, 150);
+  document.documentElement.style.setProperty('--spdS', (v / 100).toFixed(2));
+  const b = document.getElementById('spdScaleV'); if (b) b.textContent = v + '%';
+}
+applySpdScale();
 
 /* 启动 */
 fillIcons(); Nearby.render(); Weather.render(); Battery.start(); Relay.connect();
