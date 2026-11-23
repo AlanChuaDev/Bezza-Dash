@@ -45,7 +45,8 @@
     let [h, sat, l] = rgb2hsl(c.r, c.g, c.b);
     if (kind === 'text') l = 0.62 + (1 - l) * 0.3;               // 深色文字 → 浅灰文字
     else if (kind === 'halo') l = 0.07;                         // 白色描边 → 深色描边
-    else l = 0.06 + (1 - l) * 0.24;                              // 亮的底色、道路 → 深色
+    else if (kind === 'line') l = 0.17 + l * 0.17;              // 道路：白天越白（越大的路）→ 夜里越亮，永远比地面亮，看得清
+    else l = 0.06 + (1 - l) * 0.22;                              // 地面、建筑、水面：亮的 → 深色
     sat *= 0.55;
     const o = hsl2rgb(h, sat, Math.max(0, Math.min(1, l)));
     return 'rgba(' + o.r + ',' + o.g + ',' + o.b + ',' + (+c.a.toFixed(3)) + ')';
@@ -62,8 +63,9 @@
       const p = l.paint || {};
       for (const k of Object.keys(p)) {
         if (!/color$/.test(k)) continue;
-        p[k] = mapColors(p[k], k === 'text-color' ? 'text' : k === 'text-halo-color' ? 'halo' : 'fill');
+        p[k] = mapColors(p[k], k === 'text-color' ? 'text' : k === 'text-halo-color' ? 'halo' : l.type === 'line' ? 'line' : 'fill');
       }
+      if (/water/.test(l.id) && l.type === 'fill' && p['fill-color'] !== undefined) p['fill-color'] = '#0f1c29';   // 水面：深蓝，和地面分得开
     });
     return s;
   }
@@ -185,15 +187,21 @@
     }
 
     /* ----- 手动拖、缩放、旋转 → 不再跟随 ----- */
+    // 手指缩放：继续跟着车，只改远近；拖动、旋转、倾斜：暂停跟随（导航中 8 秒没碰就自动回来）
     const userMoved = e => { if (!e || !e.originalEvent) return; if (st.follow) { st.follow = false; onButtons(st); } st.userMoved = Date.now(); };
-    ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(ev => map.on(ev, userMoved));
+    ['dragstart', 'rotatestart', 'pitchstart'].forEach(ev => map.on(ev, userMoved));
+    map.on('zoomstart', e => { if (e && e.originalEvent) st.userMoved = Date.now(); });
+    map.on('zoom', e => { if (e && e.originalEvent) st.zoomWant = map.getZoom(); });                // 手指缩放后，跟随时保持你选的远近
 
-    function camera(ll, hdg, animate) {
+    function camera(ll, hdg, extra) {
       const pitch = (st.tilt || st.navTilt) ? 55 : 0;
       const h = holder.clientHeight || 600;
       const opts = { center: [ll[1], ll[0]], pitch, bearing: st.headingUp ? (hdg != null && isFinite(hdg) ? hdg : map.getBearing()) : 0,
         padding: pitch ? { top: h * 0.42, bottom: 0, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 } };
-      if (animate === false) map.jumpTo(opts); else map.easeTo(Object.assign(opts, { duration: 900, easing: t => t }));
+      // 记住想要的缩放：后面每秒一次的跟随镜头也带上它，不会把「放大到 17 级」的动画打断
+      if (extra && extra.zoom != null) st.zoomWant = extra.zoom;
+      if (st.zoomWant != null) opts.zoom = st.zoomWant;
+      map.easeTo(Object.assign(opts, extra || {}, { zoom: opts.zoom, duration: (extra && extra.duration) || 900, easing: t => t }));
     }
 
     const api = {
@@ -202,23 +210,24 @@
       resize() { map.resize(); },
       redraw() { applyTheme(true); },
       theme() { applyTheme(false); },
-      zoom(d) { map.easeTo({ zoom: clamp(map.getZoom() + d, 3, 19), duration: 250 }); },
+      zoom(d) { const z = clamp((st.zoomWant != null ? st.zoomWant : map.getZoom()) + d, 3, 19); st.zoomWant = z; map.easeTo({ zoom: z, duration: 250 }); },
       setMe(ll, hdg, speedKmh) {
         st.me = ll; st.hasFix = true;
         if (hdg != null && isFinite(hdg) && (speedKmh == null || speedKmh > 4)) st.meHdg = hdg;
         meMk.setLngLat([ll[1], ll[0]]).setRotation(st.meHdg); if (!meMk._map) meMk.addTo(map);
-        if (st.follow && Date.now() - st.userMoved > 400) camera(ll, st.meHdg);
+        if (!st.follow && st.navTilt && Date.now() - st.userMoved > 8000) { st.follow = true; onButtons(st); }   // 导航中：8 秒没碰地图就回到跟随
+        if (st.follow && Date.now() - st.userMoved > 1500) camera(ll, st.meHdg);                                    // 手指刚动过地图时先别抢镜头
       },
       follow(on) {
         st.follow = on;
-        if (on && st.me) { if (map.getZoom() < 15.5) map.easeTo({ zoom: 16.5, duration: 400 }); camera(st.me, st.meHdg); }
+        if (on && st.me) { st.userMoved = 0; camera(st.me, st.meHdg, st.zoomWant == null && map.getZoom() < 15.5 ? { zoom: 16.5, duration: 600 } : null); }
         onButtons(st);
       },
       setHeadingUp(on) { st.headingUp = on; if (!on) map.easeTo({ bearing: 0, duration: 400 }); else if (st.follow && st.me) camera(st.me, st.meHdg); onButtons(st); },
       toggleHeadingUp() { api.setHeadingUp(!st.headingUp); return st.headingUp; },
       /* 3D 视角：手动开关（st.tilt）+ 导航时自动（st.navTilt） */
       setTilt(on) { st.tilt = !!on; if (st.follow && st.me) camera(st.me, st.meHdg); else map.easeTo({ pitch: on ? 55 : 0, duration: 400 }); onButtons(st); },
-      setNavTilt(on) { st.navTilt = !!on; if (st.me) camera(st.me, st.meHdg); },
+      setNavTilt(on) { st.navTilt = !!on; if (on) { st.follow = true; st.userMoved = 0; onButtons(st); } if (st.me) camera(st.me, st.meHdg, on ? { zoom: 17, duration: 800 } : null); },   // 开始导航：一次放大到 17 级并跟着车
       setDest(ll) { st.dest = ll; if (ll) destMk.setLngLat([ll[1], ll[0]]).addTo(map); else destMk.remove(); },
       setRoute(pts) { st.routes = pts ? [pts] : []; st.sel = 0; pushRoute(); },
       setRoutes(list, sel, onSelect) { st.routes = list || []; st.sel = sel || 0; st.onSelect = onSelect || null; pushRoute(); },
@@ -226,7 +235,7 @@
       fit(pts, pad) {
         if (!pts || !pts.length) return;
         const b = new ml.LngLatBounds(); pts.forEach(p => b.extend([p[1], p[0]]));
-        st.follow = false; onButtons(st);
+        st.follow = false; st.zoomWant = null; onButtons(st);
         const p = pad || 90;
         if (b.getNorthEast().lng === b.getSouthWest().lng && b.getNorthEast().lat === b.getSouthWest().lat) map.easeTo({ center: b.getCenter(), zoom: 17, bearing: 0, pitch: 0, padding: 0, duration: 500 });
         else map.fitBounds(b, { padding: { top: p, bottom: p, left: p, right: p }, maxZoom: 17, bearing: 0, pitch: 0, duration: 600 });
