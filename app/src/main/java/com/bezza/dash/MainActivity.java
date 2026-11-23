@@ -92,6 +92,11 @@ public class MainActivity extends Activity {
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setTextZoom(100);
+        // 让 OpenStreetMap 瓦片 / Nominatim 服务器能识别出是哪个应用在请求（它们的使用条款要求这样做）
+        try {
+            String ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            s.setUserAgentString(s.getUserAgentString() + " BezzaDash/" + ver + " (personal car dashboard)");
+        } catch (Exception ignored) { }
         WebView.setWebContentsDebuggingEnabled(true);
 
         web.setWebViewClient(new WebViewClient() {

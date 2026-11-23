@@ -708,7 +708,7 @@ body[data-page=map] .navcard{display:none}
      ESP32 → app 可带 "sentry":{"armed":true,"pir":false,"vib":false,"log":[{"t":"23:10","type":"vib"}]}
    ===================================================================== */
 'use strict';
-const VERSION = 'v4.1';
+const VERSION = 'v4.2';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pad2 = n => String(n).padStart(2, '0');
@@ -737,7 +737,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'auto', autoBy: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  mapProvider: 'carto', customTiles: '', headingUp: true, voice: false,
+  mapProvider: 'osm', customTiles: '', headingUp: true, voice: false,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true,
   apps: DEFAULT_APPS, home: null, work: null
@@ -745,6 +745,14 @@ const DEFAULTS = {
 const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
 if (!Array.isArray(CFG.apps) || !CFG.apps.length) CFG.apps = DEFAULT_APPS.slice();
 const saveCfg = () => store.set('settings', CFG);
+/* 设置迁移：旧版本存过的值在这里改掉（只改 DEFAULTS 对已保存的设置不起作用） */
+const CFG_VER = 2;
+if ((CFG.cfgVer || 0) < 2) {
+  // v2：CARTO 瓦片现在要 API 密钥（满屏 "API KEY REQUIRED"），改成 OpenStreetMap；自定义地址里填的 CARTO 也一起清掉
+  if (CFG.mapProvider === 'carto' || !CFG.mapProvider) CFG.mapProvider = 'osm';
+  if (CFG.mapProvider === 'custom' && /cartocdn\.com/i.test(CFG.customTiles || '')) { CFG.mapProvider = 'osm'; CFG.customTiles = ''; }
+}
+if ((CFG.cfgVer || 0) !== CFG_VER) { CFG.cfgVer = CFG_VER; saveCfg(); }
 
 /* ---------- 车辆状态（null = 暂无数据，界面灰显） ---------- */
 const S = {
@@ -1232,11 +1240,11 @@ const MapView = (function () {
   const tileCache = new Map();
   function tileSource() {
     const dark = document.documentElement.dataset.theme !== 'light';
-    const r = (window.devicePixelRatio || 1) > 1.4 ? '@2x' : '';
-    const p = CFG.mapProvider;
-    if (p === 'osm') return { id: 'osm', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '© OpenStreetMap 贡献者', filter: dark ? 'invert(.92) hue-rotate(180deg) saturate(.5) brightness(.9)' : '' , maxNative: 19 };
-    if (p === 'custom' && CFG.customTiles) return { id: 'custom', url: CFG.customTiles, attr: '自定义地图源', filter: '', maxNative: 19 };
-    return { id: 'carto' + (dark ? 'd' : 'l'), url: 'https://{s}.basemaps.cartocdn.com/' + (dark ? 'dark_all' : 'light_all') + '/{z}/{x}/{y}' + r + '.png', attr: '© OpenStreetMap 贡献者 © CARTO', filter: '', maxNative: 19 };
+    if (CFG.mapProvider === 'custom' && CFG.customTiles) return { id: 'custom', url: CFG.customTiles, attr: '自定义地图源', filter: '', maxNative: 19 };
+    // OpenStreetMap 官方瓦片：不需要密钥，个人轻量使用允许；没有官方深色版，夜间用滤镜反色成深色
+    // 使用条件：显示「© OpenStreetMap 贡献者」、User-Agent 能识别出本应用（APK 里已设置）、不批量预下载
+    return { id: 'osm', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '© OpenStreetMap 贡献者',
+      filter: dark ? 'invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55)' : '', maxNative: 19 };
   }
   function tileUrl(src, x, y, z) {
     const s = 'abcd'[(x + y) & 3];
@@ -1940,7 +1948,7 @@ const Theme = {
   apply() {
     const night = CFG.theme === 'auto' ? this.isNight() : CFG.theme === 'dark';
     const t = night ? 'dark' : 'light';
-    if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; MapView.redraw(); }
+    if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; MapView.resize(); }   // 同一个瓦片源只换滤镜，不用重新下载
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = night ? '#06080b' : '#dfe4ea';
   }
 };
@@ -2003,7 +2011,7 @@ const Settings = {
       + sw('keepAwake', '屏幕常亮')
       + '</div>'
       + '<div class="cardx card"><h3>地图与导航</h3>'
-      + sl('mapProvider', '地图样式', [['carto', 'CARTO（自动深浅色）'], ['osm', 'OpenStreetMap 标准'], ['custom', '自定义瓦片地址']])
+      + sl('mapProvider', '地图样式', [['osm', 'OpenStreetMap（夜间自动变深色）'], ['custom', '自定义瓦片地址']])
       + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
       + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
       + sw('voice', '语音播报', '需要 APK 桥接的 speak()；浏览器里会用系统语音')
@@ -2031,7 +2039,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
       + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
-      + '<p class="note">地图数据 © OpenStreetMap 贡献者；底图 © CARTO；搜索 Nominatim；路线 OSRM。</p>'
+      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim；路线 OSRM。</p>'
       + '</div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
