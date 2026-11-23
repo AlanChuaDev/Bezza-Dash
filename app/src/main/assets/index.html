@@ -110,7 +110,7 @@ body.embedded #embedClose{display:flex}
 .navcard .sr{display:flex;align-items:center;gap:1.1vh;padding:1.5vh 1.8vh;font-size:1.9vh;color:var(--dim);cursor:pointer}
 .navcard .sr .ico{width:2.4vh;height:2.4vh}
 .navcard .pl{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--edge)}
-.navcard .pl button{display:flex;align-items:center;justify-content:center;gap:1vh;padding:1.4vh 1vh;font-size:1.7vh}
+.navcard .pl button{display:flex;align-items:center;justify-content:center;gap:1vh;padding:1.4vh 1vh;font-size:1.7vh;white-space:nowrap;min-width:0}
 .navcard .pl button+button{border-left:1px solid var(--edge)}
 .navcard .pl .ico{width:2.3vh;height:2.3vh}
 .navcard .pl small{color:var(--dim);font-size:1.2vh}
@@ -224,6 +224,17 @@ body[data-page=map] .mo-back{display:flex}
 .media .bt .ico{width:2.8vh;height:2.8vh;fill:currentColor;stroke:none}
 .media.idle .bt button:not(#mPlay){opacity:.35;pointer-events:none}
 .media.idle #mPlay{color:var(--accent)}
+
+/* 主页底部卡片（特斯拉式：全屏车图时两张小卡片并排居中，不拉满） */
+.homecards{display:flex;gap:1.2vh;align-items:stretch}
+.homecards .media{flex:1 1 0;min-width:0}
+.hc-nav{display:none;min-width:0}
+#pg-home.mapoff .homecards{width:max(48%,min(100%,70vh));margin:0 auto;flex-wrap:wrap}
+#pg-home.mapoff .hc-nav{display:flex;flex:1 1 0;min-width:24vh}
+#pg-home.mapoff .homecards .media{min-width:24vh}
+.hc-nav .navcard{position:static;width:100%;display:flex;flex-direction:column;justify-content:space-between;border-radius:1.6vh}
+.hc-nav .navcard .sr{flex:1}
+body[data-nav=on] .hc-nav,body[data-nav=preview] .hc-nav{display:none!important}
 
 /* ---------- 底栏 ---------- */
 .dock{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1vw;padding:0 .6vw}
@@ -497,16 +508,20 @@ body[data-page=map] .navcard{display:none}
           </div>
         </div>
         <div class="warns" id="warns"></div>
-        <div class="media glass idle" id="media">
-          <div class="top2">
-            <div class="art"><svg class="ico" viewBox="0 0 24 24" data-ico="music"></svg></div>
-            <div class="tt"><b id="mTitle">没有正在播放</b><span id="mArtist">—</span></div>
-          </div>
-          <div class="prog"><i id="mProg"></i></div>
-          <div class="bt">
-            <button data-media="prev"><svg class="ico" viewBox="0 0 24 24" data-ico="prev"></svg></button>
-            <button data-media="toggle" id="mPlay"><svg class="ico" viewBox="0 0 24 24" data-ico="play"></svg></button>
-            <button data-media="next"><svg class="ico" viewBox="0 0 24 24" data-ico="next"></svg></button>
+        <!-- 底部卡片：全屏车图时「导航」卡（地图上那张，搬过来）+「音乐」卡并排居中；地图展开时只有音乐卡 -->
+        <div class="homecards" id="homeCards">
+          <div class="hc-nav" id="hcNav"></div>
+          <div class="media glass idle" id="media">
+            <div class="top2">
+              <div class="art"><svg class="ico" viewBox="0 0 24 24" data-ico="music"></svg></div>
+              <div class="tt"><b id="mTitle">没有正在播放</b><span id="mArtist">—</span></div>
+            </div>
+            <div class="prog"><i id="mProg"></i></div>
+            <div class="bt">
+              <button data-media="prev"><svg class="ico" viewBox="0 0 24 24" data-ico="prev"></svg></button>
+              <button data-media="toggle" id="mPlay"><svg class="ico" viewBox="0 0 24 24" data-ico="play"></svg></button>
+              <button data-media="next"><svg class="ico" viewBox="0 0 24 24" data-ico="next"></svg></button>
+            </div>
           </div>
         </div>
       </div>
@@ -1824,7 +1839,7 @@ function goPlace(kind) {
   }
   Nav.preview(p.name, p.ll);
 }
-function updatePlaces() { $('ncHomeS').textContent = CFG.home ? '' : '点一下设为当前位置'; $('ncWorkS').textContent = CFG.work ? '' : '点一下设为当前位置'; }
+function updatePlaces() { $('ncHomeS').textContent = CFG.home ? '' : '未设置'; $('ncWorkS').textContent = CFG.work ? '' : '未设置'; }   // 未设置时点一下即设为当前位置
 $('ncHome').addEventListener('click', () => goPlace('home'));
 $('ncWork').addEventListener('click', () => goPlace('work'));
 
@@ -1846,6 +1861,7 @@ const Pages = {
     if (p === 'cam') Cam.open();
     document.querySelectorAll('button[data-page]').forEach(b => b.classList.toggle('cur', b.dataset.page === p));
     if (p === 'home') setTimeout(() => Car3D.resize(), 60);
+    placeNavcard();
   },
   sub(k) {
     store.set('sub', k);
@@ -1999,6 +2015,13 @@ window.onInstalledApps = js => { try { AppPicker.list = JSON.parse(js); } catch 
 document.addEventListener('click', e => { if (AppEdit.on || Date.now() - AppEdit.justEnded < 350) return; const b = e.target.closest('[data-app]'); if (b) { const a = CFG.apps[+b.dataset.app]; if (a) openApp(a); } });
 
 
+/* 导航卡只有一份：全屏车图时放到车图下方（和音乐卡并排），其余时候放回地图左下角 */
+function placeNavcard() {
+  const off = $('pg-home').classList.contains('mapoff') && Pages.cur === 'home';
+  const target = off ? $('hcNav') : $('mapEl');
+  if ($('navcard').parentNode !== target) target.appendChild($('navcard'));
+}
+
 /* ---------- 主页：特斯拉式拖动分栏（默认只显示车，手指拖开才出现地图） ---------- */
 const Split = (function () {
   const pg = $('pg-home'), sp = $('splitter'), cp = $('carPanel');
@@ -2007,6 +2030,7 @@ const Split = (function () {
   function apply(v, save) {
     mw = clamp(v); pg.style.setProperty('--mw', mw);
     pg.classList.toggle('mapoff', mw < 0.02); pg.classList.toggle('caroff', mw > 0.98);
+    placeNavcard();
     if (save) store.set('split', +mw.toFixed(3));
     clearTimeout(apply.t); apply.t = setTimeout(() => { MapView.resize(); }, 340);
   }
