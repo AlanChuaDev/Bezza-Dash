@@ -83,6 +83,13 @@
       if (l.type === 'background') { p['background-color'] = P.bg; return; }
       if (l.type === 'symbol') {
         if (/poi|aeroway|housenum|transit|rail.*label/.test(id)) { (l.layout = l.layout || {}).visibility = 'none'; return; }   // 少文字：不显示商店、门牌
+        if (/shield/.test(id)) {                                // 高速号码牌（E33、1…）：柔和黄底深色字，晚上更暗，不刺眼
+          const L = l.layout = l.layout || {};
+          L['icon-image'] = dark ? 'bz-shield-n' : 'bz-shield-d';
+          L['icon-text-fit'] = 'both'; L['icon-text-fit-padding'] = [2, 4, 2, 4];
+          p['text-color'] = dark ? '#1d1708' : '#3a2e0c'; p['text-halo-width'] = 0;
+          return;
+        }
         p['text-color'] = P.text; p['text-halo-color'] = P.halo; p['text-halo-width'] = 1.4; return;
       }
       if (l.type === 'fill') {
@@ -207,6 +214,17 @@
       pushRoute(); pushTrail(); pushJams(); applyTraffic();
     }
     map.on('style.load', () => { if (realPending) loaded = true; addOverlays(); });
+    /* 号码牌底图：自己画的圆角黄牌（可拉伸，随文字长短变宽） */
+    map.on('styleimagemissing', e => {
+      if (!/^bz-shield-[dn]$/.test(e.id) || map.hasImage(e.id)) return;
+      const night = e.id.endsWith('n'), r = 2, W = 20 * r, H = 16 * r, c = document.createElement('canvas'); c.width = W; c.height = H;
+      const g = c.getContext('2d'), rad = 4 * r, b = 1.2 * r;
+      g.fillStyle = night ? '#6f5d24' : '#b9993d';
+      g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, rad) : g.rect(0, 0, W, H); g.fill();
+      g.fillStyle = night ? '#a08a3c' : '#e8cc6a';
+      g.beginPath(); g.roundRect ? g.roundRect(b, b, W - 2 * b, H - 2 * b, rad - b) : g.rect(b, b, W - 2 * b, H - 2 * b); g.fill();
+      try { map.addImage(e.id, g.getImageData(0, 0, W, H), { pixelRatio: r, stretchX: [[rad, W - rad]], stretchY: [[rad, H - rad]], content: [rad, rad / 2, W - rad, H - rad / 2] }); } catch (_) {}
+    });
     map.on('click', 'bz-alt', e => { const f = e.features && e.features[0]; if (f && st.onSelect) st.onSelect(f.properties.idx); });
     map.on('mouseenter', 'bz-alt', () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('error', e => { if (!loaded && onFail && e && e.error && /style/i.test(String(e.error.message))) onFail(e.error); });
