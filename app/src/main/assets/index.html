@@ -742,21 +742,24 @@ const store = {
 };
 
 /* ---------- 设置 ---------- */
+/* 你自己的修改版 YT Music / CoMaps 包名（官方版不允许被嵌入） */
+const YTM_PKG = 'anddea.youtube.music', COMAPS_PKG = 'app.comaps';
 const DEFAULT_APPS = [
-  { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935', embed: true },
+  { name: 'YT Music', pkg: YTM_PKG, color: '#e53935', embed: true },
+  { name: 'CoMaps', pkg: COMAPS_PKG, color: '#2e7d32', embed: true },
   { name: 'Waze', pkg: 'com.waze', color: '#2aa7d6' },
   { name: 'Spotify', pkg: 'com.spotify.music', color: '#1db954' },
   { name: 'Google 地图', pkg: 'com.google.android.apps.maps', color: '#4285f4' }
 ];
 /* 默认嵌入到左侧的包名（改过的 APK 如果换了包名，到 设置 → 快捷应用 里改包名、打开「嵌入」即可） */
-const EMBED_DEFAULT_PKGS = ['com.google.android.apps.youtube.music', 'app.comaps'];
+const EMBED_DEFAULT_PKGS = [YTM_PKG, COMAPS_PKG];
 const APP_PRESETS = [
   { name: 'YouTube', pkg: 'com.google.android.youtube', color: '#e53935' },
-  { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935' },
+  { name: 'YT Music', pkg: YTM_PKG, color: '#e53935', embed: true },
   { name: 'Spotify', pkg: 'com.spotify.music', color: '#1db954' },
   { name: 'Waze', pkg: 'com.waze', color: '#2aa7d6' },
   { name: 'Google 地图', pkg: 'com.google.android.apps.maps', color: '#4285f4' },
-  { name: 'CoMaps', pkg: 'app.comaps', color: '#2e7d32', embed: true },
+  { name: 'CoMaps', pkg: COMAPS_PKG, color: '#2e7d32', embed: true },
   { name: '电话', pkg: 'com.google.android.dialer', color: '#34a853' }
 ];
 const DEFAULTS = {
@@ -764,14 +767,14 @@ const DEFAULTS = {
   theme: 'auto', autoBy: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   mapProvider: 'osm', customTiles: '', headingUp: true, voice: false,
   warnVolt: 11.8, warnTemp: 45,
-  camUrl: '', camAuto: true, embedShare: 50, musicPkg: 'com.google.android.apps.youtube.music',
+  camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   apps: DEFAULT_APPS, home: null, work: null
 };
 const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
 if (!Array.isArray(CFG.apps) || !CFG.apps.length) CFG.apps = DEFAULT_APPS.slice();
 const saveCfg = () => store.set('settings', CFG);
 /* 设置迁移：旧版本存过的值在这里改掉（只改 DEFAULTS 对已保存的设置不起作用） */
-const CFG_VER = 3;
+const CFG_VER = 4;
 if ((CFG.cfgVer || 0) < 2) {
   // v2：CARTO 瓦片现在要 API 密钥（满屏 "API KEY REQUIRED"），改成 OpenStreetMap；自定义地址里填的 CARTO 也一起清掉
   if (CFG.mapProvider === 'carto' || !CFG.mapProvider) CFG.mapProvider = 'osm';
@@ -780,6 +783,16 @@ if ((CFG.cfgVer || 0) < 2) {
 if ((CFG.cfgVer || 0) < 3) {
   // v3：YT Music / CoMaps 默认用嵌入方式打开
   CFG.apps.forEach(a => { if (a.embed === undefined && EMBED_DEFAULT_PKGS.includes(a.pkg)) a.embed = true; });
+}
+if ((CFG.cfgVer || 0) < 4) {
+  // v4：官方 YT Music 换成修改版（官方版不能嵌入、也连不上音乐卡）；确保 CoMaps 在快捷应用里，两者都用嵌入方式打开
+  const OFFICIAL = 'com.google.android.apps.youtube.music';
+  CFG.apps.forEach(a => { if (a.pkg === OFFICIAL) { a.pkg = YTM_PKG; a.name = 'YT Music'; a.icon = ''; } });
+  const seen = new Set(); CFG.apps = CFG.apps.filter(a => !seen.has(a.pkg) && seen.add(a.pkg));
+  if (!CFG.apps.some(a => a.pkg === YTM_PKG)) CFG.apps.unshift({ name: 'YT Music', pkg: YTM_PKG, color: '#e53935' });
+  if (!CFG.apps.some(a => a.pkg === COMAPS_PKG)) CFG.apps.splice(1, 0, { name: 'CoMaps', pkg: COMAPS_PKG, color: '#2e7d32' });
+  CFG.apps.forEach(a => { if (EMBED_DEFAULT_PKGS.includes(a.pkg)) a.embed = true; });
+  if (!CFG.musicPkg || CFG.musicPkg === OFFICIAL) CFG.musicPkg = YTM_PKG;
 }
 if ((CFG.cfgVer || 0) !== CFG_VER) { CFG.cfgVer = CFG_VER; saveCfg(); }
 
@@ -1195,7 +1208,7 @@ window.setMedia = setMedia;
 function renderMedia() {
   $('media').classList.toggle('idle', !MEDIA.has);
   const nb = BRIDGE(); let idle = '需要安装 APK 才能读取播放状态', ok = true;
-  if (nb) { try { if (nb.hasNotificationAccess) ok = nb.hasNotificationAccess(); } catch (e) {} idle = ok ? '点 ▶ 打开 ' + musicApp().name + ' 播放' : '到 设置 → 关于 授权「读取正在播放」'; }
+  if (nb) { try { if (nb.hasNotificationAccess) ok = nb.hasNotificationAccess(); } catch (e) {} idle = ok ? '点 ▶ 打开 ' + musicApp().name + ' 播放' : '点这里授权「读取正在播放」'; }
   if (MEDIA.has) { $('mTitle').textContent = MEDIA.title || '未知曲目'; $('mArtist').textContent = MEDIA.artist || '未知歌手'; }
   else if (lastMedia && nb && ok) { $('mTitle').textContent = lastMedia.title || '上次播放'; $('mArtist').textContent = '上次播放' + (lastMedia.artist ? ' · ' + lastMedia.artist : '') + ' · 点 ▶ 继续'; }
   else { $('mTitle').textContent = '没有正在播放'; $('mArtist').textContent = idle; }
@@ -1204,8 +1217,8 @@ function renderMedia() {
 }
 /* 一键播放用的音乐应用：快捷应用里有同包名的就用它（带「嵌入」设置），否则按包名直接开 */
 function musicApp() {
-  const pkg = CFG.musicPkg || 'com.google.android.apps.youtube.music';
-  return CFG.apps.find(a => a.pkg === pkg) || { name: /youtube\.music/.test(pkg) ? 'YouTube Music' : '音乐', pkg, embed: EMBED_DEFAULT_PKGS.includes(pkg) };
+  const pkg = CFG.musicPkg || YTM_PKG;
+  return CFG.apps.find(a => a.pkg === pkg) || { name: /youtube\.music/.test(pkg) ? 'YT Music' : '音乐', pkg, embed: EMBED_DEFAULT_PKGS.includes(pkg) };
 }
 /* 音乐卡空白时按 ▶：先发「播放」键（系统会交给上次播放的 app 续播）；2.5 秒还没开始，就打开音乐 app 再按一次播放 */
 let _quickT = null;
@@ -1221,6 +1234,13 @@ function quickPlay() {
     _quickT = setTimeout(() => { if (!MEDIA.playing) { try { b.mediaCommand('play'); } catch (e) {} } }, 4000);
   }, 2500);
 }
+/* 告诉 APK 音乐卡只连这个应用 */
+function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} }
+/* 没授权「读取正在播放」时，点音乐卡文字直接去授权页 */
+$('media').querySelector('.tt').addEventListener('click', () => {
+  const b = BRIDGE(); let ok = true; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {}
+  if (b && !ok && b.openNotificationAccess) { toast('打开「Bezza Dash」的通知使用权后返回', 2600); b.openNotificationAccess(); }
+});
 function mediaCmd(c) {
   const b = BRIDGE();
   if (c === 'toggle' && !MEDIA.has) { quickPlay(); return; }
@@ -2163,7 +2183,7 @@ const Settings = {
       + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
       + '</div>'
       + '<div class="cardx card"><h3>音乐</h3>'
-      + tx('musicPkg', '一键播放的音乐应用', '音乐卡空白时点 ▶ 会打开它并开始播放（填包名）', 'com.google.android.apps.youtube.music')
+      + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
       + '</div>'
       + '<div class="cardx card"><h3>快捷应用</h3><div id="appEdit"></div>'
       + '<div class="row"><button class="pbtn" id="appAdd">添加空白</button></div>'
@@ -2213,7 +2233,7 @@ const Settings = {
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
-    else if (k === 'musicPkg') renderMedia();
+    else if (k === 'musicPkg') { syncMusicPkg(); renderMedia(); }
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
     render();
   },
@@ -2292,7 +2312,7 @@ setInterval(() => { renderGpsPill(); if (!CFG.demo) { if (ESP.connected && Date.
 fillIcons();
 MapView.setHeadingUp(CFG.headingUp !== false);
 Theme.apply(); Settings.build(); Settings.refresh();
-renderApps(); updatePlaces(); renderMedia(); volInit();
+renderApps(); updatePlaces(); syncMusicPkg(); renderMedia(); volInit();
 Trip.renderStats(); applyKeepAwake();
 const _firstTap = () => { applyKeepAwake(); removeEventListener('pointerdown', _firstTap); }; addEventListener('pointerdown', _firstTap);
 applyMode(); boot();

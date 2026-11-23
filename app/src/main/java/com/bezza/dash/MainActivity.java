@@ -72,6 +72,9 @@ public class MainActivity extends Activity {
     private MediaSessionManager sessionManager;
     private MediaController controller;
     private boolean watchingMedia = false;
+    // 音乐卡只连接这一个应用（修改版 YT Music）；网页设置里改了会通过 setMusicPackage() 同步过来
+    private static final String DEFAULT_MUSIC_PKG = "anddea.youtube.music";
+    private String musicPkg = DEFAULT_MUSIC_PKG;
 
     // 嵌入其他应用（Activity Embedding）
     private final Set<String> embedRules = new HashSet<>();
@@ -288,16 +291,32 @@ public class MainActivity extends Activity {
             try { controller.unregisterCallback(controllerCallback); } catch (Exception ignored) { }
         }
         controller = null;
-        if (list != null && !list.isEmpty()) {
-            MediaController pick = list.get(0);
-            for (MediaController c : list) {
-                PlaybackState st = c.getPlaybackState();
-                if (st != null && st.getState() == PlaybackState.STATE_PLAYING) { pick = c; break; }
+        if (list != null) {
+            for (MediaController c : list) {                 // 只认指定的音乐应用，别的应用在放歌也不理
+                if (musicPkg.equals(c.getPackageName())) { controller = c; break; }
             }
-            controller = pick;
-            controller.registerCallback(controllerCallback);
+            if (controller != null) controller.registerCallback(controllerCallback);
         }
         pushMedia();
+    }
+
+    private void reattachMedia() {
+        try {
+            if (sessionManager != null && watchingMedia) attach(sessionManager.getActiveSessions(new ComponentName(this, MediaListener.class)));
+            else pushMedia();
+        } catch (Exception e) { pushMedia(); }
+    }
+
+    /** 直接给指定的音乐应用发媒体键（应用没在运行时，它的 MediaButtonReceiver 会被唤醒续播）。 */
+    private void sendMediaKeyToApp(int key) {
+        for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+            try {
+                Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON);
+                i.setPackage(musicPkg);
+                i.putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(action, key));
+                sendBroadcast(i);
+            } catch (Exception ignored) { }
+        }
     }
 
     private void pushMedia() {
@@ -615,9 +634,32 @@ public class MainActivity extends Activity {
                 case "prev": key = KeyEvent.KEYCODE_MEDIA_PREVIOUS; break;
                 default: return;
             }
-            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
-            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+            MediaController c = controller;
+            if (c != null) {                                  // 已连上：直接用它的播放控制，最可靠
+                try {
+                    MediaController.TransportControls t = c.getTransportControls();
+                    switch (key) {
+                        case KeyEvent.KEYCODE_MEDIA_PLAY: t.play(); break;
+                        case KeyEvent.KEYCODE_MEDIA_PAUSE: t.pause(); break;
+                        case KeyEvent.KEYCODE_MEDIA_NEXT: t.skipToNext(); break;
+                        default: t.skipToPrevious(); break;
+                    }
+                    return;
+                } catch (Exception ignored) { }
+            }
+            sendMediaKeyToApp(key);                           // 还没连上：只发给指定的音乐应用
         }
+
+        @JavascriptInterface
+        public void setMusicPackage(final String pkg) {
+            runOnUiThread(() -> {
+                String p = (pkg == null || pkg.trim().isEmpty()) ? DEFAULT_MUSIC_PKG : pkg.trim();
+                if (!p.equals(musicPkg)) { musicPkg = p; reattachMedia(); }
+            });
+        }
+
+        @JavascriptInterface
+        public String musicPackage() { return musicPkg; }
 
         @JavascriptInterface
         public void speak(String text) {
