@@ -211,7 +211,16 @@
       if (!map.getSource('bz-jam')) map.addSource('bz-jam', { type: 'geojson', data: empty });
       if (!map.getLayer('bz-jam')) map.addLayer({ id: 'bz-jam', type: 'line', source: 'bz-jam', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['case', ['get', 'closed'], '#7a1a1e', ['>=', ['get', 'mag'], 3], '#e5383b', '#ff9d2a'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 8, 18, 15] } });
-      pushRoute(); pushTrail(); pushJams(); applyTraffic();
+      pushRoute(); pushTrail(); pushJams(); applyTraffic(); applyRadar();
+    }
+    /* ----- 雨云雷达（RainViewer 图块，半透明，盖在道路上、导航线下面）----- */
+    function applyRadar() {
+      if (!map.getStyle || !map.getStyle()) return;
+      if (!st.radar) { if (map.getLayer('bz-radar')) map.removeLayer('bz-radar'); if (map.getSource('bz-radar')) map.removeSource('bz-radar'); return; }
+      const src = map.getSource('bz-radar');
+      if (src) { if (src.tiles && src.tiles[0] !== st.radar && src.setTiles) src.setTiles([st.radar]); return; }
+      map.addSource('bz-radar', { type: 'raster', tiles: [st.radar], tileSize: 256, maxzoom: 7 });   // 免费雷达只到 7 级，再放大就拉伸（看大范围够用）
+      map.addLayer({ id: 'bz-radar', type: 'raster', source: 'bz-radar', paint: { 'raster-opacity': 0.62, 'raster-fade-duration': 250, 'raster-resampling': 'linear' } }, map.getLayer('bz-trail') ? 'bz-trail' : firstSymbol());
     }
     map.on('style.load', () => { if (realPending) loaded = true; addOverlays(); });
     /* 号码牌底图：自己画的圆角黄牌（可拉伸，随文字长短变宽） */
@@ -524,6 +533,7 @@
         });
       },
       setJams(list) { st.jams = list || []; pushJams(); },
+      setRadar(url) { st.radar = url || null; applyRadar(); },
       setTraffic(on, key) {
         if (key !== st.traffic.key) { tMode = null; dropTraffic(); }               // 换了密钥：重新探测
         st.traffic = { on: !!on, key: key || '' }; applyTraffic();

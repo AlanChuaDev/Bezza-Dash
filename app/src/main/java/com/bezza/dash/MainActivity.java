@@ -97,6 +97,49 @@ public class MainActivity extends Activity {
     private MediaSessionManager sessionManager;
     private MediaController controller;
     private String lastArtKey = null;
+    // ---- 语音指令：按一下麦克风说话（安卓自带语音识别，免费） ----
+    private android.speech.SpeechRecognizer recog;
+    private boolean voiceWant = false;
+    private static final int REQ_MIC = 77;
+    private void voiceJs(String json) { final String js = "window.onVoice&&window.onVoice(" + json + ")"; runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); }); }
+    private void voiceStart() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            voiceWant = true; requestPermissions(new String[]{ Manifest.permission.RECORD_AUDIO }, REQ_MIC); return;
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { voiceJs("{\"error\":\"unavailable\"}"); return; }
+        try {
+            if (recog == null) {
+                recog = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+                recog.setRecognitionListener(new android.speech.RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle b) { voiceJs("{\"state\":\"ready\"}"); }
+                    @Override public void onBeginningOfSpeech() { }
+                    @Override public void onRmsChanged(float db) { }
+                    @Override public void onBufferReceived(byte[] buf) { }
+                    @Override public void onEndOfSpeech() { voiceJs("{\"state\":\"end\"}"); }
+                    @Override public void onError(int err) { voiceJs("{\"error\":" + err + "}"); }
+                    @Override public void onResults(Bundle b) { sendTexts(b, true); }
+                    @Override public void onPartialResults(Bundle b) { sendTexts(b, false); }
+                    @Override public void onEvent(int type, Bundle b) { }
+                });
+            }
+            Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            recog.startListening(i);
+        } catch (Exception e) { voiceJs("{\"error\":\"start\"}"); }
+    }
+    private void sendTexts(Bundle b, boolean fin) {
+        try {
+            java.util.ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+            JSONObject o = new JSONObject(); JSONArray a = new JSONArray();
+            if (r != null) for (String s : r) a.put(s);
+            o.put("texts", a); o.put("final", fin);
+            voiceJs(o.toString());
+        } catch (Exception ignored) { }
+    }
     // ---- 自适应亮度：环境光传感器 → 本应用窗口亮度（不需要系统权限） ----
     private android.hardware.SensorManager sensorMgr;
     private boolean autoBright = false, lightOn = false;
@@ -366,6 +409,11 @@ public class MainActivity extends Activity {
             geoCallback = null;
         }
         if (pageReady && web != null) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
+        if (requestCode == REQ_MIC) {                     // 刚允许麦克风：直接开始听
+            boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (ok && voiceWant) voiceStart(); else if (!ok) voiceJs("{\"error\":\"perm\"}");
+            voiceWant = false; return;
+        }
         startNativeLocation();                            // 刚授权定位：马上开始
     }
 
@@ -834,6 +882,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { if (recog != null) recog.destroy(); } catch (Exception ignored) { }
         try { if (overlayWatch != null) overlayWatch.cancel(null); } catch (Throwable ignored) { }
         try {
             if (sessionManager != null) sessionManager.removeOnActiveSessionsChangedListener(sessionsListener);
@@ -1113,6 +1162,16 @@ public class MainActivity extends Activity {
         public void speak(String text) {
             if (ttsReady && text != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav");
         }
+
+        /* 语音指令 */
+        @JavascriptInterface
+        public void voiceStart() { runOnUiThread(MainActivity.this::voiceStart); }
+
+        @JavascriptInterface
+        public void voiceStop() { runOnUiThread(() -> { try { if (recog != null) recog.stopListening(); } catch (Exception ignored) { } }); }
+
+        @JavascriptInterface
+        public void speakNow(String text) { if (ttsReady && text != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "test"); }
 
         /* 拖动音乐进度条 */
         @JavascriptInterface
