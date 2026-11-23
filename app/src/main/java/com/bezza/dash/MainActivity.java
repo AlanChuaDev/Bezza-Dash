@@ -58,6 +58,22 @@ import androidx.window.embedding.SplitPairFilter;
 import androidx.window.embedding.SplitPairRule;
 import androidx.window.embedding.SplitRule;
 import androidx.window.java.embedding.SplitControllerCallbackAdapter;
+import androidx.window.WindowSdkExtensions;
+import androidx.window.embedding.ActivityEmbeddingController;
+import androidx.window.embedding.ActivityEmbeddingOptions;
+import androidx.window.embedding.ActivityStack;
+import androidx.window.embedding.EmbeddingBounds;
+import androidx.window.embedding.OverlayAttributes;
+import androidx.window.embedding.OverlayController;
+import androidx.window.embedding.OverlayCreateParams;
+import androidx.window.embedding.OverlayInfo;
+import android.app.ActivityOptions;
+import kotlinx.coroutines.BuildersKt;
+import kotlinx.coroutines.CoroutineStart;
+import kotlinx.coroutines.Dispatchers;
+import kotlinx.coroutines.GlobalScope;
+import kotlinx.coroutines.Job;
+import kotlinx.coroutines.flow.FlowCollector;
 
 public class MainActivity extends Activity {
 
@@ -84,6 +100,17 @@ public class MainActivity extends Activity {
     private SplitControllerCallbackAdapter splitAdapter;
     private Consumer<List<SplitInfo>> splitListener;
     private boolean embedActive = false;
+    // 覆盖层（Android 15/16 + 窗口扩展 8 级以上）：YT Music 盖在地图上，从下往上弹出，顶部露出一条地图
+    private static final String OVERLAY_TAG = "bezza-panel";
+    private float overlayW = 0.55f, overlayH = 0.74f;    // 占屏幕宽 / 高的比例；左对齐、上下居中
+    private ActivityStack overlayStack = null;
+    private Job overlayWatch = null;
+    private boolean overlayOn = false, splitOn = false;
+
+    private void updateEmbedActive() {
+        boolean on = overlayOn || splitOn;
+        if (on != embedActive) { embedActive = on; pushEmbedState(); }
+    }
     private boolean calculatorOn = false;               // 已装上动态比例计算器（宽度可以跟着分隔线实时变）
     private boolean liveResizeOk = true;                 // 系统是否支持「立刻重新计算比例」
 
@@ -269,6 +296,7 @@ public class MainActivity extends Activity {
             geoCallback.invoke(geoOrigin, hasLocationPermission(), true);
             geoCallback = null;
         }
+        if (pageReady && web != null) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
     }
 
     // ---------------- 正在播放 ----------------
@@ -309,18 +337,6 @@ public class MainActivity extends Activity {
             if (sessionManager != null && watchingMedia) attach(sessionManager.getActiveSessions(new ComponentName(this, MediaListener.class)));
             else pushMedia();
         } catch (Exception e) { pushMedia(); }
-    }
-
-    /** 直接给指定的音乐应用发媒体键（应用没在运行时，它的 MediaButtonReceiver 会被唤醒续播）。 */
-    private void sendMediaKeyToApp(int key) {
-        for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
-            try {
-                Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON);
-                i.setPackage(musicPkg);
-                i.putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(action, key));
-                sendBroadcast(i);
-            } catch (Exception ignored) { }
-        }
     }
 
     private void pushMedia() {
@@ -416,10 +432,68 @@ public class MainActivity extends Activity {
         embedLeftShare = Math.max(0.25f, Math.min(0.75f, share));
         if (!calculatorOn || !liveResizeOk) return;
         try {
-            SplitController.getInstance(this).invalidateTopVisibleSplitAttributes();
+            ActivityEmbeddingController.getInstance(this).invalidateVisibleActivityStacks();   // 让系统马上按新比例重新布局
         } catch (Throwable t) {
             liveResizeOk = false;
         }
+    }
+
+    // ---------------- 覆盖层 ----------------
+    private boolean overlayAvailable() {
+        if (Build.VERSION.SDK_INT < 32 || !embeddingAvailable()) return false;
+        try {
+            return WindowSdkExtensions.getInstance().getExtensionVersion() >= 8;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private OverlayAttributes overlayAttrs() {
+        float w = Math.max(0.2f, Math.min(0.95f, overlayW)), h = Math.max(0.3f, Math.min(0.99f, overlayH));
+        return new OverlayAttributes(new EmbeddingBounds(EmbeddingBounds.Alignment.ALIGN_LEFT,
+                EmbeddingBounds.Dimension.ratio(w), EmbeddingBounds.Dimension.ratio(h)));
+    }
+
+    /** 一直监听覆盖层：开了 / 关了（包括在 YT Music 里按返回关掉）都告诉网页。 */
+    private void startOverlayWatch() {
+        if (overlayWatch != null || !overlayAvailable()) return;
+        try {
+            final kotlinx.coroutines.flow.Flow<OverlayInfo> flow = OverlayController.getInstance(this).overlayInfo(OVERLAY_TAG);
+            final FlowCollector<OverlayInfo> collector = (info, cont) -> {
+                ActivityStack st = info == null ? null : info.getActivityStack();
+                boolean on = st != null && !st.isEmpty();
+                overlayStack = on ? st : null;
+                overlayOn = on;
+                updateEmbedActive();
+                return kotlin.Unit.INSTANCE;
+            };
+            overlayWatch = BuildersKt.launch(GlobalScope.INSTANCE, Dispatchers.getMain(), CoroutineStart.DEFAULT,
+                    (scope, cont) -> flow.collect(collector, cont));
+        } catch (Throwable t) {
+            overlayWatch = null;
+        }
+    }
+
+    private boolean launchOverlay(String pkg) {
+        if (!overlayAvailable()) return false;
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) return false;
+            startOverlayWatch();
+            i.setFlags(0);                                // 和分屏一样，不能带 NEW_TASK
+            Bundle opts = ActivityOptions.makeBasic().toBundle();
+            ActivityEmbeddingOptions.setOverlayCreateParams(opts, this, new OverlayCreateParams(OVERLAY_TAG, overlayAttrs()));
+            startActivity(i, opts);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void setOverlayBounds(float w, float h) {
+        overlayW = w; overlayH = h;
+        if (!embedActive || overlayStack == null) return;
+        try { OverlayController.getInstance(this).updateOverlayAttributes(OVERLAY_TAG, overlayAttrs()); } catch (Throwable ignored) { }
     }
 
     private boolean launchEmbedded(String pkg) {
@@ -448,6 +522,14 @@ public class MainActivity extends Activity {
 
     /** 收起左边的嵌入应用：重新把本界面拉到最前（singleTask + CLEAR_TOP 会关掉叠在上面的嵌入界面）。 */
     private void closeEmbedded() {
+        if (overlayStack != null) {                       // 覆盖层：直接关掉那一叠界面（系统动画收起）
+            try {
+                Set<ActivityStack> set = new HashSet<>();
+                set.add(overlayStack);
+                ActivityEmbeddingController.getInstance(this).finishActivityStacks(set);
+                return;
+            } catch (Throwable ignored) { }
+        }
         try {
             Intent i = new Intent(this, MainActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -470,8 +552,8 @@ public class MainActivity extends Activity {
         try {
             splitAdapter = new SplitControllerCallbackAdapter(SplitController.getInstance(this));
             splitListener = list -> {
-                embedActive = list != null && !list.isEmpty();
-                pushEmbedState();
+                splitOn = list != null && !list.isEmpty();
+                updateEmbedActive();
             };
             splitAdapter.addSplitListener(this, getMainExecutor(), splitListener);
         } catch (Throwable t) {
@@ -486,7 +568,7 @@ public class MainActivity extends Activity {
 
     private void pushEmbedState() {
         if (web == null) return;
-        final String js = "window.onEmbedState&&window.onEmbedState(" + embedActive + ")";
+        final String js = "window.onEmbedState&&window.onEmbedState(" + embedActive + ",'" + (overlayStack != null ? "overlay" : "split") + "')";
         runOnUiThread(() -> web.evaluateJavascript(js, null));
     }
 
@@ -514,12 +596,15 @@ public class MainActivity extends Activity {
         web.onResume();
         startMediaWatch();
         pushMedia();
+        // 从系统设置页回来：让网页重新检查权限（权限引导页会自动更新 / 关闭）
+        if (pageReady) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
     }
 
     @Override
     protected void onStart() {
         super.onStart();
         startSplitWatch();
+        startOverlayWatch();
     }
 
     @Override
@@ -542,6 +627,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { if (overlayWatch != null) overlayWatch.cancel(null); } catch (Throwable ignored) { }
         try {
             if (sessionManager != null) sessionManager.removeOnActiveSessionsChangedListener(sessionsListener);
         } catch (Exception ignored) { }
@@ -611,9 +697,22 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> launchNormal(pkg));
                 return false;
             }
-            runOnUiThread(() -> { if (!launchEmbedded(pkg)) launchNormal(pkg); });
+            runOnUiThread(() -> { if (!launchOverlay(pkg) && !launchEmbedded(pkg)) launchNormal(pkg); });
             return true;
         }
+
+        /** 嵌入方式："overlay"（盖在地图上）/ "split"（左右分屏）/ "none"（不支持，普通打开）。 */
+        @JavascriptInterface
+        public String embedMode() { return overlayAvailable() ? "overlay" : embeddingAvailable() ? "split" : "none"; }
+
+        @JavascriptInterface
+        public int windowExtensionLevel() {
+            try { return WindowSdkExtensions.getInstance().getExtensionVersion(); } catch (Throwable t) { return 0; }
+        }
+
+        /** 覆盖层的大小（占屏幕宽、高的比例）；打开着时立刻生效（拖地图分隔线时用）。 */
+        @JavascriptInterface
+        public void setOverlayBounds(final float w, final float h) { runOnUiThread(() -> MainActivity.this.setOverlayBounds(w, h)); }
 
         /** 网页搜索框里贴的 Google 地图链接，也走同样的解析。 */
         @JavascriptInterface
@@ -724,7 +823,9 @@ public class MainActivity extends Activity {
                     return;
                 } catch (Exception ignored) { }
             }
-            sendMediaKeyToApp(key);                           // 还没连上：只发给指定的音乐应用
+            // 还没连上（没授权「通知使用权」或 YT Music 没在运行）：发系统媒体键，系统会交给正在播放 / 上次播放的应用
+            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
         }
 
         @JavascriptInterface
@@ -753,6 +854,22 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean hasNotificationAccess() { return MainActivity.this.hasNotificationAccess(); }
+
+        @JavascriptInterface
+        public boolean hasLocationPermission() { return MainActivity.this.hasLocationPermission(); }
+
+        @JavascriptInterface
+        public void requestLocation() { runOnUiThread(MainActivity.this::requestLocationPermission); }
+
+        /** 打开本应用的「应用信息」页（解开「受限设置」要从这里：右上角 ⋮ → 允许受限设置）。 */
+        @JavascriptInterface
+        public void openAppDetails() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                } catch (Exception ignored) { }
+            });
+        }
 
         @JavascriptInterface
         public void openNotificationAccess() {
