@@ -170,15 +170,19 @@
 
     /* ----- 路况（TomTom 路况图块，叠在文字下面）----- */
     let trafficTimer = null;
-    function trafficUrl() { return 'https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=' + encodeURIComponent(st.traffic.key) + '&tileSize=256&t=' + Math.floor(Date.now() / 150000); }
+    // 省额度：512 像素大图块（一块顶四块）、15 级以上放大旧图块不再下载、5 分钟刷新一次
+    function trafficUrl() { return 'https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=' + encodeURIComponent(st.traffic.key) + '&tileSize=512&t=' + Math.floor(Date.now() / 300000); }
     function applyTraffic() {
       if (!map.isStyleLoaded || !map.getStyle()) return;
       const want = st.traffic.on && st.traffic.key;
       if (!want) { if (map.getLayer('bz-traffic')) map.removeLayer('bz-traffic'); if (map.getSource('bz-traffic')) map.removeSource('bz-traffic'); return; }
-      if (!map.getSource('bz-traffic')) map.addSource('bz-traffic', { type: 'raster', tiles: [trafficUrl()], tileSize: 256, maxzoom: 18 });
+      if (!map.getSource('bz-traffic')) map.addSource('bz-traffic', { type: 'raster', tiles: [trafficUrl()], tileSize: 512, minzoom: 11, maxzoom: 15 });   // 11 级以下看全城时不显示路况（没意义又费额度）
       if (!map.getLayer('bz-traffic')) map.addLayer({ id: 'bz-traffic', type: 'raster', source: 'bz-traffic', paint: { 'raster-opacity': 0.9, 'raster-fade-duration': 0 } }, map.getLayer('bz-alt') ? 'bz-alt' : firstSymbol());
     }
-    function refreshTraffic() { const s = map.getSource && map.getSource('bz-traffic'); if (s && s.setTiles) s.setTiles([trafficUrl()]); }
+    function refreshTraffic() {
+      if (!holder.offsetParent) return;                         // 地图没显示（在车辆页、地图收起）就不刷新
+      const s = map.getSource && map.getSource('bz-traffic'); if (s && s.setTiles) s.setTiles([trafficUrl()]);
+    }
 
     /* ----- 手动拖、缩放、旋转 → 不再跟随 ----- */
     const userMoved = e => { if (!e || !e.originalEvent) return; if (st.follow) { st.follow = false; onButtons(st); } st.userMoved = Date.now(); };
@@ -239,7 +243,7 @@
       },
       setTraffic(on, key) {
         st.traffic = { on: !!on, key: key || '' }; applyTraffic();
-        clearInterval(trafficTimer); if (on && key) trafficTimer = setInterval(refreshTraffic, 150000);   // 2.5 分钟刷新一次
+        clearInterval(trafficTimer); if (on && key) trafficTimer = setInterval(refreshTraffic, 300000);   // 5 分钟刷新一次
       },
       attr: ATTR
     };
