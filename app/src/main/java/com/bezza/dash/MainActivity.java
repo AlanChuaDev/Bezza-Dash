@@ -26,6 +26,15 @@ import android.webkit.WebViewClient;
 
 import org.json.JSONObject;
 
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.util.Base64;
+import org.json.JSONArray;
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -237,7 +246,50 @@ public class MainActivity extends Activity {
     }
 
     // ---------------- 网页能调用的功能（window.Android.*） ----------------
+
+    /** 把应用图标缩成 96px 的 PNG（base64），给网页里的应用抽屉用。 */
+    static String iconB64(Drawable d) {
+        int sz = 96;
+        Bitmap bm = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bm);
+        d.setBounds(0, 0, sz, sz); d.draw(c);
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        bm.compress(Bitmap.CompressFormat.PNG, 100, bo);
+        return "data:image/png;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+    }
+
     public class Bridge {
+        /** 异步列出平板上所有可启动的应用，结果通过 window.onInstalledApps(json) 回传。 */
+        @JavascriptInterface
+        public void requestInstalledApps() {
+            new Thread(() -> {
+                String out = "[]";
+                try {
+                    PackageManager pm = getPackageManager();
+                    Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                    List<ResolveInfo> list = pm.queryIntentActivities(q, 0);
+                    ArrayList<String[]> rows = new ArrayList<>();
+                    java.util.HashSet<String> seen = new java.util.HashSet<>();
+                    for (ResolveInfo ri : list) {
+                        String pkg = ri.activityInfo.packageName;
+                        if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;
+                        rows.add(new String[]{String.valueOf(ri.loadLabel(pm)), pkg});
+                    }
+                    Collections.sort(rows, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+                    JSONArray arr = new JSONArray();
+                    for (String[] r : rows) {
+                        JSONObject o = new JSONObject();
+                        o.put("n", r[0]); o.put("p", r[1]);
+                        try { o.put("i", iconB64(pm.getApplicationIcon(r[1]))); } catch (Throwable t) { o.put("i", ""); }
+                        arr.put(o);
+                    }
+                    out = arr.toString();
+                } catch (Throwable t) { out = "[]"; }
+                final String js = "window.onInstalledApps && window.onInstalledApps(" + JSONObject.quote(out) + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
 
         @JavascriptInterface
         public String version() { return "4.0"; }

@@ -28,7 +28,7 @@ svg{display:block}
 .ico{width:3.4vh;height:3.4vh;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #bg{position:fixed;inset:0;z-index:0;pointer-events:none;transition:opacity .6s}
 :root[data-theme=light] #bg{opacity:0}
-.app{position:relative;z-index:1;height:100%;display:grid;grid-template-rows:auto 1fr auto;gap:1.4vh;padding:1.6vh 1.4vw 1.4vh}
+.app{position:relative;z-index:1;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);gap:1.4vh;padding:1.6vh 1.4vw 1.4vh}
 
 /* ---------- 入场 ---------- */
 .rise{opacity:0;transform:translateY(3.5vh);transition:opacity .8s var(--d,0s),transform .8s cubic-bezier(.2,.8,.2,1) var(--d,0s)}
@@ -68,7 +68,15 @@ body.ready .rise{opacity:1;transform:none}
 .stage{position:relative;min-height:0}
 .page{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1);transform:translateY(1.5vh);visibility:hidden}
 .page.on{opacity:1;pointer-events:auto;transform:none;visibility:visible}
-#pg-home{display:grid;grid-template-columns:1fr 41%;gap:1.4vw}
+#pg-home{display:flex;--mw:0;--hw:3.4vh}
+#pg-home .mapslot{flex:0 0 calc(var(--mw)*(100% - var(--hw)));min-width:0;transition:flex-basis .32s cubic-bezier(.2,.8,.2,1),opacity .25s}
+#pg-home.dragging .mapslot,#pg-home.dragging .carpanel{transition:none}
+#pg-home.mapoff .mapslot{border-color:transparent;opacity:0;pointer-events:none}
+#pg-home .carpanel{flex:1 1 0;min-width:0;overflow:hidden;touch-action:pan-y;transition:opacity .25s}
+#pg-home.caroff .carpanel{opacity:0;pointer-events:none}
+.splitter{flex:0 0 var(--hw);position:relative;touch-action:none;cursor:ew-resize;z-index:5}
+.splitter::before{content:"";position:absolute;left:50%;top:50%;width:.7vh;height:9vh;margin:-4.5vh 0 0 -.35vh;border-radius:99px;background:var(--dim2);opacity:.75;transition:.2s}
+.splitter:active::before,#pg-home.dragging .splitter::before{background:var(--accent);opacity:1;height:12vh;margin-top:-6vh}
 
 /* ---------- 地图面板（右舵：地图在左） ---------- */
 .mapslot{position:relative;min-height:0;border-radius:2.4vh;overflow:hidden;border:1px solid var(--edge);background:var(--map-bg)}
@@ -169,40 +177,22 @@ body[data-page=map] .mo-back{display:flex}
 :root:not([data-theme=light]) .alert.danger{color:#ff9fa2}
 @keyframes blink{50%{box-shadow:0 0 5vh rgba(255,90,95,.6)}}
 
-.stage3d{position:relative;flex:1;min-height:0;perspective:1700px;perspective-origin:50% 38%;overflow:visible;touch-action:none}
-.scene{position:absolute;left:50%;top:52%;width:0;height:0;transform-style:preserve-3d;will-change:transform}
-.scene .layer{position:absolute;left:0;top:0;transform-style:preserve-3d}
-.f{position:absolute;left:0;top:0;transform-origin:0 0;overflow:visible;backface-visibility:visible}
-.f polygon{fill:var(--c);stroke:var(--c);stroke-width:.7;stroke-linejoin:round;transition:fill 1s var(--dl,0s),stroke 1s var(--dl,0s)}
-.scene.wire .f polygon{fill:rgba(74,163,255,.03);stroke:rgba(154,208,255,.8);stroke-width:1.1}
-.scene.wire .f.hide polygon{opacity:0}
-.f.ground polygon{stroke:none;transition:none}
-.scene.wire .f.ground polygon{fill:url(#gGround3);stroke:none}
-.f.lamp polygon{transition:fill .3s,filter .3s}
-.scene.lamps-on .f.lamp polygon{fill:#f6fbff;stroke:#f6fbff;filter:drop-shadow(0 0 6px #bfe3ff)}
-.scene.lamps-on .f.tail polygon{fill:#ff3b44;stroke:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
-.f.beam{opacity:0;transition:opacity .35s}
-.f.beam polygon{fill:url(#gBeam3);stroke:none}
-.scene.lamps-on .f.beam{opacity:1}
-.scene.wire .f.beam{display:none}
-.hinge{position:absolute;left:0;top:0;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.3,1.35,.5,1)}
-.hinge .f.ovl{opacity:0;transition:opacity .4s}
-.hinge .f.ovl polygon{fill:rgba(255,176,32,.58);stroke:#ffd27a;stroke-width:1.2;filter:drop-shadow(0 0 7px rgba(255,176,32,.95))}
-.hinge.open .f.ovl{opacity:1}
-.hinge.lid.open .f polygon{fill:#ffb020;stroke:#ffd27a;filter:drop-shadow(0 0 7px rgba(255,176,32,.9))}
-.hinge.unk .f.ovl{opacity:0}
+.stage3d{position:relative;flex:1;min-height:0;overflow:visible;container-type:size}
+.carphoto{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;pointer-events:none}
+.carphoto img{position:absolute;left:50%;bottom:-6%;height:min(122cqh,112cqw);max-width:none;width:auto;transform:translateX(-50%);object-fit:contain;transition:opacity 1s;will-change:opacity}
+.carphoto .cn{opacity:0;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 52%,#000 35%,transparent 98%);mask-image:radial-gradient(ellipse 50% 50% at 50% 52%,#000 35%,transparent 98%)}
+:root:not([data-theme=light]) .carphoto .cn{opacity:1}
+:root:not([data-theme=light]) .carphoto .cd{opacity:0}
+.carphoto.lamps-on{filter:brightness(1.12) drop-shadow(0 0 2vh rgba(190,227,255,.35))}
 
 /* 车图标注线 */
-.callouts{position:absolute;inset:0;pointer-events:none;transition:opacity .4s}
-.stage3d.drag .callouts{opacity:0}
+.callouts{position:absolute;top:0;bottom:0;left:50%;width:calc(min(122cqh,112cqw)*1.0667);transform:translateX(-50%);pointer-events:none;transition:opacity .4s}
 .co{position:absolute;top:2%;display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer;color:var(--txt);transform:translateX(-50%)}
 .co .lbl{font-size:1.55vh;padding:.6vh 1.2vh;line-height:1.15;text-align:center;min-height:3vh;display:flex;align-items:center;justify-content:center}
 .co .ln{width:1px;background:linear-gradient(var(--dim),transparent);height:var(--h,10vh)}
 .co .lbl svg{width:2.6vh;height:2.6vh}
 .co.lock.locked{color:var(--ok)}.co.lock.unlocked{color:var(--warn)}.co.lock.unk{color:var(--dim)}
 .co.trunk.open{color:var(--warn)}
-.resetview{position:absolute;right:0;bottom:0;width:4.4vh;height:4.4vh;border-radius:50%;display:none;align-items:center;justify-content:center;pointer-events:auto}
-.stage3d.moved .resetview{display:flex}
 
 .warns{min-height:4.4vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5vh;font-size:1.5vh;margin:.4vh 0 .8vh}
 .warns .w{display:flex;align-items:center;gap:.9vh;color:#c98a00;text-align:center;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -391,11 +381,6 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .appgrid .a:active{background:var(--card2)}
 .appgrid .appic{width:7vh;height:7vh;border-radius:2vh;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:3vh;color:#fff}
 .pgtitle{font-size:2.2vh;font-weight:400;margin:0 0 1.6vh;color:var(--dim)}
-.hinge{transform:var(--t) var(--ro0)}
-.hinge.open{transform:var(--t) var(--ro)}
-.f.shadow polygon{fill:url(#gShadow3)!important}
-.f.ground polygon{fill:url(#gGround3)!important}
-.scene.wire .f.shadow{display:none}
 .dis{opacity:.4;pointer-events:none}
 .scanline{position:absolute;left:-5%;right:-5%;top:0;height:14%;opacity:0;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(110,190,255,.5),transparent);z-index:2}
 body.ready .scanline{animation:scanv 2.4s .3s ease-in-out 1 forwards}
@@ -409,6 +394,48 @@ body[data-page=map] .navcard{display:none}
 .rp .tt{max-width:22vh}
 .rp button{padding:1.1vh 1.4vh;font-size:1.6vh}
 
+
+/* ---------- 窄屏（与嵌入的应用并排时只占半屏） ---------- */
+.dock{min-width:0}
+.dk-c{min-width:0}
+@media (max-aspect-ratio:14/10){
+  .dock{grid-template-columns:auto minmax(0,1fr) auto;gap:.6vw}
+  .dk-c{overflow-x:auto;scrollbar-width:none;justify-content:flex-start}
+  .dk-c::-webkit-scrollbar{display:none}
+  .dk-c .di{flex:none}
+  .dk-l,.dk-r{gap:.4vh}
+  #dkTemp{display:none}
+  .spd .n{font-size:8vh}
+  .carpanel{padding:0}
+}
+@media (max-aspect-ratio:9/10){
+  .dk-l .vol button:not(.sp){display:none}
+  .gears{font-size:1.9vh}
+}
+
+.appgrid .a{position:relative}
+.appgrid .appic.img{background:none}
+.appic img{width:100%;height:100%;object-fit:contain;border-radius:inherit;pointer-events:none;-webkit-user-drag:none}
+.appgrid .appic.plus{background:var(--card2);color:var(--dim);font-size:4vh;font-weight:300;border:1px dashed var(--dim2)}
+.appgrid.edit .a{animation:jig .24s ease-in-out infinite alternate;touch-action:none}
+.appgrid.edit .a:nth-child(2n){animation-delay:-.12s}
+.appgrid.edit .a.lift{animation:none;z-index:9;position:relative;opacity:.92}
+.appgrid .x{position:absolute;left:18%;top:1vh;width:2.8vh;height:2.8vh;border-radius:50%;background:#e5484d;color:#fff;font-size:1.5vh;font-weight:700;display:flex;align-items:center;justify-content:center;z-index:2;box-shadow:0 .2vh .8vh rgba(0,0,0,.4)}
+@keyframes jig{from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
+#appPicker{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:3vh}
+#appPicker.show{display:flex}
+.apbox{width:min(100%,92vh);max-height:100%;display:flex;flex-direction:column;border-radius:2.4vh;padding:2vh;background:var(--bg2,var(--card));border:1px solid var(--edge);backdrop-filter:blur(20px)}
+.aphead{display:flex;align-items:center;gap:1.4vh}
+.aphead b{font-size:2.2vh;white-space:nowrap}
+.aphead input{flex:1;min-width:0;padding:1.1vh 1.6vh;border-radius:99px;border:1px solid var(--edge);background:var(--card2);color:var(--txt);font-size:1.8vh;outline:none}
+.aplist{overflow-y:auto;margin-top:1.4vh;display:grid;grid-template-columns:repeat(auto-fill,minmax(13vh,1fr));gap:.8vh;min-height:0}
+.ap{display:flex;flex-direction:column;align-items:center;gap:.7vh;padding:1.2vh .6vh;border-radius:1.6vh;font-size:1.45vh;position:relative;text-align:center}
+.ap:active{background:var(--card2)}
+.ap span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ap .appic{width:6vh;height:6vh;border-radius:1.8vh;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600}
+.ap.got{opacity:.6}
+.ap i{position:absolute;right:22%;top:.6vh;width:2.4vh;height:2.4vh;border-radius:50%;background:var(--ok);color:#fff;font-style:normal;font-size:1.4vh;display:flex;align-items:center;justify-content:center}
+.aphint{padding:1.2vh;color:var(--dim);font-size:1.4vh;grid-column:1/-1}
 </style>
 </head>
 <body>
@@ -419,6 +446,8 @@ body[data-page=map] .navcard{display:none}
   <linearGradient id="gBeam3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cfeaff" stop-opacity=".55"/><stop offset="1" stop-color="#cfeaff" stop-opacity="0"/></linearGradient>
 </defs></svg>
 
+
+<div id="appPicker"><div class="apbox glass"><div class="aphead"><b>添加应用</b><input id="apq" placeholder="搜索" autocomplete="off"><button class="pill" id="apClose">完成</button></div><div class="aphint" id="apHint"></div><div class="aplist" id="apList"></div></div></div>
 <div id="boot">
   <div class="bwrap"><div class="blogo">BEZZA</div><div class="bsub" id="bootSub">1.3 PREMIUM X</div><div class="bline"></div></div>
   <div class="bhint">轻触跳过</div>
@@ -438,7 +467,8 @@ body[data-page=map] .navcard{display:none}
     <!-- 主页：右舵镜像，地图在左，车在右 -->
     <div class="page on" id="pg-home">
       <div class="mapslot rise" id="homeMapSlot"></div>
-      <div class="carpanel rise">
+      <div class="splitter" id="splitter"></div>
+      <div class="carpanel rise" id="carPanel">
         <div class="spdrow">
           <div class="alert" id="alert"><svg viewBox="0 0 24 24" data-ico="warn"></svg><span id="alertText"></span></div>
           <div class="spd">
@@ -448,13 +478,12 @@ body[data-page=map] .navcard{display:none}
           </div>
         </div>
         <div class="stage3d" id="stage3d">
-          <div class="scene wire" id="scene"></div>
+          <div class="carphoto" id="carPhoto"><img class="cd" src="car-day.webp" alt="" draggable="false"><img class="cn" src="car-night.webp" alt="" draggable="false"></div>
           <div class="scanline"></div>
           <div class="callouts">
-            <div class="co lock unk" id="coLock" style="left:46%"><div class="lbl"><svg viewBox="0 0 24 24" id="coLockIc" data-ico="lock"></svg></div><div class="ln" style="--h:9vh"></div></div>
-            <div class="co trunk" id="coTrunk" style="left:76%"><div class="lbl">开尾箱</div><div class="ln" style="--h:14vh"></div></div>
+            <div class="co lock unk" id="coLock" style="left:46.7%"><div class="lbl"><svg viewBox="0 0 24 24" id="coLockIc" data-ico="lock"></svg></div><div class="ln" style="--h:9vh"></div></div>
+            <div class="co trunk" id="coTrunk" style="left:73.7%"><div class="lbl">开尾箱</div><div class="ln" style="--h:9vh"></div></div>
           </div>
-          <button class="resetview glass" id="resetView"><svg class="ico" viewBox="0 0 24 24" data-ico="reset"></svg></button>
         </div>
         <div class="warns" id="warns"></div>
         <div class="media glass idle" id="media">
@@ -573,7 +602,7 @@ body[data-page=map] .navcard{display:none}
 
     <!-- 应用 -->
     <div class="page card" id="pg-apps">
-      <div style="width:100%"><div class="pgtitle">应用</div><div class="appgrid" id="appgrid"></div><p class="note" id="appNote"></p></div>
+      <div style="width:100%"><div class="pgtitle" style="display:flex;justify-content:space-between;align-items:center">应用<button class="pill" id="appDone" style="display:none">完成</button></div><div class="appgrid" id="appgrid"></div><p class="note" id="appNote"></p></div>
     </div>
 
     <!-- 摄像头 -->
@@ -675,7 +704,7 @@ body[data-page=map] .navcard{display:none}
      ESP32 → app 可带 "sentry":{"armed":true,"pir":false,"vib":false,"log":[{"t":"23:10","type":"vib"}]}
    ===================================================================== */
 'use strict';
-const VERSION = 'v4.0';
+const VERSION = 'v4.1';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pad2 = n => String(n).padStart(2, '0');
@@ -806,329 +835,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ 
    以后想换成真正的 glTF 模型，只需要替换这个模块并保留 Car3D.* 这几个方法：
    setDoor(key,v) setTrunk(v) setLamps(on) reveal() recolor() resize()
    ===================================================================== */
-const Car3D = (function () {
-  const NS = 'http://www.w3.org/2000/svg';
-  const scene = $('scene'), stage = $('stage3d');
-  const L = 415, W = 166, YB = 22;
-  const REF = [L / 2, 38, 0];                              // 车身中心（世界坐标）
-  const LIGHT = norm([0.35, -0.85, 0.45]);                 // 光源方向（CSS 坐标：y 负 = 上）
-  const faces = [];
-
-  function norm(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
-  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const lerp = (a, b, t) => a + (b - a) * t;
-  function hex2rgb(h) { h = (h || '#c9ced6').replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); const n = parseInt(h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
-
-  const BASE = {
-    glass: [34, 50, 74], dark: [13, 15, 19], tire: [26, 28, 33], rim: [168, 176, 188], hub: [64, 70, 80],
-    lamp: [92, 102, 118], tail: [104, 26, 32], plate: [206, 210, 214], inside: [8, 9, 11]
-  };
-  function kindColor(kind, lam, ny) {
-    let base = kind === 'body' ? hex2rgb(CFG.bodyColor) : (BASE[kind] || BASE.dark);
-    const sky = ny < 0 ? 0.16 * -ny : 0;                    // 朝上的面多一点天光
-    let k;
-    if (kind === 'glass') k = 0.55 + 1.15 * lam;            // 玻璃高光更明显
-    else if (kind === 'dark' || kind === 'inside') k = 0.9 + 0.3 * lam;
-    else if (kind === 'lamp' || kind === 'tail' || kind === 'plate') k = 0.8 + 0.4 * lam;
-    else k = 0.26 + sky * 0.8 + 0.58 * lam;
-    if (ny > 0.5 && kind !== 'inside') k *= 0.55;           // 朝下的面更暗
-    const c = base.map(v => clamp(Math.round(v * k), 0, 255));
-    return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
-  }
-
-  /* 面片：pts 是世界坐标的平面多边形（4 个点以上，顺/逆时针都行） */
-  function face(pts, kind, o) {
-    o = o || {};
-    const og = o.origin || [0, 0, 0];
-    const A = pts.map(p => [p[0], -p[1], p[2]]);                       // 转成 CSS 坐标（y 向下）
-    let n = [0, 0, 0];
-    for (let i = 0; i < A.length; i++) {
-      const a = A[i], b = A[(i + 1) % A.length];
-      n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]);
-    }
-    n = norm(n);
-    const cen = [0, 0, 0]; A.forEach(p => { cen[0] += p[0]; cen[1] += p[1]; cen[2] += p[2]; });
-    cen[0] /= A.length; cen[1] /= A.length; cen[2] /= A.length;
-    const ref = o.ref || REF, refC = [ref[0], -ref[1], ref[2]];
-    if (dot(n, sub(cen, refC)) < 0) n = [-n[0], -n[1], -n[2]];          // 法线朝外
-    const off = o.off || 0, ogc = [og[0], -og[1], og[2]];
-    const R = A.map(p => [p[0] + n[0] * off - ogc[0], p[1] + n[1] * off - ogc[1], p[2] + n[2] * off - ogc[2]]);
-    // 取离第 0 点最远的点定 u 轴，避免退化
-    let j = 1, best = 0;
-    for (let i = 1; i < R.length; i++) { const d = Math.hypot(...sub(R[i], R[0])); if (d > best) { best = d; j = i; } }
-    const u = norm(sub(R[j], R[0])), v = norm(cross(n, u));
-    const loc = R.map(p => { const d = sub(p, R[0]); return [dot(d, u), dot(d, v)]; });
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    loc.forEach(p => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
-    const w = Math.max(x1 - x0, 0.01), h = Math.max(y1 - y0, 0.01);
-    const t = [R[0][0] + u[0] * x0 + v[0] * y0, R[0][1] + u[1] * x0 + v[1] * y0, R[0][2] + u[2] * x0 + v[2] * y0];
-    const el = document.createElementNS(NS, 'svg');
-    el.setAttribute('class', 'f ' + (o.cls || kind));
-    el.setAttribute('width', w.toFixed(2)); el.setAttribute('height', h.toFixed(2));
-    el.setAttribute('viewBox', '0 0 ' + w.toFixed(2) + ' ' + h.toFixed(2));
-    const f = x => x.toFixed(4);
-    el.style.transform = 'matrix3d(' + [u[0], u[1], u[2], 0, v[0], v[1], v[2], 0, n[0], n[1], n[2], 0, t[0], t[1], t[2], 1].map(f).join(',') + ')';
-    el.style.setProperty('--dl', (clamp((L - (cen[0] + ogc[0])) / L, 0, 1) * 1.1).toFixed(2) + 's');
-    const poly = document.createElementNS(NS, 'polygon');
-    poly.setAttribute('points', loc.map(p => (p[0] - x0).toFixed(2) + ',' + (p[1] - y0).toFixed(2)).join(' '));
-    el.appendChild(poly);
-    (o.parent || scene).appendChild(el);
-    const rec = { el, kind, lam: Math.max(0, dot(n, LIGHT)), ny: n[1], fixed: !!o.fixed };
-    faces.push(rec);
-    if (!rec.fixed) el.style.setProperty('--c', kindColor(kind, rec.lam, rec.ny));
-    return rec;
-  }
-  function recolor() { faces.forEach(f => { if (!f.fixed) f.el.style.setProperty('--c', kindColor(f.kind, f.lam, f.ny)); }); }
-
-  function hinge(pos, rot0, rot1, cls, parentKey) {
-    const h = document.createElement('div');
-    h.className = 'hinge ' + cls;
-    h.style.setProperty('--t', 'translate3d(' + pos[0] + 'px,' + (-pos[1]) + 'px,' + pos[2] + 'px)');
-    h.style.setProperty('--ro0', rot0); h.style.setProperty('--ro', rot1);
-    scene.appendChild(h);
-    return h;
-  }
-
-  /* ---------- 轮廓与剖面 ---------- */
-  const TP = [[0, 80], [10, 90], [75, 95], [297, 95], [330, 92], [402, 80], [415, 68]];          // 车身顶部侧视剖面 (x,y)
-  function ytop(x) {
-    for (let i = 0; i < TP.length - 1; i++) {
-      const a = TP[i], b = TP[i + 1];
-      if (x >= a[0] && x <= b[0]) return lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0] || 1));
-    }
-    return x < 0 ? TP[0][1] : TP[TP.length - 1][1];
-  }
-  const OUT = [[0, 40], [8, 70], [36, 83], [379, 83], [407, 70], [415, 42],
-               [415, -42], [407, -70], [379, -83], [36, -83], [8, -70], [0, -40]];                // 俯视轮廓 (x,z)
-  const AXLES = [{ x: 335 }, { x: 90 }], RW = 29.2, RA = 33, WCY = 29.2;
-  function archPts(cx) {                                                                           // 轮拱（从左到右）
-    const a = Math.asin((YB - WCY) / RA), t0 = Math.PI - a, t1 = a, N = 12, out = [];
-    for (let i = 0; i <= N; i++) { const t = t0 + (t1 - t0) * i / N; out.push([cx + RA * Math.cos(t), WCY + RA * Math.sin(t)]); }
-    return out;
-  }
-
-  function wall(p, q) {                                                                            // p,q = [x,z]
-    const bottom = [];
-    const longSide = Math.abs(p[1]) === 83 && Math.abs(q[1]) === 83;
-    if (longSide) {
-      const z = p[1], asc = p[0] < q[0];
-      let seq = [[Math.min(p[0], q[0]), YB]];
-      [90, 335].forEach(cx => { const ar = archPts(cx); seq = seq.concat(ar); });
-      seq.push([Math.max(p[0], q[0]), YB]);
-      seq.sort((a, b) => a[0] - b[0] || 0);
-      // 排序会打乱同一个 x 上的点，所以逐段重建：左端 → 后轮拱 → 前轮拱 → 右端
-      seq = [[Math.min(p[0], q[0]), YB]].concat(archPts(90), archPts(335), [[Math.max(p[0], q[0]), YB]]);
-      if (!asc) seq.reverse();
-      seq.forEach(s => bottom.push([s[0], s[1], z]));
-    } else { bottom.push([p[0], YB, p[1]], [q[0], YB, q[1]]); }
-    // 顶边：从 q 回到 p，沿途加入剖面拐点
-    const top = [[q[0], ytop(q[0]), q[1]]];
-    if (p[0] !== q[0]) {
-      const lo = Math.min(p[0], q[0]), hi = Math.max(p[0], q[0]);
-      const xs = TP.map(t => t[0]).filter(x => x > lo && x < hi);
-      xs.sort((a, b) => q[0] > p[0] ? b - a : a - b);
-      xs.forEach(x => { const t = (x - p[0]) / (q[0] - p[0]); top.push([x, ytop(x), lerp(p[1], q[1], t)]); });
-    }
-    top.push([p[0], ytop(p[0]), p[1]]);
-    face(bottom.concat(top), 'body');
-  }
-
-  function clipX(poly, xmin, xmax) {                                                               // Sutherland–Hodgman，poly=[[x,z]...]
-    function clip(pl, inside, inter) {
-      const out = [];
-      for (let i = 0; i < pl.length; i++) {
-        const a = pl[i], b = pl[(i + 1) % pl.length], ia = inside(a), ib = inside(b);
-        if (ia) out.push(a);
-        if (ia !== ib) out.push(inter(a, b));
-      }
-      return out;
-    }
-    const xi = X => (a, b) => { const t = (X - a[0]) / (b[0] - a[0]); return [X, lerp(a[1], b[1], t)]; };
-    let r = clip(poly, p => p[0] >= xmin, xi(xmin));
-    r = clip(r, p => p[0] <= xmax, xi(xmax));
-    return r;
-  }
-  function lift(poly, xa, ya, xb, yb) { return poly.map(p => [p[0], lerp(ya, yb, (p[0] - xa) / (xb - xa)), p[1]]); }
-
-  /* 沿俯视轮廓一条边上的小矩形（灯、格栅、车门线等） */
-  function edgeQuad(p, q, t0, t1, y0, y1, off, kind, cls, extra) {
-    const P = t => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
-    const a = P(t0), b = P(t1);
-    return face([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], kind, Object.assign({ off, cls }, extra || {}));
-  }
-
-  function circle(cx, cy, cz, r, n, axis) {                                                        // 轴向 z 的圆面
-    const pts = [];
-    for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t), cz]); }
-    return pts;
-  }
-  function box(c, s, kind) {                                                                       // c 中心，s 尺寸
-    const [x, y, z] = c, [a, b, d] = [s[0] / 2, s[1] / 2, s[2] / 2];
-    const P = (i, j, k) => [x + i * a, y + j * b, z + k * d];
-    [[[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]],
-     [[1, -1, -1], [1, -1, 1], [1, 1, 1], [1, 1, -1]], [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]],
-     [[-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]]].forEach(q => face(q.map(r => P(r[0], r[1], r[2])), kind, { ref: c }));
-  }
-
-  /* ---------- 组装 ---------- */
-  const doorHinge = {};
-  let lidHinge = null;
-  function build() {
-    // 地面：蓝色光晕 + 阴影
-    face(circlePoly(L / 2, 0.1, 0, 330, 210, 28), 'dark', { cls: 'ground', fixed: true });
-    face(circlePoly(L / 2, 0.2, 0, 236, 118, 28), 'dark', { cls: 'shadow', fixed: true });
-    // 大灯光束
-    [-1, 1].forEach(s => face([[L, 0.5, s * 44 - 12], [L + 260, 0.5, s * 44 - 70], [L + 260, 0.5, s * 44 + 70], [L, 0.5, s * 44 + 12]], 'dark', { cls: 'beam', fixed: true }));
-    // 车身下半部分：侧墙（含前后保险杠）+ 底 + 顶
-    for (let i = 0; i < OUT.length; i++) wall(OUT[i], OUT[(i + 1) % OUT.length]);
-    face(OUT.map(p => [p[0], YB, p[1]]), 'dark');
-    for (let i = 0; i < TP.length - 1; i++) {
-      if (i === 1) continue;                                                                       // 尾箱盖单独做（可以掀开）
-      const a = TP[i], b = TP[i + 1];
-      face(lift(clipX(OUT, a[0], b[0]), a[0], a[1], b[0], b[1]), 'body');
-    }
-    // 尾箱盖 + 里面的黑洞
-    const lidPoly = clipX(OUT, 10, 75);
-    face(lift(lidPoly, 10, 90, 75, 95).map(p => [p[0], p[1] - 1.2, p[2]]), 'inside', { fixed: false });
-    lidHinge = hinge([75, 95, 0], 'rotateZ(0deg)', 'rotateZ(40deg)', 'lid', 'trunk');
-    face(lift(lidPoly, 10, 90, 75, 95), 'body', { parent: lidHinge, origin: [75, 95, 0], cls: 'body' });
-
-    // 车厢（玻璃房）
-    const zb = 76, zr = 64, yb = 96, yr = 150;
-    const WS = [[292, yb, -zb], [292, yb, zb], [222, yr, zr], [222, yr, -zr]];
-    const RWN = [[70, yb, -zb], [70, yb, zb], [135, yr, zr], [135, yr, -zr]];
-    const SIDE = s => [[292, yb, s * zb], [70, yb, s * zb], [135, yr, s * zr], [222, yr, s * zr]];
-    face([[135, yr, -zr], [222, yr, -zr], [222, yr, zr], [135, yr, zr]], 'body');                    // 车顶
-    face(WS, 'dark'); face(RWN, 'dark'); face(SIDE(1), 'dark'); face(SIDE(-1), 'dark');
-    face(inset(WS, .94), 'glass', { off: .8 }); face(inset(RWN, .93), 'glass', { off: .8 });
-    [1, -1].forEach(s => {
-      face(inset(SIDE(s), .95), 'glass', { off: .8 });
-      face([[209, yb, s * zb], [215, yb, s * zb], [215, yr, s * zr], [209, yr, s * zr]], 'body', { off: 1.2 });   // B 柱
-    });
-    // 后视镜
-    [1, -1].forEach(s => box([284, 101, s * 88], [9, 6, 11], 'body'));
-
-    // 车门线 + 把手（两侧）
-    [1, -1].forEach(s => {
-      const A = [36, s * 83], B = [379, s * 83];
-      const T = x => (x - 36) / 343;
-      [292, 212, 128].forEach(x => edgeQuad(A, B, T(x - .4), T(x + .4), 25, 95, .7, 'dark'));
-      [[222, 236], [138, 152]].forEach(h => edgeQuad(A, B, T(h[0]), T(h[1]), 82, 85, .9, 'dark'));
-    });
-    // 车头：格栅 + 大灯 + 下进气
-    const FC = [415, 42], FD = [415, -42];
-    edgeQuad(FC, FD, .30, .70, 38, 57, .7, 'dark');
-    edgeQuad(FC, FD, .22, .78, 26, 36, .7, 'dark');
-    edgeQuad(FC, FD, 0.02, .22, 51, 65, .6, 'lamp'); edgeQuad(FC, FD, .78, .98, 51, 65, .6, 'lamp');
-    edgeQuad([407, 70], [415, 42], 0.02, .98, 50, 64, .6, 'lamp'); edgeQuad([415, -42], [407, -70], .02, .98, 50, 64, .6, 'lamp');
-    // 车尾：尾灯 + 车牌
-    const RA_ = [0, -40], RB_ = [0, 40];
-    edgeQuad(RA_, RB_, .02, .24, 58, 76, .6, 'tail'); edgeQuad(RA_, RB_, .76, .98, 58, 76, .6, 'tail');
-    edgeQuad([8, -70], [0, -40], .02, .98, 58, 76, .6, 'tail'); edgeQuad([0, 40], [8, 70], .02, .98, 58, 76, .6, 'tail');
-    edgeQuad(RA_, RB_, .35, .65, 44, 56, .7, 'plate');
-
-    // 轮子 + 轮拱内壁
-    AXLES.forEach(ax => [1, -1].forEach(s => {
-      const wc = [ax.x, WCY, s * 73], zo = s * 82, zi = s * 64.5, N = 12;
-      const arch = archPts(ax.x).map(p => [p[0], p[1], s * 66]);
-      face(arch, 'inside', { ref: [ax.x, 30, 0], noflip: true });
-      for (let i = 0; i < N; i++) {
-        const t0 = i / N * Math.PI * 2, t1 = (i + 1) / N * Math.PI * 2;
-        const p = (t, z) => [ax.x + RW * Math.cos(t), WCY + RW * Math.sin(t), z];
-        face([p(t0, zi), p(t1, zi), p(t1, zo), p(t0, zo)], 'tire', { ref: [ax.x, WCY, s * 73] });
-      }
-      face(circle(ax.x, WCY, zi, RW, N), 'tire', { ref: [ax.x, WCY, 0] });
-      face(circle(ax.x, WCY, zo, RW, N), 'tire', { ref: [ax.x, WCY, 0] });
-      face(circle(ax.x, WCY, zo, RW * .66, 14), 'rim', { ref: [ax.x, WCY, 0], off: .5 });
-      face(circle(ax.x, WCY, zo, RW * .2, 10), 'hub', { ref: [ax.x, WCY, 0], off: 1 });
-    }));
-
-    // 车门/尾箱 开启提示：贴在车门外面的橙色面板，开门时向外摆开
-    const mk = (key, hx, rx, up) => {
-      const s = (key[1] === 'r') ? 1 : -1, zs = s * 83;
-      const rot = a => 'rotateY(' + (s * a) + 'deg)';
-      const hg = hinge([hx, 0, zs], rot(0), rot(34), 'door', key);
-      const org = [hx, 0, zs];
-      face([[hx, 24, zs], [rx, 24, zs], [rx, 95, zs], [hx, 95, zs]], 'dark', { parent: hg, origin: org, cls: 'ovl', off: 1.1, ref: [hx, 40, 0], fixed: true });
-      face(up.map(p => [p[0], p[1], s * p[2]]), 'dark', { parent: hg, origin: org, cls: 'ovl', off: 1.1, ref: [hx, 120, 0], fixed: true });
-      doorHinge[key] = hg;
-    };
-    ['fl', 'fr'].forEach(k => mk(k, 292, 212, [[292, 96, 76], [212, 96, 76], [212, 150, 64], [222, 150, 64]]));
-    ['rl', 'rr'].forEach(k => mk(k, 210, 128, [[210, 96, 76], [128, 96, 76], [135, 150, 64], [210, 150, 64]]));
-  }
-  function circlePoly(cx, y, cz, rx, rz, n) {
-    const pts = [];
-    for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; pts.push([cx + rx * Math.cos(t), y, cz + rz * Math.sin(t)]); }
-    return pts;
-  }
-  function inset(pts, k) {
-    const c = [0, 1, 2].map(i => pts.reduce((s, p) => s + p[i], 0) / pts.length);
-    return pts.map(p => [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k, c[2] + (p[2] - c[2]) * k]);
-  }
-
-  /* ---------- 视角、拖动、自动晃动 ---------- */
-  const POSE0 = { yaw: 212, pitch: 24 };
-  const pose = { yaw: POSE0.yaw, pitch: POSE0.pitch }, target = { yaw: POSE0.yaw, pitch: POSE0.pitch };
-  let k = 1, dragging = false, lastX = 0, lastY = 0, idleAt = 0, t0 = performance.now();
-
-  function resize() {
-    const r = stage.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    k = clamp(Math.min(r.width / 470, r.height / 245), 0.3, 2.4);
-    apply();
-  }
-  function apply(sway) {
-    const y = pose.yaw + (sway || 0);
-    scene.style.transform = 'scale(' + k.toFixed(3) + ') rotateX(' + (-pose.pitch).toFixed(2) + 'deg) rotateY(' + y.toFixed(2) + 'deg) translate3d(' + (-L / 2) + 'px,70px,0)';
-  }
-  stage.addEventListener('pointerdown', e => {
-    if (e.target.closest('.co,.resetview')) return;
-    dragging = true; lastX = e.clientX; lastY = e.clientY; stage.setPointerCapture(e.pointerId);
-    stage.classList.add('drag');
-  });
-  stage.addEventListener('pointermove', e => {
-    if (!dragging) return;
-    pose.yaw += (e.clientX - lastX) * 0.45; pose.pitch = clamp(pose.pitch - (e.clientY - lastY) * 0.22, 6, 62);
-    target.yaw = pose.yaw; target.pitch = pose.pitch; lastX = e.clientX; lastY = e.clientY;
-    stage.classList.add('moved'); apply();
-  });
-  const endDrag = () => { if (!dragging) return; dragging = false; stage.classList.remove('drag'); idleAt = performance.now() + 5000; };
-  stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
-  $('resetView').addEventListener('click', () => { idleAt = 0; resetPose(true); });
-  function resetPose(now) {
-    let dy = ((POSE0.yaw - pose.yaw) % 360 + 540) % 360 - 180;
-    target.yaw = pose.yaw + dy; target.pitch = POSE0.pitch;
-    if (now) { pose.yaw = target.yaw; pose.pitch = target.pitch; apply(); }
-    stage.classList.remove('moved');
-  }
-  (function loop(now) {
-    requestAnimationFrame(loop);
-    if (document.body.dataset.page !== 'home' || dragging) return;
-    if (idleAt && now > idleAt) { idleAt = 0; resetPose(false); }
-    if (!idleAt) {                                                                                 // 缓缓回到默认视角
-      pose.yaw += (target.yaw - pose.yaw) * 0.08; pose.pitch += (target.pitch - pose.pitch) * 0.08;
-      if (Math.abs(target.yaw - pose.yaw) < .05) pose.yaw = target.yaw;
-    }
-    const still = !stage.classList.contains('moved');
-    if (!window.__still) apply(still && !idleAt ? Math.sin((now - t0) / 3600) * 5 : 0);
-  })(performance.now());
-  new ResizeObserver(resize).observe(stage);
-
-  build();
-  resize();
-
-  return {
-    faceCount: () => faces.length,
-    recolor,
-    resize,
-    reveal() { scene.classList.remove('wire'); },
-    setLamps(on) { scene.classList.toggle('lamps-on', !!on); },
-    setDoor(key, v) { const h = doorHinge[key]; if (h) h.classList.toggle('open', v === true); },
-    setTrunk(v) { if (lidHinge) lidHinge.classList.toggle('open', v === true); }
-  };
-})();
+const Car3D = {
+  faceCount: 0, recolor() {}, resize() {}, reveal() {},
+  setLamps(on) { const w = $('carPhoto'); if (w) w.classList.toggle('lamps-on', !!on); },
+  setDoor() {}, setTrunk() {}
+};
 
 /* =====================================================================
    状态渲染、警告、WebSocket、演示数据、音乐、音量
@@ -1255,11 +966,10 @@ function renderSentry() {
 /* ================= 特效 ================= */
 let _flashT = null;
 function flashLights(n) {
-  clearInterval(_flashT); let i = 0; Car3D.setLamps(false); $('car2d').classList.remove('lamps-on');
+  clearInterval(_flashT); let i = 0, on = false; Car3D.setLamps(false); 
   _flashT = setInterval(() => {
-    const on = !$('car2d').classList.contains('lamps-on');
-    $('car2d').classList.toggle('lamps-on', on); Car3D.setLamps(on);
-    if (++i >= n * 2) { clearInterval(_flashT); $('car2d').classList.remove('lamps-on'); Car3D.setLamps(false); }
+    on = !on; Car3D.setLamps(on);
+    if (++i >= n * 2) { clearInterval(_flashT);  Car3D.setLamps(false); }
   }, 240);
 }
 function pulseRing(color) {
@@ -1983,7 +1693,10 @@ $('tripShow').addEventListener('click', () => {
 });
 
 /* ---------- 应用 ---------- */
-function appIcon(a, cls) { return '<div class="appic" style="background:' + esc(a.color || '#555') + '">' + esc((a.name || '?').trim().charAt(0).toUpperCase()) + '</div>'; }
+function appIcon(a, cls) {
+  if (a.icon) return '<div class="appic img"><img src="' + a.icon + '" alt="" draggable="false"></div>';
+  return '<div class="appic" style="background:' + esc(a.color || '#555') + '">' + esc((a.name || '?').trim().charAt(0).toUpperCase()) + '</div>';
+}
 function openApp(a) {
   const b = BRIDGE();
   if (b && b.openApp) { try { b.openApp(a.pkg); } catch (e) { toast('打不开 ' + a.name + '，检查包名'); } }
@@ -1991,10 +1704,140 @@ function openApp(a) {
 }
 function renderApps() {
   $('dkApps').innerHTML = CFG.apps.slice(0, 4).map((a, i) => '<button class="di" data-app="' + i + '">' + appIcon(a) + '<small>' + esc(a.name.length > 7 ? a.name.slice(0, 7) + '…' : a.name) + '</small></button>').join('');
-  $('appgrid').innerHTML = CFG.apps.map((a, i) => '<button class="a" data-app="' + i + '">' + appIcon(a) + '<span>' + esc(a.name) + '</span></button>').join('');
-  $('appNote').textContent = BRIDGE() ? '底栏显示前 4 个应用，可在 设置 → 快捷应用 里增删和调整顺序。' : '现在在浏览器里预览，点应用只会提示。装成 APK 后可以直接打开。底栏显示前 4 个应用，可在 设置 → 快捷应用 里编辑。';
+  const ed = AppEdit.on;
+  $('appgrid').classList.toggle('edit', ed);
+  $('appgrid').innerHTML = CFG.apps.map((a, i) => '<div class="a" data-ai="' + i + '"' + (ed ? '' : ' data-app="' + i + '"') + '>' + (ed ? '<b class="x" data-del="' + i + '">✕</b>' : '') + appIcon(a) + '<span>' + esc(a.name) + '</span></div>').join('')
+    + (ed ? '' : '<div class="a add" id="appAddTile"><div class="appic plus">+</div><span>添加</span></div>');
+  $('appDone').style.display = ed ? '' : 'none';
+  $('appNote').textContent = ed ? '拖动图标调整顺序，点 ✕ 移除，点空白处或「完成」退出。' : '长按图标进入编辑。底栏显示前 4 个应用。';
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-app]'); if (b) { const a = CFG.apps[+b.dataset.app]; if (a) openApp(a); } });
+/* ---- 应用抽屉：长按编辑 / 拖动排序 / 选择器 ---- */
+const AppEdit = { on: false, drag: null, timer: null, justEnded: 0 };
+AppEdit.enter = () => { if (AppEdit.on) return; AppEdit.on = true; renderApps(); };
+AppEdit.exit = () => { if (!AppEdit.on) return; AppEdit.on = false; AppEdit.drag = null; saveCfg(); renderApps(); };
+(function () {
+  const g = $('appgrid');
+  g.addEventListener('pointerdown', e => {
+    const it = e.target.closest('.a[data-ai]'); if (e.target.closest('[data-del]')) return;
+    if (!AppEdit.on) {
+      if (!it) return;
+      clearTimeout(AppEdit.timer);
+      AppEdit.timer = setTimeout(() => { AppEdit.timer = null; AppEdit.justEnded = Date.now(); AppEdit.enter(); }, 520);
+      AppEdit.sx = e.clientX; AppEdit.sy = e.clientY; return;
+    }
+    if (!it) return;
+    AppEdit.drag = { i: +it.dataset.ai, id: e.pointerId, x: e.clientX, y: e.clientY, on: false, el: it, ghost: null };
+  });
+  g.addEventListener('pointermove', e => {
+    if (AppEdit.timer && Math.hypot(e.clientX - AppEdit.sx, e.clientY - AppEdit.sy) > 12) { clearTimeout(AppEdit.timer); AppEdit.timer = null; }
+    const d = AppEdit.drag; if (!d || d.id !== e.pointerId) return;
+    if (!d.on) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) return;
+      d.on = true; d.el.classList.add('lift');
+      try { g.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    d.el.style.transform = 'translate(' + (e.clientX - d.x) + 'px,' + (e.clientY - d.y) + 'px) scale(1.12)';
+    const els = [...g.querySelectorAll('.a[data-ai]')].filter(x => x !== d.el);
+    let best = null, bd = 1e9;
+    for (const x of els) { const r = x.getBoundingClientRect(), dd = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)); if (dd < bd) { bd = dd; best = x; } }
+    d.target = best && bd < 90 ? +best.dataset.ai : null;
+    e.preventDefault();
+  });
+  const end = e => {
+    clearTimeout(AppEdit.timer); AppEdit.timer = null;
+    const d = AppEdit.drag; if (!d || (e && d.id !== e.pointerId)) return; AppEdit.drag = null;
+    if (!d.on) return;
+    AppEdit.justEnded = Date.now();
+    if (d.target != null && d.target !== d.i) { const [m] = CFG.apps.splice(d.i, 1); CFG.apps.splice(d.target, 0, m); saveCfg(); }
+    renderApps();
+  };
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  g.addEventListener('contextmenu', e => e.preventDefault());
+  g.addEventListener('click', e => {
+    const del = e.target.closest('[data-del]');
+    if (del) { CFG.apps.splice(+del.dataset.del, 1); saveCfg(); renderApps(); return; }
+    if (e.target.closest('#appAddTile')) { AppPicker.open(); return; }
+    if (AppEdit.on && !e.target.closest('.a') && Date.now() - AppEdit.justEnded > 300) AppEdit.exit();
+  });
+  $('pg-apps').addEventListener('click', e => { if (AppEdit.on && e.target === $('pg-apps') || e.target.closest('#appDone')) AppEdit.exit(); });
+})();
+const AppPicker = {
+  list: null, wait: false,
+  open() {
+    $('appPicker').classList.add('show'); $('apq').value = '';
+    const b = BRIDGE();
+    if (!b || !b.requestInstalledApps) { const seen = new Set(); this.list = DEFAULT_APPS.concat(APP_PRESETS || []).filter(a => !seen.has(a.pkg) && seen.add(a.pkg)).map(a => ({ n: a.name, p: a.pkg, i: '' })); this.render(); $('apHint').textContent = '浏览器预览：只能看到预设。装成 APK 后这里会列出平板上的所有应用。'; return; }
+    if (this.list) { this.render(); return; }
+    $('apList').innerHTML = '<div class="aphint">正在读取应用…</div>';
+    try { b.requestInstalledApps(); } catch (e) { $('apList').innerHTML = '<div class="aphint">读取失败</div>'; }
+  },
+  close() { $('appPicker').classList.remove('show'); },
+  render() {
+    const q = ($('apq').value || '').trim().toLowerCase(), have = new Set(CFG.apps.map(a => a.pkg));
+    const rows = (this.list || []).filter(a => !q || a.n.toLowerCase().includes(q) || a.p.toLowerCase().includes(q));
+    $('apList').innerHTML = rows.map(a => '<button class="ap' + (have.has(a.p) ? ' got' : '') + '" data-pk="' + esc(a.p) + '">'
+      + (a.i ? '<div class="appic img"><img src="' + a.i + '" alt="" draggable="false"></div>' : '<div class="appic" style="background:#556">' + esc(a.n.charAt(0).toUpperCase()) + '</div>')
+      + '<span>' + esc(a.n) + '</span>' + (have.has(a.p) ? '<i>✓</i>' : '') + '</button>').join('') || '<div class="aphint">没有匹配的应用</div>';
+  },
+  pick(pk) {
+    const a = (this.list || []).find(x => x.p === pk); if (!a) return;
+    const k = CFG.apps.findIndex(x => x.pkg === pk);
+    if (k >= 0) CFG.apps.splice(k, 1); else CFG.apps.push({ name: a.n, pkg: a.p, color: '#556', icon: a.i || '' });
+    saveCfg(); renderApps(); this.render();
+  }
+};
+$('apClose').addEventListener('click', () => AppPicker.close());
+$('appPicker').addEventListener('click', e => { if (e.target === $('appPicker')) AppPicker.close(); });
+$('apq').addEventListener('input', () => AppPicker.render());
+$('apList').addEventListener('click', e => { const b = e.target.closest('[data-pk]'); if (b) AppPicker.pick(b.dataset.pk); });
+window.onInstalledApps = js => { try { AppPicker.list = JSON.parse(js); } catch (e) { AppPicker.list = []; } if ($('appPicker').classList.contains('show')) AppPicker.render(); };
+document.addEventListener('click', e => { if (AppEdit.on || Date.now() - AppEdit.justEnded < 350) return; const b = e.target.closest('[data-app]'); if (b) { const a = CFG.apps[+b.dataset.app]; if (a) openApp(a); } });
+
+
+/* ---------- 主页：特斯拉式拖动分栏（默认只显示车，手指拖开才出现地图） ---------- */
+const Split = (function () {
+  const pg = $('pg-home'), sp = $('splitter'), cp = $('carPanel');
+  let mw = +store.get('split', 0) || 0, drag = null;
+  const clamp = v => Math.max(0, Math.min(1, v));
+  function apply(v, save) {
+    mw = clamp(v); pg.style.setProperty('--mw', mw);
+    pg.classList.toggle('mapoff', mw < 0.02); pg.classList.toggle('caroff', mw > 0.98);
+    if (save) store.set('split', +mw.toFixed(3));
+    clearTimeout(apply.t); apply.t = setTimeout(() => { MapView.resize(); }, 340);
+  }
+  function usable() { const r = pg.getBoundingClientRect(), h = sp.getBoundingClientRect().width; return Math.max(1, r.width - h); }
+  function down(e, fromCar) {
+    if (e.button > 0) return;
+    if (fromCar && e.target.closest('button,a,.co,.media,input')) return;
+    drag = { x: e.clientX, y: e.clientY, mw, on: !fromCar, car: fromCar, moved: false, id: e.pointerId, el: e.currentTarget };
+  }
+  function move(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on) {
+      if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.4) { drag.on = true; drag.x = e.clientX; try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} }
+      else return;
+    }
+    drag.moved = drag.moved || Math.abs(e.clientX - drag.x) > 6;
+    pg.classList.add('dragging');
+    const w = usable(), d = e.clientX - drag.x;
+    mw = clamp(drag.mw + d / w); pg.style.setProperty('--mw', mw);
+    if (drag.car === false) { try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} }
+    e.preventDefault();
+  }
+  function up(e) {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const d = drag; drag = null; pg.classList.remove('dragging');
+    if (!d.on) return;
+    if (!d.moved && !d.car) { apply(mw < 0.02 ? 0.55 : 0, true); return; }
+    apply(mw < 0.1 ? 0 : mw > 0.9 ? 1 : mw, true);
+  }
+  sp.addEventListener('pointerdown', e => down(e, false));
+  cp.addEventListener('pointerdown', e => down(e, true));
+  for (const el of [sp, cp]) { el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
+  apply(mw, false);
+  return { set: v => apply(v, true), get: () => mw };
+})();
 
 /* ---------- 日夜主题 ---------- */
 const Theme = {
@@ -2068,7 +1911,6 @@ const Settings = {
       + sl('autoBy', '自动依据', [['time', '时间'], ['light', '光线传感器（有读数才生效）']])
       + '<div class="sline"><div class="lb">白天开始</div><input type="time" data-in="dayStart"></div>'
       + '<div class="sline"><div class="lb">夜晚开始</div><input type="time" data-in="nightStart"></div>'
-      + '<div class="sline"><div class="lb">车身颜色<small>3D 车图的颜色</small></div><div class="swatches" id="swatches"></div></div>'
       + sw('keepAwake', '屏幕常亮')
       + '</div>'
       + '<div class="cardx card"><h3>地图与导航</h3>'
@@ -2103,12 +1945,10 @@ const Settings = {
       + '<p class="note">地图数据 © OpenStreetMap 贡献者；底图 © CARTO；搜索 Nominatim；路线 OSRM。</p>'
       + '</div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
-    $('swatches').innerHTML = SW.map(c => '<button class="sw" style="background:' + c + '" data-sw="' + c + '"></button>').join('');
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
 
     el.addEventListener('click', e => {
       const t = e.target.closest('[data-tog]'); if (t) { const k = t.dataset.tog; CFG[k] = !CFG[k]; saveCfg(); this.apply(k); this.refresh(); return; }
-      const s = e.target.closest('[data-sw]'); if (s) { CFG.bodyColor = s.dataset.sw; saveCfg(); Car3D.recolor(); this.refresh(); return; }
       const p = e.target.closest('[data-preset]'); if (p) { CFG.apps.push(Object.assign({}, APP_PRESETS[+p.dataset.preset])); saveCfg(); renderApps(); this.refresh(); return; }
       const d = e.target.closest('[data-appdel]'); if (d) { CFG.apps.splice(+d.dataset.appdel, 1); saveCfg(); renderApps(); this.refresh(); return; }
       const u = e.target.closest('[data-appup]'); if (u) { const i = +u.dataset.appup; if (i > 0) { const a = CFG.apps; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCfg(); renderApps(); this.refresh(); } return; }
@@ -2143,7 +1983,6 @@ const Settings = {
     const el = $('sub-set'); if (!el.firstChild) return;
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
     el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
-    el.querySelectorAll('[data-sw]').forEach(s => s.classList.toggle('on', s.dataset.sw === CFG.bodyColor));
     $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
     $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
     { const b = BRIDGE(); let ok = null; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {} $('aboutNotif').textContent = ok === null ? '仅 APK' : ok ? '已授权' : '未授权'; }
