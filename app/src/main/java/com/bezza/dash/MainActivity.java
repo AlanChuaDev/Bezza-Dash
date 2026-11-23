@@ -399,7 +399,7 @@ public class MainActivity extends Activity {
             SplitController.getInstance(this).setSplitAttributesCalculator(
                     new Function1<SplitAttributesCalculatorParams, SplitAttributes>() {
                         @Override public SplitAttributes invoke(SplitAttributesCalculatorParams params) {
-                            if (!params.getAreDefaultConstraintsSatisfied()) {
+                            if (!params.areDefaultConstraintsSatisfied()) {
                                 return new SplitAttributes.Builder().setSplitType(SplitAttributes.SplitType.SPLIT_TYPE_EXPAND).build();
                             }
                             return currentAttrs();
