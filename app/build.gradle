@@ -30,4 +30,5 @@ dependencies {
     // Activity Embedding（把 YT Music / CoMaps 嵌在左边），需要 Android 12L 以上才会生效
     implementation 'androidx.window:window:1.3.0'
     implementation 'androidx.window:window-java:1.3.0'
+    implementation 'androidx.core:core:1.13.1'          // SplitControllerCallbackAdapter 用到的 Consumer
 }
