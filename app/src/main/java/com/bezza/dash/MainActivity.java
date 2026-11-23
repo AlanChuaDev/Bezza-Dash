@@ -50,6 +50,8 @@ import android.os.Build;
 import androidx.core.util.Consumer;
 import androidx.window.embedding.RuleController;
 import androidx.window.embedding.SplitAttributes;
+import androidx.window.embedding.SplitAttributesCalculatorParams;
+import kotlin.jvm.functions.Function1;
 import androidx.window.embedding.SplitController;
 import androidx.window.embedding.SplitInfo;
 import androidx.window.embedding.SplitPairFilter;
@@ -72,6 +74,9 @@ public class MainActivity extends Activity {
     private MediaSessionManager sessionManager;
     private MediaController controller;
     private boolean watchingMedia = false;
+    // 音乐卡只连接这一个应用（修改版 YT Music）；网页设置里改了会通过 setMusicPackage() 同步过来
+    private static final String DEFAULT_MUSIC_PKG = "anddea.youtube.music";
+    private String musicPkg = DEFAULT_MUSIC_PKG;
 
     // 嵌入其他应用（Activity Embedding）
     private final Set<String> embedRules = new HashSet<>();
@@ -79,6 +84,8 @@ public class MainActivity extends Activity {
     private SplitControllerCallbackAdapter splitAdapter;
     private Consumer<List<SplitInfo>> splitListener;
     private boolean embedActive = false;
+    private boolean calculatorOn = false;               // 已装上动态比例计算器（宽度可以跟着分隔线实时变）
+    private boolean liveResizeOk = true;                 // 系统是否支持「立刻重新计算比例」
 
     // 分享进来的地点：网页还没加载完时先存着
     private boolean pageReady = false;
@@ -288,16 +295,32 @@ public class MainActivity extends Activity {
             try { controller.unregisterCallback(controllerCallback); } catch (Exception ignored) { }
         }
         controller = null;
-        if (list != null && !list.isEmpty()) {
-            MediaController pick = list.get(0);
-            for (MediaController c : list) {
-                PlaybackState st = c.getPlaybackState();
-                if (st != null && st.getState() == PlaybackState.STATE_PLAYING) { pick = c; break; }
+        if (list != null) {
+            for (MediaController c : list) {                 // 只认指定的音乐应用，别的应用在放歌也不理
+                if (musicPkg.equals(c.getPackageName())) { controller = c; break; }
             }
-            controller = pick;
-            controller.registerCallback(controllerCallback);
+            if (controller != null) controller.registerCallback(controllerCallback);
         }
         pushMedia();
+    }
+
+    private void reattachMedia() {
+        try {
+            if (sessionManager != null && watchingMedia) attach(sessionManager.getActiveSessions(new ComponentName(this, MediaListener.class)));
+            else pushMedia();
+        } catch (Exception e) { pushMedia(); }
+    }
+
+    /** 直接给指定的音乐应用发媒体键（应用没在运行时，它的 MediaButtonReceiver 会被唤醒续播）。 */
+    private void sendMediaKeyToApp(int key) {
+        for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+            try {
+                Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON);
+                i.setPackage(musicPkg);
+                i.putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(action, key));
+                sendBroadcast(i);
+            } catch (Exception ignored) { }
+        }
     }
 
     private void pushMedia() {
@@ -348,10 +371,7 @@ public class MainActivity extends Activity {
                 null);
         Set<SplitPairFilter> filters = new HashSet<>();
         filters.add(filter);
-        SplitAttributes attrs = new SplitAttributes.Builder()
-                .setSplitType(SplitAttributes.SplitType.ratio(1f - embedLeftShare))   // ratio = 本应用（主界面）占的比例
-                .setLayoutDirection(SplitAttributes.LayoutDirection.RIGHT_TO_LEFT)   // 主界面在右，嵌入的应用在左
-                .build();
+        SplitAttributes attrs = currentAttrs();   // ratio = 本应用（主界面）占的比例；主界面在右，嵌入的应用在左
         SplitPairRule rule = new SplitPairRule.Builder(filters)
                 .setDefaultSplitAttributes(attrs)
                 .setMinWidthDp(600)
@@ -365,11 +385,49 @@ public class MainActivity extends Activity {
     }
 
     /** 嵌入启动；做不到（系统不支持、没装、规则出错）就返回 false，由调用方退回普通启动。 */
+    private SplitAttributes currentAttrs() {
+        return new SplitAttributes.Builder()
+                .setSplitType(SplitAttributes.SplitType.ratio(1f - embedLeftShare))
+                .setLayoutDirection(SplitAttributes.LayoutDirection.RIGHT_TO_LEFT)
+                .build();
+    }
+
+    /** 装上比例计算器：系统每次布局分屏时都来问当前比例，这样拖分隔线就能实时改宽度。需要较新的系统窗口扩展，不支持就保持固定比例。 */
+    private void installCalculator() {
+        if (calculatorOn || Build.VERSION.SDK_INT < 32) return;
+        try {
+            SplitController.getInstance(this).setSplitAttributesCalculator(
+                    new Function1<SplitAttributesCalculatorParams, SplitAttributes>() {
+                        @Override public SplitAttributes invoke(SplitAttributesCalculatorParams params) {
+                            if (!params.areDefaultConstraintsSatisfied()) {
+                                return new SplitAttributes.Builder().setSplitType(SplitAttributes.SplitType.SPLIT_TYPE_EXPAND).build();
+                            }
+                            return currentAttrs();
+                        }
+                    });
+            calculatorOn = true;
+        } catch (Throwable t) {
+            calculatorOn = false;
+        }
+    }
+
+    /** 拖分隔线时调用：改比例并让系统立刻重新布局。 */
+    private void applyLeftShareLive(float share) {
+        embedLeftShare = Math.max(0.25f, Math.min(0.75f, share));
+        if (!calculatorOn || !liveResizeOk) return;
+        try {
+            SplitController.getInstance(this).invalidateTopVisibleSplitAttributes();
+        } catch (Throwable t) {
+            liveResizeOk = false;
+        }
+    }
+
     private boolean launchEmbedded(String pkg) {
         if (!embeddingAvailable()) return false;
         try {
             Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
             if (i == null) return false;
+            installCalculator();
             ensureEmbedRule(pkg);
             i.setFlags(0);                                // 关键：不要 FLAG_ACTIVITY_NEW_TASK
             startActivity(i);
@@ -398,11 +456,13 @@ public class MainActivity extends Activity {
     }
 
     private void setEmbedLeftShare(float share) {
-        float v = Math.max(0.3f, Math.min(0.7f, share));
+        float v = Math.max(0.25f, Math.min(0.75f, share));
         if (Math.abs(v - embedLeftShare) < 0.001f) return;
+        if (embedActive) { applyLeftShareLive(v); return; }   // 分屏中：实时改（不支持时保持原宽度）
         embedLeftShare = v;
+        if (calculatorOn) return;                         // 有计算器：下次分屏自动用新比例
         try { RuleController.getInstance(this).clearRules(); } catch (Throwable ignored) { }
-        embedRules.clear();                               // 下次启动时按新比例重新加规则
+        embedRules.clear();                               // 没计算器：下次启动时按新比例重新加规则
     }
 
     private void startSplitWatch() {
@@ -565,6 +625,42 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean embedActive() { return embedActive; }
 
+        /** 平板电量：{"level":0~1,"charging":true/false}。读系统粘性广播，不用注册接收器。 */
+        @JavascriptInterface
+        public String getBattery() {
+            try {
+                Intent b = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (b == null) return "{}";
+                int level = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+                int scale = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+                int status = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+                boolean charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING || status == android.os.BatteryManager.BATTERY_STATUS_FULL;
+                JSONObject o = new JSONObject();
+                o.put("level", level < 0 || scale <= 0 ? -1 : level / (double) scale);
+                o.put("charging", charging);
+                return o.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        /** 整块屏幕的宽度（网页像素）。分屏时网页自己的 screen.width 可能只报本窗口宽度，所以从系统读。 */
+        @JavascriptInterface
+        public float screenWidthCss() {
+            try {
+                int px = Build.VERSION.SDK_INT >= 30
+                        ? getWindowManager().getMaximumWindowMetrics().getBounds().width()
+                        : getResources().getDisplayMetrics().widthPixels;
+                return px / getResources().getDisplayMetrics().density;
+            } catch (Throwable t) {
+                return 0f;
+            }
+        }
+
+        /** 分屏中能否拖动实时改宽度（装了计算器、系统也支持立刻重新布局）。 */
+        @JavascriptInterface
+        public boolean embedLiveResize() { return calculatorOn && liveResizeOk; }
+
         @JavascriptInterface
         public void closeEmbedded() { runOnUiThread(MainActivity.this::closeEmbedded); }
 
@@ -615,9 +711,32 @@ public class MainActivity extends Activity {
                 case "prev": key = KeyEvent.KEYCODE_MEDIA_PREVIOUS; break;
                 default: return;
             }
-            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
-            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+            MediaController c = controller;
+            if (c != null) {                                  // 已连上：直接用它的播放控制，最可靠
+                try {
+                    MediaController.TransportControls t = c.getTransportControls();
+                    switch (key) {
+                        case KeyEvent.KEYCODE_MEDIA_PLAY: t.play(); break;
+                        case KeyEvent.KEYCODE_MEDIA_PAUSE: t.pause(); break;
+                        case KeyEvent.KEYCODE_MEDIA_NEXT: t.skipToNext(); break;
+                        default: t.skipToPrevious(); break;
+                    }
+                    return;
+                } catch (Exception ignored) { }
+            }
+            sendMediaKeyToApp(key);                           // 还没连上：只发给指定的音乐应用
         }
+
+        @JavascriptInterface
+        public void setMusicPackage(final String pkg) {
+            runOnUiThread(() -> {
+                String p = (pkg == null || pkg.trim().isEmpty()) ? DEFAULT_MUSIC_PKG : pkg.trim();
+                if (!p.equals(musicPkg)) { musicPkg = p; reattachMedia(); }
+            });
+        }
+
+        @JavascriptInterface
+        public String musicPackage() { return musicPkg; }
 
         @JavascriptInterface
         public void speak(String text) {

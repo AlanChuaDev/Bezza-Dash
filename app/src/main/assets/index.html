@@ -50,13 +50,24 @@ body.ready .rise{opacity:1;transform:none}
 @keyframes grow{to{width:34vw}}
 
 /* ---------- 顶栏 ---------- */
-.top{display:flex;align-items:center;justify-content:space-between;min-height:5.6vh}
-.clock{font-size:2.8vh;font-weight:500;letter-spacing:.06em}
-.date{font-size:1.4vh;color:var(--dim);margin-top:.2vh}
-.brand{text-align:center;cursor:pointer}
-.brand b{display:block;font-size:1.9vh;font-weight:300;letter-spacing:.7em;padding-left:.7em}
-.brand span{font-size:1.2vh;letter-spacing:.35em;color:var(--dim)}
-.pills{display:flex;gap:1vh}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1.4vh;min-height:4.4vh;padding:0 .4vw}
+.tl{display:flex;align-items:center;gap:1.6vh;font-size:1.85vh;font-weight:500;white-space:nowrap;min-width:0}
+.clock{letter-spacing:.04em;cursor:pointer}
+.wx{display:flex;align-items:center;gap:.6vh}
+.wx svg{width:2.1vh;height:2.1vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--dim)}
+.tc{display:flex;align-items:center;gap:1.4vh;opacity:.7;min-width:0}
+.brand{cursor:pointer;white-space:nowrap}
+.brand b,.brand span{font-size:1.2vh;font-weight:400;letter-spacing:.45em;color:var(--dim)}
+.brand span{margin-left:.9em}
+.tr{display:flex;justify-content:flex-end;min-width:0}
+.batt{display:flex;align-items:center;gap:.6vh;font-size:1.6vh;font-weight:500;color:var(--txt);white-space:nowrap}
+.batt svg{width:3.3vh;height:1.65vh;color:var(--dim)}
+.batt.low{color:var(--bad)}.batt.low svg{color:var(--bad)}
+.batt.chg svg{color:var(--ok)}
+.pills{display:flex;gap:.8vh}
+.top .pill{padding:.45vh 1.1vh;font-size:1.2vh;gap:.6vh;background:none}
+.top .pill svg{width:1.5vh;height:1.5vh}
+.top .dot{width:.75vh;height:.75vh}
 .pill{display:flex;align-items:center;gap:.9vh;padding:.9vh 1.6vh;border-radius:99px;background:var(--glass);font-size:1.55vh;color:var(--dim);border:1px solid var(--edge);cursor:pointer;white-space:nowrap}
 .dot{width:.95vh;height:.95vh;border-radius:50%;background:var(--dim)}
 .pill.on .dot{background:var(--ok);box-shadow:0 0 1.2vh var(--ok)}
@@ -64,8 +75,13 @@ body.ready .rise{opacity:1;transform:none}
 .pill.bad .dot{background:var(--bad)}
 .pill svg{width:1.9vh;height:1.9vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-#embedClose{display:none}
-body.embedded #embedClose{display:flex}
+/* 嵌入应用时贴在左边缘的窄标题条（嵌入窗口是系统并排摆的，网页画不到它上面，所以条放在本界面这一侧） */
+#embedBar{display:none;position:fixed;left:0;top:8.2vh;z-index:40;align-items:center;gap:.2vh;padding:.5vh;border-radius:0 1.4vh 1.4vh 0;border-left:0}
+body.embedded #embedBar{display:flex}
+#embedBar button{display:flex;align-items:center;gap:.6vh;padding:.8vh 1.2vh;border-radius:1vh;font-size:1.45vh;color:var(--txt)}
+#embedBar button:active{background:var(--card2)}
+#embedBar svg{width:2.1vh;height:2.1vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.embedded .splitter::before{background:var(--accent);opacity:.9}
 
 /* ---------- 页面容器 ---------- */
 .stage{position:relative;min-height:0}
@@ -429,6 +445,7 @@ body[data-page=map] .navcard{display:none}
   .carpanel{padding:0}
 }
 @media (max-aspect-ratio:9/10){
+  .tc .brand{display:none}
   .dk-l .vol button:not(.sp){display:none}
   .gears{font-size:1.9vh}
 }
@@ -475,13 +492,16 @@ body[data-page=map] .navcard{display:none}
 
 <div class="app">
   <div class="top rise">
-    <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
-    <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
-    <div class="pills">
-      <div class="pill" id="embedClose"><svg viewBox="0 0 24 24" data-ico="chev-left"></svg><span>收起左侧</span></div>
-      <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
-      <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
+    <!-- 特斯拉式顶栏：左 = 室外天气 + 时间；中 = 标志和状态（小、淡）；右 = 平板电量 -->
+    <div class="tl"><span class="wx" id="wx" title=""><svg viewBox="0 0 24 24" id="wxIc"></svg><span id="wxT">--°C</span></span><span class="clock" id="clock">--:--</span></div>
+    <div class="tc">
+      <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
+      <div class="pills">
+        <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
+        <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
+      </div>
     </div>
+    <div class="tr"><span class="batt" id="batt"><span id="battT">--%</span><svg viewBox="0 0 28 14" id="battIc"><rect x="1" y="1.5" width="23" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="25.2" y="5" width="1.8" height="4" rx=".8" fill="currentColor"/><rect id="battFill" x="3" y="3.5" width="0" height="7" rx="1.6" fill="currentColor"/><path id="battBolt" d="M13.5 3 L10 8 H13 L11.5 11.5 L16 6 H13 Z" fill="var(--bg)" stroke="currentColor" stroke-width=".6" style="display:none"/></svg></span></div>
   </div>
 
   <div class="stage" id="stage">
@@ -713,6 +733,7 @@ body[data-page=map] .navcard{display:none}
   <div class="mo mo-attr" id="attr"></div>
 </div>
 <div class="toast" id="toast"></div>
+<div id="embedBar" class="glass"><button id="ebMap"><svg viewBox="0 0 24 24" data-ico="map"></svg>地图</button><button id="ebClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div>
 
 <script>
 /* =====================================================================
@@ -742,21 +763,24 @@ const store = {
 };
 
 /* ---------- 设置 ---------- */
+/* 你自己的修改版 YT Music / CoMaps 包名（官方版不允许被嵌入） */
+const YTM_PKG = 'anddea.youtube.music', COMAPS_PKG = 'app.comaps';
 const DEFAULT_APPS = [
-  { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935', embed: true },
+  { name: 'YT Music', pkg: YTM_PKG, color: '#e53935', embed: true },
+  { name: 'CoMaps', pkg: COMAPS_PKG, color: '#2e7d32', embed: true },
   { name: 'Waze', pkg: 'com.waze', color: '#2aa7d6' },
   { name: 'Spotify', pkg: 'com.spotify.music', color: '#1db954' },
   { name: 'Google 地图', pkg: 'com.google.android.apps.maps', color: '#4285f4' }
 ];
 /* 默认嵌入到左侧的包名（改过的 APK 如果换了包名，到 设置 → 快捷应用 里改包名、打开「嵌入」即可） */
-const EMBED_DEFAULT_PKGS = ['com.google.android.apps.youtube.music', 'app.comaps'];
+const EMBED_DEFAULT_PKGS = [YTM_PKG, COMAPS_PKG];
 const APP_PRESETS = [
   { name: 'YouTube', pkg: 'com.google.android.youtube', color: '#e53935' },
-  { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935' },
+  { name: 'YT Music', pkg: YTM_PKG, color: '#e53935', embed: true },
   { name: 'Spotify', pkg: 'com.spotify.music', color: '#1db954' },
   { name: 'Waze', pkg: 'com.waze', color: '#2aa7d6' },
   { name: 'Google 地图', pkg: 'com.google.android.apps.maps', color: '#4285f4' },
-  { name: 'CoMaps', pkg: 'app.comaps', color: '#2e7d32', embed: true },
+  { name: 'CoMaps', pkg: COMAPS_PKG, color: '#2e7d32', embed: true },
   { name: '电话', pkg: 'com.google.android.dialer', color: '#34a853' }
 ];
 const DEFAULTS = {
@@ -764,14 +788,15 @@ const DEFAULTS = {
   theme: 'auto', autoBy: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   mapProvider: 'osm', customTiles: '', headingUp: true, voice: false,
   warnVolt: 11.8, warnTemp: 45,
-  camUrl: '', camAuto: true, embedShare: 50, musicPkg: 'com.google.android.apps.youtube.music',
+  camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
+  relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
   apps: DEFAULT_APPS, home: null, work: null
 };
 const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
 if (!Array.isArray(CFG.apps) || !CFG.apps.length) CFG.apps = DEFAULT_APPS.slice();
 const saveCfg = () => store.set('settings', CFG);
 /* 设置迁移：旧版本存过的值在这里改掉（只改 DEFAULTS 对已保存的设置不起作用） */
-const CFG_VER = 3;
+const CFG_VER = 5;
 if ((CFG.cfgVer || 0) < 2) {
   // v2：CARTO 瓦片现在要 API 密钥（满屏 "API KEY REQUIRED"），改成 OpenStreetMap；自定义地址里填的 CARTO 也一起清掉
   if (CFG.mapProvider === 'carto' || !CFG.mapProvider) CFG.mapProvider = 'osm';
@@ -781,6 +806,24 @@ if ((CFG.cfgVer || 0) < 3) {
   // v3：YT Music / CoMaps 默认用嵌入方式打开
   CFG.apps.forEach(a => { if (a.embed === undefined && EMBED_DEFAULT_PKGS.includes(a.pkg)) a.embed = true; });
 }
+if ((CFG.cfgVer || 0) < 4) {
+  // v4：官方 YT Music 换成修改版（官方版不能嵌入、也连不上音乐卡）；确保 CoMaps 在快捷应用里，两者都用嵌入方式打开
+  const OFFICIAL = 'com.google.android.apps.youtube.music';
+  CFG.apps.forEach(a => { if (a.pkg === OFFICIAL) { a.pkg = YTM_PKG; a.name = 'YT Music'; a.icon = ''; } });
+  const seen = new Set(); CFG.apps = CFG.apps.filter(a => !seen.has(a.pkg) && seen.add(a.pkg));
+  if (!CFG.apps.some(a => a.pkg === YTM_PKG)) CFG.apps.unshift({ name: 'YT Music', pkg: YTM_PKG, color: '#e53935' });
+  if (!CFG.apps.some(a => a.pkg === COMAPS_PKG)) CFG.apps.splice(1, 0, { name: 'CoMaps', pkg: COMAPS_PKG, color: '#2e7d32' });
+  CFG.apps.forEach(a => { if (EMBED_DEFAULT_PKGS.includes(a.pkg)) a.embed = true; });
+  if (!CFG.musicPkg || CFG.musicPkg === OFFICIAL) CFG.musicPkg = YTM_PKG;
+}
+/* 手机→平板转发用的 ntfy 频道名：随机生成，相当于密码（别人猜不到就发不进来） */
+function newRelayTopic() {
+  const a = 'abcdefghijkmnpqrstuvwxyz23456789', r = new Uint8Array(12);
+  try { crypto.getRandomValues(r); } catch (e) { for (let i = 0; i < 12; i++) r[i] = Math.random() * 256; }
+  let t = ''; for (let i = 0; i < 12; i++) { t += a[r[i] % a.length]; if (i === 3 || i === 7) t += '-'; }
+  return 'bezza-' + t;
+}
+if (!CFG.relayTopic) CFG.relayTopic = newRelayTopic();
 if ((CFG.cfgVer || 0) !== CFG_VER) { CFG.cfgVer = CFG_VER; saveCfg(); }
 
 /* ---------- 车辆状态（null = 暂无数据，界面灰显） ---------- */
@@ -835,7 +878,13 @@ const ICONS = {
   play: '<path d="M8 5v14l11-7z"/>', pause: '<rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/>',
   prev: '<rect x="5" y="5" width="2.4" height="14"/><path d="M19 5v14L8.5 12z"/>', next: '<rect x="16.6" y="5" width="2.4" height="14"/><path d="M5 5v14l10.5-7z"/>',
   reset: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
-  up: '<path d="M12 20V5M6 11l6-6 6 6"/>'
+  up: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>',
+  pcloud: '<path d="M8 5.5a4 4 0 0 1 6.5 1.8M4.5 9.5A4 4 0 0 1 6 6.6"/><path d="M8 19h9a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8 13a3 3 0 0 0 0 6z"/>',
+  rain: '<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
+  storm: '<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M12.5 15l-2 3.5h3l-2 3.5"/>'
 };
 function icon(name) { return ICONS[name] || ''; }
 function fillIcons(root) {
@@ -1195,7 +1244,7 @@ window.setMedia = setMedia;
 function renderMedia() {
   $('media').classList.toggle('idle', !MEDIA.has);
   const nb = BRIDGE(); let idle = '需要安装 APK 才能读取播放状态', ok = true;
-  if (nb) { try { if (nb.hasNotificationAccess) ok = nb.hasNotificationAccess(); } catch (e) {} idle = ok ? '点 ▶ 打开 ' + musicApp().name + ' 播放' : '到 设置 → 关于 授权「读取正在播放」'; }
+  if (nb) { try { if (nb.hasNotificationAccess) ok = nb.hasNotificationAccess(); } catch (e) {} idle = ok ? '点 ▶ 打开 ' + musicApp().name + ' 播放' : '点这里授权「读取正在播放」'; }
   if (MEDIA.has) { $('mTitle').textContent = MEDIA.title || '未知曲目'; $('mArtist').textContent = MEDIA.artist || '未知歌手'; }
   else if (lastMedia && nb && ok) { $('mTitle').textContent = lastMedia.title || '上次播放'; $('mArtist').textContent = '上次播放' + (lastMedia.artist ? ' · ' + lastMedia.artist : '') + ' · 点 ▶ 继续'; }
   else { $('mTitle').textContent = '没有正在播放'; $('mArtist').textContent = idle; }
@@ -1204,8 +1253,8 @@ function renderMedia() {
 }
 /* 一键播放用的音乐应用：快捷应用里有同包名的就用它（带「嵌入」设置），否则按包名直接开 */
 function musicApp() {
-  const pkg = CFG.musicPkg || 'com.google.android.apps.youtube.music';
-  return CFG.apps.find(a => a.pkg === pkg) || { name: /youtube\.music/.test(pkg) ? 'YouTube Music' : '音乐', pkg, embed: EMBED_DEFAULT_PKGS.includes(pkg) };
+  const pkg = CFG.musicPkg || YTM_PKG;
+  return CFG.apps.find(a => a.pkg === pkg) || { name: /youtube\.music/.test(pkg) ? 'YT Music' : '音乐', pkg, embed: EMBED_DEFAULT_PKGS.includes(pkg) };
 }
 /* 音乐卡空白时按 ▶：先发「播放」键（系统会交给上次播放的 app 续播）；2.5 秒还没开始，就打开音乐 app 再按一次播放 */
 let _quickT = null;
@@ -1221,6 +1270,13 @@ function quickPlay() {
     _quickT = setTimeout(() => { if (!MEDIA.playing) { try { b.mediaCommand('play'); } catch (e) {} } }, 4000);
   }, 2500);
 }
+/* 告诉 APK 音乐卡只连这个应用 */
+function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} }
+/* 没授权「读取正在播放」时，点音乐卡文字直接去授权页 */
+$('media').querySelector('.tt').addEventListener('click', () => {
+  const b = BRIDGE(); let ok = true; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {}
+  if (b && !ok && b.openNotificationAccess) { toast('打开「Bezza Dash」的通知使用权后返回', 2600); b.openNotificationAccess(); }
+});
 function mediaCmd(c) {
   const b = BRIDGE();
   if (c === 'toggle' && !MEDIA.has) { quickPlay(); return; }
@@ -1579,6 +1635,7 @@ GPS.onFix(f => Trip.update(f));
    ===================================================================== */
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
+const PHOTON = 'https://photon.komoot.io/api/';
 const Nav = {
   state: 'idle',                 // idle | preview | active
   dest: null, route: null, steps: [], cum: [], stepStart: [], progress: 0, off: 0, lastReroute: 0, spoken: {}, lastSearch: 0, pending: null,
@@ -1599,11 +1656,39 @@ const Nav = {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const arr = await r.json();
       if (!arr.length) { box.innerHTML = '<div class="msg">找不到「' + esc(q) + '」，试试换个写法或加上城市名</div>'; return; }
-      this.lastResults = arr.map(p => ({ name: (p.name || p.display_name.split(',')[0]), sub: p.display_name, ll: [+p.lat, +p.lon] }));
-      box.innerHTML = this.lastResults.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + esc(p.name) + '</b><span>' + esc(p.sub) + '</span></div>').join('');
+      this.showResults(arr.map(p => ({ name: (p.name || p.display_name.split(',')[0]), sub: p.display_name, ll: [+p.lat, +p.lon] })));
     } catch (e) {
       box.innerHTML = '<div class="msg">搜索失败：' + (navigator.onLine === false ? '没有网络，检查手机热点' : '网络或服务器不可用，稍后再试') + '</div>';
     }
+  },
+  showResults(list) {
+    this.lastResults = list;
+    $('results').classList.add('show');
+    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + esc(p.name) + '</b><span>' + esc(p.sub) + '</span></div>').join('');
+  },
+  /* 边打边搜：用 Photon（专门做输入联想的免费服务；Nominatim 条款不允许边打边搜，只在按「搜索」时用） */
+  _sugCtl: null,
+  async suggest(q) {
+    if (this._sugCtl) this._sugCtl.abort();
+    const ctl = new AbortController(); this._sugCtl = ctl;
+    let url = PHOTON + '?limit=7&q=' + encodeURIComponent(q);
+    const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] });
+    if (f) url += '&lat=' + f.lat.toFixed(4) + '&lon=' + f.lng.toFixed(4);            // 优先显示附近的
+    try {
+      const to = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
+      const j = await r.json();
+      if (ctl !== this._sugCtl || $('q').value.trim() !== q) return;                  // 已经打了新的字
+      const list = (j.features || []).map(ft => {
+        const p = ft.properties || {}, c = (ft.geometry || {}).coordinates || [];
+        const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || '';
+        const sub = [p.name && p.street ? [p.housenumber, p.street].filter(Boolean).join(' ') : '', p.district || p.locality, p.city, p.state, p.country]
+          .filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== name).join(', ');
+        return { name, sub, ll: [+c[1], +c[0]] };
+      }).filter(x => x.name && isFinite(x.ll[0]) && isFinite(x.ll[1]));
+      if (list.length) this.showResults(list);
+      else { $('results').classList.add('show'); $('results').innerHTML = '<div class="msg">没有联想结果，按「搜索」再找一次</div>'; }
+    } catch (e) { /* 联想失败不打扰，按「搜索」照样能用 */ }
   },
   pick(i) {
     const p = this.lastResults && this.lastResults[i]; if (!p) return;
@@ -1806,14 +1891,49 @@ const Share = {
     this.receive({ text: t, urls: [] });
   }
 };
+/* =====================================================================
+   手机分享 → ntfy 转发 → 平板（像特斯拉 App 的「发送到车」）
+   · 手机装 ntfy，Google 地图「分享」→ ntfy → 选本机的频道；平板一直连着这个频道，收到就出路线
+   · ntfy.sh 是开源的推送转发服务，免费；以后可以换成自己架的 ntfy 服务器（设置里改地址）
+   ===================================================================== */
+const Relay = {
+  es: null, state: 'off', seen: new Set(store.get('relaySeen', [])),
+  url() { return (CFG.relayServer || 'https://ntfy.sh').replace(/\/+$/, '') + '/' + encodeURIComponent(CFG.relayTopic) + '/sse'; },
+  setState(s) { this.state = s; const el = document.getElementById('relayState'); if (el) el.textContent = { on: '已连接', wait: '连接中…', off: '已关闭', err: '连不上，自动重试中' }[s] || s; },
+  connect() {
+    this.close();
+    if (!CFG.relayOn || !CFG.relayTopic || typeof EventSource === 'undefined') { this.setState('off'); return; }
+    this.setState('wait');
+    try { this.es = new EventSource(this.url()); } catch (e) { this.setState('err'); return; }
+    this.es.onopen = () => this.setState('on');
+    this.es.onerror = () => this.setState('err');                       // EventSource 会自己重连
+    this.es.onmessage = ev => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (!m || m.event !== 'message' || !m.message || this.seen.has(m.id)) return;
+      this.seen.add(m.id); store.set('relaySeen', [...this.seen].slice(-30));
+      if (m.time && Date.now() / 1000 - m.time > 600) return;            // 超过 10 分钟的旧消息不处理
+      const text = (m.title ? m.title + '\n' : '') + m.message;
+      toast('手机发来地点', 1800);
+      Share.fromText(text);
+    };
+  },
+  close() { if (this.es) { try { this.es.close(); } catch (e) {} this.es = null; } }
+};
 window.onSharedPlace = p => { try { Share.receive(typeof p === 'string' ? JSON.parse(p) : p); } catch (e) { toast('分享的地点解析失败'); } };
 GPS.onFix(() => { if (Share.pending && Nav.state === 'idle') { const s = Share.pending; Share.pending = null; Nav.preview(s.name, s.ll); } });
 
 /* ---- 事件 ---- */
 function doSearch() { const v = $('q').value; if (Share.looksShared(v)) Share.fromText(v); else Nav.search(v); }
 $('qGo').addEventListener('click', doSearch);
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
-$('qClr').addEventListener('click', () => { $('q').value = ''; $('results').classList.remove('show'); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(Nav._sugT); doSearch(); } });
+$('q').addEventListener('input', () => {
+  clearTimeout(Nav._sugT);
+  const v = $('q').value.trim();
+  if (!v) { $('results').classList.remove('show'); if (Nav._sugCtl) Nav._sugCtl.abort(); return; }
+  if (v.length < 2 || Share.looksShared(v)) return;
+  Nav._sugT = setTimeout(() => Nav.suggest(v), 300);                                  // 停手 0.3 秒再查，不是每个字都发请求
+});
+$('qClr').addEventListener('click', () => { $('q').value = ''; clearTimeout(Nav._sugT); $('results').classList.remove('show'); });
 $('results').addEventListener('click', e => { const it = e.target.closest('.it'); if (it) Nav.pick(+it.dataset.i); });
 $('rpGo').addEventListener('click', () => Nav.start());
 function externalNav(app) {
@@ -1915,14 +2035,43 @@ function openApp(a) {
   if (!b || !b.openApp) { toast('打开 ' + a.name + ' 需要 APK 桥接（包名 ' + a.pkg + '）', 2600); return; }
   try {
     if (a.embed && b.openAppEmbedded) {
-      if (b.setEmbedLeftShare) b.setEmbedLeftShare((CFG.embedShare || 50) / 100);
+      if (b.setEmbedLeftShare && !Embed.on) b.setEmbedLeftShare(Embed.startShare());
       if (!b.openAppEmbedded(a.pkg)) toast('这台设备不支持嵌入，已用普通方式打开 ' + a.name, 2400);
     } else b.openApp(a.pkg);
   } catch (e) { toast('打不开 ' + a.name + '，检查包名'); }
 }
 /* 嵌入状态（APK 回调）：左边有嵌入应用时，顶栏显示「收起」 */
-window.onEmbedState = on => { document.body.classList.toggle('embedded', !!on); setTimeout(() => { MapView.resize(); Car3D.resize(); }, 120); };
-$('embedClose').addEventListener('click', () => { const b = BRIDGE(); if (b && b.closeEmbedded) try { b.closeEmbedded(); } catch (e) {} });
+/* =====================================================================
+   嵌入应用（YT Music / CoMaps 盖在左边地图的位置）
+   · 打开时宽度 = 当前地图的宽度（地图没开就用设置里的默认宽度）
+   · 嵌入期间本界面只显示车（地图区让给嵌入的应用），拖左边的分隔线实时改嵌入应用的宽度
+   · 左上角窄条：「地图」= 关掉嵌入应用并打开地图；「✕」= 关掉嵌入应用，回到原来的样子
+   ===================================================================== */
+const Embed = {
+  on: false, prevSplit: 0, wantMap: false,
+  _sw: 0,
+  screenW() {                                    // 整块屏幕宽度：优先问 APK（分屏时网页的 screen.width 不一定准），记住最大值
+    const b = BRIDGE(); let w = 0;
+    try { if (b && b.screenWidthCss) w = +b.screenWidthCss(); } catch (e) {}
+    if (!(w > 0)) w = Math.max((window.screen && screen.width) || 0, innerWidth);
+    this._sw = Math.max(this._sw, w); return this._sw;
+  },
+  startShare() {
+    const ms = $('homeMapSlot').getBoundingClientRect().width;
+    const v = Pages.cur === 'home' && Split.get() > 0.05 && ms > 0 ? (ms + $('splitter').getBoundingClientRect().width / 2) / innerWidth : (CFG.embedShare || 50) / 100;
+    return clamp(v, 0.3, 0.7);
+  },
+  close(toMap) { this.wantMap = !!toMap; const b = BRIDGE(); if (b && b.closeEmbedded) try { b.closeEmbedded(); } catch (e) {} }
+};
+window.onEmbedState = on => {
+  on = !!on; if (on === Embed.on) return; Embed.on = on;
+  document.body.classList.toggle('embedded', on);
+  if (on) { Embed.screenW(); Embed.prevSplit = Split.get(); if (Pages.cur !== 'home') Pages.go('home'); Split.temp(0); }
+  else { Split.temp(Embed.wantMap ? Math.max(Embed.prevSplit, 0.55) : Embed.prevSplit); Embed.wantMap = false; }
+  setTimeout(() => { MapView.resize(); Car3D.resize(); }, 150);
+};
+$('ebMap').addEventListener('click', () => Embed.close(true));
+$('ebClose').addEventListener('click', () => Embed.close(false));
 function renderApps() {
   $('dkApps').innerHTML = CFG.apps.slice(0, 4).map((a, i) => '<button class="di" data-app="' + i + '">' + appIcon(a) + '<small>' + esc(a.name.length > 7 ? a.name.slice(0, 7) + '…' : a.name) + '</small></button>').join('');
   const ed = AppEdit.on;
@@ -2037,12 +2186,28 @@ const Split = (function () {
   function usable() { const r = pg.getBoundingClientRect(), h = sp.getBoundingClientRect().width; return Math.max(1, r.width - h); }
   function down(e, fromCar) {
     if (e.button > 0) return;
-    if (fromCar && e.target.closest('button,a,.co,.media,input')) return;
-    drag = { x: e.clientX, y: e.clientY, mw, on: !fromCar, car: fromCar, moved: false, id: e.pointerId, el: e.currentTarget };
+    if (fromCar && e.target.closest('button,a,.co,.media,.navcard,input')) return;
+    drag = { x: e.clientX, y: e.clientY, mw, on: !fromCar, car: fromCar, moved: false, id: e.pointerId, el: e.currentTarget, embed: Embed.on };
+  }
+  /* 嵌入中拖动：手指在整块屏幕上的位置 = 网页里的位置 + 左边嵌入应用的宽度（屏幕宽 - 本窗口宽） */
+  let lastSent = 0;
+  function embedMove(e, final) {
+    const b = BRIDGE(); if (!b || !b.setEmbedLeftShare) return;
+    if (!drag.checked) {
+      drag.checked = true; let ok = false; try { ok = !b.embedLiveResize || b.embedLiveResize(); } catch (_) {}
+      drag.ok = ok; if (!ok) toast('这台平板不支持拖动改宽度，可在 设置 → 嵌入应用 改默认宽度', 2800);
+    }
+    if (!drag.ok) return;
+    const sw = Embed.screenW(), share = clamp((e.clientX + (sw - innerWidth)) / sw, 0.25, 0.75);
+    if (final || Date.now() - lastSent > 60) { lastSent = Date.now(); try { b.setEmbedLeftShare(share); } catch (_) {} }
   }
   function move(e) {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (drag.embed) {
+      if (!drag.on) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4) { drag.on = true; try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} } else return; }
+      embedMove(e, false); e.preventDefault(); return;
+    }
     if (!drag.on) {
       if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.4) { drag.on = true; drag.x = e.clientX; try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} }
       else return;
@@ -2058,6 +2223,7 @@ const Split = (function () {
     if (!drag || (e && e.pointerId !== drag.id)) return;
     const d = drag; drag = null; pg.classList.remove('dragging');
     if (!d.on) return;
+    if (d.embed) { if (d.ok && e) { drag = d; embedMove(e, true); drag = null; } return; }
     if (!d.moved && !d.car) { apply(mw < 0.02 ? 0.55 : 0, true); return; }
     apply(mw < 0.1 ? 0 : mw > 0.9 ? 1 : mw, true);
   }
@@ -2065,7 +2231,7 @@ const Split = (function () {
   cp.addEventListener('pointerdown', e => down(e, true));
   for (const el of [sp, cp]) { el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
   apply(mw, false);
-  return { set: v => apply(v, true), get: () => mw };
+  return { set: v => apply(v, true), temp: v => apply(v, false), get: () => mw };
 })();
 
 /* ---------- 日夜主题 ---------- */
@@ -2162,8 +2328,15 @@ const Settings = {
       + '<div class="sline"><div class="lb">系统支持<small>Android 12L 以上、平板横屏才行。快捷应用里打开「嵌入」的应用，点开后会嵌在左边</small></div><span class="badge" id="embedSup"></span></div>'
       + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
       + '</div>'
+      + '<div class="cardx card"><h3>手机分享到平板（ntfy）</h3>'
+      + sw('relayOn', '接收手机发来的地点', '手机 Google 地图「分享」→ ntfy → 下面这个频道，平板就会显示路线')
+      + '<div class="sline"><div class="lb">频道名<small>相当于密码，只告诉自己的手机</small></div><div class="row" style="flex-wrap:nowrap"><input type="text" data-in="relayTopic" spellcheck="false" autocomplete="off"><button class="pbtn" id="relayNew">换一个</button></div></div>'
+      + tx('relayServer', '服务器', '默认 ntfy.sh；自己架了 ntfy 就填自己的地址', 'https://ntfy.sh')
+      + '<div class="sline"><div class="lb">状态</div><span class="badge" id="relayState">--</span></div>'
+      + '<p class="note">手机设置一次：① 装 ntfy（Play 商店）② 打开 ntfy 点「+」，频道名填上面这串，服务器用默认 → 订阅 ③ 以后在 Google 地图点地点 → 分享 → ntfy → 选这个频道 → 发送。</p>'
+      + '</div>'
       + '<div class="cardx card"><h3>音乐</h3>'
-      + tx('musicPkg', '一键播放的音乐应用', '音乐卡空白时点 ▶ 会打开它并开始播放（填包名）', 'com.google.android.apps.youtube.music')
+      + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
       + '</div>'
       + '<div class="cardx card"><h3>快捷应用</h3><div id="appEdit"></div>'
       + '<div class="row"><button class="pbtn" id="appAdd">添加空白</button></div>'
@@ -2178,7 +2351,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
       + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
-      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim；路线 OSRM。</p>'
+      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim / Photon（komoot）；路线 OSRM；天气 Open-Meteo.com（CC BY 4.0）；手机转发 ntfy.sh。</p>'
       + '</div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
@@ -2204,6 +2377,7 @@ const Settings = {
     $('replayBoot').addEventListener('click', () => { store.set('replayBoot', 1); location.reload(); });
     $('resetCfg').addEventListener('click', () => { if (confirm('恢复默认设置？行程记录会保留。')) { try { localStorage.removeItem('bezzaDash.v4.settings'); } catch (e) {} location.reload(); } });
     $('gpsCheck').addEventListener('click', () => this.checkGps());
+    $('relayNew').addEventListener('click', () => { if (!confirm('换一个新频道名？手机上也要改成新的。')) return; CFG.relayTopic = newRelayTopic(); saveCfg(); this.refresh(); Relay.connect(); });
     $('notifBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) b.openNotificationAccess(); else toast('只有安装 APK 后才需要这一步'); });
   },
   apply(k) {
@@ -2213,7 +2387,8 @@ const Settings = {
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
-    else if (k === 'musicPkg') renderMedia();
+    else if (k === 'relayOn' || k === 'relayServer' || k === 'relayTopic') { if (k === 'relayTopic') CFG.relayTopic = String(CFG.relayTopic || '').trim().replace(/[^-_A-Za-z0-9]/g, '') || newRelayTopic(); saveCfg(); Relay.connect(); }
+    else if (k === 'musicPkg') { syncMusicPkg(); renderMedia(); }
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
     render();
   },
@@ -2225,6 +2400,7 @@ const Settings = {
     $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
     { const b = BRIDGE(); let ok = null; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {} $('aboutNotif').textContent = ok === null ? '仅 APK' : ok ? '已授权' : '未授权'; }
     $('camUrlShow').textContent = CFG.camUrl || '未设置';
+    Relay.setState(Relay.state);
     { const b = BRIDGE(); let sup = null; try { if (b && b.embedSupported) sup = b.embedSupported(); } catch (e) {} $('embedSup').textContent = sup === null ? '仅 APK' : sup ? '支持' : '不支持（会用普通方式打开）'; }
   },
   checkGps() {
@@ -2283,16 +2459,76 @@ addEventListener('resize', bgResize); bgResize();
 function tick() {
   const d = new Date();
   $('clock').textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  $('date').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + '日一二三四五六'[d.getDay()];
+  $('clock').title = (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + '日一二三四五六'[d.getDay()];
 }
 setInterval(tick, 1000); tick();
 setInterval(() => { renderGpsPill(); if (!CFG.demo) { if (ESP.connected && Date.now() - ESP.lastMsg > 30000 && ESP.lastMsg) { /* 长时间没数据，但连接还在：不处理 */ } } render(); }, 3000);
 
+/* =====================================================================
+   顶栏：室外天气（Open-Meteo，免费、不用密钥，按当前 GPS 位置）+ 平板电量
+   ===================================================================== */
+const Weather = {
+  last: store.get('wx', null), busy: false,
+  icon(code, day) {
+    if (code == null) return 'cloud';
+    if (code <= 1) return day ? 'sun' : 'moon';
+    if (code === 2) return 'pcloud';
+    if (code >= 95) return 'storm';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 86) || (code >= 71 && code <= 77)) return 'rain';
+    return 'cloud';
+  },
+  render() {
+    const w = this.last, fresh = w && Date.now() - w.at < 3 * 3600e3;
+    $('wxT').textContent = fresh ? Math.round(w.t) + '°C' : '--°C';
+    $('wxIc').innerHTML = ICONS[this.icon(fresh ? w.code : null, fresh ? w.day : 1)];
+  },
+  async update(force) {
+    const f = GPSS.fix; if (!f || this.busy) return;
+    const w = this.last, moved = w && w.ll ? haversine(w.ll, [f.lat, f.lng]) : 1e9;
+    if (!force && w && Date.now() - w.at < 15 * 60e3 && moved < 10000) return;      // 15 分钟或移动 10 公里才更新
+    this.busy = true;
+    try {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + f.lat.toFixed(3) + '&longitude=' + f.lng.toFixed(3) + '&current=temperature_2m,weather_code,is_day&timezone=auto';
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+      const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
+      const j = await r.json(), c = j && j.current;
+      if (c && isFinite(c.temperature_2m)) { this.last = { t: c.temperature_2m, code: c.weather_code, day: c.is_day, at: Date.now(), ll: [f.lat, f.lng] }; store.set('wx', this.last); }
+    } catch (e) { /* 没网就保留上次的 */ }
+    this.busy = false; this.render();
+  }
+};
+GPS.onFix(() => Weather.update());
+setInterval(() => { Weather.update(); Weather.render(); }, 60000);
+
+const Battery = {
+  set(level, charging) {
+    if (!isFinite(level)) return;
+    const pct = Math.round(clamp(level, 0, 1) * 100);
+    $('battT').textContent = pct + '%';
+    $('battFill').setAttribute('width', (19 * pct / 100).toFixed(1));
+    $('battBolt').style.display = charging ? '' : 'none';
+    $('batt').classList.toggle('low', pct <= 20 && !charging); $('batt').classList.toggle('chg', !!charging);
+  },
+  /* APK 里直接读系统电量最准；浏览器预览时用 navigator.getBattery() */
+  poll() {
+    const b = BRIDGE();
+    if (b && b.getBattery) { try { const j = JSON.parse(b.getBattery()); if (j && j.level >= 0) { this.set(j.level, j.charging); return true; } } catch (e) {} }
+    return false;
+  },
+  start() {
+    if (this.poll()) { setInterval(() => this.poll(), 30000); return; }
+    if (navigator.getBattery) navigator.getBattery().then(bt => {
+      const f = () => this.set(bt.level, bt.charging); f();
+      bt.addEventListener('levelchange', f); bt.addEventListener('chargingchange', f);
+    }).catch(() => {});
+  }
+};
+
 /* 启动 */
-fillIcons();
+fillIcons(); Weather.render(); Battery.start(); Relay.connect();
 MapView.setHeadingUp(CFG.headingUp !== false);
 Theme.apply(); Settings.build(); Settings.refresh();
-renderApps(); updatePlaces(); renderMedia(); volInit();
+renderApps(); updatePlaces(); syncMusicPkg(); renderMedia(); volInit();
 Trip.renderStats(); applyKeepAwake();
 const _firstTap = () => { applyKeepAwake(); removeEventListener('pointerdown', _firstTap); }; addEventListener('pointerdown', _firstTap);
 applyMode(); boot();
