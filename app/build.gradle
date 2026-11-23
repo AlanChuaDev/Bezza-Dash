@@ -15,9 +15,29 @@ android {
         versionName "4.2"
     }
 
+    // 固定签名：签名文件和密码放在 GitHub 的 Secrets（BEZZA_KEYSTORE / BEZZA_KS_PASS），编译时才临时放进来。
+    // 有了固定签名，每次编译出来的 APK 签名都一样，App 内更新才能直接覆盖安装；没设置时照旧用默认签名
+    def ksFile = file('bezza-dash.keystore')
+    def ksPass = System.getenv('BEZZA_KS_PASS')
+    def fixedSign = ksFile.exists() && ksPass
+    signingConfigs {
+        if (fixedSign) {
+            bezza {
+                storeFile ksFile
+                storePassword ksPass
+                keyAlias 'bezza'
+                keyPassword ksPass
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (fixedSign) signingConfig signingConfigs.bezza
+        }
         release {
             minifyEnabled false
+            if (fixedSign) signingConfig signingConfigs.bezza
         }
     }
 

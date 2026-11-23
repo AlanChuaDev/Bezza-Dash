@@ -1,0 +1,3 @@
+# 签名文件只放在 GitHub Secrets，不进仓库
+app/bezza-dash.keystore
+*.keystore
