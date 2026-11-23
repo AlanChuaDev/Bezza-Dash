@@ -408,9 +408,23 @@ body[data-page=map] .mo-lim.on{display:flex}
 :root[data-theme=light] .media.hasart::before{opacity:.22}
 .pill.upd{color:var(--accent);border-color:rgba(62,139,255,.45)}
 /* 语音指令：底栏左边的麦克风 + 屏幕下方的听写框 */
-.micbtn{padding:1vh 1.2vh;border-radius:1.2vh;color:var(--dim);display:flex;align-items:center}
-.micbtn .ico{width:2.6vh;height:2.6vh}
-.micbtn.on{color:var(--accent);background:rgba(62,139,255,.14)}
+/* 语音按钮：发光的渐变圆球（像语音助手），平时缓慢流光，听的时候发亮并外扩光圈 */
+.micbtn{position:relative;width:5.4vh;height:5.4vh;margin-left:.8vh;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;overflow:visible;flex:none;
+  background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.55),rgba(255,255,255,0) 42%),conic-gradient(from 200deg,#3e8bff,#7c5cff,#e057c9,#22d3ee,#3e8bff);
+  box-shadow:0 .4vh 1.6vh rgba(80,120,255,.45),inset 0 0 0 1px rgba(255,255,255,.28)}
+.micbtn::before{content:"";position:absolute;inset:-.5vh;border-radius:50%;background:conic-gradient(from 0deg,transparent,rgba(124,92,255,.55),transparent 40%,rgba(34,211,238,.5),transparent 75%);filter:blur(.6vh);opacity:.55;animation:micspin 6s linear infinite;z-index:-1}
+.micbtn::after{content:"";position:absolute;inset:0;border-radius:50%;border:.25vh solid rgba(124,140,255,.7);opacity:0;transform:scale(1)}
+.micbtn .ico{width:2.6vh;height:2.6vh;filter:drop-shadow(0 .1vh .3vh rgba(0,0,0,.35))}
+.micbtn:active{transform:scale(.94)}
+.micbtn.on::before{opacity:1;animation-duration:1.6s}
+.micbtn.on::after{animation:micring 1.2s ease-out infinite}
+@keyframes micspin{to{transform:rotate(360deg)}}
+@keyframes micring{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.7)}}
+body.tracking .micbtn::before{animation-play-state:paused}
+#voiceBox .wave{display:none;align-items:center;gap:.4vh;height:3.2vh;flex:none}
+#voiceBox.listen .wave{display:flex}
+#voiceBox.listen .vdot{display:none}
+#voiceBox .wave i{width:.5vh;height:100%;border-radius:99px;background:linear-gradient(#22d3ee,#7c5cff);transform:scaleY(.2);transition:transform .09s linear}
 #voiceBox{position:fixed;left:50%;bottom:11vh;transform:translate(-50%,2vh);z-index:62;display:flex;align-items:center;gap:1.6vh;padding:1.4vh 2.2vh 1.4vh 1.8vh;border-radius:99px;min-width:min(52vh,90vw);max-width:90vw;opacity:0;pointer-events:none;transition:opacity .25s,transform .3s cubic-bezier(.2,.8,.2,1)}
 #voiceBox.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 #voiceBox .vdot{width:1.6vh;height:1.6vh;border-radius:50%;background:var(--accent);flex:none;box-shadow:0 0 0 0 rgba(62,139,255,.5)}
@@ -1122,7 +1136,7 @@ body[data-page=map] .navcard{display:none}
 </div>
 <div class="toast" id="toast"></div>
 <div id="navMenu" class="glass"></div>
-<div id="voiceBox" class="glass"><span class="vdot"></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>
+<div id="voiceBox" class="glass"><span class="vdot"></span><span class="wave" id="vbWave"><i></i><i></i><i></i><i></i><i></i></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>
 <div id="photoBox"><img id="photoBig" alt=""><span id="photoSrc"></span></div>
 <div id="navSheet" class="glass"><div class="hd"><b id="nsTitle"></b><button id="nsClose" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div class="chips" id="nsChips"></div><div class="bd" id="nsBody"></div></div>
 <div id="ovFrame"><div id="ovHead"><i></i><button id="ovClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div></div>
@@ -1179,7 +1193,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -1659,7 +1673,11 @@ function setMedia(m) {
   MEDIA.title = m.title || ''; MEDIA.artist = m.artist || ''; MEDIA.playing = !!m.playing;
   MEDIA.position = +m.position || 0; MEDIA.duration = +m.duration || 0; MEDIA.has = !!(m.title || m.artist);
   if ('art' in m) MEDIA.art = m.art || '';                 // 封面只在换歌时传
-  if (!MEDIA.has) MEDIA.art = '';
+  else if (MEDIA.has && (!MEDIA.art || MEDIA.artFor !== MEDIA.title + '|' + MEDIA.artist)) {
+    // 网页重新载入过、或中间丢了封面：主动向 APK 要现在这首歌的封面
+    const b = BRIDGE(); try { if (b && b.mediaArt) MEDIA.art = b.mediaArt() || ''; } catch (e) {}
+  }
+  if (MEDIA.has) MEDIA.artFor = MEDIA.title + '|' + MEDIA.artist;   // 暂停时（没有歌曲资料）不清掉封面，换歌才换
   if (MEDIA.has && (!lastMedia || lastMedia.title !== MEDIA.title || lastMedia.artist !== MEDIA.artist)) { lastMedia = { title: MEDIA.title, artist: MEDIA.artist }; store.set('lastMedia', lastMedia); }
   renderMedia();
 }
@@ -2705,10 +2723,14 @@ function chime(kind) {
     turn: [[1175, 0, .6, .2]],
     arrive: [[1047, 0, .5, .24], [1319, .16, .5, .24], [1568, .32, .8, .26]]
   }[kind] || [[880, 0, .5, .25]];
+  // 先请系统把音乐调小（渐小），提示声播完再渐渐恢复
+  const total = Math.max(...N.map(n => n[1] + n[2])) * 1000;
+  let delay = 0.02;
+  if (CFG.duckMusic !== false && MEDIA.playing) { const b = BRIDGE(); if (b && b.duck) { try { b.duck(Math.round(total + 700)); delay = 0.28; } catch (e) {} } }
   try {
     const A = chime.ctx || (chime.ctx = new (window.AudioContext || window.webkitAudioContext)());
     if (A.state === 'suspended') A.resume();
-    const t0 = A.currentTime + 0.02, out = A.createGain(); out.gain.value = 1; out.connect(A.destination);
+    const t0 = A.currentTime + delay, out = A.createGain(); out.gain.value = 1; out.connect(A.destination);
     for (const [f, at, len, vol] of N) {
       const t = t0 + at;
       // 木琴感：基音 + 一个很快消失的高泛音
@@ -3224,6 +3246,11 @@ const Voice = {
       const M = { 7: '没听清，再说一次', 6: '没听到声音', 2: '网络有问题', 1: '网络有问题', 3: '麦克风有问题', 9: '需要允许麦克风', perm: '需要允许麦克风才能用语音', unavailable: '这台平板没有语音识别（请装 Google App 或 Speech Services）', start: '语音识别打不开' };
       this.box(M[e.error] || '语音识别出错了', '', false, 2600); return;
     }
+    if (e.rms != null) {                                         // 说话音量 → 波形跳动
+      const v = Math.max(0, Math.min(1, (e.rms + 2) / 12)), bars = $('vbWave').children;
+      for (let i = 0; i < bars.length; i++) bars[i].style.transform = 'scaleY(' + Math.max(0.15, v * (0.55 + 0.45 * Math.sin(Date.now() / 90 + i * 1.3) ** 2)).toFixed(2) + ')';
+      return;
+    }
     if (e.state === 'ready') return;
     if (e.state === 'end') { $('voiceBox').classList.remove('listen'); return; }
     const txt = e.texts && e.texts[0] || '';
@@ -3232,40 +3259,161 @@ const Voice = {
     if (!txt) { this.box('没听清，再说一次', '', false, 2600); return; }
     this.run(txt, e.texts || [txt]);
   },
-  run(raw) {
-    const t = raw.replace(/[，。！？,.!?\s]/g, '');
-    const done = (msg) => this.box('「' + raw + '」', msg, false, 2600);
+  /* 把听到的话变成动作。先比对指令表（同一个功能好几种说法），没有就去画面上找写着这几个字的按钮点下去 */
+  run(raw, alts) {
+    const cands = [raw].concat((alts || []).filter(x => x && x !== raw)).slice(0, 3);
+    for (const c of cands) if (this.tryCmd(c)) return;
+    for (const c of cands) if (this.tryTap(c)) return;
+    this.box('没听懂', '「' + raw + '」· 说「帮助」看能说什么', false, 3500);
+  },
+  norm(x) { return String(x || '').toLowerCase().replace(/[，。！？、,.!?\s'"“”]/g, ''); },
+  rest(raw, re) { return String(raw || '').replace(/[，。！？、!?]/g, ' ').replace(re, '').replace(/\s+/g, ' ').trim(); },   // 保留原来的大小写和空格（英文歌名、地名搜得准）
+  done(raw, msg, ms) { this.box('「' + raw + '」', msg, false, ms || 2600); },
+  confirm(raw, name, fn) { this.box('确定要' + name + '吗？', '「' + raw + '」', false, 8000, [{ t: '取消', run: () => this.hide() }, { t: name, pri: true, run: () => { fn(); this.box(name, '已执行', false, 1600); } }]); },
+  tap(sel) { const el = typeof sel === 'string' ? document.querySelector(sel) : sel; if (el) { el.click(); return true; } return false; },
+  speak(t) { sayNow(t); },
+  CATS: { 加油站: 'fuel', 油站: 'fuel', 汽油: 'fuel', 停车场: 'parking', 停车: 'parking', 泊车: 'parking', 餐厅: 'food', 饭店: 'food', 吃饭: 'food', 吃的: 'food', 美食: 'food', 咖啡: 'cafe', 咖啡店: 'cafe', 酒店: 'hotel', 旅馆: 'hotel', 超市: 'shop', 便利店: 'shop', 提款机: 'atm', atm: 'atm', 银行: 'atm' },
+  tryCmd(raw) {
+    const t = this.norm(raw), N = Nav, D = (msg, ms) => this.done(raw, msg, ms);
     let m;
-    if (/^(取消|结束|停止|退出)导航/.test(t) || t === '取消导航') { if (Nav.state !== 'idle') { Nav.end(); done('已结束导航'); } else done('现在没有在导航'); return; }
-    if (/回家|回住宅|去住宅|导航回家|返回住宅/.test(t)) { this.goPlace('home'); done('导航回家'); return; }
-    if (/去公司|回公司|上班|导航去公司/.test(t)) { this.goPlace('work'); done('导航去公司'); return; }
-    if ((m = t.match(/附近(的)?(加油站|油站|停车场|停车|餐厅|饭店|吃饭|吃的|咖啡|酒店|旅馆|超市|便利店|提款机|ATM|atm|银行)/))) {
-      const k = { 加油站: 'fuel', 油站: 'fuel', 停车场: 'parking', 停车: 'parking', 餐厅: 'food', 饭店: 'food', 吃饭: 'food', 吃的: 'food', 咖啡: 'cafe', 酒店: 'hotel', 旅馆: 'hotel', 超市: 'shop', 便利店: 'shop', 提款机: 'atm', ATM: 'atm', atm: 'atm', 银行: 'atm' }[m[2]];
-      if (Nav.state === 'active') { NavSheet.stop(k); done('沿路线找' + m[2]); }
-      else { Pages.go('map'); setTimeout(() => { if (Nearby.cat !== k) Nearby.open(k); }, 300); done('找附近的' + m[2]); }
-      return;
+    const catRe = '(加油站|油站|汽油|停车场|停车|泊车|餐厅|饭店|吃饭|吃的|美食|咖啡店|咖啡|酒店|旅馆|超市|便利店|提款机|atm|银行)';
+    const R = [
+      // ---- 帮助 / 关闭 ----
+      [/^(帮助|你会做什么|你能做什么|能说什么|可以说什么|怎么用)/, () => { this.help(); this.hide(); }],
+      [/^(取消|算了|没事|关闭)$/, () => { this.hide(); NavSheet.close(); NavMenu.close(); }],
+      // ---- 导航 ----
+      [/^(取消|结束|停止|退出|关闭)导航/, () => { if (N.state !== 'idle') { N.end(); D('已结束导航'); } else D('现在没有在导航'); }],
+      [/(还有)?多久(到|才到|可以到)|几点到|什么时候到|还要多久/, () => { if (N.state !== 'active') { D('现在没有在导航'); return; } const s = $('etaS').textContent, e = $('etaT').textContent; this.speak('预计' + e + '到达，还有' + s.replace('·', '，')); D('预计 ' + e + ' 到 · ' + s, 4000); }],
+      [/还有多远|还剩多远|多少公里/, () => { if (N.state !== 'active') { D('现在没有在导航'); return; } const s = $('etaS').textContent; this.speak('还有' + s.split('·')[0]); D('还有 ' + s, 4000); }],
+      [/(下一个|下个)?(路口|转弯)(在哪|怎么走)|怎么走/, () => { if (N.state !== 'active') { D('现在没有在导航'); return; } const t2 = $('turnD').textContent + ' ' + $('turnR').textContent; this.speak(t2); D(t2, 4000); }],
+      [/全程(路线)?|看(一下)?全部路线|路线总览/, () => { const it = NavMenu.items.map(f => { try { return f(); } catch (e) { return null; } }).find(x => x && x.label === '全程路线'); if (it) { it.run(); D('全程路线'); } else D('现在没有在导航'); }],
+      [/转弯列表|所有转弯|路线步骤/, () => { if (N.pts) { NavSheet.steps(); this.hide(); } else D('现在没有在导航'); }],
+      [/避开收费|不走收费|不要收费/, () => { if (!CFG.avoidToll) { CFG.avoidToll = true; saveCfg(); if (N.state === 'preview') N.plan(false); else if (N.state === 'active') N.reroute(true); } D('避开收费站'); }],
+      [/(可以|允许)?走收费|不用避开收费/, () => { if (CFG.avoidToll) { CFG.avoidToll = false; saveCfg(); if (N.state === 'preview') N.plan(false); else if (N.state === 'active') N.reroute(true); } D('不避开收费站'); }],
+      [/开始导航|出发|走吧/, () => { if (N.state === 'preview') { N.start(); D('开始导航'); } else D(N.state === 'active' ? '已经在导航了' : '先说要去哪里'); }],
+      [/回家|回住宅|去住宅|返回住宅/, () => { this.goPlace('home'); D('导航回家'); }],
+      [/去公司|回公司|上班|去办公室/, () => { this.goPlace('work'); D('导航去公司'); }],
+      [new RegExp('(途中|路上|顺路|沿路)(加|找|去)?(个|一个|一下)?' + catRe), () => { const k = this.CATS[t.match(new RegExp(catRe))[1]]; if (N.state === 'active') { NavSheet.stop(k); this.hide(); } else this.near(k, raw); }],
+      [new RegExp('(附近|最近|周围|找)(的)?' + catRe), () => { const k = this.CATS[t.match(new RegExp(catRe))[1]]; if (N.state === 'active') { NavSheet.stop(k); this.hide(); } else this.near(k, raw); }],
+      [/目的地(附近)?(的)?停车/, () => { if (N.dest) { Park.near(N.dest.ll, false); this.hide(); } else D('现在没有目的地'); }],
+      [/取消途经|不去(那个|这)?(油站|途经)/, () => { if (N.via) { N.via = null; MapView.setPois(null); N.reroute(true); D('已取消途经点'); } else D('没有途经点'); }],
+      // ---- 音乐 ----
+      [/^(下一首|下一曲|切歌|换一首|换首歌|跳过)/, () => { mediaCmd('next'); D('下一首'); }],
+      [/^(上一首|上一曲|前一首)/, () => { mediaCmd('prev'); D('上一首'); }],
+      [/暂停|别放了|停止播放|不要放|关掉音乐|停一下/, () => { if (MEDIA.playing) mediaCmd('pause'); D('已暂停'); }],
+      [/^(播放|继续播放|继续|放歌|放音乐|放首歌|开音乐)$/, () => { if (!MEDIA.playing) mediaCmd('toggle'); D('播放音乐'); }],
+      [/^(播放|我想听|我要听|放一首|放首|来一首|来首)(.+)$|^(放|听)(?!大|小|一下)(.{2,})$/, () => { const q = this.rest(raw, /^\s*(请)?(帮我)?(播放|我想听|我要听|放一首|放首|来一首|来首|放|听)\s*/).replace(/\s*(的歌|歌曲)$/, ''); this.song(q, raw); }],
+      [/现在(放|播)的是什么|这(首)?(是)?什么歌|歌名/, () => { const x = MEDIA.has ? MEDIA.title + (MEDIA.artist ? '，' + MEDIA.artist : '') : '现在没有在放歌'; this.speak(x); D(x, 4000); }],
+      // ---- 音量 ----
+      [/静音|闭嘴|安静/, () => { setVol(0); D('已静音'); }],
+      [/(音量|声音)(调到|调成|设为|开到)(\d{1,3})/, () => { const n = +t.match(/(\d{1,3})/)[1]; setVol(n); D('音量 ' + volume); }],
+      [/(音量|声音)(大|调大|调高|高|加大|加)|大声|听不到/, () => { setVol(volume + 15); D('音量 ' + volume); }],
+      [/(音量|声音)(小|调小|调低|低|减小|减)|小声|太吵/, () => { setVol(volume - 15); D('音量 ' + volume); }],
+      // ---- 地图 ----
+      [/(打开|显示|看)(一下)?(雨云|雷达|下雨)|哪里下雨|会不会下雨/, () => { Radar.toggle(true); D('打开雨云'); }],
+      [/(关闭|关掉|隐藏)(雨云|雷达)/, () => { Radar.toggle(false); D('关闭雨云'); }],
+      [/(打开|显示|看)(一下)?路况|哪里塞车|塞不塞车/, () => { if (!CFG.traffic) this.tap('#trafBtn'); D('打开路况'); }],
+      [/(关闭|关掉|隐藏)路况/, () => { if (CFG.traffic) this.tap('#trafBtn'); D('关闭路况'); }],
+      [/全屏地图|地图全屏/, () => { Pages.go('map'); D('全屏地图'); }],
+      [/(打开|展开|显示)地图/, () => { if (Pages.cur !== 'home') Pages.go('home'); Split.set(Split.MAX); D('打开地图'); }],
+      [/(收起|关闭|关掉|隐藏)地图/, () => { if (Pages.cur !== 'home') Pages.go('home'); Split.set(0); D('收起地图'); }],
+      [/(地图)?放大|拉近/, () => { MapView.zoom(1); D('放大'); }],
+      [/(地图)?缩小|拉远/, () => { MapView.zoom(-1); D('缩小'); }],
+      [/(回到|显示)?我的位置|我在哪|定位/, () => { this.tap('#locBtn'); D('回到我的位置'); }],
+      [/车头朝上/, () => { CFG.headingUp = true; saveCfg(); MapView.setHeadingUp(true); D('车头朝上'); }],
+      [/北(向|方)?朝上|北朝上/, () => { CFG.headingUp = false; saveCfg(); MapView.setHeadingUp(false); D('北向朝上'); }],
+      [/3d|立体|倾斜/, () => { this.tap('#tiltBtn'); D('切换 3D'); }],
+      [/(这里|这边|前面)(有)?(测速|照相|相机|aes|awas)|标记测速/, () => { MyCams.mark(); this.hide(); }],
+      // ---- 画面 ----
+      [/白天模式|日间模式|亮色模式/, () => { CFG.theme = 'light'; saveCfg(); Theme.apply(); D('白天模式'); }],
+      [/夜间模式|晚上模式|黑夜模式|暗色模式|深色模式/, () => { CFG.theme = 'dark'; saveCfg(); Theme.apply(); D('夜间模式'); }],
+      [/自动(日夜|切换)|跟随时间/, () => { CFG.theme = 'time'; saveCfg(); Theme.apply(); D('按时间自动切换日夜'); }],
+      [/(屏幕)?(亮一点|调亮|太暗|亮点)/, () => { CFG.brightMode = 'auto'; CFG.brightBias = Math.min(30, (+CFG.brightBias || 0) + 10); saveCfg(); Dim.apply(true); D('亮一点'); }],
+      [/(屏幕)?(暗一点|调暗|太亮|暗点)/, () => { CFG.brightMode = 'auto'; CFG.brightBias = Math.max(-30, (+CFG.brightBias || 0) - 10); saveCfg(); Dim.apply(true); D('暗一点'); }],
+      [/(回)?主页|回首页|回到车/, () => { Pages.go('home'); D('主页'); }],
+      [/(打开)?设置/, () => { Pages.go('hub', 'set'); D('设置'); }],
+      [/(看)?(行程|里程|开了多远)/, () => { Pages.go('hub', 'trip'); D('行程'); }],
+      [/看守|哨兵/, () => { Pages.go('hub', 'sentry'); D('看守'); }],
+      [/(倒车)?摄像头|倒车影像/, () => { Pages.go('hub', 'cam'); D('摄像头'); }],
+      [/(车辆)?控制/, () => { Pages.go('hub', 'ctl'); D('车辆控制'); }],
+      [/检查更新|有没有新版本|更新/, () => { Update.check(true); this.hide(); }],
+      // ---- 车辆（要 ESP32）----
+      [/锁车|上锁|锁门/, () => this.confirm(raw, '锁车', () => sendCommand('lock'))],
+      [/开锁|解锁/, () => this.confirm(raw, '开锁', () => sendCommand('unlock'))],
+      [/(打开|开)(尾箱|后箱|行李箱)/, () => this.confirm(raw, '打开尾箱', () => sendCommand('trunk'))],
+      [/(车内灯|室内灯|开灯|关灯)/, () => { sendCommand('lights'); D('车内灯'); }],
+      [/风扇/, () => { sendCommand('fan'); D('风扇'); }],
+      [/找车|我的车在哪|闪灯|响喇叭/, () => { sendCommand('beep'); D('找车'); }],
+      // ---- 演示 ----
+      [/(模拟)?(快一点|加速|倍速)/, () => { if (GPS.driving()) { const k = GPS.driveMult(); D('模拟速度 ' + k + '×'); } else D('没有在演示开车'); }],
+      [/(模拟)?开错路/, () => { if (GPS.driving()) { GPS.wrongTurn(); this.hide(); } else D('没有在演示开车'); }],
+      // ---- 打开快捷应用里的 app ----
+      [/^(打开|开|启动|切到|切换到)(.+)$/, () => this.openApp(t.replace(/^(打开|开|启动|切到|切换到)/, ''), raw)],
+      // ---- 导航去某地（放最后：「去 / 到 X」）----
+      [/^(请)?(帮我)?(导航|带我|开车|我要|我想|载我)?(去|到|前往)(.+)$|^导航(.+)$/, () => { const q = this.rest(raw, /^\s*(请)?(帮我)?(导航|带我|开车|我要|我想|载我)?\s*(去|到|前往)?\s*/); if (q) this.go(q, raw); else D('要去哪里？'); }],
+      // ---- 只说分类名（「停车场」「油站」「ATM」）= 找附近的 ----
+      [new RegExp('^' + catRe + '$'), () => { const k = this.CATS[t]; if (N.state === 'active') { NavSheet.stop(k); this.hide(); } else this.near(k, raw); }]
+    ];
+    for (const [re, fn] of R) if (re.test(t)) { const r = fn(); return r !== false; }
+    return false;
+  },
+  near(k, raw) { Pages.go('map'); setTimeout(() => { if (Nearby.cat !== k) Nearby.open(k); }, 300); this.done(raw, '找附近的'); },
+  openApp(name, raw) {
+    const n = this.norm(name); if (!n) return false;
+    const alias = { 油管音乐: 'ytmusic', youtubemusic: 'ytmusic', ytmusic: 'ytmusic', 音乐: 'ytmusic', 油管: 'youtube', 谷歌地图: 'google', 地图app: 'google', 电话: '电话' };
+    const want = alias[n] || n;
+    const hit = CFG.apps.find(a => { const an = this.norm(a.name); return an === want || an.includes(want) || want.includes(an) || (want === 'ytmusic' && /music/.test(an)) || (want === 'google' && /google/.test(an)); });
+    if (!hit) return false;                                     // 不是 app 名字：交给后面去「点按钮」
+    openApp(hit); this.done(raw, '打开 ' + hit.name);
+    return true;
+  },
+  /* 语音点歌：交给 YT Music 搜索并播放 */
+  song(q, raw) {
+    q = q.trim(); if (!q) { mediaCmd('toggle'); this.done(raw, '播放音乐'); return; }
+    const b = BRIDGE();
+    if (!b || !b.playSong) { this.done(raw, '点歌要在平板 APK 里用'); return; }
+    let r = 'fail'; try { r = b.playSong(q); } catch (e) {}
+    if (r === 'fail') { this.box('点歌失败', '音乐 app 不支持「按名字播放」，试试打开 YT Music 自己搜「' + q + '」', false, 4500); return; }
+    this.done(raw, '让 YT Music 播放「' + q + '」', 3500);
+  },
+  /* 画面上找写着这几个字的按钮（说「停车场」「ATM」「开始导航」「结束」都行）；找到多个就让你选 */
+  tryTap(raw) {
+    let t = this.norm(raw).replace(/^(请)?(帮我)?(点|按|点击|按一下|点一下|打开|开)/, '').replace(/(按钮|一下)$/, '');
+    if (t.length < 2) return false;
+    const vis = el => { const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false; const st = getComputedStyle(el); return st.visibility !== 'hidden' && st.display !== 'none' && +st.opacity > 0.05; };
+    const label = el => this.norm(el.getAttribute('aria-label') || el.innerText || el.textContent || '');
+    const els = [...document.querySelectorAll('button,[data-cat],[data-app],[data-sub],[data-stab],[data-ro],.it,.di,[data-tog]')].filter(el => !el.closest('#voiceBox'));
+    const scored = [];
+    for (const el of els) {
+      let l = label(el); if (!l) { const row = el.closest('.sline'); if (row && el.dataset.tog) l = this.norm(row.querySelector('.lb') && row.querySelector('.lb').firstChild && row.querySelector('.lb').firstChild.textContent); }
+      if (!l || l.length < 2) continue;
+      let sc = 0;
+      if (l === t) sc = 3; else if (l.startsWith(t) || t.startsWith(l)) sc = 2; else if (l.includes(t) || (t.includes(l) && l.length >= 2)) sc = 1;
+      if (sc && vis(el)) scored.push({ el, sc, l });
     }
-    if (/^(下一首|下一曲|切歌|换一首)/.test(t)) { mediaCmd('next'); done('下一首'); return; }
-    if (/^(上一首|上一曲)/.test(t)) { mediaCmd('prev'); done('上一首'); return; }
-    if (/暂停|别放了|停止播放|不要放/.test(t)) { if (MEDIA.playing) mediaCmd('pause'); done('已暂停'); return; }
-    if (/^(播放|继续播放|放歌|放音乐|放首歌|继续)/.test(t)) { if (!MEDIA.playing) mediaCmd('toggle'); done('播放音乐'); return; }
-    if (/静音/.test(t)) { setVol(0); done('已静音'); return; }
-    if (/(音量|声音)(大|调大|调高|高|加大)|大声/.test(t)) { setVol(volume + 15); done('音量 ' + volume); return; }
-    if (/(音量|声音)(小|调小|调低|低|减小)|小声/.test(t)) { setVol(volume - 15); done('音量 ' + volume); return; }
-    if (/(打开|显示|看)(雨云|雷达|下雨)/.test(t)) { Radar.toggle(true); done('打开雨云'); return; }
-    if (/(关闭|关掉|隐藏)(雨云|雷达)/.test(t)) { Radar.toggle(false); done('关闭雨云'); return; }
-    if (/(打开|展开)地图/.test(t)) { if (Pages.cur !== 'home') Pages.go('home'); Split.set(Split.MAX); done('打开地图'); return; }
-    if (/(收起|关闭|关掉)地图/.test(t)) { if (Pages.cur !== 'home') Pages.go('home'); Split.set(0); done('收起地图'); return; }
-    const CMD = [[/锁车|上锁|锁门/, 'lock', '锁车'], [/开锁|解锁/, 'unlock', '开锁'], [/(打开|开)尾箱|后箱/, 'trunk', '打开尾箱']];
-    for (const [re, cmd, name] of CMD) if (re.test(t)) {
-      this.box('确定要' + name + '吗？', '「' + raw + '」', false, 8000, [{ t: '取消', run: () => this.hide() }, { t: name, pri: true, run: () => { sendCommand(cmd); this.box(name, '已发送', false, 1800); } }]);
-      return;
-    }
-    if ((m = t.match(/^(请)?(帮我)?(导航|带我|开车|我要|我想)?(去|到|前往)(.+)$/)) || (m = t.match(/^导航(.+)$/))) {
-      const q = (m[5] || m[1] || '').replace(/^(去|到)/, '');
-      if (q) { this.go(q, raw); return; }
-    }
-    this.box('没听懂', '「' + raw + '」· 试试说「导航去 …」「附近油站」「下一首」', false, 3500);
+    if (!scored.length) return false;
+    scored.sort((a, b) => b.sc - a.sc || a.l.length - b.l.length);
+    const top = scored.filter(x => x.sc === scored[0].sc);
+    const uniq = []; for (const x of top) if (!uniq.some(u => u.l === x.l)) uniq.push(x);
+    const press = x => { if (x.el.dataset.cmd && /lock|unlock|trunk/.test(x.el.dataset.cmd)) this.confirm(raw, x.l, () => x.el.click()); else { x.el.click(); this.done(raw, '点了「' + (x.el.innerText || x.el.getAttribute('aria-label') || '').trim().split('\n')[0] + '」'); } };
+    if (uniq.length === 1 || scored[0].sc === 3) { press(uniq[0]); return true; }
+    this.box('你要点哪一个？', '「' + raw + '」', false, 8000, uniq.slice(0, 3).map(x => ({ t: (x.el.innerText || x.el.getAttribute('aria-label') || x.l).trim().split('\n')[0].slice(0, 12), run: () => press(x) })).concat([{ t: '取消', run: () => this.hide() }]));
+    return true;
+  },
+  help() {
+    NavSheet.open('help', '语音指令：可以这样说');
+    const G = [
+      ['导航', '导航去 Pavilion · 回家 · 去公司 · 开始导航 · 取消导航 · 还有多久到 · 还有多远 · 下个路口怎么走 · 全程路线 · 转弯列表 · 避开收费'],
+      ['找地方', '附近油站 / 停车场 / 餐厅 / 咖啡 / ATM · 途中加个油站 · 目的地附近停车场 · 取消途经点'],
+      ['音乐', '播放周杰伦的稻香 · 我想听 Taylor Swift · 下一首 · 上一首 · 暂停 · 继续 · 这是什么歌'],
+      ['音量', '音量大一点 / 小一点 · 音量调到 50 · 静音'],
+      ['地图', '打开 / 收起地图 · 全屏地图 · 放大 · 缩小 · 我的位置 · 车头朝上 · 北向朝上 · 3D · 打开路况 · 打开雨云 · 这里有测速'],
+      ['画面', '白天模式 · 夜间模式 · 亮一点 · 暗一点 · 回主页 · 打开设置 · 看行程 · 检查更新'],
+      ['app', '打开 YT Music · 打开 Waze · 打开 Spotify（快捷应用里的都可以）'],
+      ['车辆（接 ESP32 后）', '锁车 · 开锁 · 开尾箱（会先确认）· 车内灯 · 风扇 · 找车'],
+      ['其他', '屏幕上看得到的按钮，直接说上面的字也会点，例如「停车场」「结束」「开始导航」']
+    ];
+    $('nsBody').innerHTML = G.map(g => '<div class="it" style="cursor:default"><div class="tx"><b>' + esc(g[0]) + '</b><span style="white-space:normal">' + esc(g[1]) + '</span></div></div>').join('');
   },
   goPlace(kind) {
     if (!CFG[kind]) { goPlace(kind); return; }
@@ -4229,7 +4377,7 @@ document.addEventListener('click', e => {
   else if (e.target.closest('[data-play]')) { const k = e.target.closest('[data-play]').dataset.play; if (k === 'voice') sayNow('前方 300 米左转，进入 Jalan Loke Yew'); else chime(k); }
   else if (e.target.id === 'dlockPass') { DriveLock.passUntil = Date.now() + 300000; DriveLock.check(0); toast('已解锁 5 分钟'); }
 });
-setTimeout(() => Dim.apply(), 1500);
+setTimeout(() => { Dim.apply(); const b = BRIDGE(); if (b && b.setDuckMusic) try { b.setDuckMusic(CFG.duckMusic !== false); } catch (e) {} }, 1500);
 setTimeout(() => { if (BRIDGE() && Date.now() - (store.get('updChecked', 0) || 0) > 6 * 3600e3) Update.check(false); }, 30000);
 setInterval(() => { if (BRIDGE()) Update.check(false); }, 6 * 3600e3);
 
@@ -4333,6 +4481,7 @@ const Settings = {
       + snd('doorBeep', '车门 / 尾箱没关好', '行驶中有门没关时（要接上 ESP32 才知道车门状态）', ['door'])
       + snd('turnChime', '快到路口', '离转弯约 120 米时轻轻一声', ['turn'])
       + snd('arriveChime', '到达目的地', '', ['arrive'])
+      + sw('duckMusic', '提示时调低音乐', '提示声和语音播报响的时候，音乐先渐渐变小，播完再渐渐恢复（不会暂停音乐）')
       + '<p class="note">提示声是照特斯拉的风格自己合成的（短、柔和的「叮」），不是特斯拉的原版音效文件。</p>'
       + '</div>'
       + '<div class="cardx card" data-tab="snd"><h3>语音</h3>'
@@ -4430,6 +4579,7 @@ const Settings = {
       const inp = document.querySelector('[data-in="tomtomKey"]'); if (inp && inp.value !== CFG.tomtomKey) inp.value = CFG.tomtomKey; if (CFG.tomtomKey && CFG.traffic == null) CFG.traffic = true; applyTraffic(); }
     else if (k === 'spdScale') applySpdScale();
     else if (k === 'dimLevel' || k === 'nightDim' || k === 'brightMode' || k === 'brightBias') Dim.apply(true);
+    else if (k === 'duckMusic') { const b = BRIDGE(); if (b && b.setDuckMusic) try { b.setDuckMusic(CFG.duckMusic !== false); } catch (e) {} }
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
     else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
