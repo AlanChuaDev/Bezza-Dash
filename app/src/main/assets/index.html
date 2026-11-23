@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#06080b">
 <title>Bezza Dash</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<script src="vendor/maplibre-gl.js"></script>
+<script src="map-gl.js"></script>
 <style>
 :root{
   --bg:#06080b; --txt:#eef1f5; --dim:#7b8592; --dim2:#47515c; --accent:#4aa3ff; --accent2:#9ad0ff;
@@ -207,6 +210,10 @@ body[data-page=map]:not([data-pick]) .mo-cats{display:flex}
 .poi-mk button{position:absolute;left:-1.9vh;top:-1.9vh;width:3.8vh;height:3.8vh;border-radius:50%;background:var(--accent);border:.3vh solid #fff;box-shadow:0 .3vh .9vh rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff}
 .poi-mk svg{width:2vh;height:2vh;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .results .it .dist{float:right;color:var(--dim);font-size:1.35vh;margin-left:1vh}
+
+body[data-engine=classic] #tiltBtn{display:none}
+#glmap .maplibregl-canvas{outline:none}
+.gl-poi,.gl-me,.gl-dest{width:0;height:0}
 
 /* 全屏地图控件 */
 .mo-search{left:1.6vh;top:1.6vh;width:min(52vh,52%);display:none;flex-direction:column;border-radius:1.8vh;overflow:hidden}
@@ -784,6 +791,7 @@ body[data-page=map] .navcard{display:none}
     <button class="glass" id="zOut"><svg class="ico" viewBox="0 0 24 24" data-ico="minus"></svg></button>
     <button class="glass" id="locBtn"><svg class="ico" viewBox="0 0 24 24" data-ico="target"></svg></button>
     <button class="glass" id="hdgBtn"><svg class="ico" viewBox="0 0 24 24" data-ico="compass"></svg></button>
+    <button class="glass" id="tiltBtn" style="font-size:1.6vh;font-weight:600;letter-spacing:.04em">3D</button>
   </div>
   <div class="mo turn glass" id="turn">
     <div class="ar"><svg viewBox="0 0 24 24" id="turnIc"></svg></div>
@@ -863,7 +871,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  mapProvider: 'osm', customTiles: '', headingUp: true, voice: false,
+  mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, headingUp: true, voice: false,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -1396,7 +1404,7 @@ function volInit() {
    · 标记（我的位置 / 目的地）、路线折线、行程轨迹
    对外：MapView.setCenter / follow / setMe / setRoute / setTrail / fitRoute ...
    ===================================================================== */
-const MapView = (function () {
+function makeClassicMap() {
   const root = $('tm');
   const TS = 256;
   const view = { lat: 3.139, lng: 101.6869, z: 15, rot: 0 };       // 默认吉隆坡，等到 GPS 定位后会跳过去
@@ -1614,10 +1622,45 @@ const MapView = (function () {
       st.follow = false; setView(mlat, mlng, Math.min(z, 17), 0); updateButtons();
     }
   };
+  /* 新引擎才有的功能：旧地图里做最简单的处理 */
+  Object.assign(api, {
+    engine: 'classic', attr: '© OpenStreetMap 贡献者',
+    theme() { schedule(); },
+    setTilt() {}, setNavTilt() {}, setTraffic() {},
+    setRoutes(list, sel) { st.route = list && list.length ? list[sel || 0] : null; schedule(); }
+  });
   return api;
-})();
+}
+
+
+/* 选地图引擎：默认 3D 矢量地图；不支持 WebGL / 设置里选了旧地图 / 加载失败 → 旧地图 */
+function mapButtons(st) {
+  $('locBtn').classList.toggle('act', !!st.follow);
+  $('hdgBtn').classList.toggle('act', !!st.headingUp);
+  $('tiltBtn').classList.toggle('act', !!st.tilt);
+}
+let MapView = null;
+function useClassicMap(reason) {
+  const old = MapView;
+  const gl = document.getElementById('glmap'); if (gl) gl.remove();
+  $('tm').style.display = '';
+  MapView = makeClassicMap();
+  document.body.dataset.engine = 'classic'; $('attr').textContent = MapView.attr;
+  if (old && old.state) { if (old.state.me) MapView.setMe(old.state.me, old.state.meHdg); if (old.state.dest) MapView.setDest(old.state.dest); }
+  MapView.setHeadingUp(CFG.headingUp !== false);
+  if (reason) toast('3D 地图加载失败，已改用旧地图（' + reason + '）', 3200);
+}
+if (CFG.mapEngine !== 'classic' && window.makeGLMap) {
+  try {
+    MapView = window.makeGLMap({ mapEl: $('mapEl'), clamp, isDark: () => document.documentElement.dataset.theme !== 'light', onButtons: mapButtons,
+      onFail: e => { if (MapView && MapView.engine === 'gl') useClassicMap(navigator.onLine === false ? '没有网络' : '地图服务器连不上'); } });
+  } catch (e) { MapView = null; }
+}
+if (MapView) { document.body.dataset.engine = 'gl'; $('tm').style.display = 'none'; $('attr').textContent = MapView.attr; MapView.setTilt(!!CFG.map3D); }   // 旧地图的空容器会盖住 3D 地图，藏起来
+else useClassicMap();
 
 /* 地图按钮 */
+$('tiltBtn').addEventListener('click', () => { CFG.map3D = !MapView.state.tilt; saveCfg(); MapView.setTilt(CFG.map3D); toast(CFG.map3D ? '3D 视角' : '2D 视角'); });
 $('zIn').addEventListener('click', () => MapView.zoom(1));
 $('zOut').addEventListener('click', () => MapView.zoom(-1));
 $('locBtn').addEventListener('click', () => { if (!MapView.state.me) { toast('还没有定位'); return; } MapView.follow(true); });
@@ -1836,12 +1879,12 @@ const Nav = {
   start() {
     if (!this.route) return;
     if (typeof Nearby !== 'undefined' && Nearby.cat) Nearby.clear();
-    this.setState('active'); MapView.follow(true); MapView.setHeadingUp(CFG.headingUp);
+    this.setState('active'); MapView.setNavTilt(CFG.navTilt !== false); MapView.follow(true); MapView.setHeadingUp(CFG.headingUp);
     if (document.body.dataset.page === 'map') Pages.go('home');                                 // 开始导航回主页，和 Tesla 一样
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
   end(quiet) {
-    this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = [];
+    this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = []; MapView.setNavTilt(false);
     MapView.setDest(null); MapView.setRoute(null);
     if (!quiet) toast('已结束导航');
   },
@@ -2578,7 +2621,7 @@ const Theme = {
   apply() {
     const night = CFG.theme === 'time' ? this.isNight() : CFG.theme === 'system' ? this.systemDark() : CFG.theme === 'dark';
     const t = night ? 'dark' : 'light';
-    if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; MapView.resize(); }   // 同一个瓦片源只换滤镜，不用重新下载
+    if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; MapView.theme(); }   // 同一个瓦片源只换滤镜，不用重新下载
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = night ? '#06080b' : '#dfe4ea';
   }
 };
@@ -2641,7 +2684,9 @@ const Settings = {
       + sw('keepAwake', '屏幕常亮')
       + '</div>'
       + '<div class="cardx card"><h3>地图与导航</h3>'
-      + sl('mapProvider', '地图样式', [['osm', 'OpenStreetMap（夜间自动变深色）'], ['custom', '自定义瓦片地址']])
+      + '<div class="sline"><div class="lb">地图引擎<small>3D 矢量地图更清楚、能倾斜；有问题可以换回旧地图（切换后会重新载入）</small></div><div class="seg" data-seg="mapEngine"><button data-v="gl">3D 矢量地图</button><button data-v="classic">旧地图</button></div></div>'
+      + sw('navTilt', '导航时 3D 视角', '开始导航后地图自动倾斜，车在下方，前方看得更远（只对 3D 地图有效）')
+      + sl('mapProvider', '旧地图样式', [['osm', 'OpenStreetMap（夜间自动变深色）'], ['custom', '自定义瓦片地址']])
       + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
       + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
       + sw('voice', '语音播报', '需要 APK 桥接的 speak()；浏览器里会用系统语音')
@@ -2683,13 +2728,13 @@ const Settings = {
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
       + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
-      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim / Photon（komoot）；路线 OSRM；附近地点 Overpass（OpenStreetMap）；天气 Open-Meteo.com（CC BY 4.0）；手机转发 ntfy.sh。</p>'
+      + '<p class="note">地图数据 © OpenStreetMap 贡献者（ODbL）；3D 地图 OpenFreeMap、MapLibre GL（BSD）；搜索 Nominatim / Photon（komoot）；路线 OSRM；附近地点 Overpass（OpenStreetMap）；天气 Open-Meteo.com（CC BY 4.0）；手机转发 ntfy.sh。</p>'
       + '</div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
 
     el.addEventListener('click', e => {
-      const sg = e.target.closest('.seg [data-v]'); if (sg) { const k = sg.parentNode.dataset.seg; CFG[k] = sg.dataset.v; saveCfg(); this.apply(k); this.refresh(); return; }
+      const sg = e.target.closest('.seg [data-v]'); if (sg) { const k = sg.parentNode.dataset.seg; if (CFG[k] === sg.dataset.v) return; CFG[k] = sg.dataset.v; saveCfg(); this.apply(k); this.refresh(); return; }
       const t = e.target.closest('[data-tog]'); if (t) { const k = t.dataset.tog; CFG[k] = !CFG[k]; saveCfg(); this.apply(k); this.refresh(); return; }
       const p = e.target.closest('[data-preset]'); if (p) { CFG.apps.push(Object.assign({}, APP_PRESETS[+p.dataset.preset])); saveCfg(); renderApps(); this.refresh(); return; }
       const d = e.target.closest('[data-appdel]'); if (d) { CFG.apps.splice(+d.dataset.appdel, 1); saveCfg(); renderApps(); this.refresh(); return; }
@@ -2719,6 +2764,7 @@ const Settings = {
     if (k === 'demo') { applyMode(); }
     else if (k === 'wsUrl' || k === 'token') { if (!CFG.demo) applyMode(); }
     else if (['theme', 'dayStart', 'nightStart'].includes(k)) Theme.apply();
+    else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
@@ -2730,7 +2776,7 @@ const Settings = {
   refresh() {
     const el = $('sub-set'); if (!el.firstChild) return;
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
-    el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', CFG[g.dataset.seg] === b.dataset.v)));
+    el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', (CFG[g.dataset.seg] || '') === b.dataset.v)));
     el.querySelectorAll('.themetime').forEach(r => r.style.display = CFG.theme === 'time' ? '' : 'none');
     el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
     $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button class="embtn' + (a.embed ? ' on' : '') + '" data-appemb="' + i + '">嵌入</button><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
