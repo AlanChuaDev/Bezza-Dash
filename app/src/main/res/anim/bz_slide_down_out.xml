@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- YT Music 收起：往下滑出 -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/accelerate_cubic"
+    android:duration="260">
+    <translate android:fromYDelta="0" android:toYDelta="100%p" />
+    <alpha android:fromAlpha="1.0" android:toAlpha="0.6" />
+</set>
