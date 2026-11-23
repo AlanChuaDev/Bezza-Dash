@@ -37,6 +37,19 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashSet;
+import java.util.Set;
+
+import android.os.Build;
+import androidx.core.util.Consumer;
+import androidx.window.embedding.RuleController;
+import androidx.window.embedding.SplitAttributes;
+import androidx.window.embedding.SplitController;
+import androidx.window.embedding.SplitInfo;
+import androidx.window.embedding.SplitPairFilter;
+import androidx.window.embedding.SplitPairRule;
+import androidx.window.embedding.SplitRule;
+import androidx.window.java.embedding.SplitControllerCallbackAdapter;
 
 public class MainActivity extends Activity {
 
@@ -53,6 +66,13 @@ public class MainActivity extends Activity {
     private MediaSessionManager sessionManager;
     private MediaController controller;
     private boolean watchingMedia = false;
+
+    // 嵌入其他应用（Activity Embedding）
+    private final Set<String> embedRules = new HashSet<>();
+    private float embedLeftShare = 0.5f;                 // 左侧嵌入应用占屏幕宽度的比例
+    private SplitControllerCallbackAdapter splitAdapter;
+    private Consumer<List<SplitInfo>> splitListener;
+    private boolean embedActive = false;
 
     private final MediaController.Callback controllerCallback = new MediaController.Callback() {
         @Override public void onMetadataChanged(MediaMetadata metadata) { pushMedia(); }
@@ -100,7 +120,7 @@ public class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(true);
 
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String url) { pushMedia(); }
+            @Override public void onPageFinished(WebView view, String url) { pushMedia(); pushEmbedState(); }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -202,6 +222,110 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---------------- 嵌入其他应用（Android 12L+ Activity Embedding） ----------------
+    // 做法：为每个要嵌入的包名加一条 SplitPairRule（本应用在右、对方在左），
+    // 再用「不带 NEW_TASK」的方式启动对方，让它进到本应用的任务里，系统就会左右分屏显示。
+    // 对方应用必须允许被嵌入（android:allowUntrustedActivityEmbedding="true"），改过的 APK 已经处理。
+    private boolean embeddingAvailable() {
+        if (Build.VERSION.SDK_INT < 32) return false;
+        try {
+            return SplitController.getInstance(this).getSplitSupportStatus()
+                    == SplitController.SplitSupportStatus.SPLIT_AVAILABLE;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void ensureEmbedRule(String pkg) {
+        if (embedRules.contains(pkg)) return;
+        SplitPairFilter filter = new SplitPairFilter(
+                new ComponentName(this, MainActivity.class),
+                new ComponentName(pkg, "*"),              // 对方应用里的任何界面
+                null);
+        Set<SplitPairFilter> filters = new HashSet<>();
+        filters.add(filter);
+        SplitAttributes attrs = new SplitAttributes.Builder()
+                .setSplitType(SplitAttributes.SplitType.ratio(1f - embedLeftShare))   // ratio = 本应用（主界面）占的比例
+                .setLayoutDirection(SplitAttributes.LayoutDirection.RIGHT_TO_LEFT)   // 主界面在右，嵌入的应用在左
+                .build();
+        SplitPairRule rule = new SplitPairRule.Builder(filters)
+                .setDefaultSplitAttributes(attrs)
+                .setMinWidthDp(600)
+                .setMinSmallestWidthDp(600)
+                .setFinishPrimaryWithSecondary(SplitRule.FinishBehavior.NEVER)
+                .setFinishSecondaryWithPrimary(SplitRule.FinishBehavior.ALWAYS)
+                .setClearTop(true)                        // 换一个嵌入应用时，替换掉左边原来那个
+                .build();
+        RuleController.getInstance(this).addRule(rule);
+        embedRules.add(pkg);
+    }
+
+    /** 嵌入启动；做不到（系统不支持、没装、规则出错）就返回 false，由调用方退回普通启动。 */
+    private boolean launchEmbedded(String pkg) {
+        if (!embeddingAvailable()) return false;
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) return false;
+            ensureEmbedRule(pkg);
+            i.setFlags(0);                                // 关键：不要 FLAG_ACTIVITY_NEW_TASK
+            startActivity(i);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void launchNormal(String pkg) {
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception ignored) { }
+    }
+
+    /** 收起左边的嵌入应用：重新把本界面拉到最前（singleTask + CLEAR_TOP 会关掉叠在上面的嵌入界面）。 */
+    private void closeEmbedded() {
+        try {
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+        } catch (Exception ignored) { }
+    }
+
+    private void setEmbedLeftShare(float share) {
+        float v = Math.max(0.3f, Math.min(0.7f, share));
+        if (Math.abs(v - embedLeftShare) < 0.001f) return;
+        embedLeftShare = v;
+        try { RuleController.getInstance(this).clearRules(); } catch (Throwable ignored) { }
+        embedRules.clear();                               // 下次启动时按新比例重新加规则
+    }
+
+    private void startSplitWatch() {
+        if (Build.VERSION.SDK_INT < 32 || splitListener != null) return;
+        try {
+            splitAdapter = new SplitControllerCallbackAdapter(SplitController.getInstance(this));
+            splitListener = list -> {
+                embedActive = list != null && !list.isEmpty();
+                pushEmbedState();
+            };
+            splitAdapter.addSplitListener(this, getMainExecutor(), splitListener);
+        } catch (Throwable t) {
+            splitListener = null;
+        }
+    }
+
+    private void stopSplitWatch() {
+        try { if (splitAdapter != null && splitListener != null) splitAdapter.removeSplitListener(splitListener); } catch (Throwable ignored) { }
+        splitListener = null;
+    }
+
+    private void pushEmbedState() {
+        if (web == null) return;
+        final String js = "window.onEmbedState&&window.onEmbedState(" + embedActive + ")";
+        runOnUiThread(() -> web.evaluateJavascript(js, null));
+    }
+
     // ---------------- 全屏沉浸 ----------------
     private void hideSystemUi() {
         getWindow().getDecorView().setSystemUiVisibility(
@@ -226,6 +350,18 @@ public class MainActivity extends Activity {
         web.onResume();
         startMediaWatch();
         pushMedia();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        startSplitWatch();
+    }
+
+    @Override
+    protected void onStop() {
+        stopSplitWatch();
+        super.onStop();
     }
 
     @Override
@@ -297,21 +433,35 @@ public class MainActivity extends Activity {
 
 
         @JavascriptInterface
-        public String version() { return "4.0"; }
+        public String version() { return "4.2"; }
 
         @JavascriptInterface
         public void openApp(final String pkg) {
-            runOnUiThread(() -> {
-                try {
-                    Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-                    if (i == null) {
-                        i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
-                    }
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                } catch (Exception ignored) { }
-            });
+            runOnUiThread(() -> launchNormal(pkg));
         }
+
+        /** 嵌在左边打开；不支持时自动退回普通打开。返回 true 表示走了嵌入方式。 */
+        @JavascriptInterface
+        public boolean openAppEmbedded(final String pkg) {
+            if (!embeddingAvailable() || getPackageManager().getLaunchIntentForPackage(pkg) == null) {
+                runOnUiThread(() -> launchNormal(pkg));
+                return false;
+            }
+            runOnUiThread(() -> { if (!launchEmbedded(pkg)) launchNormal(pkg); });
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean embedSupported() { return embeddingAvailable(); }
+
+        @JavascriptInterface
+        public boolean embedActive() { return embedActive; }
+
+        @JavascriptInterface
+        public void closeEmbedded() { runOnUiThread(MainActivity.this::closeEmbedded); }
+
+        @JavascriptInterface
+        public void setEmbedLeftShare(final float share) { runOnUiThread(() -> MainActivity.this.setEmbedLeftShare(share)); }
 
         @JavascriptInterface
         public boolean navigateExternal(String app, double lat, double lng) {

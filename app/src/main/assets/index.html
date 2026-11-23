@@ -64,6 +64,9 @@ body.ready .rise{opacity:1;transform:none}
 .pill.bad .dot{background:var(--bad)}
 .pill svg{width:1.9vh;height:1.9vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
+#embedClose{display:none}
+body.embedded #embedClose{display:flex}
+
 /* ---------- 页面容器 ---------- */
 .stage{position:relative;min-height:0}
 .page{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1);transform:translateY(1.5vh);visibility:hidden}
@@ -369,6 +372,8 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .sline .grow{flex:1}
 .approw{display:grid;grid-template-columns:1fr 1.7fr auto;gap:1vh;margin-bottom:1vh;align-items:center}
 .approw input{background:var(--card2);border:1px solid var(--edge);border-radius:1.1vh;color:var(--txt);padding:1vh 1.2vh;font-size:1.5vh;min-width:0;font-family:inherit;outline:0}
+.approw .embtn{width:auto;padding:0 1.2vh;font-size:1.4vh;color:var(--dim);border:1px solid var(--edge)}
+.approw .embtn.on{background:var(--accent);color:#fff;border-color:transparent}
 .approw button{width:4.4vh;height:4.4vh;border-radius:1.1vh;background:var(--card2);color:var(--bad);font-size:2.2vh;line-height:1}
 .chips{display:flex;gap:.8vh;flex-wrap:wrap;margin-top:.6vh}
 .chip{padding:.7vh 1.4vh;border-radius:99px;background:var(--card2);border:1px solid var(--edge);font-size:1.4vh}
@@ -461,6 +466,7 @@ body[data-page=map] .navcard{display:none}
     <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
     <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
     <div class="pills">
+      <div class="pill" id="embedClose"><svg viewBox="0 0 24 24" data-ico="chev-left"></svg><span>收起左侧</span></div>
       <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
       <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
     </div>
@@ -721,17 +727,20 @@ const store = {
 
 /* ---------- 设置 ---------- */
 const DEFAULT_APPS = [
-  { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935' },
+  { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935', embed: true },
   { name: 'Waze', pkg: 'com.waze', color: '#2aa7d6' },
   { name: 'Spotify', pkg: 'com.spotify.music', color: '#1db954' },
   { name: 'Google 地图', pkg: 'com.google.android.apps.maps', color: '#4285f4' }
 ];
+/* 默认嵌入到左侧的包名（改过的 APK 如果换了包名，到 设置 → 快捷应用 里改包名、打开「嵌入」即可） */
+const EMBED_DEFAULT_PKGS = ['com.google.android.apps.youtube.music', 'app.comaps'];
 const APP_PRESETS = [
   { name: 'YouTube', pkg: 'com.google.android.youtube', color: '#e53935' },
   { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935' },
   { name: 'Spotify', pkg: 'com.spotify.music', color: '#1db954' },
   { name: 'Waze', pkg: 'com.waze', color: '#2aa7d6' },
   { name: 'Google 地图', pkg: 'com.google.android.apps.maps', color: '#4285f4' },
+  { name: 'CoMaps', pkg: 'app.comaps', color: '#2e7d32', embed: true },
   { name: '电话', pkg: 'com.google.android.dialer', color: '#34a853' }
 ];
 const DEFAULTS = {
@@ -739,18 +748,22 @@ const DEFAULTS = {
   theme: 'auto', autoBy: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   mapProvider: 'osm', customTiles: '', headingUp: true, voice: false,
   warnVolt: 11.8, warnTemp: 45,
-  camUrl: '', camAuto: true,
+  camUrl: '', camAuto: true, embedShare: 50,
   apps: DEFAULT_APPS, home: null, work: null
 };
 const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
 if (!Array.isArray(CFG.apps) || !CFG.apps.length) CFG.apps = DEFAULT_APPS.slice();
 const saveCfg = () => store.set('settings', CFG);
 /* 设置迁移：旧版本存过的值在这里改掉（只改 DEFAULTS 对已保存的设置不起作用） */
-const CFG_VER = 2;
+const CFG_VER = 3;
 if ((CFG.cfgVer || 0) < 2) {
   // v2：CARTO 瓦片现在要 API 密钥（满屏 "API KEY REQUIRED"），改成 OpenStreetMap；自定义地址里填的 CARTO 也一起清掉
   if (CFG.mapProvider === 'carto' || !CFG.mapProvider) CFG.mapProvider = 'osm';
   if (CFG.mapProvider === 'custom' && /cartocdn\.com/i.test(CFG.customTiles || '')) { CFG.mapProvider = 'osm'; CFG.customTiles = ''; }
+}
+if ((CFG.cfgVer || 0) < 3) {
+  // v3：YT Music / CoMaps 默认用嵌入方式打开
+  CFG.apps.forEach(a => { if (a.embed === undefined && EMBED_DEFAULT_PKGS.includes(a.pkg)) a.embed = true; });
 }
 if ((CFG.cfgVer || 0) !== CFG_VER) { CFG.cfgVer = CFG_VER; saveCfg(); }
 
@@ -1796,9 +1809,17 @@ function appIcon(a, cls) {
 }
 function openApp(a) {
   const b = BRIDGE();
-  if (b && b.openApp) { try { b.openApp(a.pkg); } catch (e) { toast('打不开 ' + a.name + '，检查包名'); } }
-  else toast('打开 ' + a.name + ' 需要 APK 桥接（包名 ' + a.pkg + '）', 2600);
+  if (!b || !b.openApp) { toast('打开 ' + a.name + ' 需要 APK 桥接（包名 ' + a.pkg + '）', 2600); return; }
+  try {
+    if (a.embed && b.openAppEmbedded) {
+      if (b.setEmbedLeftShare) b.setEmbedLeftShare((CFG.embedShare || 50) / 100);
+      if (!b.openAppEmbedded(a.pkg)) toast('这台设备不支持嵌入，已用普通方式打开 ' + a.name, 2400);
+    } else b.openApp(a.pkg);
+  } catch (e) { toast('打不开 ' + a.name + '，检查包名'); }
 }
+/* 嵌入状态（APK 回调）：左边有嵌入应用时，顶栏显示「收起」 */
+window.onEmbedState = on => { document.body.classList.toggle('embedded', !!on); setTimeout(() => { MapView.resize(); Car3D.resize(); }, 120); };
+$('embedClose').addEventListener('click', () => { const b = BRIDGE(); if (b && b.closeEmbedded) try { b.closeEmbedded(); } catch (e) {} });
 function renderApps() {
   $('dkApps').innerHTML = CFG.apps.slice(0, 4).map((a, i) => '<button class="di" data-app="' + i + '">' + appIcon(a) + '<small>' + esc(a.name.length > 7 ? a.name.slice(0, 7) + '…' : a.name) + '</small></button>').join('');
   const ed = AppEdit.on;
@@ -2026,10 +2047,14 @@ const Settings = {
       + tx('camUrl', 'MJPEG 视频流地址', '例如 ESP32-CAM：http://192.168.4.2:81/stream', 'http://…/stream')
       + sw('camAuto', '挂 R 挡自动打开', '需要 ESP32 发送挡位')
       + '</div>'
+      + '<div class="cardx card"><h3>嵌入应用（左右分屏）</h3>'
+      + '<div class="sline"><div class="lb">系统支持<small>Android 12L 以上、平板横屏才行。快捷应用里打开「嵌入」的应用，点开后会嵌在左边</small></div><span class="badge" id="embedSup"></span></div>'
+      + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
+      + '</div>'
       + '<div class="cardx card"><h3>快捷应用</h3><div id="appEdit"></div>'
       + '<div class="row"><button class="pbtn" id="appAdd">添加空白</button></div>'
       + '<div class="chips" id="appPresets"></div>'
-      + '<p class="note">包名要和手机上安装的版本一致。不确定时：在手机上长按应用图标 → 应用信息，或在 Play 商店网址里看 id= 后面那串。</p>'
+      + '<p class="note">「嵌入」打开的应用会出现在左边（需要该应用允许被嵌入，你改过的 YT Music / CoMaps 才行）。CoMaps 的包名 app.comaps 是按官方版填的，改过的 APK 如果不同请改掉。包名要和手机上安装的版本一致。不确定时：在手机上长按应用图标 → 应用信息，或在 Play 商店网址里看 id= 后面那串。</p>'
       + '</div>'
       + '<div class="cardx card"><h3>定位 (GPS)</h3>'
       + '<div class="row"><button class="pbtn pri" id="gpsCheck">检测定位</button></div><div id="gpsOut"></div>'
@@ -2048,12 +2073,13 @@ const Settings = {
       const t = e.target.closest('[data-tog]'); if (t) { const k = t.dataset.tog; CFG[k] = !CFG[k]; saveCfg(); this.apply(k); this.refresh(); return; }
       const p = e.target.closest('[data-preset]'); if (p) { CFG.apps.push(Object.assign({}, APP_PRESETS[+p.dataset.preset])); saveCfg(); renderApps(); this.refresh(); return; }
       const d = e.target.closest('[data-appdel]'); if (d) { CFG.apps.splice(+d.dataset.appdel, 1); saveCfg(); renderApps(); this.refresh(); return; }
+      const em = e.target.closest('[data-appemb]'); if (em) { const a = CFG.apps[+em.dataset.appemb]; a.embed = !a.embed; saveCfg(); this.refresh(); toast(a.name + (a.embed ? ' 将嵌在左侧打开' : ' 改为普通打开')); return; }
       const u = e.target.closest('[data-appup]'); if (u) { const i = +u.dataset.appup; if (i > 0) { const a = CFG.apps; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCfg(); renderApps(); this.refresh(); } return; }
     });
     el.addEventListener('change', e => {
       const i = e.target.closest('[data-in]'); if (i) {
         const k = i.dataset.in; let v = i.value;
-        if (i.type === 'number') { v = parseFloat(v); if (!isFinite(v)) return; }
+        if (i.type === 'number' || k === 'embedShare') { v = parseFloat(v); if (!isFinite(v)) return; }
         CFG[k] = v; saveCfg(); this.apply(k); return;
       }
       const a = e.target.closest('[data-appf]'); if (a) { const [idx, f] = a.dataset.appf.split('.'); CFG.apps[+idx][f] = a.value.trim(); saveCfg(); renderApps(); }
@@ -2080,10 +2106,11 @@ const Settings = {
     const el = $('sub-set'); if (!el.firstChild) return;
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
     el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
-    $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
+    $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button class="embtn' + (a.embed ? ' on' : '') + '" data-appemb="' + i + '">嵌入</button><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
     $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
     { const b = BRIDGE(); let ok = null; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {} $('aboutNotif').textContent = ok === null ? '仅 APK' : ok ? '已授权' : '未授权'; }
     $('camUrlShow').textContent = CFG.camUrl || '未设置';
+    { const b = BRIDGE(); let sup = null; try { if (b && b.embedSupported) sup = b.embedSupported(); } catch (e) {} $('embedSup').textContent = sup === null ? '仅 APK' : sup ? '支持' : '不支持（会用普通方式打开）'; }
   },
   checkGps() {
     const out = $('gpsOut'); out.textContent = '检测中…';
