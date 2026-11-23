@@ -1626,6 +1626,7 @@ GPS.onFix(f => Trip.update(f));
    ===================================================================== */
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
+const PHOTON = 'https://photon.komoot.io/api/';
 const Nav = {
   state: 'idle',                 // idle | preview | active
   dest: null, route: null, steps: [], cum: [], stepStart: [], progress: 0, off: 0, lastReroute: 0, spoken: {}, lastSearch: 0, pending: null,
@@ -1646,11 +1647,39 @@ const Nav = {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const arr = await r.json();
       if (!arr.length) { box.innerHTML = '<div class="msg">找不到「' + esc(q) + '」，试试换个写法或加上城市名</div>'; return; }
-      this.lastResults = arr.map(p => ({ name: (p.name || p.display_name.split(',')[0]), sub: p.display_name, ll: [+p.lat, +p.lon] }));
-      box.innerHTML = this.lastResults.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + esc(p.name) + '</b><span>' + esc(p.sub) + '</span></div>').join('');
+      this.showResults(arr.map(p => ({ name: (p.name || p.display_name.split(',')[0]), sub: p.display_name, ll: [+p.lat, +p.lon] })));
     } catch (e) {
       box.innerHTML = '<div class="msg">搜索失败：' + (navigator.onLine === false ? '没有网络，检查手机热点' : '网络或服务器不可用，稍后再试') + '</div>';
     }
+  },
+  showResults(list) {
+    this.lastResults = list;
+    $('results').classList.add('show');
+    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + esc(p.name) + '</b><span>' + esc(p.sub) + '</span></div>').join('');
+  },
+  /* 边打边搜：用 Photon（专门做输入联想的免费服务；Nominatim 条款不允许边打边搜，只在按「搜索」时用） */
+  _sugCtl: null,
+  async suggest(q) {
+    if (this._sugCtl) this._sugCtl.abort();
+    const ctl = new AbortController(); this._sugCtl = ctl;
+    let url = PHOTON + '?limit=7&q=' + encodeURIComponent(q);
+    const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] });
+    if (f) url += '&lat=' + f.lat.toFixed(4) + '&lon=' + f.lng.toFixed(4);            // 优先显示附近的
+    try {
+      const to = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
+      const j = await r.json();
+      if (ctl !== this._sugCtl || $('q').value.trim() !== q) return;                  // 已经打了新的字
+      const list = (j.features || []).map(ft => {
+        const p = ft.properties || {}, c = (ft.geometry || {}).coordinates || [];
+        const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || '';
+        const sub = [p.name && p.street ? [p.housenumber, p.street].filter(Boolean).join(' ') : '', p.district || p.locality, p.city, p.state, p.country]
+          .filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== name).join(', ');
+        return { name, sub, ll: [+c[1], +c[0]] };
+      }).filter(x => x.name && isFinite(x.ll[0]) && isFinite(x.ll[1]));
+      if (list.length) this.showResults(list);
+      else { $('results').classList.add('show'); $('results').innerHTML = '<div class="msg">没有联想结果，按「搜索」再找一次</div>'; }
+    } catch (e) { /* 联想失败不打扰，按「搜索」照样能用 */ }
   },
   pick(i) {
     const p = this.lastResults && this.lastResults[i]; if (!p) return;
@@ -1859,8 +1888,15 @@ GPS.onFix(() => { if (Share.pending && Nav.state === 'idle') { const s = Share.p
 /* ---- 事件 ---- */
 function doSearch() { const v = $('q').value; if (Share.looksShared(v)) Share.fromText(v); else Nav.search(v); }
 $('qGo').addEventListener('click', doSearch);
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
-$('qClr').addEventListener('click', () => { $('q').value = ''; $('results').classList.remove('show'); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(Nav._sugT); doSearch(); } });
+$('q').addEventListener('input', () => {
+  clearTimeout(Nav._sugT);
+  const v = $('q').value.trim();
+  if (!v) { $('results').classList.remove('show'); if (Nav._sugCtl) Nav._sugCtl.abort(); return; }
+  if (v.length < 2 || Share.looksShared(v)) return;
+  Nav._sugT = setTimeout(() => Nav.suggest(v), 300);                                  // 停手 0.3 秒再查，不是每个字都发请求
+});
+$('qClr').addEventListener('click', () => { $('q').value = ''; clearTimeout(Nav._sugT); $('results').classList.remove('show'); });
 $('results').addEventListener('click', e => { const it = e.target.closest('.it'); if (it) Nav.pick(+it.dataset.i); });
 $('rpGo').addEventListener('click', () => Nav.start());
 function externalNav(app) {
@@ -2271,7 +2307,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
       + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
-      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim；路线 OSRM；天气 Open-Meteo.com（CC BY 4.0）。</p>'
+      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim / Photon（komoot）；路线 OSRM；天气 Open-Meteo.com（CC BY 4.0）。</p>'
       + '</div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
