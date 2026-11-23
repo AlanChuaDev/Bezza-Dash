@@ -211,6 +211,8 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "Android");
 
         if (!hasLocationPermission()) requestLocationPermission();
+        // 以前（系统定位还没开时）网页被告知「拒绝」并记住了，之后开了权限也一直拒绝 → 有权限时先清掉旧记录
+        else { try { GeolocationPermissions.getInstance().clearAll(); } catch (Exception ignored) { } }
         web.loadUrl("file:///android_asset/index.html");
         handleShareIntent(getIntent());
     }
@@ -319,7 +321,9 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_LOCATION && geoCallback != null) {
-            geoCallback.invoke(geoOrigin, hasLocationPermission(), true);
+            boolean ok = hasLocationPermission();
+            geoCallback.invoke(geoOrigin, ok, ok);          // 只记住「允许」，不记住「拒绝」
+            if (ok) { try { GeolocationPermissions.getInstance().clearAll(); } catch (Exception ignored) { } }
             geoCallback = null;
         }
         if (pageReady && web != null) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
