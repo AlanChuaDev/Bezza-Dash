@@ -165,6 +165,18 @@ body[data-nav=on] .eta{display:flex}
 .eta button,.rp button{padding:1.2vh 2vh;border-radius:1.2vh;background:var(--card2);font-size:1.7vh;border:1px solid var(--edge)}
 .eta button.pri,.rp button.pri{background:var(--accent);color:#fff;border-color:transparent}
 
+/* 设置住宅 / 公司：地图中央的大头针 + 底部确认条 */
+.pickpin,.pickbar{display:none}
+body[data-pick] .pickpin{display:block;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.pickpin svg{position:absolute;left:-2.1vh;top:-5.6vh;width:4.2vh;height:5.6vh;filter:drop-shadow(0 .4vh .8vh rgba(0,0,0,.45))}
+.pickpin i{position:absolute;left:-.5vh;top:-.25vh;width:1vh;height:.5vh;border-radius:50%;background:rgba(0,0,0,.35)}
+body[data-pick] .pickbar{display:flex;left:1.6vh;right:auto;bottom:1.6vh;align-items:center;gap:1.4vh;padding:1.4vh 1.6vh 1.4vh 2.2vh;border-radius:1.8vh;max-width:calc(100% - 3.2vh)}
+.pickbar .tt{min-width:0;max-width:40vh}.pickbar b{display:block;font-size:2vh;font-weight:500}
+.pickbar span{display:block;font-size:1.45vh;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pickbar button{padding:1.2vh 2vh;border-radius:1.2vh;background:var(--card2);font-size:1.7vh;border:1px solid var(--edge);white-space:nowrap}
+.pickbar button.pri{background:var(--accent);color:#fff;border-color:transparent}
+body[data-pick] .rp,body[data-pick] .navcard,body[data-pick] .eta,body[data-pick] .turn{display:none!important}
+
 /* 全屏地图控件 */
 .mo-search{left:1.6vh;top:1.6vh;width:min(52vh,52%);display:none;flex-direction:column;border-radius:1.8vh;overflow:hidden}
 body[data-page=map] .mo-search{display:flex}
@@ -760,6 +772,8 @@ body[data-page=map] .navcard{display:none}
       <button id="ncWork"><svg class="ico" viewBox="0 0 24 24" data-ico="work"></svg>公司<small id="ncWorkS"></small></button>
     </div>
   </div>
+  <div class="mo pickpin" id="pickPin"><svg viewBox="0 0 36 48"><path d="M18 46 C18 46 3 28 3 17 a15 15 0 0 1 30 0 C33 28 18 46 18 46z" fill="var(--accent)" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="17" r="5.5" fill="#fff"/></svg><i></i></div>
+  <div class="mo pickbar glass" id="pickBar"><div class="tt"><b id="pickTitle">设置住宅</b><span id="pickSub"></span></div><button id="pickCancel">取消</button><button class="pri" id="pickOk">确定</button></div>
   <div class="mo mo-attr" id="attr"></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -1732,6 +1746,7 @@ const Nav = {
   },
   pick(i) {
     const p = this.lastResults && this.lastResults[i]; if (!p) return;
+    if (PlacePick.kind) { PlacePick.jump(p.name, p.ll); return; }
     $('results').classList.remove('show'); $('q').blur();
     this.preview(p.name, p.ll);
   },
@@ -1989,19 +2004,62 @@ $('rpGmap').addEventListener('click', () => externalNav('google'));
 $('rpCancel').addEventListener('click', () => Nav.end(true));
 $('navEnd').addEventListener('click', () => Nav.end());
 $('ncSearch').addEventListener('click', () => { Pages.go('map'); setTimeout(() => $('q').focus(), 350); });
-$('mapBack').addEventListener('click', () => Pages.go('home'));
+$('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exit(); Pages.go('home'); });
+/* =====================================================================
+   设置住宅 / 公司：输入地址（边打边出联想）或拖动地图把大头针对准，再点「确定」
+   ===================================================================== */
+const PLACE_NAME = { home: '住宅', work: '公司' };
+const PlacePick = {
+  kind: null, label: '',
+  start(kind) {
+    this.kind = kind; this.label = '';
+    if (Pages.cur !== 'map') Pages.go('map');
+    if (Nav.state !== 'idle') Nav.end(true);
+    document.body.dataset.pick = kind;
+    $('pickTitle').textContent = '设置' + PLACE_NAME[kind];
+    $('pickSub').textContent = '输入地址，或拖动地图把大头针对准';
+    $('q').value = ''; $('q').placeholder = '输入' + PLACE_NAME[kind] + '地址'; $('results').classList.remove('show');
+    const cur = CFG[kind], f = GPSS.fix;
+    MapView.follow(false);
+    setTimeout(() => { if (cur) MapView.fit([cur.ll]); else if (f) MapView.fit([[f.lat, f.lng]]); }, 400);
+    setTimeout(() => $('q').focus(), 450);
+  },
+  /* 从搜索结果选了地址：地图跳过去，大头针对准，可以再微调 */
+  jump(name, ll) { this.label = name; $('pickSub').textContent = name; $('results').classList.remove('show'); $('q').blur(); MapView.fit([ll]); },
+  async confirm() {
+    const kind = this.kind; if (!kind) return;
+    const v = MapView.view, ll = [+v.lat.toFixed(6), +v.lng.toFixed(6)];
+    let label = this.label;
+    if (!label) {                                  // 没选搜索结果：查一下大头针位置的地址，显示用
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
+        const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=zh-CN,en&lat=' + ll[0] + '&lon=' + ll[1], { signal: ctl.signal }); clearTimeout(to);
+        const j = await r.json(); if (j && j.display_name) label = j.display_name.split(',').slice(0, 2).join(',').trim();
+      } catch (e) {}
+    }
+    CFG[kind] = { name: PLACE_NAME[kind], addr: label || '', ll }; saveCfg(); updatePlaces();
+    toast(PLACE_NAME[kind] + '已设置' + (label ? '：' + label : ''), 2400);
+    this.exit();
+  },
+  exit() { this.kind = null; delete document.body.dataset.pick; $('q').placeholder = '搜索地点，或贴上 Google 地图链接'; $('q').value = ''; $('results').classList.remove('show'); }
+};
+$('pickOk').addEventListener('click', () => PlacePick.confirm());
+$('pickCancel').addEventListener('click', () => PlacePick.exit());
 function goPlace(kind) {
   const p = CFG[kind];
-  if (!p) {
-    if (!GPSS.fix) { toast('还没有定位，无法设置'); return; }
-    CFG[kind] = { name: kind === 'home' ? '住宅' : '公司', ll: [GPSS.fix.lat, GPSS.fix.lng] }; saveCfg(); updatePlaces();
-    toast((kind === 'home' ? '住宅' : '公司') + '已设为当前位置（可在设置里清除）'); return;
-  }
+  if (!p) { PlacePick.start(kind); return; }
   Nav.preview(p.name, p.ll);
 }
-function updatePlaces() { $('ncHomeS').textContent = CFG.home ? '' : '未设置'; $('ncWorkS').textContent = CFG.work ? '' : '未设置'; }   // 未设置时点一下即设为当前位置
-$('ncHome').addEventListener('click', () => goPlace('home'));
-$('ncWork').addEventListener('click', () => goPlace('work'));
+function updatePlaces() { $('ncHomeS').textContent = CFG.home ? '' : '未设置'; $('ncWorkS').textContent = CFG.work ? '' : '未设置'; }
+/* 点：去那里（没设置就进入设置）；长按：重新设置 */
+function placeButton(el, kind) {
+  let t = null, long = false;
+  el.addEventListener('pointerdown', () => { long = false; clearTimeout(t); t = setTimeout(() => { long = true; PlacePick.start(kind); }, 600); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(t)));
+  el.addEventListener('click', () => { if (!long) goPlace(kind); });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+placeButton($('ncHome'), 'home'); placeButton($('ncWork'), 'work');
 
 /* =====================================================================
    页面切换、底栏、应用、主题、摄像头、设置页
@@ -2011,6 +2069,7 @@ const Pages = {
   go(p, sub) {
     if (p === this.cur && !sub) return;
     if (p !== 'cam') this.prev = this.cur === 'cam' ? this.prev : this.cur;
+    if (p !== 'map' && typeof PlacePick !== 'undefined' && PlacePick.kind) PlacePick.exit();   // 离开地图页 = 不设置了
     this.cur = p; document.body.dataset.page = p;
     document.querySelectorAll('.page').forEach(el => el.classList.toggle('on', el.id === 'pg-' + p));
     // 地图在小地图 / 全屏地图之间搬家
@@ -2416,7 +2475,7 @@ const Settings = {
       + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
       + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
       + sw('voice', '语音播报', '需要 APK 桥接的 speak()；浏览器里会用系统语音')
-      + '<div class="sline"><div class="lb">住宅 / 公司<small>在地图页底部点一下即设为当前位置</small></div><div class="row"><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
+      + '<div class="sline"><div class="lb">住宅 / 公司<small>输入地址或在地图上放大头针；导航卡上长按也能改</small></div><div class="row"><button class="pbtn" id="setHome">设置住宅</button><button class="pbtn" id="setWork">设置公司</button><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
       + '<p class="note">Google 地图的瓦片和导航不能直接放进自己的 app（服务条款不允许）。想用 Google 地图，把它加到「快捷应用」，一点就切过去。</p>'
       + '</div>'
       + '<div class="cardx card"><h3>警告阈值</h3>'
@@ -2476,6 +2535,8 @@ const Settings = {
       const a = e.target.closest('[data-appf]'); if (a) { const [idx, f] = a.dataset.appf.split('.'); CFG.apps[+idx][f] = a.value.trim(); saveCfg(); renderApps(); }
     });
     $('appAdd').addEventListener('click', () => { CFG.apps.push({ name: '新应用', pkg: 'com.example.app', color: '#6b7280' }); saveCfg(); renderApps(); this.refresh(); });
+    $('setHome').addEventListener('click', () => PlacePick.start('home'));
+    $('setWork').addEventListener('click', () => PlacePick.start('work'));
     $('clrHome').addEventListener('click', () => { CFG.home = null; saveCfg(); updatePlaces(); toast('已清除住宅'); });
     $('clrWork').addEventListener('click', () => { CFG.work = null; saveCfg(); updatePlaces(); toast('已清除公司'); });
     $('replayBoot').addEventListener('click', () => { store.set('replayBoot', 1); location.reload(); });
