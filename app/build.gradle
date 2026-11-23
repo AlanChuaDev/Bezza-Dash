@@ -33,3 +33,33 @@ dependencies {
     implementation 'androidx.core:core:1.13.1'          // SplitControllerCallbackAdapter 用到的 Consumer
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'   // 比例计算器（Function1）
 }
+
+// ===== 临时：打印窗口库（androidx.window）覆盖层接口源码，查完删掉 =====
+configurations { winProbe }
+dependencies {
+    winProbe 'androidx.window:window:1.5.+:sources@jar'
+    winProbe 'androidx.window:window:1.5.+@aar'
+}
+tasks.register('dumpWindowApi') {
+    doLast {
+        configurations.winProbe.resolvedConfiguration.resolvedArtifacts.each { a ->
+            println "PROBE artifact ${a.moduleVersion.id} ${a.classifier} ${a.extension}"
+            if (a.classifier == 'sources') {
+                zipTree(a.file).matching { include '**/embedding/EmbeddingBounds.kt', '**/embedding/OverlayAttributes.kt', '**/embedding/OverlayCreateParams.kt', '**/embedding/ActivityEmbeddingOptions.kt', '**/embedding/OverlayController.kt', '**/embedding/OverlayInfo.kt', '**/embedding/ActivityEmbeddingController.kt', '**/WindowSdkExtensions.kt' }.each { f ->
+                    println "PROBE ===== FILE ${f.name}"
+                    f.eachLine { l -> if (!l.trim().startsWith('*') && !l.trim().startsWith('/*') && !l.trim().startsWith('import ') && l.trim()) println "PROBE| " + l }
+                }
+            }
+            if (a.extension == 'aar') {
+                def tmp = new File(buildDir, 'probe'); tmp.mkdirs()
+                copy { from zipTree(a.file); into tmp }
+                ['androidx.window.embedding.EmbeddingBounds', 'androidx.window.embedding.EmbeddingBounds$Dimension', 'androidx.window.embedding.EmbeddingBounds$Alignment', 'androidx.window.embedding.OverlayAttributes', 'androidx.window.embedding.OverlayCreateParams', 'androidx.window.embedding.ActivityEmbeddingOptions', 'androidx.window.embedding.OverlayController', 'androidx.window.embedding.ActivityEmbeddingController', 'androidx.window.WindowSdkExtensions'].each { c ->
+                    def out = new ByteArrayOutputStream()
+                    exec { commandLine 'javap', '-classpath', new File(tmp, 'classes.jar').path, c; standardOutput = out; errorOutput = out; ignoreExitValue = true }
+                    out.toString().eachLine { l -> println "PROBE-J| " + l }
+                }
+            }
+        }
+    }
+}
+preBuild.dependsOn dumpWindowApi
