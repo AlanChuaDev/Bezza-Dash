@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <script src="vendor/maplibre-gl.js"></script>
 <script src="map-gl.js"></script>
+<script src="cams-my.js"></script>
 <style>
 :root{
   --bg:#06080b; --txt:#eef1f5; --dim:#7b8592; --dim2:#47515c; --accent:#4aa3ff; --accent2:#9ad0ff;
@@ -229,6 +230,22 @@ body[data-engine=classic] #tiltBtn,body[data-engine=classic] #trafBtn{display:no
 /* 路线选择 */
 .rp{flex-wrap:wrap;max-width:calc(100% - 3.2vh)}
 .rpopts{flex-basis:100%;display:flex;gap:.8vh;overflow-x:auto;scrollbar-width:none;margin-top:.4vh}
+/* 地点卡：照片 + 营业时间 / 电话 / 评分，放在路线卡最上面 */
+.rpinfo{flex-basis:100%;order:-1;display:none;flex-direction:column;gap:.8vh;min-width:0}
+.rpinfo.show{display:flex}
+.rp.hasinfo{width:min(72vh,calc(100% - 3.2vh))}
+.rpinfo .ph{display:flex;gap:.8vh;overflow-x:auto;scrollbar-width:none;margin:0 -.6vh 0 -1.2vh;padding:0 .6vh 0 1.2vh}
+.rpinfo .ph:empty{display:none}
+.rpinfo .ph::-webkit-scrollbar{display:none}
+.rpinfo .ph img{height:13vh;max-width:26vh;flex:none;border-radius:1.2vh;object-fit:cover;background:var(--card2);cursor:zoom-in}
+.rpinfo .ph .src{align-self:flex-end;flex:none;font-size:1.1vh;color:var(--dim);white-space:nowrap;padding-bottom:.2vh}
+.rpinfo .dt{display:flex;flex-wrap:wrap;gap:.4vh 1.6vh;font-size:1.45vh;color:var(--dim)}
+.rpinfo .dt:empty{display:none}
+.rpinfo .dt .ok{color:var(--ok)}.rpinfo .dt .no{color:#e5383b}
+#photoBox{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.82);cursor:zoom-out}
+#photoBox.show{display:flex}
+#photoBox img{max-width:92vw;max-height:86vh;border-radius:1.4vh;object-fit:contain}
+#photoBox span{position:absolute;bottom:2vh;left:0;right:0;text-align:center;color:#ccc;font-size:1.4vh}
 .rpopts:empty{display:none}
 .rpopts::-webkit-scrollbar{display:none}
 .ropt{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:.2vh;padding:.9vh 1.4vh;border-radius:1.2vh;background:var(--card2);border:1px solid var(--edge);text-align:left;min-width:13vh}
@@ -262,6 +279,8 @@ body[data-nav=on] .mo-search,body[data-nav=on] .mo-cats{display:none!important} 
 .results .it b{display:block;font-size:1.8vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .results .it span{font-size:1.35vh;color:var(--dim);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.3vh}
 .results .msg{padding:1.4vh 1.8vh;font-size:1.5vh;color:var(--dim)}
+.msg.ld::before{content:"";display:inline-block;width:1.4vh;height:1.4vh;margin-right:1vh;vertical-align:-.2vh;border:.25vh solid var(--dim2);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .mo-ctl{right:1.6vh;top:1.6vh;display:none;flex-direction:column;gap:1vh}
 body[data-page=map] .mo-ctl,body[data-page=home] #pg-home:not(.mapoff):not(.peek) .mo-ctl{display:flex}   /* 地图拉多窄都保留右边按钮 */
 .mo-ctl button{width:6vh;height:6vh;border-radius:1.6vh;display:flex;align-items:center;justify-content:center}
@@ -299,6 +318,7 @@ body[data-page=map] .mo-back{display:flex}
 @keyframes limPulse{50%{transform:scale(1.08)}}
 .camw{display:none;align-items:center;justify-content:flex-end;gap:.8vh;color:#ffb020;font-size:calc(1.6vh * var(--spdS,1));margin-top:calc(1.2vh * var(--spdS,1));white-space:nowrap}
 .camw.show{display:flex}
+.camw.near{color:#ff5a4f;animation:blink 1s ease-in-out infinite}
 .camw svg{width:calc(2.2vh * var(--spdS,1));height:calc(2.2vh * var(--spdS,1));stroke:currentColor;fill:none;stroke-width:2}
 .mo-lim{right:1.6vh;bottom:3.4vh;display:none;flex-direction:column;align-items:flex-end;gap:.8vh;pointer-events:none}
 body[data-page=map] .mo-lim.on{display:flex}
@@ -369,11 +389,12 @@ body[data-page=map] .mo-lim.on{display:flex}
 .media{position:relative;isolation:isolate}
 .media .prog{position:relative;height:.35vh;background:var(--card2);margin:0 1.4vh;border-radius:99px;cursor:pointer;touch-action:none}
 .media .prog::before{content:"";position:absolute;left:-1vh;right:-1vh;top:-1.6vh;bottom:-1.6vh}   /* 手指好按：上下各多 1.6vh 的触摸区 */
-.media .prog i{display:block;height:100%;width:0;background:var(--txt);opacity:.85;transition:width 1s linear;border-radius:99px;position:relative}
-.media .prog i::after{content:"";position:absolute;right:-.8vh;top:50%;width:1.6vh;height:1.6vh;margin-top:-.8vh;border-radius:50%;background:var(--txt);opacity:0;transition:opacity .2s}
+.media .prog i{display:block;height:100%;width:100%;background:var(--txt);opacity:.85;transform-origin:0 50%;transform:scaleX(0);transition:transform 1s linear;border-radius:99px;will-change:transform}
+/* 进度条用「拉伸」而不是改宽度：不需要整页重新排版（以前每帧都在排版） */
+.media .prog::after{content:"";position:absolute;left:calc(var(--f,0) * 100%);top:50%;width:1.6vh;height:1.6vh;margin:-.8vh 0 0 -.8vh;border-radius:50%;background:var(--txt);opacity:0;transition:opacity .2s;pointer-events:none}
 .media .prog.seek{height:.6vh}
 .media .prog.seek i{transition:none}
-.media .prog.seek i::after{opacity:1}
+.media .prog.seek::after{opacity:1}
 .media .prog b{position:absolute;bottom:1.4vh;transform:translateX(-50%);font-size:1.3vh;font-weight:500;padding:.3vh .8vh;border-radius:.6vh;background:var(--card2);display:none;white-space:nowrap}
 .media .prog.seek b{display:block}
 .media.idle .prog{pointer-events:none}
@@ -453,7 +474,7 @@ body[data-nav=on] #pg-home.mapoff .trip{display:flex}
 .trip .tc-main .l span{display:block;font-size:1.4vh;color:var(--dim);margin-top:.2vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .trip .tc-main .r{font-size:1.45vh;color:var(--dim);white-space:nowrap;padding-bottom:.2vh}
 .trip .tc-prog{position:relative;height:.45vh;background:var(--card2);margin:0 1.4vh;border-radius:99px;overflow:hidden}
-.trip .tc-prog i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent);border-radius:99px;transition:width 1s linear}
+.trip .tc-prog i{position:absolute;left:0;top:0;bottom:0;width:100%;background:var(--accent);border-radius:99px;transform-origin:0 50%;transform:scaleX(0);transition:transform 1s linear;will-change:transform}
 .trip .tc-bt{display:grid;grid-template-columns:1fr auto;align-items:center}
 .trip .tc-bt button{padding:1.1vh 1.4vh;font-size:1.6vh}
 .trip .tc-bt .more{border-left:1px solid var(--edge);padding:1.1vh 2.2vh}
@@ -488,6 +509,7 @@ body[data-nav=on] #pg-home.mapoff .trip{display:flex}
 #navSheet .it .tx b{display:block;font-size:1.7vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #navSheet .it .tx span{display:block;font-size:1.35vh;color:var(--dim);margin-top:.2vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #navSheet .it .d{font-size:1.6vh;color:var(--dim);white-space:nowrap}
+#navSheet .it .pbtn{padding:.8vh 1.4vh;font-size:1.45vh}
 #navSheet .msg{padding:2vh;color:var(--dim);font-size:1.5vh;text-align:center}
 .turn{cursor:pointer}
 /* 前方下雨 / 目的地停车场 */
@@ -562,7 +584,7 @@ body[data-nav=on] .mo-park.show{display:flex}
 .cardx{padding:2vh 2.2vh;margin-bottom:1.4vh}
 .cardx[hidden]{display:none!important}
 /* 设置分页标签 */
-.stabs{grid-column:1/-1;display:flex;gap:.8vh;padding:0 0 1.4vh;position:sticky;top:0;z-index:3;background:linear-gradient(var(--bg) 75%,transparent);overflow-x:auto;scrollbar-width:none}
+.stabs{flex:none;display:flex;gap:.8vh;padding:0 0 1.4vh;overflow-x:auto;scrollbar-width:none}
 .stabs button{padding:1.1vh 2.2vh;border-radius:99px;font-size:1.7vh;color:var(--dim);background:var(--card);border:1px solid var(--edge);white-space:nowrap}
 .stabs button.on{background:var(--accent);color:#fff;border-color:transparent}
 #sub-set:not([data-bm=auto]) .bm-auto,#sub-set:not([data-bm=night]) .bm-night{display:none}
@@ -605,7 +627,7 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .stat .v{font-size:3.2vh;font-weight:300}
 .stat .v small{font-size:1.6vh;color:var(--dim);margin-left:.4vh}
 .bar{height:.45vh;border-radius:9px;background:var(--card2);margin-top:.9vh;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .8s ease}
+.bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));transform-origin:0 50%;transform:scaleX(0);transition:transform .8s ease}
 .stat.nodata .v{color:var(--dim2)}
 .stat.warn .v{color:var(--warn)}.stat.bad .v{color:var(--bad)}
 .stat.warn .bar i{background:var(--warn)}.stat.bad .bar i{background:var(--bad)}
@@ -651,8 +673,12 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .camtag{position:absolute;left:1.6vh;top:1.6vh;padding:.9vh 1.8vh;border-radius:99px;background:rgba(0,0,0,.6);color:#fff;font-size:1.6vh;border:1px solid rgba(255,255,255,.2);z-index:3}
 
 /* 设置 */
-#sub-set{display:none;grid-template-columns:1fr 1fr;gap:0 1.4vw;align-items:start;align-content:start;overflow:auto}
-#sub-set.on{display:grid}
+#sub-set{display:none;flex-direction:column;min-height:0;overflow:hidden}
+#sub-set.on{display:flex}
+/* 分页按钮固定在上面，只有下面的卡片区滚动（不会再钻到按钮底下被挡住） */
+#sub-set .sgrid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:0 1.4vw;align-items:start;align-content:start;overscroll-behavior:contain}
+.sline .seg{flex-shrink:0}
+input[data-in=tomtomKey]:not(:focus),input[data-in=mapillaryToken]:not(:focus){-webkit-text-security:disc}   /* 密钥平时显示成圆点，点进去才看得到 */
 .sline input[type=text],.sline input[type=number],.sline input[type=time],.sline select{background:var(--card2);border:1px solid var(--edge);border-radius:1.1vh;color:var(--txt);padding:1vh 1.2vh;font-size:1.6vh;min-width:0;width:26vh;font-family:inherit;outline:0}
 .sline input[type=color]{width:6vh;height:4vh;border:0;background:none;padding:0}
 .sline input[type=number]{width:11vh}
@@ -1003,6 +1029,7 @@ body[data-page=map] .navcard{display:none}
     <button class="glass" id="locBtn"><svg class="ico" viewBox="0 0 24 24" data-ico="target"></svg></button>
     <button class="glass" id="hdgBtn"><svg class="ico" viewBox="0 0 24 24" data-ico="compass"></svg></button>
     <button class="glass" id="tiltBtn" style="font-size:1.6vh;font-weight:600;letter-spacing:.04em">3D</button>
+    <button class="glass" id="camMark" aria-label="标记测速照相"><svg class="ico" viewBox="0 0 24 24" data-ico="camera"></svg></button>
     <button class="glass" id="trafBtn" aria-label="路况"><svg class="ico" viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="16.5" r="1.4"/></svg></button>
   </div>
   <div class="mo turn glass" id="turn">
@@ -1021,6 +1048,7 @@ body[data-page=map] .navcard{display:none}
     <div class="tt"><b id="rpName">--</b><span id="rpSum">--</span></div>
     <button id="rpFav" aria-label="收藏"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button><button id="rpCancel">取消</button><button id="rpWaze">Waze</button><button id="rpGmap">Google</button><button class="pri" id="rpGo">开始导航</button>
     <div class="rpopts" id="rpOpts"></div>
+    <div class="rpinfo" id="rpInfo"><div class="ph" id="rpPh"></div><div class="dt" id="rpDt"></div></div>
   </div>
   <div class="mo navcard glass" id="navcard">
     <div class="sr" id="ncSearch"><svg class="ico" viewBox="0 0 24 24" data-ico="search"></svg>导航</div>
@@ -1036,6 +1064,7 @@ body[data-page=map] .navcard{display:none}
 </div>
 <div class="toast" id="toast"></div>
 <div id="navMenu" class="glass"></div>
+<div id="photoBox"><img id="photoBig" alt=""><span id="photoSrc"></span></div>
 <div id="navSheet" class="glass"><div class="hd"><b id="nsTitle"></b><button id="nsClose" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div class="chips" id="nsChips"></div><div class="bd" id="nsBody"></div></div>
 <div id="ovFrame"><div id="ovHead"><i></i><button id="ovClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div></div>
 <div id="embedBar" class="glass"><button id="ebMap"><svg viewBox="0 0 24 24" data-ico="map"></svg>地图</button><button id="ebClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div>
@@ -1091,7 +1120,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showLimit: true, overBeep: false, camAlert: true, nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showLimit: true, overBeep: false, camAlert: true, camSound: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -1444,7 +1473,7 @@ function render() {
 function setStat(id, val, digits, pct, level) {
   const el = $(id); el.classList.remove('nodata', 'warn', 'bad');
   el.querySelector('span').textContent = val == null ? '--' : val.toFixed(digits);
-  el.querySelector('.bar i').style.width = val == null ? '0%' : clamp(pct(val), 0, 1) * 100 + '%';
+  el.querySelector('.bar i').style.transform = 'scaleX(' + (val == null ? 0 : clamp(pct(val), 0, 1)).toFixed(3) + ')';
   if (val == null) el.classList.add('nodata'); else if (level) { const c = level(val); if (c) el.classList.add(c); }
 }
 function renderGpsPill() {
@@ -1581,7 +1610,7 @@ function renderMedia() {
   else if (lastMedia && nb && ok) { $('mTitle').textContent = lastMedia.title || '上次播放'; $('mArtist').textContent = '上次播放' + (lastMedia.artist ? ' · ' + lastMedia.artist : '') + ' · 点 ▶ 继续'; }
   else { $('mTitle').textContent = '没有正在播放'; $('mArtist').textContent = idle; }
   $('mPlay').firstElementChild.innerHTML = ICONS[MEDIA.playing ? 'pause' : 'play'];
-  if (!Seek.on) $('mProg').style.width = MEDIA.duration > 0 ? clamp(MEDIA.position / MEDIA.duration, 0, 1) * 100 + '%' : '0%';
+  if (!Seek.on) $('mProg').style.transform = 'scaleX(' + (MEDIA.duration > 0 ? clamp(MEDIA.position / MEDIA.duration, 0, 1) : 0).toFixed(4) + ')';
   const art = MEDIA.has && MEDIA.art ? MEDIA.art : '';
   if ($('mArt').dataset.src !== art) {
     $('mArt').dataset.src = art; if (art) $('mArt').src = art; else $('mArt').removeAttribute('src');
@@ -1594,7 +1623,7 @@ var Seek = {
   on: false, frac: 0,
   at(e) { const r = $('mProgBar').getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); },
   show() {
-    $('mProg').style.width = (this.frac * 100).toFixed(2) + '%';
+    $('mProg').style.transform = 'scaleX(' + this.frac.toFixed(4) + ')'; $('mProgBar').style.setProperty('--f', this.frac.toFixed(4));
     const t = Math.round(this.frac * MEDIA.duration), mm = Math.floor(t / 60), ss = t % 60;
     $('mProgT').textContent = mm + ':' + pad2(ss); $('mProgT').style.left = (this.frac * 100).toFixed(2) + '%';
   }
@@ -1940,6 +1969,7 @@ else useClassicMap();
 /* 地图按钮 */
 /* 路况：TomTom 路况图块，每 2.5 分钟刷新；没填密钥就提示去设置 */
 function applyTraffic() { MapView.setTraffic(!!CFG.traffic && !!CFG.tomtomKey, CFG.tomtomKey); $('trafBtn').classList.toggle('act', !!CFG.traffic && !!CFG.tomtomKey); }
+$('camMark').addEventListener('click', () => MyCams.mark());
 $('trafBtn').addEventListener('click', () => {
   if (!CFG.tomtomKey) { toast('先到 设置 → 地图与导航 填 TomTom 密钥', 3000); return; }
   CFG.traffic = !CFG.traffic; saveCfg(); applyTraffic(); toast(CFG.traffic ? '显示路况' : '关闭路况');
@@ -2165,6 +2195,63 @@ GPS.onFix(f => Trip.update(f));
    · OSRM 公共演示服务器仅适合个人轻量使用；以后量大或想稳定，换成自己的 OSRM / Valhalla
    ===================================================================== */
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+/* =====================================================================
+   TomTom 搜索（有密钥才用）：商业数据，马来西亚的店、新地址、乡下地方比 OpenStreetMap 全，还能容忍错字
+   · search：搜索 / 边打边搜   · nearby：附近分类（油站…）   · alongRoute：沿路线找
+   · details / photo：地点详情（营业时间、评分、照片）
+   ===================================================================== */
+const TT = {
+  B: 'https://api.tomtom.com/search/2/',
+  on() { return !!CFG.tomtomKey; },
+  k() { return 'key=' + encodeURIComponent(CFG.tomtomKey); },
+  here() { const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] }); return f ? [f.lat, f.lng] : null; },
+  async get(url, ms, opt) {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms || 9000);
+    if (opt && opt.signal) opt.signal.addEventListener('abort', () => ctl.abort());
+    try { const r = await fetch(url, Object.assign({}, opt || {}, { signal: ctl.signal })); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+    finally { clearTimeout(to); }
+  },
+  place(r) {
+    const poi = r.poi || {}, a = r.address || {}, pos = r.position || {};
+    const street = [a.streetNumber, a.streetName].filter(Boolean).join(' ');
+    const name = poi.name || street || a.municipalitySubdivision || a.municipality || a.freeformAddress || '';
+    const det = r.dataSources && r.dataSources.poiDetails && r.dataSources.poiDetails[0];
+    return { name, sub: a.freeformAddress && a.freeformAddress !== name ? a.freeformAddress : [a.municipality, a.countrySubdivision].filter(Boolean).join(', '),
+      ll: [+pos.lat, +pos.lon], info: { src: 'tomtom', phone: poi.phone || '', url: poi.url || '', hours: poi.openingHours || null, detailId: det ? det.id : '',
+        brand: poi.brands && poi.brands[0] ? poi.brands[0].name : '', detour: r.detourTime } };
+  },
+  bias(ll) { ll = ll || this.here(); return ll ? '&lat=' + ll[0].toFixed(5) + '&lon=' + ll[1].toFixed(5) : ''; },
+  async search(q, o) {
+    o = o || {};
+    const j = await this.get(this.B + 'search/' + encodeURIComponent(q) + '.json?' + this.k() + '&limit=' + (o.limit || 8) + '&countrySet=MY,SG,BN,TH&language=en-GB&openingHours=nextSevenDays'
+      + (o.typeahead ? '&typeahead=true' : '') + this.bias(o.ll) + (o.radius ? '&radius=' + o.radius : ''), o.ms || 9000, { signal: o.signal });
+    return (j.results || []).map(r => this.place(r)).filter(p => p.name && isFinite(p.ll[0]));
+  },
+  async nearby(cats, ll, radius, limit, signal) {
+    const j = await this.get(this.B + 'nearbySearch/.json?' + this.k() + '&lat=' + ll[0].toFixed(5) + '&lon=' + ll[1].toFixed(5) + '&radius=' + radius + '&limit=' + (limit || 50)
+      + '&categorySet=' + cats + '&language=en-GB&openingHours=nextSevenDays', 9000, { signal });
+    return (j.results || []).map(r => this.place(r)).filter(p => p.name && isFinite(p.ll[0]));
+  },
+  async alongRoute(q, cats, pts, signal) {
+    const j = await this.get(this.B + 'searchAlongRoute/' + encodeURIComponent(q) + '.json?' + this.k() + '&maxDetourTime=1200&limit=20&spreadingMode=auto&categorySet=' + cats + '&language=en-GB', 12000,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ route: { points: pts.map(p => ({ lat: +p[0].toFixed(5), lon: +p[1].toFixed(5) })) } }), signal });
+    return (j.results || []).map(r => this.place(r)).filter(p => p.name && isFinite(p.ll[0]));
+  },
+  async details(id) { const j = await this.get(this.B + 'poiDetails.json?' + this.k() + '&id=' + encodeURIComponent(id), 9000); return j && j.result || null; },
+  photo(id) { return this.B + 'poiPhoto?' + this.k() + '&id=' + encodeURIComponent(id) + '&width=640&height=400'; }
+};
+/* 多个来源的结果合并：同名且很近（或几乎同一点）算同一个地方，资料互相补；按离你远近排 */
+function mergePlaces(lists, here) {
+  const out = [], norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+  for (const L of lists) for (const p of (L || [])) {
+    if (!p || !p.ll || !isFinite(p.ll[0]) || !isFinite(p.ll[1])) continue;
+    const dup = out.find(o => { const d = haversine(o.ll, p.ll); return d < 25 || (d < 250 && norm(o.name) && norm(o.name) === norm(p.name)); });
+    if (dup) { dup.info = Object.assign({}, p.info || {}, dup.info || {}); if (!dup.sub && p.sub) dup.sub = p.sub; continue; }
+    out.push(Object.assign({}, p));
+  }
+  if (here) { out.forEach(p => p.d = haversine(here, p.ll)); out.sort((a, b) => a.d - b.d); }
+  return out;
+}
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
 const PHOTON = 'https://photon.komoot.io/api/';
 /* =====================================================================
@@ -2248,16 +2335,20 @@ const Nav = {
     const wait = 1100 - (Date.now() - this.lastSearch);
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
     this.lastSearch = Date.now();
-    let url = NOMINATIM + '?format=jsonv2&limit=7&addressdetails=0&accept-language=zh-CN,en&q=' + encodeURIComponent(q);
+    const ttP = TT.on() ? TT.search(q, { limit: 10 }).catch(() => []) : Promise.resolve([]);   // TomTom 和 OpenStreetMap 一起搜
+    let url = NOMINATIM + '?format=jsonv2&limit=7&addressdetails=0&extratags=1&accept-language=zh-CN,en&q=' + encodeURIComponent(q);
     const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] });
     if (f) url += '&viewbox=' + [f.lng - 1, f.lat + 1, f.lng + 1, f.lat - 1].join(',');
     try {
       const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
-      const r = await fetch(url, { signal: ctl.signal, headers: { 'Accept': 'application/json' } }); clearTimeout(to);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const arr = await r.json();
-      if (!arr.length) { box.innerHTML = '<div class="msg">找不到「' + esc(q) + '」，试试换个写法或加上城市名</div>'; return; }
-      this.showResults(arr.map(p => ({ name: (p.name || p.display_name.split(',')[0]), sub: p.display_name, ll: [+p.lat, +p.lon] })));
+      let arr = [];
+      try { const r = await fetch(url, { signal: ctl.signal, headers: { 'Accept': 'application/json' } }); clearTimeout(to); if (r.ok) arr = await r.json(); } catch (e) { clearTimeout(to); }
+      const osm = (arr || []).map(p => { const x = p.extratags || {}; return { name: (p.name || p.display_name.split(',')[0]), sub: p.display_name, ll: [+p.lat, +p.lon],
+        info: { src: 'osm', phone: x.phone || x['contact:phone'] || '', url: x.website || '', hoursText: x.opening_hours || '' } }; });
+      const tt = await ttP;
+      const list = mergePlaces([tt, osm], TT.here());
+      if (!list.length) { box.innerHTML = '<div class="msg">找不到「' + esc(q) + '」，试试换个写法或加上城市名' + (TT.on() ? '' : '（填了 TomTom 密钥会搜得更全）') + '</div>'; return; }
+      this.showResults(list.slice(0, 14));
     } catch (e) {
       box.innerHTML = '<div class="msg">搜索失败：' + (navigator.onLine === false ? '没有网络，检查手机热点' : '网络或服务器不可用，稍后再试') + '</div>';
     }
@@ -2265,7 +2356,7 @@ const Nav = {
   showResults(list) {
     this.lastResults = list;
     $('results').classList.add('show');
-    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + esc(p.name) + '</b><span>' + esc(p.sub) + '</span></div>').join('');
+    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + (p.d != null ? '<span class="dist">' + fmtDist(p.d) + '</span>' : '') + esc(p.name) + '</b><span>' + esc(p.sub || '') + '</span></div>').join('');
   },
   /* 边打边搜：用 Photon（专门做输入联想的免费服务；Nominatim 条款不允许边打边搜，只在按「搜索」时用） */
   _sugCtl: null,
@@ -2277,8 +2368,11 @@ const Nav = {
     if (f) url += '&lat=' + f.lat.toFixed(4) + '&lon=' + f.lng.toFixed(4);            // 优先显示附近的
     try {
       const to = setTimeout(() => ctl.abort(), 8000);
-      const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
-      const j = await r.json();
+      const ttP = TT.on() && q.length >= 3 ? TT.search(q, { limit: 6, typeahead: true, signal: ctl.signal, ms: 6000 }).catch(() => []) : Promise.resolve([]);
+      let j = {};
+      try { const r = await fetch(url, { signal: ctl.signal }); j = await r.json(); } catch (e) { if (ctl.signal.aborted && ctl !== this._sugCtl) return; }
+      clearTimeout(to);
+      const tt = await ttP;
       if (ctl !== this._sugCtl || $('q').value.trim() !== q) return;                  // 已经打了新的字
       const list = (j.features || []).map(ft => {
         const p = ft.properties || {}, c = (ft.geometry || {}).coordinates || [];
@@ -2287,7 +2381,8 @@ const Nav = {
           .filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== name).join(', ');
         return { name, sub, ll: [+c[1], +c[0]] };
       }).filter(x => x.name && isFinite(x.ll[0]) && isFinite(x.ll[1]));
-      if (list.length) this.showResults(list);
+      const merged = mergePlaces([tt, list], TT.here()).slice(0, 10);
+      if (merged.length) this.showResults(merged);
       else { $('results').classList.add('show'); $('results').innerHTML = '<div class="msg">没有联想结果，按「搜索」再找一次</div>'; }
     } catch (e) { /* 联想失败不打扰，按「搜索」照样能用 */ }
   },
@@ -2295,14 +2390,15 @@ const Nav = {
     const p = this.lastResults && this.lastResults[i]; if (!p) return;
     if (PlacePick.kind) { PlacePick.jump(p.name, p.ll); return; }
     $('results').classList.remove('show'); $('q').blur();
-    this.preview(p.name, p.ll, p.sub);
+    this.preview(p.name, p.ll, p.sub, p.info);
   },
 
   /* ---------- 路线 ---------- */
-  async preview(name, ll, sub) {
+  async preview(name, ll, sub, info) {
     Places.addRecent({ name, sub: sub || '', ll });
     const f = GPSS.fix; if (!f) { toast('还没有定位，无法规划路线'); return; }
-    this.dest = { name, ll, sub: sub || '' }; Places.renderFav(); this.setState('preview');
+    this.dest = { name, ll, sub: sub || '', info: info || null }; Places.renderFav(); this.setState('preview');
+    PlaceCard.show(this.dest);
     $('rpName').textContent = name; $('rpSum').textContent = '正在规划路线…'; $('rpGo').classList.add('dis');
     $('pvName').textContent = name; $('pvHead').textContent = this.fromShare ? '手机发来的目的地' : '路线预览';
     MapView.setDest(ll); MapView.setRoutes([], 0); this.routes = []; $('rpOpts').innerHTML = '';
@@ -2445,7 +2541,7 @@ const Nav = {
     $('tcTurn').classList.toggle('soon', distTo < 200 && m.type !== 'depart');
     $('tcEta').textContent = $('etaT').textContent; $('tcDest').textContent = this.dest ? this.dest.name : '';
     $('tcRem').textContent = fmtDur(eta) + ' · ' + fmtDist(remain);
-    $('tcProgI').style.width = (this.total ? Math.min(100, 100 * done / this.total) : 0).toFixed(1) + '%';
+    $('tcProgI').style.transform = 'scaleX(' + (this.total ? Math.min(1, done / this.total) : 0).toFixed(4) + ')';
     // 语音：500m / 150m / 即将
     const key = si + '|' + (distTo < 120 ? 'n' : distTo < 400 ? 'm' : 'f');
     if (!this.spoken[key] && m.type !== 'depart') {
@@ -2533,13 +2629,20 @@ async function overpassQ(q, ms) {
 const angDiff = (a, b) => { const d = Math.abs(((a - b) % 360 + 540) % 360 - 180); return d; };
 
 /* ---------- 叮一声（WebAudio，不用音频文件） ---------- */
-function chime(hi) {
+/* 提示音（不用音频文件）：over = 超速「叮」；cam1 = 测速第一次（柔和两声）；cam2 = 测速快到了（急促三声） */
+function chime(kind) {
+  if (kind === true) kind = 'over'; else if (kind === false) kind = 'cam1';
+  const tones = { over: [[1320, 0, .12], [1760, .12, .33]], cam1: [[660, 0, .16], [880, .2, .36]], cam2: [[1046, 0, .1], [1046, .16, .26], [1397, .32, .5]] }[kind] || [[880, 0, .3]];
   try {
     const A = chime.ctx || (chime.ctx = new (window.AudioContext || window.webkitAudioContext)());
-    const t = A.currentTime, o = A.createOscillator(), g = A.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(hi ? 1320 : 880, t); o.frequency.setValueAtTime(hi ? 1760 : 1175, t + 0.12);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
-    o.connect(g); g.connect(A.destination); o.start(t); o.stop(t + 0.5);
+    if (A.state === 'suspended') A.resume();
+    const t0 = A.currentTime;
+    for (const [f, a, b] of tones) {
+      const o = A.createOscillator(), g = A.createGain(), t = t0 + a;
+      o.type = 'sine'; o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(kind === 'cam2' ? 0.32 : 0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + b + 0.12);
+      o.connect(g); g.connect(A.destination); o.start(t); o.stop(t0 + b + 0.15);
+    }
   } catch (e) {}
 }
 
@@ -2609,6 +2712,96 @@ function alongRoute(ll) {
 }
 
 /* =====================================================================
+   地点卡：路线预览时在路线卡最上面显示照片和资料
+   · 照片按顺序找：TomTom 地点照片 → 维基百科 / Wikimedia（地标）→ Mapillary 街景（填了 Token 才有）→ 没有就只显示文字
+   · 资料：营业时间（今天几点到几点、现在开没开）、电话、评分
+   ===================================================================== */
+const PlaceCard = {
+  seq: 0,
+  clear() { $('rpPh').innerHTML = ''; $('rpDt').innerHTML = ''; $('rpInfo').classList.remove('show'); $('rp').classList.remove('hasinfo'); },
+  hoursToday(h) {
+    if (!h || !Array.isArray(h.timeRanges)) return null;
+    const d = new Date(), today = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    const T = t => new Date(t.date + 'T' + pad2(t.hour) + ':' + pad2(t.minute) + ':00');
+    const rs = h.timeRanges.filter(r => r.startTime && r.startTime.date === today);
+    if (!rs.length) return { text: '今天休息', open: false };
+    const open = h.timeRanges.some(r => d >= T(r.startTime) && d < T(r.endTime));
+    const full = rs.some(r => T(r.endTime) - T(r.startTime) >= 86340000);
+    return { text: full ? '24 小时营业' : '今天 ' + rs.map(r => pad2(r.startTime.hour) + ':' + pad2(r.startTime.minute) + '–' + pad2(r.endTime.hour) + ':' + pad2(r.endTime.minute)).join('、'), open };
+  },
+  details(info, extra) {
+    const out = [];
+    const h = this.hoursToday(info.hours);
+    if (h) out.push('<span class="' + (h.open ? 'ok' : 'no') + '">' + (h.open ? '营业中' : '已打烊') + '</span><span>' + esc(h.text) + '</span>');
+    else if (info.hoursText) out.push('<span>营业时间 ' + esc(info.hoursText) + '</span>');
+    if (extra && extra.rating) out.push('<span>★ ' + esc(extra.rating) + '</span>');
+    if (info.phone) out.push('<span>☎ ' + esc(info.phone) + '</span>');
+    return out.join('');
+  },
+  async show(dest) {
+    const seq = ++this.seq; this.clear();
+    let info = Object.assign({}, dest.info || {});
+    const paint = (photos, src, extra) => {
+      if (seq !== this.seq) return;
+      $('rpPh').innerHTML = photos.length ? photos.slice(0, 6).map((u, i) => '<img src="' + esc(u) + '" data-pi="' + i + '" alt="" loading="lazy" onerror="this.remove()">').join('') + '<span class="src">' + esc(src) + '</span>' : '';
+      $('rpPh').dataset.src = src;
+      $('rpDt').innerHTML = this.details(info, extra);
+      const any = !!(photos.length || $('rpDt').innerHTML);
+      $('rpInfo').classList.toggle('show', any); $('rp').classList.toggle('hasinfo', any);
+    };
+    paint([], '', null);
+    try {
+      // 1) 没有 TomTom 资料（OpenStreetMap 结果、分享、收藏）：用名字在附近查一下 TomTom，拿营业时间和照片
+      if (TT.on() && !info.detailId && dest.name) {
+        const near = await TT.search(dest.name, { ll: dest.ll, radius: 250, limit: 3 }).catch(() => []);
+        const hit = near.find(x => haversine(x.ll, dest.ll) < 250);
+        if (hit) info = Object.assign({}, hit.info, info, { detailId: hit.info.detailId, hours: info.hours || hit.info.hours, phone: info.phone || hit.info.phone });
+        if (seq !== this.seq) return; paint([], '', null);
+      }
+      // 2) TomTom 照片和评分
+      if (TT.on() && info.detailId) {
+        const d = await TT.details(info.detailId).catch(() => null);
+        if (seq !== this.seq) return;
+        const photos = d && Array.isArray(d.photos) ? d.photos.map(x => TT.photo(x.id)) : [];
+        const rating = d && d.rating && d.rating.value ? (d.rating.value / 2).toFixed(1) + (d.rating.totalRatings ? '（' + d.rating.totalRatings + '）' : '') : '';
+        if (photos.length) { paint(photos, '照片 TomTom', { rating }); return; }
+        if (rating) paint([], '', { rating });
+      }
+      // 3) 维基百科（同名的地标）→ Wikimedia 附近照片
+      const wk = await this.wiki(dest).catch(() => []);
+      if (seq !== this.seq) return;
+      if (wk.length) { paint(wk, '照片 Wikimedia', null); return; }
+      // 4) Mapillary 街景
+      if (CFG.mapillaryToken) {
+        const mp = await this.mapillary(dest.ll).catch(() => []);
+        if (seq !== this.seq) return;
+        if (mp.length) { paint(mp, '街景 Mapillary', null); return; }
+      }
+    } catch (e) {}
+  },
+  async wiki(dest) {
+    const [lat, lon] = dest.ll, norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+    const j = await TT.get('https://en.wikipedia.org/w/api.php?action=query&generator=geosearch&ggscoord=' + lat + '%7C' + lon + '&ggsradius=400&ggslimit=10&prop=pageimages&piprop=thumbnail&pithumbsize=640&format=json&origin=*', 7000);
+    const pages = Object.values((j.query && j.query.pages) || {}).filter(p => p.thumbnail);
+    const n = norm(dest.name), hit = pages.find(p => { const t = norm(p.title); return n && t && (t.includes(n) || n.includes(t)); });
+    const out = hit ? [hit.thumbnail.source] : [];
+    const c = await TT.get('https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=' + lat + '%7C' + lon + '&ggsradius=70&ggslimit=6&ggsnamespace=6&prop=imageinfo&iiprop=url&iiurlwidth=640&format=json&origin=*', 7000).catch(() => null);
+    Object.values((c && c.query && c.query.pages) || {}).forEach(p => { const ii = p.imageinfo && p.imageinfo[0]; if (ii && ii.thumburl && /\.(jpe?g|png|webp)$/i.test(p.title)) out.push(ii.thumburl); });
+    return out;
+  },
+  async mapillary(ll) {
+    const d = 0.0006, bb = [ll[1] - d, ll[0] - d, ll[1] + d, ll[0] + d].map(x => x.toFixed(6)).join(',');
+    const j = await TT.get('https://graph.mapillary.com/images?access_token=' + encodeURIComponent(CFG.mapillaryToken) + '&fields=id,thumb_1024_url&limit=4&bbox=' + bb, 8000);
+    return (j.data || []).map(x => x.thumb_1024_url).filter(Boolean);
+  }
+};
+$('rpPh').addEventListener('click', e => {
+  const im = e.target.closest('img'); if (!im) return;
+  $('photoBig').src = im.src; $('photoSrc').textContent = $('rpPh').dataset.src || ''; $('photoBox').classList.add('show');
+});
+$('photoBox').addEventListener('click', () => $('photoBox').classList.remove('show'));
+
+/* =====================================================================
    导航面板：转弯列表 / 途中加一站 / 附近停车场（浮在最上层，地图收起时也能用）
    ===================================================================== */
 var NavSheet = {
@@ -2643,12 +2836,28 @@ var NavSheet = {
   async search() {
     const c = CATS.find(x => x.k === this.cat); if (!c) return;
     if (this.ctl) this.ctl.abort(); const ctl = this.ctl = new AbortController();
-    $('nsBody').innerHTML = '<div class="msg">正在沿路线找' + c.n + '…</div>';
+    $('nsBody').innerHTML = '<div class="msg ld">正在沿路线找' + c.n + '…</div>';
     const P = Nav.pts, C = Nav.cum, done = Nav.done || 0, poly = [];
     let nextAt = done;
     for (let i = 0; i < P.length; i++) { if (C[i] >= nextAt && C[i] <= done + 40000) { poly.push(P[i]); nextAt = C[i] + 700; } }
     if (poly.length < 2) poly.push(P[P.length - 1]);
     const ps = poly.slice(0, 70).map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(',');
+    // 先用 TomTom「沿路线搜索」（会算绕路要多久），不行再用 OpenStreetMap
+    if (TT.on() && c.tt) {
+      try {
+        const pts = []; let nx = done;
+        for (let i = 0; i < P.length && pts.length < 400; i++) { if (C[i] >= nx && C[i] <= done + 40000) { pts.push(P[i]); nx = C[i] + 150; } }
+        if (pts.length >= 2) {
+          const r = await TT.alongRoute(c.en, c.tt, pts, ctl.signal);
+          if (ctl.signal.aborted || this.mode !== 'stop') return;
+          if (r.length) {
+            this.list = r.map(x => { const a = alongRoute(x.ll); return { name: x.name, brand: x.info.brand && x.info.brand !== x.name ? x.info.brand : '', ll: x.ll, ahead: a[0] - done, off: a[1], detour: x.info.detour, info: x.info }; })
+              .filter(x => x.ahead > -30).sort((a, b) => a.ahead - b.ahead).slice(0, 25);
+            if (this.list.length) { this.renderStops(c); return; }
+          }
+        }
+      } catch (e) { if (ctl.signal.aborted) return; }
+    }
     try {
       const els = await overpassQ('(' + c.q.split(';').map(x => x + '(around:700,' + ps + ');').join('') + ');out center 150;', 25000);
       if (ctl.signal.aborted || this.mode !== 'stop') return;
@@ -2661,9 +2870,13 @@ var NavSheet = {
       }).filter(x => x && x.ahead > -30 && x.off < 900)
         .filter(x => { const k = x.name + '|' + Math.round(x.ll[0] * 3000) + '|' + Math.round(x.ll[1] * 3000); if (seen.has(k)) return false; seen.add(k); return true; })
         .sort((a, b) => a.ahead - b.ahead).slice(0, 25);
-      $('nsBody').innerHTML = this.list.length ? this.list.map((x, i) => '<div class="it" data-si="' + i + '"><div class="ar"><svg viewBox="0 0 24 24">' + c.ico + '</svg></div><div class="tx"><b>' + esc(x.name) + '</b><span>' + (x.brand ? esc(x.brand) + ' · ' : '') + (x.off < 80 ? '就在路边' : '绕路约 ' + fmtDist(x.off * 2)) + '</span></div><div class="d">前方 ' + fmtDist(Math.max(0, x.ahead)) + '</div></div>').join('')
-        : '<div class="msg">前方 40 公里路线附近没找到' + c.n + '</div>';
+      this.renderStops(c);
     } catch (e) { if (!ctl.signal.aborted) $('nsBody').innerHTML = '<div class="msg">找不到：' + (navigator.onLine === false ? '没有网络' : '服务器忙，稍后再试') + '</div>'; }
+  },
+  renderStops(c) {
+    $('nsBody').innerHTML = this.list.length ? this.list.map((x, i) => '<div class="it" data-si="' + i + '"><div class="ar"><svg viewBox="0 0 24 24">' + c.ico + '</svg></div><div class="tx"><b>' + esc(x.name) + '</b><span>' + (x.brand ? esc(x.brand) + ' · ' : '')
+      + (x.detour != null ? (x.detour < 30 ? '就在路边' : '绕路约 ' + Math.max(1, Math.round(x.detour / 60)) + ' 分钟') : x.off < 80 ? '就在路边' : '绕路约 ' + fmtDist(x.off * 2)) + '</span></div><div class="d">前方 ' + fmtDist(Math.max(0, x.ahead)) + '</div></div>').join('')
+      : '<div class="msg">前方 40 公里路线附近没找到' + c.n + '</div>';
   },
   pickStop(i) {
     const x = this.list[i], c = CATS.find(y => y.k === this.cat); if (!x) return;
@@ -2687,7 +2900,13 @@ $('turn').addEventListener('click', () => { NavSheet.mode === 'steps' ? NavSheet
 const Park = {
   list: [],
   async near(ll, auto) {
-    if (!auto) { NavSheet.open('park', '目的地附近停车场'); $('nsBody').innerHTML = '<div class="msg">正在找…</div>'; }
+    if (!auto) { NavSheet.open('park', '目的地附近停车场'); $('nsBody').innerHTML = '<div class="msg ld">正在找…</div>'; }
+    if (TT.on()) {
+      try {
+        const r = await TT.nearby('7369,7313', ll, 700, 20);
+        if (r.length) { this.list = r.map(x => ({ name: x.name, sub: x.info.brand || '', ll: x.ll, d: haversine(ll, x.ll) })).sort((a, b) => a.d - b.d).slice(0, 8); return this.render(auto); }
+      } catch (e) {}
+    }
     try {
       const els = await overpassQ('nwr["amenity"="parking"]["access"!~"private|no"](around:700,' + ll[0].toFixed(5) + ',' + ll[1].toFixed(5) + ');out center 60;', 20000);
       this.list = els.map(e => {
@@ -2697,6 +2916,9 @@ const Park = {
         return { name: t.name || kind, sub: [t.name ? kind : '', t.fee === 'yes' ? '收费' : t.fee === 'no' ? '免费' : ''].filter(Boolean).join(' · '), ll: p, d: haversine(ll, p) };
       }).filter(Boolean).sort((a, b) => a.d - b.d).slice(0, 8);
     } catch (e) { this.list = []; if (!auto) $('nsBody').innerHTML = '<div class="msg">找不到：' + (navigator.onLine === false ? '没有网络' : '服务器忙，稍后再试') + '</div>'; return; }
+    this.render(auto);
+  },
+  render(auto) {
     if (Nav.state !== 'active') return;
     if (auto) {
       if (!this.list.length) return;
@@ -2766,16 +2988,23 @@ const Rain = {
    · 不导航：查附近 5 公里，提醒行驶方向前方的
    ===================================================================== */
 const Cams = {
-  list: [], forRoute: null, lastAt: null, lastQ: 0, busy: false, warned: {},
+  osm: [], forRoute: null, lastAt: null, lastQ: 0, busy: false, warned: {},
   async load(q, routeKey, here) {
     this.busy = true; this.lastQ = Date.now(); if (here) this.lastAt = here;
     try {
       const els = await overpassQ(q, 25000);
-      this.list = els.filter(e => isFinite(e.lat)).map(e => ({ id: e.id, ll: [e.lat, e.lon], max: SpeedLimit.parse(e.tags && e.tags.maxspeed) }));
+      this.osm = els.filter(e => isFinite(e.lat)).map(e => ({ id: 'o' + e.id, ll: [e.lat, e.lon], max: SpeedLimit.parse(e.tags && e.tags.maxspeed), src: 'osm' }));
       this.forRoute = routeKey;
-      if (routeKey && Nav.pts) this.list.forEach(c => { const r = nearSeg(c.ll, Nav.pts); c.onRoute = r[0] < 45; });
-    } catch (e) { this.lastQ = Date.now() - 40000; }                // 失败：20 秒后可以再试
+    } catch (e) { this.lastQ = Date.now() - 40000; if (routeKey) this.forRoute = routeKey; }   // 失败：20 秒后可以再试
     finally { this.busy = false; }
+  },
+  /* 三个来源合在一起：自己标记的最准；JPJ 名单是大概位置；重复的（80 米内）以自己标的为准 */
+  all(here) {
+    const mine = MyCams.list.map(c => Object.assign({ src: 'mine' }, c));
+    const jpj = (window.JPJ_CAMS || []).filter(c => !here || Math.abs(c.ll[0] - here[0]) < 0.6 && Math.abs(c.ll[1] - here[1]) < 0.6);
+    const out = mine.slice();
+    for (const c of this.osm.concat(jpj)) if (!out.some(o => haversine(o.ll, c.ll) < 80)) out.push(c);
+    return out;
   },
   onFix(f) {
     if (!CFG.camAlert) { this.show(null); return; }
@@ -2785,17 +3014,20 @@ const Cams = {
       if (this.forRoute !== key && !this.busy) {
         let s = 90, w = 180, n = -90, e = -180; for (const p of Nav.pts) { s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); }
         if (n - s < 4 && e - w < 4) this.load('node["highway"="speed_camera"](' + [s - 0.01, w - 0.01, n + 0.01, e + 0.01].map(x => x.toFixed(4)).join(',') + ');out 400;', key);
-        else this.forRoute = key;                                      // 路线太长（跨州）：不查，免得太慢
+        else this.forRoute = key;                                      // 路线太长（跨州）：不查 OpenStreetMap，JPJ 和自己标的照样提醒
       }
     } else if (!this.busy && (f.speed || 0) > 4 && Date.now() - this.lastQ > 60000 && (!this.lastAt || haversine(here, this.lastAt) > 2500 || this.forRoute)) {
       this.load('node["highway"="speed_camera"](around:5000,' + here[0].toFixed(4) + ',' + here[1].toFixed(4) + ');out 200;', null, here);
     }
-    let best = null, bd = 600;
-    for (const c of this.list) {
+    const v = Math.max(0, f.speed || 0), far = Math.min(900, Math.max(500, v * 15));   // 第一次提醒：约 500 米前；开得快就提早（大约 15 秒前）
+    let best = null, bd = far;
+    for (const c of this.all(here)) {
+      if (Math.abs(c.ll[0] - here[0]) > 0.02 || Math.abs(c.ll[1] - here[1]) > 0.02) continue;   // 2 公里外的不用算
+      if (c.hdg != null && f.heading != null && angDiff(c.hdg, f.heading) > 50) continue;      // 自己标的有方向：对面车道的不提醒
       let d;
-      if (nav && this.forRoute === Nav.pts) {
-        if (!c.onRoute) continue;
-        if (c.s == null || c.sFor !== Nav.pts) { c.s = Cams.along(c.ll); c.sFor = Nav.pts; }
+      if (nav) {
+        if (c.rFor !== Nav.pts) { const r = alongRoute(c.ll); c.s = r[0]; c.off = r[1]; c.rFor = Nav.pts; }
+        if (c.off > 45) continue;
         d = c.s - (Nav.done || 0); if (d < -20) continue;
       } else {
         d = haversine(here, c.ll);
@@ -2803,21 +3035,54 @@ const Cams = {
       }
       if (d < bd) { bd = d; best = c; }
     }
-    this.show(best ? { d: Math.max(0, bd), max: best.max, id: best.id } : null);
-  },
-  along(ll) {                                                       // 摄像头在路线上的沿线米数
-    const P = Nav.pts, C = Nav.cum; let bi = 0, bd = 1e12;
-    for (let i = 0; i < P.length; i++) { const d = haversine(ll, P[i]); if (d < bd) { bd = d; bi = i; } }
-    return C[bi] || 0;
+    this.show(best ? { d: Math.max(0, bd), max: best.max, id: best.id, approx: best.src === 'jpj' } : null);
   },
   show(c) {
     const txt = c ? '测速 ' + fmtDist(c.d) + (c.max ? ' · 限 ' + c.max : '') : '';
     $('spdCam').classList.toggle('show', !!c); $('spdCamT').textContent = txt;
     $('mapCam').classList.toggle('show', !!c); $('mapCamT').textContent = txt;
+    const near = !!c && c.d < 160;
+    $('spdCam').classList.toggle('near', near); $('mapCam').classList.toggle('near', near);
     $('mapLim').classList.toggle('on', !!c || $('mapLim').querySelector('.lim').classList.contains('show'));
-    if (c && !this.warned[c.id]) { this.warned[c.id] = Date.now(); chime(false); Nav.say('前方' + fmtDist(c.d) + '有测速照相'); }
+    if (!c) return;
+    const w = this.warned[c.id] || (this.warned[c.id] = { at: Date.now() });
+    if (Date.now() - w.at > 600000) { w.s1 = w.s2 = false; w.at = Date.now(); }        // 10 分钟后再经过同一个，重新提醒
+    if (!w.s1) {                                                                       // 第一次：约 500 米前
+      w.s1 = true;
+      if (CFG.camSound !== false) chime('cam1');
+      Nav.say('前方' + fmtDist(Math.round(c.d / 50) * 50) + '有测速照相' + (c.max ? '，限速' + c.max : ''));
+    } else if (!w.s2 && near) {                                                        // 第二次：快到了
+      w.s2 = true;
+      if (CFG.camSound !== false) chime('cam2');
+    }
   }
 };
+
+/* ---------- 自己标记测速照相：地图右边的相机按钮 → 记下位置和行驶方向（存在平板里） ---------- */
+const MyCams = {
+  list: store.get('myCams', []), last: null,
+  save() { store.set('myCams', this.list); Settings && $('myCamN') && ($('myCamN').textContent = this.list.length ? '已标记 ' + this.list.length + ' 个' : '经过测速照相时，点地图右边的相机按钮标记'); },
+  mark() {
+    if (this.last && Date.now() - this.last.at < 6000) {                              // 6 秒内再按一次 = 撤销
+      this.list = this.list.filter(c => c.id !== this.last.id); this.last = null; this.save(); toast('已撤销刚才的标记'); return;
+    }
+    const f = GPSS.fix; if (!f) { toast('还没有定位，不能标记'); return; }
+    const moving = (f.speed || 0) > 3 && f.heading != null;
+    const c = { id: 'm' + Date.now(), ll: [+f.lat.toFixed(6), +f.lng.toFixed(6)], hdg: moving ? Math.round(f.heading) : null, at: Date.now(), max: SpeedLimit.cur || null };
+    this.list.push(c); this.last = c; this.save();
+    toast('已标记测速照相' + (moving ? '（只提醒同方向）' : '') + '，6 秒内再按一次可撤销', 3000);
+  },
+  manage() {
+    NavSheet.open('cams', '自己标记的测速');
+    const here = TT.here();
+    $('nsBody').innerHTML = this.list.length ? this.list.map(c => '<div class="it"><div class="ar"><svg viewBox="0 0 24 24">' + ICONS.camera + '</svg></div><div class="tx"><b>' + (c.max ? '限速 ' + c.max : '测速照相') + (c.hdg != null ? ' · 单方向' : '') + '</b><span>' + new Date(c.at).toLocaleDateString('zh-CN') + (here ? ' · 离你 ' + fmtDist(haversine(here, c.ll)) : '') + '</span></div><button class="pbtn" data-camgo="' + c.id + '">看</button><button class="pbtn dng" data-camdel="' + c.id + '">删除</button></div>').join('')
+      : '<div class="msg">还没有标记。开车经过测速照相时，点地图右边的相机按钮就会记下来。</div>';
+  }
+};
+$('nsBody').addEventListener('click', e => {
+  const d = e.target.closest('[data-camdel]'); if (d) { MyCams.list = MyCams.list.filter(c => c.id !== d.dataset.camdel); MyCams.save(); MyCams.manage(); return; }
+  const g = e.target.closest('[data-camgo]'); if (g) { const c = MyCams.list.find(x => x.id === g.dataset.camgo); if (c) { NavSheet.close(); Pages.go('map'); setTimeout(() => { MapView.fit([c.ll]); MapView.setPois([{ ll: c.ll, label: '测速' }], ICONS.camera, () => {}); }, 400); } }
+});
 
 /* =====================================================================
    接收分享的地点（手机 Google 地图「分享」→ 平板 Bezza Dash）
@@ -2967,13 +3232,13 @@ $('q').addEventListener('focus', () => { if (!$('q').value.trim()) Places.showPa
    ===================================================================== */
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const CATS = [
-  { k: 'fuel', n: '油站', q: 'nwr["amenity"="fuel"]', ico: '<path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M6 8h6M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/>' },
-  { k: 'parking', n: '停车场', q: 'nwr["amenity"="parking"]', ico: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/>' },
-  { k: 'food', n: '餐厅', q: 'nwr["amenity"~"^(restaurant|fast_food|food_court)$"]', ico: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 2-3 5s1 4 3 4v9"/>' },
-  { k: 'cafe', n: '咖啡', q: 'nwr["amenity"="cafe"]', ico: '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3"/>' },
-  { k: 'hotel', n: '酒店', q: 'nwr["tourism"~"^(hotel|motel|guest_house|hostel)$"]', ico: '<path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11" r="2"/>' },
-  { k: 'shop', n: '超市', q: 'nwr["shop"~"^(supermarket|convenience)$"]', ico: '<path d="M3 4h2l2.4 11h11l2-8H6.2"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>' },
-  { k: 'atm', n: 'ATM', q: 'nwr["amenity"="atm"];nwr["amenity"="bank"]["atm"="yes"]', ico: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/>' }
+  { k: 'fuel', n: '油站', tt: '7311', en: 'petrol station', q: 'nwr["amenity"="fuel"]', ico: '<path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M6 8h6M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/>' },
+  { k: 'parking', n: '停车场', tt: '7369,7313', en: 'parking', q: 'nwr["amenity"="parking"]', ico: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/>' },
+  { k: 'food', n: '餐厅', tt: '7315', en: 'restaurant', q: 'nwr["amenity"~"^(restaurant|fast_food|food_court)$"]', ico: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 2-3 5s1 4 3 4v9"/>' },
+  { k: 'cafe', n: '咖啡', tt: '9376', en: 'cafe', q: 'nwr["amenity"="cafe"]', ico: '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3"/>' },
+  { k: 'hotel', n: '酒店', tt: '7314', en: 'hotel', q: 'nwr["tourism"~"^(hotel|motel|guest_house|hostel)$"]', ico: '<path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11" r="2"/>' },
+  { k: 'shop', n: '超市', tt: '7332', en: 'supermarket', q: 'nwr["shop"~"^(supermarket|convenience)$"]', ico: '<path d="M3 4h2l2.4 11h11l2-8H6.2"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>' },
+  { k: 'atm', n: 'ATM', tt: '7397', en: 'atm', q: 'nwr["amenity"="atm"];nwr["amenity"="bank"]["atm"="yes"]', ico: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/>' }
 ];
 const Nearby = {
   cat: null, list: [], ctl: null,
@@ -2983,13 +3248,16 @@ const Nearby = {
     const parts = c.q.split(';').map(x => x + '(around:' + r + ',' + center[0].toFixed(5) + ',' + center[1].toFixed(5) + ');').join('');
     const body = 'data=' + encodeURIComponent('[out:json][timeout:15];(' + parts + ');out center 80;');
     let last;
+    const outer = this.ctl;
     for (const url of OVERPASS) {
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000), stop = () => ctl.abort();
+      outer.signal.addEventListener('abort', stop);
       try {
-        const to = setTimeout(() => this.ctl.abort(), 16000);
-        const res = await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: this.ctl.signal }); clearTimeout(to);
+        const res = await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return (await res.json()).elements || [];
-      } catch (e) { last = e; if (e.name === 'AbortError') throw e; }
+      } catch (e) { last = e; if (outer.signal.aborted) throw e; }      // 这台超时 / 忙：换下一台（以前超时就整个放弃）
+      finally { clearTimeout(to); outer.signal.removeEventListener('abort', stop); }
     }
     throw last;
   },
@@ -2999,18 +3267,30 @@ const Nearby = {
     if (this.ctl) this.ctl.abort(); this.ctl = new AbortController();
     this.cat = k; this.render();
     const f = GPSS.fix, center = f ? [f.lat, f.lng] : [MapView.view.lat, MapView.view.lng];
-    const box = $('results'); box.classList.add('show'); box.innerHTML = '<div class="msg" data-ni="-1">正在找附近的' + c.n + '…</div>';
+    const box = $('results'); box.classList.add('show'); box.innerHTML = '<div class="msg ld" data-ni="-1">正在找附近的' + c.n + '…</div>';
     try {
-      let els = await this.query(c, center, 3000);
-      if (els.length < 4) els = await this.query(c, center, 8000);
+      // 先用 TomTom（快、店全），没有密钥或出错再用 OpenStreetMap
+      let tt = null;
+      if (TT.on() && c.tt) {
+        try {
+          tt = await TT.nearby(c.tt, center, 3000, 50, this.ctl.signal);
+          if (tt.length < 4) tt = await TT.nearby(c.tt, center, 8000, 50, this.ctl.signal);
+        } catch (e) { if (this.cat !== k) return; tt = null; }
+      }
+      if (this.cat !== k) return;
+      let els = [];
+      if (!tt || !tt.length) {
+        els = await this.query(c, center, 3000);
+        if (els.length < 4) els = await this.query(c, center, 8000);
+      }
       if (this.cat !== k) return;
       const seen = new Set();
-      this.list = els.map(e => {
+      this.list = (tt && tt.length ? tt.map(x => ({ name: x.name, sub: [x.info.brand && x.info.brand !== x.name ? x.info.brand : '', x.sub].filter(Boolean).join(' · '), ll: x.ll, info: x.info, d: haversine(center, x.ll) })) : els.map(e => {
         const t = e.tags || {}, ll = [e.lat != null ? e.lat : e.center && e.center.lat, e.lon != null ? e.lon : e.center && e.center.lon];
         const name = t['name:zh'] || t.name || t.brand || c.n;
         const sub = [t.brand && t.brand !== name ? t.brand : '', t['addr:street'], t['addr:city']].filter(Boolean).join(' · ');
-        return { name, sub, ll, d: isFinite(ll[0]) ? haversine(center, ll) : 1e9 };
-      }).filter(x => isFinite(x.ll[0]) && isFinite(x.ll[1]))
+        return { name, sub, ll, d: isFinite(ll[0]) ? haversine(center, ll) : 1e9, info: { src: 'osm', phone: t.phone || '', hoursText: t.opening_hours || '' } };
+      })).filter(x => isFinite(x.ll[0]) && isFinite(x.ll[1]))
         .sort((a, b) => a.d - b.d)
         .filter(x => { const key = x.name + '|' + Math.round(x.ll[0] * 2000) + '|' + Math.round(x.ll[1] * 2000); if (seen.has(key)) return false; seen.add(key); return true; })
         .slice(0, 30);
@@ -3023,7 +3303,7 @@ const Nearby = {
       box.innerHTML = '<div class="msg" data-ni="-1">找不到：' + (navigator.onLine === false ? '没有网络' : '服务器忙，稍后再试') + '</div>';
     }
   },
-  pick(i) { const x = this.list[i]; if (!x) return; $('results').classList.remove('show'); Nav.preview(x.name, x.ll, x.sub); }
+  pick(i) { const x = this.list[i]; if (!x) return; $('results').classList.remove('show'); Nav.preview(x.name, x.ll, x.sub, x.info); }
 };
 $('cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) Nearby.open(b.dataset.cat); });
 
@@ -3672,6 +3952,7 @@ document.addEventListener('click', e => {
   if (e.target.id === 'updGo') Update.go();
   else if (e.target.id === 'updInstall') { const b = BRIDGE(); if (b && b.installUpdate) try { b.installUpdate(); } catch (_) {} }
   else if (e.target.id === 'updCheck') Update.check(true);
+  else if (e.target.id === 'myCamList') MyCams.manage();
   else if (e.target.id === 'dlockPass') { DriveLock.passUntil = Date.now() + 300000; DriveLock.check(0); toast('已解锁 5 分钟'); }
 });
 setTimeout(() => Dim.apply(), 1500);
@@ -3718,7 +3999,7 @@ const Settings = {
     store.set('stab', t);
     el.querySelectorAll('[data-stab]').forEach(b => b.classList.toggle('on', b.dataset.stab === t));
     el.querySelectorAll('.cardx[data-tab]').forEach(c => { c.hidden = c.dataset.tab !== t; });
-    el.scrollTop = 0;
+    const g = el.querySelector('.sgrid'); if (g) g.scrollTop = 0;
   },
   build() {
     const el = $('sub-set');
@@ -3728,7 +4009,7 @@ const Settings = {
     const sl = (id, label, opts) => '<div class="sline"><div class="lb">' + label + '</div><select data-in="' + id + '">' + opts.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select></div>';
     const TABS = [['disp', '显示'], ['map', '地图导航'], ['apps', '应用音乐'], ['car', '车辆'], ['about', '关于更新']];
     el.innerHTML =
-      '<div class="stabs">' + TABS.map(t => '<button data-stab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>'
+      '<div class="stabs">' + TABS.map(t => '<button data-stab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div><div class="sgrid">'
       + '<div class="cardx card" data-tab="car"><h3>ESP32 连接</h3>'
       + tx('wsUrl', 'WebSocket 地址', '格式 ws://地址/ws', 'ws://192.168.4.1/ws')
       + tx('token', '配对密钥', '连上后先发送 {"auth":"密钥"}，ESP32 校验通过才接受指令；留空则不发送')
@@ -3751,7 +4032,7 @@ const Settings = {
       + sw('driveLock', '开车时锁定设置页', '车速超过 15 km/h 时设置页暂时不能改（乘客可以点「我是乘客」解锁 5 分钟）')
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>地图</h3>'
-      + '<div class="sline"><div class="lb">地图引擎<small>3D 矢量地图更清楚、能倾斜；有问题可以换回旧地图（切换后会重新载入）</small></div><div class="seg" data-seg="mapEngine"><button data-v="gl">3D 矢量地图</button><button data-v="classic">旧地图</button></div></div>'
+      + '<div class="sline"><div class="lb">地图引擎<small>3D 更清楚、能倾斜；有问题可换回旧地图</small></div><div class="seg" data-seg="mapEngine"><button data-v="gl">3D 矢量地图</button><button data-v="classic">旧地图</button></div></div>'
       + tx('tomtomKey', 'TomTom 密钥（路况）', '填了之后：地图上可以开「路况」，路线规划也会算进实时路况。免费注册：developer.tomtom.com → 登录 → Dashboard → Keys → 复制 API Key', '粘贴 TomTom API Key')
       + sw('followDrive', '开车时地图跟着车', '不导航时也让车固定在下方、地图跟着转；拖开地图 8 秒后自动回来（只对 3D 地图有效）')
       + sw('autoZoom', '自动调远近', '开得快时拉远、快到路口时拉近；用手指缩放过就先按你的')
@@ -3766,7 +4047,10 @@ const Settings = {
       + sw('voice', '语音播报', '需要 APK 桥接的 speak()；浏览器里会用系统语音')
       + sw('showLimit', '显示限速', '车速旁边显示当前路段限速，超速时车速变红。数据来自 TomTom（导航时）或 OpenStreetMap，小路可能没有')
       + sw('overBeep', '超速提示音', '超过限速 5 km/h 时「叮」一声（每 30 秒最多一次）')
-      + sw('camAlert', '测速摄像头提醒', '前方 600 米有测速照相时提醒（数据来自 OpenStreetMap，不一定全）')
+      + sw('camAlert', '测速摄像头提醒', '前方有测速照相时在车速下面提醒（OpenStreetMap、JPJ 名单和自己标记的）')
+      + sw('camSound', 'AES / 测速提示声', '约 500 米前响一次，快到（150 米）再响一次；开着语音播报还会说出来')
+      + '<div class="sline"><div class="lb">自己标记的测速<small id="myCamN">经过测速照相时，点地图右边的相机按钮标记</small></div><div class="row"><button class="pbtn" id="myCamList">管理</button></div></div>'
+      + tx('mapillaryToken', 'Mapillary 街景（可选）', '地点卡里没照片时显示附近街景。免费注册 mapillary.com → Developers → 复制 Client Token', '粘贴 Client Token')
       + '<div class="sline"><div class="lb">住宅 / 公司<small>输入地址或在地图上放大头针；导航卡上长按也能改</small></div><div class="row"><button class="pbtn" id="setHome">设置住宅</button><button class="pbtn" id="setWork">设置公司</button><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
       + '<p class="note">Google 地图的瓦片和导航不能直接放进自己的 app（服务条款不允许）。想用 Google 地图，把它加到「快捷应用」，一点就切过去。</p>'
       + '</div>'
@@ -3810,7 +4094,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
       + '<p class="note">地图数据 © OpenStreetMap 贡献者（ODbL）；3D 地图 OpenFreeMap、MapLibre GL（BSD）；搜索 Nominatim / Photon（komoot）；路线 OSRM；附近地点 Overpass（OpenStreetMap）；天气 Open-Meteo.com（CC BY 4.0）；路况和路况路线 TomTom（需自己的密钥）；手机转发 ntfy.sh。</p>'
-      + '</div>';
+      + '</div></div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
 
@@ -3887,6 +4171,7 @@ const Settings = {
     if ($('brightBiasV')) $('brightBiasV').textContent = ((+CFG.brightBias || 0) > 0 ? '+' : '') + (+CFG.brightBias || 0);
     $('sub-set').dataset.bm = Dim.mode();
     if ($('updInfo')) Update.renderInfo();
+    if ($('myCamN')) MyCams.save();
     { const b = BRIDGE(); let lv = ''; try { if (b && b.windowExtensionLevel) lv = ' · 扩展 ' + b.windowExtensionLevel() + ' 级'; } catch (e) {}
       $('embedSup').textContent = !b ? '仅 APK' : ({ overlay: '盖在地图上（特斯拉式）', split: '左右分屏', none: '不支持（普通打开）' }[Embed.sysMode()] || '') + lv; }
   },
@@ -3945,11 +4230,14 @@ addEventListener('resize', () => {
     Embed.placeFrame(o);
   }, 250);
 });
+/* 星点很慢，每秒画 30 次就够（看起来一样，省一半）；全屏地图页、白天、开车跟随时不画 */
+let bgOdd = false;
 (function bgLoop() {
   requestAnimationFrame(bgLoop);
-  if (document.documentElement.dataset.theme === 'light' || Perf.isQuiet() || document.body.classList.contains('tracking')) return;   // 开车跟随时不画背景星点
+  if ((bgOdd = !bgOdd)) return;
+  if (document.documentElement.dataset.theme === 'light' || Perf.isQuiet() || document.body.classList.contains('tracking') || document.body.dataset.page === 'map') return;
   cx2.clearRect(0, 0, BW, BH); cx2.fillStyle = '#9cc9ff';
-  for (const p of PART) { p.y -= p.v; if (p.y < 0) { p.y = 1; p.x = Math.random(); } cx2.globalAlpha = p.a; cx2.beginPath(); cx2.arc(p.x * BW, p.y * BH, p.r, 0, 6.283); cx2.fill(); }
+  for (const p of PART) { p.y -= p.v * 2; if (p.y < 0) { p.y = 1; p.x = Math.random(); } cx2.globalAlpha = p.a; cx2.beginPath(); cx2.arc(p.x * BW, p.y * BH, p.r, 0, 6.283); cx2.fill(); }
 })();
 
 function tick() {
