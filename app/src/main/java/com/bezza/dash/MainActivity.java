@@ -37,6 +37,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -73,6 +79,10 @@ public class MainActivity extends Activity {
     private SplitControllerCallbackAdapter splitAdapter;
     private Consumer<List<SplitInfo>> splitListener;
     private boolean embedActive = false;
+
+    // 分享进来的地点：网页还没加载完时先存着
+    private boolean pageReady = false;
+    private String pendingShareJs = null;
 
     private final MediaController.Callback controllerCallback = new MediaController.Callback() {
         @Override public void onMetadataChanged(MediaMetadata metadata) { pushMedia(); }
@@ -120,7 +130,11 @@ public class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(true);
 
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String url) { pushMedia(); pushEmbedState(); }
+            @Override public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                pushMedia(); pushEmbedState();
+                if (pendingShareJs != null) { final String js = pendingShareJs; pendingShareJs = null; web.postDelayed(() -> web.evaluateJavascript(js, null), 1500); }
+            }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -138,6 +152,96 @@ public class MainActivity extends Activity {
 
         if (!hasLocationPermission()) requestLocationPermission();
         web.loadUrl("file:///android_asset/index.html");
+        handleShareIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShareIntent(intent);
+    }
+
+    // ---------------- 接收分享的地点 ----------------
+    private void handleShareIntent(Intent intent) {
+        if (intent == null) return;
+        String text = null;
+        try {
+            if (Intent.ACTION_SEND.equals(intent.getAction())) {
+                CharSequence t = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+                String subj = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                text = (subj != null && t != null && !t.toString().contains(subj) ? subj + "\n" : "") + (t == null ? "" : t.toString());
+            } else if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+                text = intent.getData().toString();
+            }
+        } catch (Exception ignored) { }
+        if (text == null || text.trim().isEmpty()) return;
+        intent.setAction(null);                           // 避免转屏/回到前台时重复处理
+        resolveShared(text);
+    }
+
+    private static final Pattern URL_RE = Pattern.compile("https?://[^\\s]+");
+
+    /** 后台跟随 Google 地图短链接的跳转，收集每一步的地址；最后一页是网页时读前 256KB 给网页端找坐标。 */
+    private void resolveShared(final String text) {
+        new Thread(() -> {
+            JSONArray urls = new JSONArray();
+            String body = "";
+            try {
+                Matcher m = URL_RE.matcher(text);
+                if (m.find()) {
+                    String u = m.group();
+                    String host = Uri.parse(u).getHost();
+                    if (host != null && (host.contains("goo.gl") || host.contains("google.") || host.equals("g.co"))) {
+                        String ua = WebSettings.getDefaultUserAgent(this);
+                        for (int hop = 0; hop < 8 && u != null; hop++) {
+                            urls.put(u);
+                            HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                            c.setInstanceFollowRedirects(false);
+                            c.setConnectTimeout(8000);
+                            c.setReadTimeout(8000);
+                            c.setRequestProperty("User-Agent", ua);
+                            c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+                            int code = c.getResponseCode();
+                            String loc = c.getHeaderField("Location");
+                            if (code >= 300 && code < 400 && loc != null) {
+                                u = new URL(new URL(u), loc).toString();
+                                c.disconnect();
+                                continue;
+                            }
+                            if (code == 200) {
+                                try (InputStream in = c.getInputStream()) {
+                                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                                    byte[] buf = new byte[16384];
+                                    int n, total = 0;
+                                    while ((n = in.read(buf)) > 0 && total < 262144) { bo.write(buf, 0, n); total += n; }
+                                    body = new String(bo.toByteArray(), StandardCharsets.UTF_8);
+                                }
+                            }
+                            c.disconnect();
+                            break;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+                // 没网或解析失败：照样把原文交给网页端，能从文字里找就找，找不到会提示
+            }
+            String js;
+            try {
+                JSONObject o = new JSONObject();
+                o.put("text", text);
+                o.put("urls", urls);
+                o.put("body", body);
+                js = "window.onSharedPlace&&window.onSharedPlace(" + JSONObject.quote(o.toString()) + ")";
+            } catch (Exception e) {
+                return;
+            }
+            final String fjs = js;
+            runOnUiThread(() -> {
+                if (pageReady && web != null) web.evaluateJavascript(fjs, null);
+                else pendingShareJs = fjs;
+            });
+        }).start();
     }
 
     // ---------------- 定位权限 ----------------
@@ -450,6 +554,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> { if (!launchEmbedded(pkg)) launchNormal(pkg); });
             return true;
         }
+
+        /** 网页搜索框里贴的 Google 地图链接，也走同样的解析。 */
+        @JavascriptInterface
+        public void resolveShared(final String text) { MainActivity.this.resolveShared(text); }
 
         @JavascriptInterface
         public boolean embedSupported() { return embeddingAvailable(); }
