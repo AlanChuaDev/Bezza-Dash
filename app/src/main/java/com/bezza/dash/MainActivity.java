@@ -68,6 +68,9 @@ import androidx.window.embedding.OverlayController;
 import androidx.window.embedding.OverlayCreateParams;
 import androidx.window.embedding.OverlayInfo;
 import android.app.ActivityOptions;
+import android.app.ActivityManager;
+import android.os.Handler;
+import android.os.Looper;
 import kotlinx.coroutines.BuildersKt;
 import kotlinx.coroutines.CoroutineStart;
 import kotlinx.coroutines.Dispatchers;
@@ -106,6 +109,28 @@ public class MainActivity extends Activity {
     private ActivityStack overlayStack = null;
     private Job overlayWatch = null;
     private boolean overlayOn = false, splitOn = false;
+
+    // 覆盖层有没有关掉（包括在 YT Music 里按返回）：数一下本任务里还有几个界面。只剩自己 = 已关闭。
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable overlayCheck = new Runnable() {
+        @Override public void run() {
+            if (!overlayOn) return;
+            if (taskActivityCount() <= 1) { overlayOn = false; overlayStack = null; updateEmbedActive(); return; }
+            ui.postDelayed(this, 600);
+        }
+    };
+
+    private int taskActivityCount() {
+        if (Build.VERSION.SDK_INT < 29) return 99;
+        try {
+            ActivityManager am = getSystemService(ActivityManager.class);
+            for (ActivityManager.AppTask t : am.getAppTasks()) {
+                ActivityManager.RecentTaskInfo info = t.getTaskInfo();
+                if (info != null && info.taskId == getTaskId()) return info.numActivities;
+            }
+        } catch (Throwable ignored) { }
+        return 99;                                        // 查不到就当还开着，不误关
+    }
 
     private void updateEmbedActive() {
         boolean on = overlayOn || splitOn;
@@ -463,8 +488,7 @@ public class MainActivity extends Activity {
                 ActivityStack st = info == null ? null : info.getActivityStack();
                 boolean on = st != null && !st.isEmpty();
                 overlayStack = on ? st : null;
-                overlayOn = on;
-                updateEmbedActive();
+                if (on) { overlayOn = true; updateEmbedActive(); }   // 关闭由 overlayCheck 判断，避免回报晚到时误判
                 return kotlin.Unit.INSTANCE;
             };
             overlayWatch = BuildersKt.launch(GlobalScope.INSTANCE, Dispatchers.getMain(), CoroutineStart.DEFAULT,
@@ -484,6 +508,10 @@ public class MainActivity extends Activity {
             Bundle opts = ActivityOptions.makeBasic().toBundle();
             ActivityEmbeddingOptions.setOverlayCreateParams(opts, this, new OverlayCreateParams(OVERLAY_TAG, overlayAttrs()));
             startActivity(i, opts);
+            overlayOn = true;                             // 不等系统回报，先当作已打开（网页马上画面板框和把手）
+            updateEmbedActive();
+            ui.removeCallbacks(overlayCheck);
+            ui.postDelayed(overlayCheck, 1500);           // 等它真正打开后再开始检查有没有被关掉
             return true;
         } catch (Throwable t) {
             return false;
@@ -522,6 +550,7 @@ public class MainActivity extends Activity {
 
     /** 收起左边的嵌入应用：重新把本界面拉到最前（singleTask + CLEAR_TOP 会关掉叠在上面的嵌入界面）。 */
     private void closeEmbedded() {
+        if (overlayOn) { ui.removeCallbacks(overlayCheck); ui.postDelayed(overlayCheck, 500); }
         if (overlayStack != null) {                       // 覆盖层：直接关掉那一叠界面（系统动画收起）
             try {
                 Set<ActivityStack> set = new HashSet<>();
@@ -568,7 +597,7 @@ public class MainActivity extends Activity {
 
     private void pushEmbedState() {
         if (web == null) return;
-        final String js = "window.onEmbedState&&window.onEmbedState(" + embedActive + ",'" + (overlayStack != null ? "overlay" : "split") + "')";
+        final String js = "window.onEmbedState&&window.onEmbedState(" + embedActive + ",'" + (overlayOn ? "overlay" : "split") + "')";
         runOnUiThread(() -> web.evaluateJavascript(js, null));
     }
 
