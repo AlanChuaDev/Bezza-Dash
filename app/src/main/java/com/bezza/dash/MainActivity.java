@@ -96,7 +96,42 @@ public class MainActivity extends Activity {
 
     private MediaSessionManager sessionManager;
     private MediaController controller;
-    private String lastArtKey = null;          // 上次传过封面的歌（标题|歌手）
+    private String lastArtKey = null;
+    // ---- 自适应亮度：环境光传感器 → 本应用窗口亮度（不需要系统权限） ----
+    private android.hardware.SensorManager sensorMgr;
+    private boolean autoBright = false, lightOn = false;
+    private float lightEma = -1f, lastBright = -1f, brightBias = 0f;
+    private long lastBrightAt = 0;
+    private final android.hardware.SensorEventListener lightListener = new android.hardware.SensorEventListener() {
+        @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+            float lux = Math.max(0f, e.values[0]);
+            lightEma = lightEma < 0 ? lux : lightEma * 0.8f + lux * 0.2f;                 // 平滑，路灯一闪不会跟着跳
+            // 0 lux → 6%，10 → 30%，100 → 54%，1000 → 78%，1 万以上 → 100%；再加上设置里的偏亮/偏暗
+            float b = (float) (0.06 + Math.log10(lightEma + 1) / 4.0 * 0.94) + brightBias;
+            b = Math.max(0.04f, Math.min(1f, b));
+            long now = System.currentTimeMillis();
+            if (Math.abs(b - lastBright) > 0.025f && now - lastBrightAt > 350) { lastBright = b; lastBrightAt = now; applyWindowBrightness(b); }
+        }
+        @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
+    };
+    private void applyWindowBrightness(float v) {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = v < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : v;
+        getWindow().setAttributes(lp);
+    }
+    private void startLight() {
+        if (!autoBright || lightOn) return;
+        try {
+            if (sensorMgr == null) sensorMgr = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+            android.hardware.Sensor s = sensorMgr == null ? null : sensorMgr.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT);
+            if (s != null) { sensorMgr.registerListener(lightListener, s, android.hardware.SensorManager.SENSOR_DELAY_NORMAL); lightOn = true; }
+        } catch (Exception ignored) { }
+    }
+    private void stopLight() {
+        if (!lightOn) return;
+        try { sensorMgr.unregisterListener(lightListener); } catch (Exception ignored) { }
+        lightOn = false;
+    }          // 上次传过封面的歌（标题|歌手）
     private boolean watchingMedia = false;
     // 音乐卡只连接这一个应用（修改版 YT Music）；网页设置里改了会通过 setMusicPackage() 同步过来
     private static final String DEFAULT_MUSIC_PKG = "anddea.youtube.music";
@@ -567,7 +602,7 @@ public class MainActivity extends Activity {
 
     private void setOverlayBounds(float w, float h) {
         overlayW = w; overlayH = h;
-        if (!embedActive || overlayStack == null) return;
+        if (!embedActive) return;                          // 覆盖层的状态不一定报得上来：开着就直接试着更新
         try { OverlayController.getInstance(this).updateOverlayAttributes(OVERLAY_TAG, overlayAttrs()); } catch (Throwable ignored) { }
     }
 
@@ -773,11 +808,13 @@ public class MainActivity extends Activity {
         startSplitWatch();
         startOverlayWatch();
         startNativeLocation();
+        startLight();
     }
 
     @Override
     protected void onStop() {
         stopNativeLocation();                             // 退到后台不耗电
+        stopLight();
         stopSplitWatch();
         web.onPause();                                    // 真正退到后台才暂停网页
         super.onStop();
@@ -1083,6 +1120,46 @@ public class MainActivity extends Activity {
             MediaController c = controller;
             if (c == null) return;
             try { c.getTransportControls().seekTo(Math.max(0L, Math.round(sec * 1000))); } catch (Exception ignored) { }
+        }
+
+        /* 覆盖层的「父容器」（本应用的任务窗口，分屏时只有半个屏幕）和网页在里面的位置，单位都是网页 px。
+           分屏时状态栏、标题栏会让网页不在窗口最上面，YT Music 是按窗口上下居中摆的，网页要按这个算框的位置 */
+        @JavascriptInterface
+        public String overlayGeom() {
+            final String[] out = { "" };
+            final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> {
+                try {
+                    float d = getResources().getDisplayMetrics().density;
+                    android.graphics.Rect wb;
+                    if (Build.VERSION.SDK_INT >= 30) wb = getWindowManager().getCurrentWindowMetrics().getBounds();
+                    else { wb = new android.graphics.Rect(); getWindow().getDecorView().getWindowVisibleDisplayFrame(wb); }
+                    int[] loc = new int[2]; web.getLocationOnScreen(loc);
+                    JSONObject o = new JSONObject();
+                    o.put("pw", wb.width() / d); o.put("ph", wb.height() / d);
+                    o.put("ox", (loc[0] - wb.left) / d); o.put("oy", (loc[1] - wb.top) / d);
+                    out[0] = o.toString();
+                } catch (Exception ignored) { }
+                done.countDown();
+            });
+            try { done.await(400, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+            return out[0];
+        }
+
+        /* 自适应亮度开关；bias = 偏亮/偏暗（-0.3 ~ +0.3） */
+        @JavascriptInterface
+        public void setAutoBrightness(final boolean on, final double bias) {
+            runOnUiThread(() -> {
+                brightBias = (float) Math.max(-0.3, Math.min(0.3, bias));
+                lastBright = -1f;                                   // 偏亮偏暗改了：下一次读数马上生效
+                if (on) { autoBright = true; startLight(); }
+                else { autoBright = false; stopLight(); lightEma = -1f; applyWindowBrightness(-1f); }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean hasLightSensor() {
+            try { android.hardware.SensorManager m = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE); return m != null && m.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT) != null; } catch (Exception e) { return false; }
         }
 
         /* 本应用窗口亮度：0.05~1；小于 0 = 跟随系统（不需要额外权限，只影响本应用） */

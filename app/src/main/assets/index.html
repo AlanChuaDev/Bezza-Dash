@@ -263,7 +263,7 @@ body[data-nav=on] .mo-search,body[data-nav=on] .mo-cats{display:none!important} 
 .results .it span{font-size:1.35vh;color:var(--dim);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.3vh}
 .results .msg{padding:1.4vh 1.8vh;font-size:1.5vh;color:var(--dim)}
 .mo-ctl{right:1.6vh;top:1.6vh;display:none;flex-direction:column;gap:1vh}
-body[data-page=map] .mo-ctl{display:flex}
+body[data-page=map] .mo-ctl,body[data-page=home] #pg-home:not(.mapoff):not(.peek) .mo-ctl{display:flex}   /* 地图拉多窄都保留右边按钮 */
 .mo-ctl button{width:6vh;height:6vh;border-radius:1.6vh;display:flex;align-items:center;justify-content:center}
 .mo-ctl button.act{color:var(--accent)}
 .mo-ctl .ico{width:2.8vh;height:2.8vh}
@@ -560,6 +560,12 @@ body[data-nav=on] .mo-park.show{display:flex}
 .sub.flex.on{display:flex}
 .sub::-webkit-scrollbar{width:0}
 .cardx{padding:2vh 2.2vh;margin-bottom:1.4vh}
+.cardx[hidden]{display:none!important}
+/* 设置分页标签 */
+.stabs{grid-column:1/-1;display:flex;gap:.8vh;padding:0 0 1.4vh;position:sticky;top:0;z-index:3;background:linear-gradient(var(--bg) 75%,transparent);overflow-x:auto;scrollbar-width:none}
+.stabs button{padding:1.1vh 2.2vh;border-radius:99px;font-size:1.7vh;color:var(--dim);background:var(--card);border:1px solid var(--edge);white-space:nowrap}
+.stabs button.on{background:var(--accent);color:#fff;border-color:transparent}
+#sub-set:not([data-bm=auto]) .bm-auto,#sub-set:not([data-bm=night]) .bm-night{display:none}
 .cardx h3{font-size:1.5vh;font-weight:500;color:var(--dim);letter-spacing:.12em;margin-bottom:1.4vh;text-transform:uppercase}
 
 #sub-ctl{display:none;grid-template-columns:36% 1fr;gap:1.4vw}
@@ -645,7 +651,7 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .camtag{position:absolute;left:1.6vh;top:1.6vh;padding:.9vh 1.8vh;border-radius:99px;background:rgba(0,0,0,.6);color:#fff;font-size:1.6vh;border:1px solid rgba(255,255,255,.2);z-index:3}
 
 /* 设置 */
-#sub-set{display:none;grid-template-columns:1fr 1fr;gap:0 1.4vw;align-items:start;overflow:auto}
+#sub-set{display:none;grid-template-columns:1fr 1fr;gap:0 1.4vw;align-items:start;align-content:start;overflow:auto}
 #sub-set.on{display:grid}
 .sline input[type=text],.sline input[type=number],.sline input[type=time],.sline select{background:var(--card2);border:1px solid var(--edge);border-radius:1.1vh;color:var(--txt);padding:1vh 1.2vh;font-size:1.6vh;min-width:0;width:26vh;font-family:inherit;outline:0}
 .sline input[type=color]{width:6vh;height:4vh;border:0;background:none;padding:0}
@@ -1085,7 +1091,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showLimit: true, overBeep: false, camAlert: true, nightDim: true, dimLevel: 40, driveLock: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showLimit: true, overBeep: false, camAlert: true, nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -2853,11 +2859,37 @@ const Share = {
     if (!query && !ll) query = name || lines.join(' ');
     return { ll, name: name.slice(0, 80), query: query.slice(0, 160) };
   },
+  async lookup(q) {
+    if (!q) return null;
+    const f = GPSS.fix;
+    const tries = [
+      () => NOMINATIM + '?format=jsonv2&limit=1&accept-language=zh-CN,en&q=' + encodeURIComponent(q) + (f ? '&viewbox=' + [f.lng - 1.5, f.lat + 1.5, f.lng + 1.5, f.lat - 1.5].join(',') : ''),
+      () => PHOTON + '?limit=1&q=' + encodeURIComponent(q) + (f ? '&lat=' + f.lat.toFixed(3) + '&lon=' + f.lng.toFixed(3) : '')
+    ];
+    for (const t of tries) {
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 9000);
+        const r = await fetch(t(), { signal: ctl.signal, headers: { Accept: 'application/json' } }); clearTimeout(to);
+        const j = await r.json();
+        if (Array.isArray(j) && j[0]) return { name: (j[0].name || j[0].display_name || q).split(',')[0], ll: [+j[0].lat, +j[0].lon] };
+        const ft = j && j.features && j.features[0];
+        if (ft && ft.geometry) return { name: (ft.properties || {}).name || q, ll: [ft.geometry.coordinates[1], ft.geometry.coordinates[0]] };
+      } catch (e) {}
+    }
+    return null;
+  },
   looksShared(q) { return /https?:\/\/|geo:/i.test(q) || /^\s*-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(q); },
   receive(p) {
     const r = this.parse(p || {});
     if (!r.ll && !r.query) { toast('收到的分享里没有找到地点', 2600); return; }
-    if (!r.ll) { if (Pages.cur !== 'map') Pages.go('map'); toast('没有坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); return; }
+    if (!r.ll) {
+      // 链接里没有坐标（Google 短链接常这样）：先在后台按地名查一下，查到就照样在主页显示，查不到才去地图页搜索
+      this.lookup(r.query).then(hit => {
+        if (hit) this.receive({ text: (r.name || hit.name) + '\n' + hit.ll[0] + ',' + hit.ll[1], urls: [] });
+        else { if (Pages.cur !== 'map') Pages.go('map'); toast('没找到坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); }
+      });
+      return;
+    }
     if (Pages.cur !== 'map' && Pages.cur !== 'home') Pages.go('home');       // 在主页就留在主页：左上角出小地图 + 目的地卡（特斯拉一样）
     if (Nav.state === 'active') Nav.end(true);
     Nav.fromShare = true;
@@ -3292,14 +3324,22 @@ const Embed = {
   /* 覆盖层的位置：固定占左边 70% 屏幕宽；系统只支持「贴左边、上下居中」。
      上面留：一条地图 + 面板标题栏（把手、✕）；下面对称留空，不压到底栏 */
   OV_W: 0.70,
+  /* 覆盖层父容器（本应用的窗口）和网页在里面的偏移；分屏 / 有状态栏时两者不一样大 */
+  geom() {
+    const b = BRIDGE();
+    try { if (b && b.overlayGeom) { const g = JSON.parse(b.overlayGeom() || 'null'); if (g && g.pw > 50 && g.ph > 50) return g; } } catch (e) {}
+    return { pw: innerWidth, ph: innerHeight, ox: 0, oy: 0 };
+  },
   overlayBounds() {
-    const H = innerHeight, W = innerWidth, vh = H / 100;
+    const g = this.geom(), H = innerHeight, W = innerWidth, vh = H / 100;
     const dockTop = document.querySelector('.dock').getBoundingClientRect().top, topBot = document.querySelector('.top').getBoundingClientRect().bottom;
     const head = 3.2 * vh;                                                     // 标题栏（把手、✕），薄一点才能让面板往下盖满
-    // 往下一直盖到底栏上边；系统规定上下居中，所以上边对称往上，标题栏紧贴在顶部状态栏下面
-    const top = Math.max(H - dockTop + 0.3 * vh, topBot + 0.3 * vh + head);
-    const h = clamp(1 - 2 * top / H, 0.35, 0.98);
-    return { w: this.OV_W, h, top, bottom: top + h * H, right: this.OV_W * W, head };
+    // 系统把 YT Music 在「窗口」里上下居中，所以全部换到窗口坐标算：往下盖到底栏上边，上边对称，标题栏紧贴顶栏下面
+    const topP = Math.max(g.ph - (dockTop + g.oy) + 0.3 * vh, topBot + g.oy + 0.3 * vh + head);
+    const h = clamp(1 - 2 * topP / g.ph, 0.35, 0.98);
+    const rightP = this.OV_W * W + g.ox, w = clamp(rightP / g.pw, 0.2, 0.95);
+    const top = topP - g.oy;                                                   // 换回网页坐标画框
+    return { w, h, top, bottom: top + h * g.ph, right: w * g.pw - g.ox, head, ox: g.ox };
   },
   /* 让地图拉到至少盖住 70% 的位置，YT Music 后面一直是地图 */
   mapForOverlay() {
@@ -3310,7 +3350,7 @@ const Embed = {
   placeFrame(o) {
     o = o || this.overlayBounds();
     const f = $('ovFrame'), pad = innerHeight * 0.008;
-    f.style.left = '0px'; f.style.top = (o.top - o.head) + 'px';
+    f.style.left = Math.min(0, -(o.ox || 0)) + 'px'; f.style.top = (o.top - o.head) + 'px';
     f.style.width = (o.right + pad) + 'px'; f.style.height = (o.bottom - o.top + o.head + pad) + 'px';
     $('ovHead').style.height = o.head + 'px';
   },
@@ -3547,12 +3587,17 @@ try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e =>
 setInterval(() => { Theme.apply(); Dim.apply(); }, 30000);
 
 /* ---------- 晚上自动调暗：只调本应用窗口亮度（不用系统权限），白天交还系统 ---------- */
+/* 屏幕亮度三种：auto = 按平板的环境光传感器自动调（Java 里做，反应快）；night = 晚上调暗；system = 交给系统 */
 var Dim = {
-  cur: null,
+  cur: null, auto: null,
+  mode() { return CFG.brightMode || (CFG.nightDim ? 'night' : 'system'); },
   apply(force) {
-    const want = CFG.nightDim && Theme.isNight() ? clamp((+CFG.dimLevel || 40) / 100, 0.1, 0.9) : -1;
+    const b = BRIDGE(), m = this.mode(), auto = m === 'auto';
+    if (auto !== this.auto || force) { this.auto = auto; if (b && b.setAutoBrightness) { try { b.setAutoBrightness(auto, (+CFG.brightBias || 0) / 100); } catch (e) {} } if (auto) { this.cur = null; return; } }
+    if (auto) return;
+    const want = m === 'night' && Theme.isNight() ? clamp((+CFG.dimLevel || 40) / 100, 0.1, 0.9) : -1;
     if (want === this.cur && !force) return; this.cur = want;
-    const b = BRIDGE(); if (b && b.setBrightness) { try { b.setBrightness(want); } catch (e) {} }
+    if (b && b.setBrightness) { try { b.setBrightness(want); } catch (e) {} }
   }
 };
 
@@ -3667,31 +3712,45 @@ function onGearChange(from, to) {
 
 /* ---------- 设置页 ---------- */
 const Settings = {
+  /* 设置分页：显示 / 地图导航 / 应用音乐 / 车辆 / 关于更新 */
+  tab(t) {
+    const el = $('sub-set'); if (!el.querySelector('[data-stab="' + t + '"]')) t = 'disp';
+    store.set('stab', t);
+    el.querySelectorAll('[data-stab]').forEach(b => b.classList.toggle('on', b.dataset.stab === t));
+    el.querySelectorAll('.cardx[data-tab]').forEach(c => { c.hidden = c.dataset.tab !== t; });
+    el.scrollTop = 0;
+  },
   build() {
     const el = $('sub-set');
     const sw = (id, label, sub) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><div class="tog" data-tog="' + id + '"></div></div>';
     const tx = (id, label, sub, ph) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="text" data-in="' + id + '" placeholder="' + (ph || '') + '" autocomplete="off" spellcheck="false"></div>';
     const nm = (id, label, sub, step) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="number" data-in="' + id + '" step="' + (step || 1) + '"></div>';
     const sl = (id, label, opts) => '<div class="sline"><div class="lb">' + label + '</div><select data-in="' + id + '">' + opts.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select></div>';
+    const TABS = [['disp', '显示'], ['map', '地图导航'], ['apps', '应用音乐'], ['car', '车辆'], ['about', '关于更新']];
     el.innerHTML =
-      '<div class="cardx card"><h3>ESP32 连接</h3>'
+      '<div class="stabs">' + TABS.map(t => '<button data-stab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>'
+      + '<div class="cardx card" data-tab="car"><h3>ESP32 连接</h3>'
       + tx('wsUrl', 'WebSocket 地址', '格式 ws://地址/ws', 'ws://192.168.4.1/ws')
       + tx('token', '配对密钥', '连上后先发送 {"auth":"密钥"}，ESP32 校验通过才接受指令；留空则不发送')
       + sw('demo', '演示模式', '用假数据预览全部界面，不连接 ESP32')
-      + sw('boot', '开机动画')
       + '</div>'
-      + '<div class="cardx card"><h3>外观</h3>'
+      + '<div class="cardx card" data-tab="disp"><h3>外观</h3>'
       + '<div class="sline"><div class="lb">日夜模式</div><div class="seg" data-seg="theme"><button data-v="light">白天</button><button data-v="dark">夜间</button><button data-v="system">跟随系统</button><button data-v="time">自定义时间</button></div></div>'
       + '<div class="sline"><div class="lb">车速显示大小<small>车速数字、KM/H、P R N D 一起放大缩小</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="70" max="150" step="10" data-in="spdScale" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="spdScaleV"></span></div></div>'
       + '<div class="sline themetime"><div class="lb">白天开始</div><input type="time" data-in="dayStart"></div>'
       + '<div class="sline themetime"><div class="lb">夜晚开始</div><input type="time" data-in="nightStart"></div>'
-      + sw('keepAwake', '屏幕常亮')
-      + sw('nightDim', '晚上自动调暗', '按「日夜模式」里设的夜间时间，把本应用亮度调低；白天恢复系统亮度')
-      + '<div class="sline"><div class="lb">晚上亮度<small>越小越暗</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="10" max="90" step="5" data-in="dimLevel" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="dimLevelV"></span></div></div>'
-      + sw('driveLock', '开车时锁定设置页', '车速超过 15 km/h 时设置页暂时不能改（乘客可以点「我是乘客」解锁 5 分钟）')
-      + '<div class="sline"><div class="lb">软件更新<small id="updInfo">--</small></div><div class="row"><button class="pbtn" id="updCheck">检查更新</button></div></div>'
+      + sw('boot', '开机动画')
       + '</div>'
-      + '<div class="cardx card"><h3>地图与导航</h3>'
+      + '<div class="cardx card" data-tab="disp"><h3>屏幕</h3>'
+      + '<div class="sline"><div class="lb">屏幕亮度<small>自适应：按环境光自动调</small></div><div class="seg" data-seg="brightMode"><button data-v="auto">自适应</button><button data-v="night">晚上调暗</button><button data-v="system">跟随系统</button></div></div>'
+      + '<div class="sline bm-auto"><div class="lb">自适应偏亮 / 偏暗<small>觉得整体太暗或太亮就调这里</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="-30" max="30" step="5" data-in="brightBias" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="brightBiasV"></span></div></div>'
+      + '<div class="sline bm-night"><div class="lb">晚上亮度<small>按「外观」里的夜晚开始时间；越小越暗</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="10" max="90" step="5" data-in="dimLevel" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="dimLevelV"></span></div></div>'
+      + sw('keepAwake', '屏幕常亮')
+      + '</div>'
+      + '<div class="cardx card" data-tab="disp"><h3>驾驶</h3>'
+      + sw('driveLock', '开车时锁定设置页', '车速超过 15 km/h 时设置页暂时不能改（乘客可以点「我是乘客」解锁 5 分钟）')
+      + '</div>'
+      + '<div class="cardx card" data-tab="map"><h3>地图</h3>'
       + '<div class="sline"><div class="lb">地图引擎<small>3D 矢量地图更清楚、能倾斜；有问题可以换回旧地图（切换后会重新载入）</small></div><div class="seg" data-seg="mapEngine"><button data-v="gl">3D 矢量地图</button><button data-v="classic">旧地图</button></div></div>'
       + tx('tomtomKey', 'TomTom 密钥（路况）', '填了之后：地图上可以开「路况」，路线规划也会算进实时路况。免费注册：developer.tomtom.com → 登录 → Dashboard → Keys → 复制 API Key', '粘贴 TomTom API Key')
       + sw('followDrive', '开车时地图跟着车', '不导航时也让车固定在下方、地图跟着转；拖开地图 8 秒后自动回来（只对 3D 地图有效）')
@@ -3702,6 +3761,8 @@ const Settings = {
       + sl('mapProvider', '旧地图样式', [['osm', 'OpenStreetMap（夜间自动变深色）'], ['custom', '自定义瓦片地址']])
       + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
       + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
+      + '</div>'
+      + '<div class="cardx card" data-tab="map"><h3>导航</h3>'
       + sw('voice', '语音播报', '需要 APK 桥接的 speak()；浏览器里会用系统语音')
       + sw('showLimit', '显示限速', '车速旁边显示当前路段限速，超速时车速变红。数据来自 TomTom（导航时）或 OpenStreetMap，小路可能没有')
       + sw('overBeep', '超速提示音', '超过限速 5 km/h 时「叮」一声（每 30 秒最多一次）')
@@ -3709,37 +3770,41 @@ const Settings = {
       + '<div class="sline"><div class="lb">住宅 / 公司<small>输入地址或在地图上放大头针；导航卡上长按也能改</small></div><div class="row"><button class="pbtn" id="setHome">设置住宅</button><button class="pbtn" id="setWork">设置公司</button><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
       + '<p class="note">Google 地图的瓦片和导航不能直接放进自己的 app（服务条款不允许）。想用 Google 地图，把它加到「快捷应用」，一点就切过去。</p>'
       + '</div>'
-      + '<div class="cardx card"><h3>警告阈值</h3>'
+      + '<div class="cardx card" data-tab="car"><h3>警告阈值</h3>'
       + nm('warnVolt', '车电池电压低于（V）', '建议 11.8', 0.1)
       + nm('warnTemp', '车内温度高于（°C）', '建议 45', 1)
       + '</div>'
-      + '<div class="cardx card"><h3>摄像头</h3>'
+      + '<div class="cardx card" data-tab="car"><h3>摄像头</h3>'
       + tx('camUrl', 'MJPEG 视频流地址', '例如 ESP32-CAM：http://192.168.4.2:81/stream', 'http://…/stream')
       + sw('camAuto', '挂 R 挡自动打开', '需要 ESP32 发送挡位')
       + '</div>'
-      + '<div class="cardx card"><h3>嵌入应用（左右分屏）</h3>'
+      + '<div class="cardx card" data-tab="apps"><h3>嵌入应用（左右分屏）</h3>'
       + '<div class="sline"><div class="lb">系统支持<small>快捷应用里打开「嵌入」的应用会盖在地图上（系统支持时），不支持就左右分屏</small></div><span class="badge" id="embedSup"></span></div>'
       + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
       + '</div>'
-      + '<div class="cardx card"><h3>手机分享到平板（ntfy）</h3>'
+      + '<div class="cardx card" data-tab="apps"><h3>手机分享到平板（ntfy）</h3>'
       + sw('relayOn', '接收手机发来的地点', '手机 Google 地图「分享」→ ntfy → 下面这个频道，平板就会显示路线')
       + '<div class="sline"><div class="lb">频道名<small>相当于密码，只告诉自己的手机</small></div><div class="row" style="flex-wrap:nowrap"><input type="text" data-in="relayTopic" spellcheck="false" autocomplete="off"><button class="pbtn" id="relayNew">换一个</button></div></div>'
       + tx('relayServer', '服务器', '默认 ntfy.sh；自己架了 ntfy 就填自己的地址', 'https://ntfy.sh')
       + '<div class="sline"><div class="lb">状态</div><span class="badge" id="relayState">--</span></div>'
       + '<p class="note">手机设置一次：① 装 ntfy（Play 商店）② 打开 ntfy 点「+」，频道名填上面这串，服务器用默认 → 订阅 ③ 以后在 Google 地图点地点 → 分享 → ntfy → 选这个频道 → 发送。</p>'
       + '</div>'
-      + '<div class="cardx card"><h3>音乐</h3>'
+      + '<div class="cardx card" data-tab="apps"><h3>音乐</h3>'
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
       + '</div>'
-      + '<div class="cardx card"><h3>快捷应用</h3><div id="appEdit"></div>'
+      + '<div class="cardx card" data-tab="apps"><h3>快捷应用</h3><div id="appEdit"></div>'
       + '<div class="row"><button class="pbtn" id="appAdd">添加空白</button></div>'
       + '<div class="chips" id="appPresets"></div>'
       + '<p class="note">「嵌入」打开的应用会出现在左边（需要该应用允许被嵌入，你改过的 YT Music / CoMaps 才行）。CoMaps 的包名 app.comaps 是按官方版填的，改过的 APK 如果不同请改掉。包名要和手机上安装的版本一致。不确定时：在手机上长按应用图标 → 应用信息，或在 Play 商店网址里看 id= 后面那串。</p>'
       + '</div>'
-      + '<div class="cardx card"><h3>定位 (GPS)</h3>'
+      + '<div class="cardx card" data-tab="map"><h3>定位 (GPS)</h3>'
       + '<div class="row"><button class="pbtn pri" id="gpsCheck">检测定位</button></div><div id="gpsOut"></div>'
       + '</div>'
-      + '<div class="cardx card"><h3>关于</h3>'
+      + '<div class="cardx card" data-tab="about"><h3>软件更新</h3>'
+      + '<div class="sline"><div class="lb">软件更新<small id="updInfo">--</small></div><div class="row"><button class="pbtn" id="updCheck">检查更新</button></div></div>'
+      + '<p class="note">新版本会在顶栏出现「有新版本」。车在动时不会安装。</p>'
+      + '</div>'
+      + '<div class="cardx card" data-tab="about"><h3>关于</h3>'
       + '<div class="sline"><div class="lb">版本</div><span class="badge">Bezza Dash ' + VERSION + '</span></div>'
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
       + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
@@ -3749,7 +3814,9 @@ const Settings = {
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
 
+    this.tab(store.get('stab', 'disp'));
     el.addEventListener('click', e => {
+      const st = e.target.closest('[data-stab]'); if (st) { this.tab(st.dataset.stab); return; }
       const sg = e.target.closest('.seg [data-v]'); if (sg) { const k = sg.parentNode.dataset.seg; if (CFG[k] === sg.dataset.v) return; CFG[k] = sg.dataset.v; saveCfg(); this.apply(k); this.refresh(); return; }
       const t = e.target.closest('[data-tog]'); if (t) { const k = t.dataset.tog; CFG[k] = !CFG[k]; saveCfg(); this.apply(k); this.refresh(); return; }
       const p = e.target.closest('[data-preset]'); if (p) { CFG.apps.push(Object.assign({}, APP_PRESETS[+p.dataset.preset])); saveCfg(); renderApps(); this.refresh(); return; }
@@ -3760,6 +3827,7 @@ const Settings = {
     el.addEventListener('input', e => {
       if (e.target.dataset && e.target.dataset.in === 'spdScale') { CFG.spdScale = +e.target.value; applySpdScale(); }
       if (e.target.dataset && e.target.dataset.in === 'dimLevel') { CFG.dimLevel = +e.target.value; $('dimLevelV').textContent = CFG.dimLevel + '%'; Dim.apply(true); }
+      if (e.target.dataset && e.target.dataset.in === 'brightBias') { CFG.brightBias = +e.target.value; $('brightBiasV').textContent = (CFG.brightBias > 0 ? '+' : '') + CFG.brightBias; Dim.apply(true); }
     });   // 拖滑块时即时看到效果
     el.addEventListener('change', e => {
       const i = e.target.closest('[data-in]'); if (i) {
@@ -3792,7 +3860,7 @@ const Settings = {
       CFG.tomtomKey = v.replace(/\s+/g, ''); saveCfg();
       const inp = document.querySelector('[data-in="tomtomKey"]'); if (inp && inp.value !== CFG.tomtomKey) inp.value = CFG.tomtomKey; if (CFG.tomtomKey && CFG.traffic == null) CFG.traffic = true; applyTraffic(); }
     else if (k === 'spdScale') applySpdScale();
-    else if (k === 'dimLevel' || k === 'nightDim') Dim.apply(true);
+    else if (k === 'dimLevel' || k === 'nightDim' || k === 'brightMode' || k === 'brightBias') Dim.apply(true);
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
     else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
@@ -3816,6 +3884,8 @@ const Settings = {
     Relay.setState(Relay.state);
     $('spdScaleV').textContent = (CFG.spdScale || 100) + '%';
     if ($('dimLevelV')) $('dimLevelV').textContent = (CFG.dimLevel || 40) + '%';
+    if ($('brightBiasV')) $('brightBiasV').textContent = ((+CFG.brightBias || 0) > 0 ? '+' : '') + (+CFG.brightBias || 0);
+    $('sub-set').dataset.bm = Dim.mode();
     if ($('updInfo')) Update.renderInfo();
     { const b = BRIDGE(); let lv = ''; try { if (b && b.windowExtensionLevel) lv = ' · 扩展 ' + b.windowExtensionLevel() + ' 级'; } catch (e) {}
       $('embedSup').textContent = !b ? '仅 APK' : ({ overlay: '盖在地图上（特斯拉式）', split: '左右分屏', none: '不支持（普通打开）' }[Embed.sysMode()] || '') + lv; }
@@ -3866,6 +3936,15 @@ const cv = $('bg'), cx2 = cv.getContext('2d'); let BW = 0, BH = 0;
 const PART = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.5 + .4, v: Math.random() * .0004 + .0001, a: Math.random() * .35 + .08 }));
 function bgResize() { BW = cv.width = innerWidth; BH = cv.height = innerHeight; }
 addEventListener('resize', bgResize); bgResize();
+/* 分屏、拖动分屏线、转屏：YT Music 覆盖层和框按新窗口大小重算，不会大过框、盖住 ✕ */
+addEventListener('resize', () => {
+  if (!Embed.on || Embed.mode !== 'overlay') return;
+  clearTimeout(Embed._rz); Embed._rz = setTimeout(() => {
+    const b = BRIDGE(), o = Embed.overlayBounds();
+    if (b && b.setOverlayBounds) { try { b.setOverlayBounds(o.w, o.h); } catch (e) {} }
+    Embed.placeFrame(o);
+  }, 250);
+});
 (function bgLoop() {
   requestAnimationFrame(bgLoop);
   if (document.documentElement.dataset.theme === 'light' || Perf.isQuiet() || document.body.classList.contains('tracking')) return;   // 开车跟随时不画背景星点
