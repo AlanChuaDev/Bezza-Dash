@@ -3373,18 +3373,20 @@ const Voice = {
   song(q, raw) {
     q = q.trim(); if (!q) { mediaCmd('toggle'); this.done(raw, '播放音乐'); return; }
     const b = BRIDGE();
-    if (!b || !b.playSong) { this.done(raw, '点歌要在平板 APK 里用'); return; }
-    let r = 'fail'; try { r = b.playSong(q); } catch (e) {}
-    if (r === 'session') {
-      const before = MEDIA.title;
-      this.box('正在找「' + q + '」', '让 YT Music 播放…', false);
-      setTimeout(() => {
-        if (MEDIA.playing && MEDIA.title && MEDIA.title !== before) { this.box('正在播放', MEDIA.title + (MEDIA.artist ? ' · ' + MEDIA.artist : ''), false, 3000); return; }
-        this.searchPage(q, raw);
-      }, 3500);
-      return;
-    }
-    this.searchPage(q, raw);
+    if (!b || !b.findSong) { if (b && b.openAppEmbeddedUri) this.searchPage(q, raw); else this.done(raw, '点歌要在平板 APK 里用'); return; }
+    // 先在后台查到第一首的影片编号，再让 YT Music 直接打开「播放」链接 → 自动开始放，不用点
+    this.box('正在找「' + q + '」', '', false);
+    this._songQ = q; clearTimeout(this._songT);
+    try { b.findSong(q); } catch (e) { this.searchPage(q, raw); return; }
+    this._songT = setTimeout(() => { if (this._songQ === q) { this._songQ = null; this.searchPage(q, raw); } }, 10000);   // 10 秒没结果：退回搜索页
+  },
+  onSong(r) {
+    if (!r || r.q !== this._songQ) return;
+    this._songQ = null; clearTimeout(this._songT);
+    if (!r.id) { this.searchPage(r.q); return; }
+    const title = String(r.title || '').replace(/\\"/g, '"').replace(/\\u0026/g, '&').replace(/\\\//g, '/');
+    openApp(Object.assign({}, musicApp(), { embed: true }), 'https://music.youtube.com/watch?v=' + r.id);
+    this.box('正在播放', title || r.q, false, 3500);
   },
   searchPage(q, raw) {
     const app = musicApp(), url = 'https://music.youtube.com/search?q=' + encodeURIComponent(q);
@@ -3455,6 +3457,7 @@ const Voice = {
     }, 300);
   }
 };
+window.onSongFound = r => { try { Voice.onSong(typeof r === 'string' ? JSON.parse(r) : r); } catch (_) {} };
 window.onVoice = e => { try { Voice.onEvent(typeof e === 'string' ? JSON.parse(e) : e); } catch (_) {} };
 $('micBtn').addEventListener('click', () => { if ($('micBtn').classList.contains('on')) { const b = BRIDGE(); try { b && b.voiceStop && b.voiceStop(); } catch (e) {} Voice.hide(); } else Voice.start(); });
 $('vbBtns').addEventListener('click', e => { const b = e.target.closest('[data-vb]'); if (b) { const it = Voice._btns[+b.dataset.vb]; if (it && it.run) it.run(); } });

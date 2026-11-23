@@ -1260,6 +1260,40 @@ public class MainActivity extends Activity {
             return "nosession";
         }
 
+        /* 语音点歌：在后台查 YouTube 搜索结果，拿第一首的影片编号（不用密钥）
+           结果交给 window.onSongFound({q, id, title})；找不到 id 为空 */
+        @JavascriptInterface
+        public void findSong(final String query) {
+            new Thread(() -> {
+                String id = "", title = "";
+                try {
+                    String u = "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(query, "UTF-8") + "&sp=EgIQAQ%253D%253D";   // 只要影片
+                    HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                    c.setConnectTimeout(8000); c.setReadTimeout(10000);
+                    c.setRequestProperty("User-Agent", WebSettings.getDefaultUserAgent(MainActivity.this));
+                    c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+                    c.setRequestProperty("Cookie", "CONSENT=YES+1");
+                    StringBuilder sb = new StringBuilder();
+                    try (InputStream in = c.getInputStream()) {
+                        byte[] buf = new byte[16384]; int n, total = 0;
+                        while ((n = in.read(buf)) > 0 && total < 1500000) { sb.append(new String(buf, 0, n, StandardCharsets.UTF_8)); total += n; }
+                    }
+                    String html = sb.toString();
+                    Matcher m = Pattern.compile("\"videoRenderer\":\\{\"videoId\":\"([\\w-]{11})\"").matcher(html);
+                    if (m.find()) {
+                        id = m.group(1);
+                        Matcher tm = Pattern.compile("\"title\":\\{\"runs\":\\[\\{\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(html);
+                        if (tm.find(m.end())) title = tm.group(1);
+                    }
+                } catch (Exception ignored) { }
+                try {
+                    JSONObject o = new JSONObject(); o.put("q", query); o.put("id", id); o.put("title", title);
+                    final String js = "window.onSongFound&&window.onSongFound(" + o + ")";
+                    runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+                } catch (Exception ignored) { }
+            }).start();
+        }
+
         /* 提示声要响之前叫一下：音乐调小 ms 毫秒后恢复 */
         @JavascriptInterface
         public void duck(int ms) { duckFor(ms); }
