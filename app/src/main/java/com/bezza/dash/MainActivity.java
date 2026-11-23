@@ -37,6 +37,25 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.HashSet;
+import java.util.Set;
+
+import android.os.Build;
+import androidx.core.util.Consumer;
+import androidx.window.embedding.RuleController;
+import androidx.window.embedding.SplitAttributes;
+import androidx.window.embedding.SplitController;
+import androidx.window.embedding.SplitInfo;
+import androidx.window.embedding.SplitPairFilter;
+import androidx.window.embedding.SplitPairRule;
+import androidx.window.embedding.SplitRule;
+import androidx.window.java.embedding.SplitControllerCallbackAdapter;
 
 public class MainActivity extends Activity {
 
@@ -53,6 +72,17 @@ public class MainActivity extends Activity {
     private MediaSessionManager sessionManager;
     private MediaController controller;
     private boolean watchingMedia = false;
+
+    // 嵌入其他应用（Activity Embedding）
+    private final Set<String> embedRules = new HashSet<>();
+    private float embedLeftShare = 0.5f;                 // 左侧嵌入应用占屏幕宽度的比例
+    private SplitControllerCallbackAdapter splitAdapter;
+    private Consumer<List<SplitInfo>> splitListener;
+    private boolean embedActive = false;
+
+    // 分享进来的地点：网页还没加载完时先存着
+    private boolean pageReady = false;
+    private String pendingShareJs = null;
 
     private final MediaController.Callback controllerCallback = new MediaController.Callback() {
         @Override public void onMetadataChanged(MediaMetadata metadata) { pushMedia(); }
@@ -92,10 +122,19 @@ public class MainActivity extends Activity {
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setTextZoom(100);
+        // 让 OpenStreetMap 瓦片 / Nominatim 服务器能识别出是哪个应用在请求（它们的使用条款要求这样做）
+        try {
+            String ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            s.setUserAgentString(s.getUserAgentString() + " BezzaDash/" + ver + " (personal car dashboard)");
+        } catch (Exception ignored) { }
         WebView.setWebContentsDebuggingEnabled(true);
 
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String url) { pushMedia(); }
+            @Override public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                pushMedia(); pushEmbedState();
+                if (pendingShareJs != null) { final String js = pendingShareJs; pendingShareJs = null; web.postDelayed(() -> web.evaluateJavascript(js, null), 1500); }
+            }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -113,6 +152,96 @@ public class MainActivity extends Activity {
 
         if (!hasLocationPermission()) requestLocationPermission();
         web.loadUrl("file:///android_asset/index.html");
+        handleShareIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShareIntent(intent);
+    }
+
+    // ---------------- 接收分享的地点 ----------------
+    private void handleShareIntent(Intent intent) {
+        if (intent == null) return;
+        String text = null;
+        try {
+            if (Intent.ACTION_SEND.equals(intent.getAction())) {
+                CharSequence t = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+                String subj = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                text = (subj != null && t != null && !t.toString().contains(subj) ? subj + "\n" : "") + (t == null ? "" : t.toString());
+            } else if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+                text = intent.getData().toString();
+            }
+        } catch (Exception ignored) { }
+        if (text == null || text.trim().isEmpty()) return;
+        intent.setAction(null);                           // 避免转屏/回到前台时重复处理
+        resolveShared(text);
+    }
+
+    private static final Pattern URL_RE = Pattern.compile("https?://[^\\s]+");
+
+    /** 后台跟随 Google 地图短链接的跳转，收集每一步的地址；最后一页是网页时读前 256KB 给网页端找坐标。 */
+    private void resolveShared(final String text) {
+        new Thread(() -> {
+            JSONArray urls = new JSONArray();
+            String body = "";
+            try {
+                Matcher m = URL_RE.matcher(text);
+                if (m.find()) {
+                    String u = m.group();
+                    String host = Uri.parse(u).getHost();
+                    if (host != null && (host.contains("goo.gl") || host.contains("google.") || host.equals("g.co"))) {
+                        String ua = WebSettings.getDefaultUserAgent(this);
+                        for (int hop = 0; hop < 8 && u != null; hop++) {
+                            urls.put(u);
+                            HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                            c.setInstanceFollowRedirects(false);
+                            c.setConnectTimeout(8000);
+                            c.setReadTimeout(8000);
+                            c.setRequestProperty("User-Agent", ua);
+                            c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+                            int code = c.getResponseCode();
+                            String loc = c.getHeaderField("Location");
+                            if (code >= 300 && code < 400 && loc != null) {
+                                u = new URL(new URL(u), loc).toString();
+                                c.disconnect();
+                                continue;
+                            }
+                            if (code == 200) {
+                                try (InputStream in = c.getInputStream()) {
+                                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                                    byte[] buf = new byte[16384];
+                                    int n, total = 0;
+                                    while ((n = in.read(buf)) > 0 && total < 262144) { bo.write(buf, 0, n); total += n; }
+                                    body = new String(bo.toByteArray(), StandardCharsets.UTF_8);
+                                }
+                            }
+                            c.disconnect();
+                            break;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+                // 没网或解析失败：照样把原文交给网页端，能从文字里找就找，找不到会提示
+            }
+            String js;
+            try {
+                JSONObject o = new JSONObject();
+                o.put("text", text);
+                o.put("urls", urls);
+                o.put("body", body);
+                js = "window.onSharedPlace&&window.onSharedPlace(" + JSONObject.quote(o.toString()) + ")";
+            } catch (Exception e) {
+                return;
+            }
+            final String fjs = js;
+            runOnUiThread(() -> {
+                if (pageReady && web != null) web.evaluateJavascript(fjs, null);
+                else pendingShareJs = fjs;
+            });
+        }).start();
     }
 
     // ---------------- 定位权限 ----------------
@@ -197,6 +326,110 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---------------- 嵌入其他应用（Android 12L+ Activity Embedding） ----------------
+    // 做法：为每个要嵌入的包名加一条 SplitPairRule（本应用在右、对方在左），
+    // 再用「不带 NEW_TASK」的方式启动对方，让它进到本应用的任务里，系统就会左右分屏显示。
+    // 对方应用必须允许被嵌入（android:allowUntrustedActivityEmbedding="true"），改过的 APK 已经处理。
+    private boolean embeddingAvailable() {
+        if (Build.VERSION.SDK_INT < 32) return false;
+        try {
+            return SplitController.getInstance(this).getSplitSupportStatus()
+                    == SplitController.SplitSupportStatus.SPLIT_AVAILABLE;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void ensureEmbedRule(String pkg) {
+        if (embedRules.contains(pkg)) return;
+        SplitPairFilter filter = new SplitPairFilter(
+                new ComponentName(this, MainActivity.class),
+                new ComponentName(pkg, "*"),              // 对方应用里的任何界面
+                null);
+        Set<SplitPairFilter> filters = new HashSet<>();
+        filters.add(filter);
+        SplitAttributes attrs = new SplitAttributes.Builder()
+                .setSplitType(SplitAttributes.SplitType.ratio(1f - embedLeftShare))   // ratio = 本应用（主界面）占的比例
+                .setLayoutDirection(SplitAttributes.LayoutDirection.RIGHT_TO_LEFT)   // 主界面在右，嵌入的应用在左
+                .build();
+        SplitPairRule rule = new SplitPairRule.Builder(filters)
+                .setDefaultSplitAttributes(attrs)
+                .setMinWidthDp(600)
+                .setMinSmallestWidthDp(600)
+                .setFinishPrimaryWithSecondary(SplitRule.FinishBehavior.NEVER)
+                .setFinishSecondaryWithPrimary(SplitRule.FinishBehavior.ALWAYS)
+                .setClearTop(true)                        // 换一个嵌入应用时，替换掉左边原来那个
+                .build();
+        RuleController.getInstance(this).addRule(rule);
+        embedRules.add(pkg);
+    }
+
+    /** 嵌入启动；做不到（系统不支持、没装、规则出错）就返回 false，由调用方退回普通启动。 */
+    private boolean launchEmbedded(String pkg) {
+        if (!embeddingAvailable()) return false;
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) return false;
+            ensureEmbedRule(pkg);
+            i.setFlags(0);                                // 关键：不要 FLAG_ACTIVITY_NEW_TASK
+            startActivity(i);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void launchNormal(String pkg) {
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception ignored) { }
+    }
+
+    /** 收起左边的嵌入应用：重新把本界面拉到最前（singleTask + CLEAR_TOP 会关掉叠在上面的嵌入界面）。 */
+    private void closeEmbedded() {
+        try {
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+        } catch (Exception ignored) { }
+    }
+
+    private void setEmbedLeftShare(float share) {
+        float v = Math.max(0.3f, Math.min(0.7f, share));
+        if (Math.abs(v - embedLeftShare) < 0.001f) return;
+        embedLeftShare = v;
+        try { RuleController.getInstance(this).clearRules(); } catch (Throwable ignored) { }
+        embedRules.clear();                               // 下次启动时按新比例重新加规则
+    }
+
+    private void startSplitWatch() {
+        if (Build.VERSION.SDK_INT < 32 || splitListener != null) return;
+        try {
+            splitAdapter = new SplitControllerCallbackAdapter(SplitController.getInstance(this));
+            splitListener = list -> {
+                embedActive = list != null && !list.isEmpty();
+                pushEmbedState();
+            };
+            splitAdapter.addSplitListener(this, getMainExecutor(), splitListener);
+        } catch (Throwable t) {
+            splitListener = null;
+        }
+    }
+
+    private void stopSplitWatch() {
+        try { if (splitAdapter != null && splitListener != null) splitAdapter.removeSplitListener(splitListener); } catch (Throwable ignored) { }
+        splitListener = null;
+    }
+
+    private void pushEmbedState() {
+        if (web == null) return;
+        final String js = "window.onEmbedState&&window.onEmbedState(" + embedActive + ")";
+        runOnUiThread(() -> web.evaluateJavascript(js, null));
+    }
+
     // ---------------- 全屏沉浸 ----------------
     private void hideSystemUi() {
         getWindow().getDecorView().setSystemUiVisibility(
@@ -221,6 +454,18 @@ public class MainActivity extends Activity {
         web.onResume();
         startMediaWatch();
         pushMedia();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        startSplitWatch();
+    }
+
+    @Override
+    protected void onStop() {
+        stopSplitWatch();
+        super.onStop();
     }
 
     @Override
@@ -292,21 +537,39 @@ public class MainActivity extends Activity {
 
 
         @JavascriptInterface
-        public String version() { return "4.0"; }
+        public String version() { return "4.2"; }
 
         @JavascriptInterface
         public void openApp(final String pkg) {
-            runOnUiThread(() -> {
-                try {
-                    Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-                    if (i == null) {
-                        i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
-                    }
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                } catch (Exception ignored) { }
-            });
+            runOnUiThread(() -> launchNormal(pkg));
         }
+
+        /** 嵌在左边打开；不支持时自动退回普通打开。返回 true 表示走了嵌入方式。 */
+        @JavascriptInterface
+        public boolean openAppEmbedded(final String pkg) {
+            if (!embeddingAvailable() || getPackageManager().getLaunchIntentForPackage(pkg) == null) {
+                runOnUiThread(() -> launchNormal(pkg));
+                return false;
+            }
+            runOnUiThread(() -> { if (!launchEmbedded(pkg)) launchNormal(pkg); });
+            return true;
+        }
+
+        /** 网页搜索框里贴的 Google 地图链接，也走同样的解析。 */
+        @JavascriptInterface
+        public void resolveShared(final String text) { MainActivity.this.resolveShared(text); }
+
+        @JavascriptInterface
+        public boolean embedSupported() { return embeddingAvailable(); }
+
+        @JavascriptInterface
+        public boolean embedActive() { return embedActive; }
+
+        @JavascriptInterface
+        public void closeEmbedded() { runOnUiThread(MainActivity.this::closeEmbedded); }
+
+        @JavascriptInterface
+        public void setEmbedLeftShare(final float share) { runOnUiThread(() -> MainActivity.this.setEmbedLeftShare(share)); }
 
         @JavascriptInterface
         public boolean navigateExternal(String app, double lat, double lng) {

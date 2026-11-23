@@ -64,6 +64,9 @@ body.ready .rise{opacity:1;transform:none}
 .pill.bad .dot{background:var(--bad)}
 .pill svg{width:1.9vh;height:1.9vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
+#embedClose{display:none}
+body.embedded #embedClose{display:flex}
+
 /* ---------- 页面容器 ---------- */
 .stage{position:relative;min-height:0}
 .page{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1);transform:translateY(1.5vh);visibility:hidden}
@@ -185,11 +188,14 @@ body[data-page=map] .mo-back{display:flex}
 :root:not([data-theme=light]) .carphoto .cd{opacity:0}
 .carphoto.lamps-on{filter:brightness(1.12) drop-shadow(0 0 2vh rgba(190,227,255,.35))}
 
-/* 车图标注线 */
-.callouts{position:absolute;top:0;bottom:0;left:50%;width:calc(min(122cqh,112cqw)*1.0667);transform:translateX(-50%);pointer-events:none;transition:opacity .4s}
-.co{position:absolute;top:2%;display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer;color:var(--txt);transform:translateX(-50%)}
+/* 车图标注线：位置由 JS（Callouts）按照片实际位置计算，任何宽度都不重叠 */
+.callouts{position:absolute;inset:0;pointer-events:none;transition:opacity .4s}
+.callouts:not(.ready){opacity:0}
+.co-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.co-lines line{stroke:var(--dim);stroke-width:1;opacity:.85}
+.co-lines circle{fill:var(--txt);stroke:var(--bg);stroke-width:1.5}
+.co{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;color:var(--txt);white-space:nowrap}
 .co .lbl{font-size:1.55vh;padding:.6vh 1.2vh;line-height:1.15;text-align:center;min-height:3vh;display:flex;align-items:center;justify-content:center}
-.co .ln{width:1px;background:linear-gradient(var(--dim),transparent);height:var(--h,10vh)}
 .co .lbl svg{width:2.6vh;height:2.6vh}
 .co.lock.locked{color:var(--ok)}.co.lock.unlocked{color:var(--warn)}.co.lock.unk{color:var(--dim)}
 .co.trunk.open{color:var(--warn)}
@@ -216,7 +222,8 @@ body[data-page=map] .mo-back{display:flex}
 .media .bt{display:grid;grid-template-columns:repeat(3,1fr);padding:.3vh 4vh .5vh}
 .media .bt button{display:flex;justify-content:center;align-items:center;padding:1vh}
 .media .bt .ico{width:2.8vh;height:2.8vh;fill:currentColor;stroke:none}
-.media.idle .bt{opacity:.35;pointer-events:none}
+.media.idle .bt button:not(#mPlay){opacity:.35;pointer-events:none}
+.media.idle #mPlay{color:var(--accent)}
 
 /* ---------- 底栏 ---------- */
 .dock{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1vw;padding:0 .6vw}
@@ -366,6 +373,8 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .sline .grow{flex:1}
 .approw{display:grid;grid-template-columns:1fr 1.7fr auto;gap:1vh;margin-bottom:1vh;align-items:center}
 .approw input{background:var(--card2);border:1px solid var(--edge);border-radius:1.1vh;color:var(--txt);padding:1vh 1.2vh;font-size:1.5vh;min-width:0;font-family:inherit;outline:0}
+.approw .embtn{width:auto;padding:0 1.2vh;font-size:1.4vh;color:var(--dim);border:1px solid var(--edge)}
+.approw .embtn.on{background:var(--accent);color:#fff;border-color:transparent}
 .approw button{width:4.4vh;height:4.4vh;border-radius:1.1vh;background:var(--card2);color:var(--bad);font-size:2.2vh;line-height:1}
 .chips{display:flex;gap:.8vh;flex-wrap:wrap;margin-top:.6vh}
 .chip{padding:.7vh 1.4vh;border-radius:99px;background:var(--card2);border:1px solid var(--edge);font-size:1.4vh}
@@ -458,6 +467,7 @@ body[data-page=map] .navcard{display:none}
     <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
     <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
     <div class="pills">
+      <div class="pill" id="embedClose"><svg viewBox="0 0 24 24" data-ico="chev-left"></svg><span>收起左侧</span></div>
       <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
       <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
     </div>
@@ -480,9 +490,10 @@ body[data-page=map] .navcard{display:none}
         <div class="stage3d" id="stage3d">
           <div class="carphoto" id="carPhoto"><img class="cd" src="car-day.webp" alt="" draggable="false"><img class="cn" src="car-night.webp" alt="" draggable="false"></div>
           <div class="scanline"></div>
-          <div class="callouts">
-            <div class="co lock unk" id="coLock" style="left:46.7%"><div class="lbl"><svg viewBox="0 0 24 24" id="coLockIc" data-ico="lock"></svg></div><div class="ln" style="--h:9vh"></div></div>
-            <div class="co trunk" id="coTrunk" style="left:73.7%"><div class="lbl">开尾箱</div><div class="ln" style="--h:9vh"></div></div>
+          <div class="callouts" id="callouts">
+            <svg class="co-lines" id="coLines"></svg>
+            <div class="co lock unk" id="coLock"><div class="lbl"><svg viewBox="0 0 24 24" id="coLockIc" data-ico="lock"></svg></div></div>
+            <div class="co trunk" id="coTrunk"><div class="lbl">开尾箱</div></div>
           </div>
         </div>
         <div class="warns" id="warns"></div>
@@ -653,7 +664,7 @@ body[data-page=map] .navcard{display:none}
   <div class="mo mo-search glass">
     <div class="row">
       <svg class="ico" viewBox="0 0 24 24" data-ico="search"></svg>
-      <input id="q" type="text" placeholder="搜索地点或地址" enterkeyhint="search" autocomplete="off">
+      <input id="q" type="text" placeholder="搜索地点，或贴上 Google 地图链接" enterkeyhint="search" autocomplete="off">
       <button id="qClr"><svg class="ico" viewBox="0 0 24 24" data-ico="x" style="width:2.2vh;height:2.2vh"></svg></button>
       <button id="qGo" style="color:var(--accent);font-size:1.7vh">搜索</button>
     </div>
@@ -704,7 +715,7 @@ body[data-page=map] .navcard{display:none}
      ESP32 → app 可带 "sentry":{"armed":true,"pir":false,"vib":false,"log":[{"t":"23:10","type":"vib"}]}
    ===================================================================== */
 'use strict';
-const VERSION = 'v4.1';
+const VERSION = 'v4.2';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pad2 = n => String(n).padStart(2, '0');
@@ -717,30 +728,45 @@ const store = {
 
 /* ---------- 设置 ---------- */
 const DEFAULT_APPS = [
-  { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935' },
+  { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935', embed: true },
   { name: 'Waze', pkg: 'com.waze', color: '#2aa7d6' },
   { name: 'Spotify', pkg: 'com.spotify.music', color: '#1db954' },
   { name: 'Google 地图', pkg: 'com.google.android.apps.maps', color: '#4285f4' }
 ];
+/* 默认嵌入到左侧的包名（改过的 APK 如果换了包名，到 设置 → 快捷应用 里改包名、打开「嵌入」即可） */
+const EMBED_DEFAULT_PKGS = ['com.google.android.apps.youtube.music', 'app.comaps'];
 const APP_PRESETS = [
   { name: 'YouTube', pkg: 'com.google.android.youtube', color: '#e53935' },
   { name: 'YouTube Music', pkg: 'com.google.android.apps.youtube.music', color: '#e53935' },
   { name: 'Spotify', pkg: 'com.spotify.music', color: '#1db954' },
   { name: 'Waze', pkg: 'com.waze', color: '#2aa7d6' },
   { name: 'Google 地图', pkg: 'com.google.android.apps.maps', color: '#4285f4' },
+  { name: 'CoMaps', pkg: 'app.comaps', color: '#2e7d32', embed: true },
   { name: '电话', pkg: 'com.google.android.dialer', color: '#34a853' }
 ];
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'auto', autoBy: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  mapProvider: 'carto', customTiles: '', headingUp: true, voice: false,
+  mapProvider: 'osm', customTiles: '', headingUp: true, voice: false,
   warnVolt: 11.8, warnTemp: 45,
-  camUrl: '', camAuto: true,
+  camUrl: '', camAuto: true, embedShare: 50, musicPkg: 'com.google.android.apps.youtube.music',
   apps: DEFAULT_APPS, home: null, work: null
 };
 const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
 if (!Array.isArray(CFG.apps) || !CFG.apps.length) CFG.apps = DEFAULT_APPS.slice();
 const saveCfg = () => store.set('settings', CFG);
+/* 设置迁移：旧版本存过的值在这里改掉（只改 DEFAULTS 对已保存的设置不起作用） */
+const CFG_VER = 3;
+if ((CFG.cfgVer || 0) < 2) {
+  // v2：CARTO 瓦片现在要 API 密钥（满屏 "API KEY REQUIRED"），改成 OpenStreetMap；自定义地址里填的 CARTO 也一起清掉
+  if (CFG.mapProvider === 'carto' || !CFG.mapProvider) CFG.mapProvider = 'osm';
+  if (CFG.mapProvider === 'custom' && /cartocdn\.com/i.test(CFG.customTiles || '')) { CFG.mapProvider = 'osm'; CFG.customTiles = ''; }
+}
+if ((CFG.cfgVer || 0) < 3) {
+  // v3：YT Music / CoMaps 默认用嵌入方式打开
+  CFG.apps.forEach(a => { if (a.embed === undefined && EMBED_DEFAULT_PKGS.includes(a.pkg)) a.embed = true; });
+}
+if ((CFG.cfgVer || 0) !== CFG_VER) { CFG.cfgVer = CFG_VER; saveCfg(); }
 
 /* ---------- 车辆状态（null = 暂无数据，界面灰显） ---------- */
 const S = {
@@ -836,10 +862,95 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ 
    setDoor(key,v) setTrunk(v) setLamps(on) reveal() recolor() resize()
    ===================================================================== */
 const Car3D = {
-  faceCount: 0, recolor() {}, resize() {}, reveal() {},
+  faceCount: 0, recolor() {}, resize() { Callouts.schedule(); }, reveal() {},
   setLamps(on) { const w = $('carPhoto'); if (w) w.classList.toggle('lamps-on', !!on); },
   setDoor() {}, setTrunk() {}
 };
+
+/* =====================================================================
+   车图标注（锁 / 尾箱）
+   · 锚点用照片里的相对位置（占整张图宽高的比例），日夜两张图构图略有不同
+   · 车顶上方有空位 → 标注放车顶上方；没空位（全屏车图时车顶贴着上沿）→ 放车尾右侧
+   · 两个标注会互相推开，永远不重叠；引线从标注指到车上的对应位置
+   ===================================================================== */
+const Callouts = (function () {
+  const GEO = {
+    light: { lock: [0.752, 0.330], trunk: [0.893, 0.300], roof: 0.17, right: 0.915 },
+    dark: { lock: [0.754, 0.372], trunk: [0.893, 0.350], roof: 0.235, right: 0.92 }
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  const box = $('callouts'), svg = $('coLines'), stage = $('stage3d'), img = document.querySelector('#carPhoto .cd');
+  const items = [{ k: 'lock', el: $('coLock') }, { k: 'trunk', el: $('coTrunk') }];
+  let raf = 0;
+  function schedule() { if (!raf) raf = requestAnimationFrame(layout); }
+
+  /* 一维排布：pos 为期望起点，size 为长度；先两两对称推开，再整体收进 [lo, hi] */
+  function spread(arr, gap, lo, hi) {
+    arr.sort((a, b) => a.pos - b.pos);
+    for (let pass = 0; pass < 4; pass++) {
+      for (let i = 1; i < arr.length; i++) {
+        const p = arr[i - 1], c = arr[i], over = p.pos + p.size + gap - c.pos;
+        if (over > 0) { p.pos -= over / 2; c.pos += over / 2; }
+      }
+    }
+    for (let i = 0; i < arr.length; i++) arr[i].pos = Math.max(arr[i].pos, i ? arr[i - 1].pos + arr[i - 1].size + gap : lo);
+    for (let i = arr.length - 1; i >= 0; i--) arr[i].pos = Math.min(arr[i].pos, i < arr.length - 1 ? arr[i + 1].pos - gap - arr[i].size : hi - arr[i].size);
+    if (arr.length && arr[0].pos < lo) { const d = lo - arr[0].pos; arr.forEach(a => a.pos += d); }   // 实在放不下：从 lo 开始排
+  }
+
+  function layout() {
+    raf = 0;
+    const sr = stage.getBoundingClientRect(), ir = img.getBoundingClientRect();
+    if (!sr.width || !sr.height || !ir.width || !ir.height) return;
+    const g = GEO[document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'];
+    const W = sr.width, H = sr.height, vh = innerHeight / 100;
+    const gap = 0.8 * vh, minLine = 2.4 * vh, edge = 0.4 * vh;
+    const ix = ir.left - sr.left, iy = ir.top - sr.top;
+    const P = items.map(it => ({ k: it.k, el: it.el, ax: ix + g[it.k][0] * ir.width, ay: iy + g[it.k][1] * ir.height, w: it.el.offsetWidth, h: it.el.offsetHeight }));
+    const lh = Math.max(...P.map(p => p.h)), lw = Math.max(...P.map(p => p.w));
+    const roofY = iy + g.roof * ir.height, carRight = ix + g.right * ir.width;
+    const roomAbove = roofY - minLine - lh, roomRight = W - edge - (carRight + minLine) - lw;
+
+    let mode = roomAbove >= 0 ? 'above' : roomRight >= 0 ? 'side' : (roomAbove >= roomRight ? 'above' : 'side');
+    const sumW = P.reduce((s, p) => s + p.w, 0) + gap * (P.length - 1);
+    if (mode === 'above' && sumW > W - 2 * edge) {
+      // 车区太窄，横着放不下：上下叠放（尾箱在上，锁在下），各自尽量对准锚点
+      const order = P.slice().sort((a, b) => a.ay - b.ay);
+      let y = Math.max(0, roofY - minLine - (lh + gap) * order.length + gap);
+      order.forEach(p => { p.x = Math.max(edge, Math.min(W - edge - p.w, p.ax - p.w / 2)); p.y = y; p.lx = p.x + p.w / 2; p.ly = y + p.h; y += lh + gap; });
+      mode = 'stack';
+    } else if (mode === 'above') {
+      const top = Math.max(0, Math.min(roomAbove, roofY - minLine - lh));
+      const arr = P.map(p => ({ p, pos: p.ax - p.w / 2, size: p.w }));
+      spread(arr, gap, edge, W - edge);
+      arr.forEach(a => { a.p.x = a.pos; a.p.y = top + (lh - a.p.h) / 2; a.p.lx = a.pos + a.p.w / 2; a.p.ly = a.p.y + a.p.h; });
+    } else {
+      const left = Math.min(W - edge - lw, carRight + minLine);
+      const arr = P.map(p => ({ p, pos: p.ay - p.h / 2, size: p.h }));
+      spread(arr, gap, edge, H - edge);
+      arr.forEach(a => { a.p.x = left; a.p.y = a.pos; a.p.lx = left; a.p.ly = a.pos + a.p.h / 2; });
+    }
+
+    svg.textContent = '';
+    for (const p of P) {
+      p.el.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)';
+      const ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', p.lx.toFixed(1)); ln.setAttribute('y1', p.ly.toFixed(1));
+      ln.setAttribute('x2', p.ax.toFixed(1)); ln.setAttribute('y2', p.ay.toFixed(1));
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', p.ax.toFixed(1)); dot.setAttribute('cy', p.ay.toFixed(1)); dot.setAttribute('r', (0.45 * vh).toFixed(1));
+      svg.appendChild(ln); svg.appendChild(dot);
+    }
+    box.dataset.mode = mode;
+    box.classList.add('ready');
+  }
+
+  const ro = new ResizeObserver(schedule);
+  ro.observe(stage); items.forEach(it => ro.observe(it.el));
+  document.querySelectorAll('#carPhoto img').forEach(im => im.addEventListener('load', schedule));
+  new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  return { schedule, layout };
+})();
 
 /* =====================================================================
    状态渲染、警告、WebSocket、演示数据、音乐、音量
@@ -1057,24 +1168,47 @@ function applyMode() {
 }
 
 /* ================= 音乐 ================= */
+let lastMedia = store.get('lastMedia', null);              // 上一首（音乐 app 没开时显示，方便一键续播）
 function setMedia(m) {
   m = m || {};
   MEDIA.title = m.title || ''; MEDIA.artist = m.artist || ''; MEDIA.playing = !!m.playing;
   MEDIA.position = +m.position || 0; MEDIA.duration = +m.duration || 0; MEDIA.has = !!(m.title || m.artist);
+  if (MEDIA.has && (!lastMedia || lastMedia.title !== MEDIA.title || lastMedia.artist !== MEDIA.artist)) { lastMedia = { title: MEDIA.title, artist: MEDIA.artist }; store.set('lastMedia', lastMedia); }
   renderMedia();
 }
 window.setMedia = setMedia;
 function renderMedia() {
   $('media').classList.toggle('idle', !MEDIA.has);
-  $('mTitle').textContent = MEDIA.has ? (MEDIA.title || '未知曲目') : '没有正在播放';
-  const nb = BRIDGE(); let idle = '需要安装 APK 才能读取播放状态';
-  if (nb) { let ok = true; try { if (nb.hasNotificationAccess) ok = nb.hasNotificationAccess(); } catch (e) {} idle = ok ? '打开音乐 app 开始播放' : '到 设置 → 关于 授权「读取正在播放」'; }
-  $('mArtist').textContent = MEDIA.has ? (MEDIA.artist || '未知歌手') : idle;
+  const nb = BRIDGE(); let idle = '需要安装 APK 才能读取播放状态', ok = true;
+  if (nb) { try { if (nb.hasNotificationAccess) ok = nb.hasNotificationAccess(); } catch (e) {} idle = ok ? '点 ▶ 打开 ' + musicApp().name + ' 播放' : '到 设置 → 关于 授权「读取正在播放」'; }
+  if (MEDIA.has) { $('mTitle').textContent = MEDIA.title || '未知曲目'; $('mArtist').textContent = MEDIA.artist || '未知歌手'; }
+  else if (lastMedia && nb && ok) { $('mTitle').textContent = lastMedia.title || '上次播放'; $('mArtist').textContent = '上次播放' + (lastMedia.artist ? ' · ' + lastMedia.artist : '') + ' · 点 ▶ 继续'; }
+  else { $('mTitle').textContent = '没有正在播放'; $('mArtist').textContent = idle; }
   $('mPlay').firstElementChild.innerHTML = ICONS[MEDIA.playing ? 'pause' : 'play'];
   $('mProg').style.width = MEDIA.duration > 0 ? clamp(MEDIA.position / MEDIA.duration, 0, 1) * 100 + '%' : '0%';
 }
+/* 一键播放用的音乐应用：快捷应用里有同包名的就用它（带「嵌入」设置），否则按包名直接开 */
+function musicApp() {
+  const pkg = CFG.musicPkg || 'com.google.android.apps.youtube.music';
+  return CFG.apps.find(a => a.pkg === pkg) || { name: /youtube\.music/.test(pkg) ? 'YouTube Music' : '音乐', pkg, embed: EMBED_DEFAULT_PKGS.includes(pkg) };
+}
+/* 音乐卡空白时按 ▶：先发「播放」键（系统会交给上次播放的 app 续播）；2.5 秒还没开始，就打开音乐 app 再按一次播放 */
+let _quickT = null;
+function quickPlay() {
+  const b = BRIDGE();
+  if (!b || !b.mediaCommand) { toast('需要 APK 桥接才能控制音乐'); return; }
+  try { b.mediaCommand('play'); } catch (e) {}
+  toast('正在播放…', 1500);
+  clearTimeout(_quickT);
+  _quickT = setTimeout(() => {
+    if (MEDIA.has && MEDIA.playing) return;
+    openApp(musicApp());
+    _quickT = setTimeout(() => { if (!MEDIA.playing) { try { b.mediaCommand('play'); } catch (e) {} } }, 4000);
+  }, 2500);
+}
 function mediaCmd(c) {
   const b = BRIDGE();
+  if (c === 'toggle' && !MEDIA.has) { quickPlay(); return; }
   if (c === 'toggle') c = MEDIA.playing ? 'pause' : 'play';
   if (b && b.mediaCommand) { try { b.mediaCommand(c); } catch (e) {} } else toast('需要 APK 桥接才能控制音乐');
 }
@@ -1143,11 +1277,11 @@ const MapView = (function () {
   const tileCache = new Map();
   function tileSource() {
     const dark = document.documentElement.dataset.theme !== 'light';
-    const r = (window.devicePixelRatio || 1) > 1.4 ? '@2x' : '';
-    const p = CFG.mapProvider;
-    if (p === 'osm') return { id: 'osm', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '© OpenStreetMap 贡献者', filter: dark ? 'invert(.92) hue-rotate(180deg) saturate(.5) brightness(.9)' : '' , maxNative: 19 };
-    if (p === 'custom' && CFG.customTiles) return { id: 'custom', url: CFG.customTiles, attr: '自定义地图源', filter: '', maxNative: 19 };
-    return { id: 'carto' + (dark ? 'd' : 'l'), url: 'https://{s}.basemaps.cartocdn.com/' + (dark ? 'dark_all' : 'light_all') + '/{z}/{x}/{y}' + r + '.png', attr: '© OpenStreetMap 贡献者 © CARTO', filter: '', maxNative: 19 };
+    if (CFG.mapProvider === 'custom' && CFG.customTiles) return { id: 'custom', url: CFG.customTiles, attr: '自定义地图源', filter: '', maxNative: 19 };
+    // OpenStreetMap 官方瓦片：不需要密钥，个人轻量使用允许；没有官方深色版，夜间用滤镜反色成深色
+    // 使用条件：显示「© OpenStreetMap 贡献者」、User-Agent 能识别出本应用（APK 里已设置）、不批量预下载
+    return { id: 'osm', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '© OpenStreetMap 贡献者',
+      filter: dark ? 'invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55)' : '', maxNative: 19 };
   }
   function tileUrl(src, x, y, z) {
     const s = 'abcd'[(x + y) & 3];
@@ -1598,9 +1732,72 @@ GPS.onFix(f => {
   Nav.update();
 });
 
+/* =====================================================================
+   接收分享的地点（手机 Google 地图「分享」→ 平板 Bezza Dash）
+   · APK 收到分享文字 / geo: / Google 地图链接后，在后台跟随短链接跳转，
+     把 {text, urls:[跳转过程中的每个地址], body:最后页面的前一部分} 交给 window.onSharedPlace
+   · 这里从中找出坐标和名称 → 显示路线预览，点「开始导航」用内置导航
+   · 找不到坐标但有地名时，交给地图搜索
+   ===================================================================== */
+const Share = {
+  pending: null,
+  ok(lat, lng) { return isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0); },
+  dec(x) { let t = String(x || ''); for (let i = 0; i < 3; i++) { try { const d = decodeURIComponent(t.replace(/\+/g, ' ')); if (d === t) break; t = d; } catch (e) { break; } } return t; },
+  /* 返回 { ll:[lat,lng] | null, name, query } */
+  parse(p) {
+    const raw = [p.text || ''].concat(p.urls || []), body = p.body || '';
+    const all = raw.map(x => this.dec(x));
+    const N = '(-?\\d{1,3}\\.\\d+)';
+    const tries = [
+      new RegExp('!3d' + N + '!4d' + N),                                              // 地点本身的坐标（最准）
+      new RegExp('geo:' + N + ',' + N),
+      new RegExp('[?&](?:q|query|ll|daddr|destination|sll|center)=\\s*' + N + '\\s*,\\s*\\+?' + N),
+      new RegExp('/maps/(?:place|search|dir/[^/]*)/' + N + ',\\s*\\+?' + N),
+      new RegExp('^\\s*' + N + '\\s*,\\s*' + N + '\\s*$', 'm')                         // 纯坐标文字
+    ];
+    let ll = null;
+    const find = (srcs, res) => { for (const re of res) for (const s of srcs) { const m = s.match(re); if (m && this.ok(+m[1], +m[2])) return [+m[1], +m[2]]; } return null; };
+    ll = find(all, tries)                                              // 先看分享文字和跳转地址
+      || find(all, [new RegExp('@' + N + ',' + N)])                    // 地图视野中心（退而求其次）
+      || (body ? find([body], tries.slice(0, 1).concat([new RegExp('center=' + N + '(?:%2C|,)' + N)])) : null);   // 最后才看网页内容
+    // 名称：分享文字里第一行不是链接的内容 → /maps/place/名称/ → geo:…(名称) → q=地名
+    let name = '', query = '';
+    const lines = (p.text || '').split(/\n+/).map(x => x.trim()).filter(x => x && !/^(https?:|geo:)/i.test(x) && !/^-?\d+\.\d+\s*,/.test(x));
+    if (lines.length) name = lines[0].replace(/https?:\/\/\S+/g, '').trim();
+    for (const s of all) {
+      if (!name) { const m = s.match(/\/maps\/place\/([^/@?]+)/); if (m && !/^-?\d+\.\d+,/.test(m[1])) name = m[1].trim(); }
+      if (!name) { const m = s.match(/geo:[^?]*\?q=[^()]*\(([^)]+)\)/); if (m) name = m[1].trim(); }
+      if (!query) { const m = s.match(/[?&](?:q|query|daddr|destination)=([^&#]+)/); if (m && !/^\s*-?\d+\.\d+\s*,/.test(m[1])) query = m[1].replace(/\(.*\)$/, '').trim(); }
+    }
+    if (!query && !ll) query = name || lines.join(' ');
+    return { ll, name: name.slice(0, 80), query: query.slice(0, 160) };
+  },
+  looksShared(q) { return /https?:\/\/|geo:/i.test(q) || /^\s*-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(q); },
+  receive(p) {
+    const r = this.parse(p || {});
+    if (!r.ll && !r.query) { toast('收到的分享里没有找到地点', 2600); return; }
+    if (Pages.cur !== 'map') Pages.go('map');
+    if (!r.ll) { toast('没有坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); return; }
+    const name = r.name || r.query || '分享的地点';
+    toast('收到地点：' + name, 2400);
+    $('results').classList.remove('show');
+    if (GPSS.fix) { this.pending = null; setTimeout(() => Nav.preview(name, r.ll), 400); }
+    else { this.pending = { name, ll: r.ll }; MapView.setDest(r.ll); setTimeout(() => MapView.fit([r.ll]), 400); toast('收到「' + name + '」，等定位成功后显示路线', 3000); }
+  },
+  /* 搜索框里贴链接 / 坐标也走这里 */
+  fromText(t) {
+    const b = BRIDGE();
+    if (/https?:\/\//i.test(t) && b && b.resolveShared) { toast('正在解析链接…'); try { b.resolveShared(t); return; } catch (e) {} }
+    this.receive({ text: t, urls: [] });
+  }
+};
+window.onSharedPlace = p => { try { Share.receive(typeof p === 'string' ? JSON.parse(p) : p); } catch (e) { toast('分享的地点解析失败'); } };
+GPS.onFix(() => { if (Share.pending && Nav.state === 'idle') { const s = Share.pending; Share.pending = null; Nav.preview(s.name, s.ll); } });
+
 /* ---- 事件 ---- */
-$('qGo').addEventListener('click', () => Nav.search($('q').value));
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') Nav.search($('q').value); });
+function doSearch() { const v = $('q').value; if (Share.looksShared(v)) Share.fromText(v); else Nav.search(v); }
+$('qGo').addEventListener('click', doSearch);
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
 $('qClr').addEventListener('click', () => { $('q').value = ''; $('results').classList.remove('show'); });
 $('results').addEventListener('click', e => { const it = e.target.closest('.it'); if (it) Nav.pick(+it.dataset.i); });
 $('rpGo').addEventListener('click', () => Nav.start());
@@ -1699,9 +1896,17 @@ function appIcon(a, cls) {
 }
 function openApp(a) {
   const b = BRIDGE();
-  if (b && b.openApp) { try { b.openApp(a.pkg); } catch (e) { toast('打不开 ' + a.name + '，检查包名'); } }
-  else toast('打开 ' + a.name + ' 需要 APK 桥接（包名 ' + a.pkg + '）', 2600);
+  if (!b || !b.openApp) { toast('打开 ' + a.name + ' 需要 APK 桥接（包名 ' + a.pkg + '）', 2600); return; }
+  try {
+    if (a.embed && b.openAppEmbedded) {
+      if (b.setEmbedLeftShare) b.setEmbedLeftShare((CFG.embedShare || 50) / 100);
+      if (!b.openAppEmbedded(a.pkg)) toast('这台设备不支持嵌入，已用普通方式打开 ' + a.name, 2400);
+    } else b.openApp(a.pkg);
+  } catch (e) { toast('打不开 ' + a.name + '，检查包名'); }
 }
+/* 嵌入状态（APK 回调）：左边有嵌入应用时，顶栏显示「收起」 */
+window.onEmbedState = on => { document.body.classList.toggle('embedded', !!on); setTimeout(() => { MapView.resize(); Car3D.resize(); }, 120); };
+$('embedClose').addEventListener('click', () => { const b = BRIDGE(); if (b && b.closeEmbedded) try { b.closeEmbedded(); } catch (e) {} });
 function renderApps() {
   $('dkApps').innerHTML = CFG.apps.slice(0, 4).map((a, i) => '<button class="di" data-app="' + i + '">' + appIcon(a) + '<small>' + esc(a.name.length > 7 ? a.name.slice(0, 7) + '…' : a.name) + '</small></button>').join('');
   const ed = AppEdit.on;
@@ -1851,7 +2056,7 @@ const Theme = {
   apply() {
     const night = CFG.theme === 'auto' ? this.isNight() : CFG.theme === 'dark';
     const t = night ? 'dark' : 'light';
-    if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; MapView.redraw(); }
+    if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; MapView.resize(); }   // 同一个瓦片源只换滤镜，不用重新下载
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = night ? '#06080b' : '#dfe4ea';
   }
 };
@@ -1914,7 +2119,7 @@ const Settings = {
       + sw('keepAwake', '屏幕常亮')
       + '</div>'
       + '<div class="cardx card"><h3>地图与导航</h3>'
-      + sl('mapProvider', '地图样式', [['carto', 'CARTO（自动深浅色）'], ['osm', 'OpenStreetMap 标准'], ['custom', '自定义瓦片地址']])
+      + sl('mapProvider', '地图样式', [['osm', 'OpenStreetMap（夜间自动变深色）'], ['custom', '自定义瓦片地址']])
       + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
       + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
       + sw('voice', '语音播报', '需要 APK 桥接的 speak()；浏览器里会用系统语音')
@@ -1929,10 +2134,17 @@ const Settings = {
       + tx('camUrl', 'MJPEG 视频流地址', '例如 ESP32-CAM：http://192.168.4.2:81/stream', 'http://…/stream')
       + sw('camAuto', '挂 R 挡自动打开', '需要 ESP32 发送挡位')
       + '</div>'
+      + '<div class="cardx card"><h3>嵌入应用（左右分屏）</h3>'
+      + '<div class="sline"><div class="lb">系统支持<small>Android 12L 以上、平板横屏才行。快捷应用里打开「嵌入」的应用，点开后会嵌在左边</small></div><span class="badge" id="embedSup"></span></div>'
+      + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
+      + '</div>'
+      + '<div class="cardx card"><h3>音乐</h3>'
+      + tx('musicPkg', '一键播放的音乐应用', '音乐卡空白时点 ▶ 会打开它并开始播放（填包名）', 'com.google.android.apps.youtube.music')
+      + '</div>'
       + '<div class="cardx card"><h3>快捷应用</h3><div id="appEdit"></div>'
       + '<div class="row"><button class="pbtn" id="appAdd">添加空白</button></div>'
       + '<div class="chips" id="appPresets"></div>'
-      + '<p class="note">包名要和手机上安装的版本一致。不确定时：在手机上长按应用图标 → 应用信息，或在 Play 商店网址里看 id= 后面那串。</p>'
+      + '<p class="note">「嵌入」打开的应用会出现在左边（需要该应用允许被嵌入，你改过的 YT Music / CoMaps 才行）。CoMaps 的包名 app.comaps 是按官方版填的，改过的 APK 如果不同请改掉。包名要和手机上安装的版本一致。不确定时：在手机上长按应用图标 → 应用信息，或在 Play 商店网址里看 id= 后面那串。</p>'
       + '</div>'
       + '<div class="cardx card"><h3>定位 (GPS)</h3>'
       + '<div class="row"><button class="pbtn pri" id="gpsCheck">检测定位</button></div><div id="gpsOut"></div>'
@@ -1942,7 +2154,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
       + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
-      + '<p class="note">地图数据 © OpenStreetMap 贡献者；底图 © CARTO；搜索 Nominatim；路线 OSRM。</p>'
+      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim；路线 OSRM。</p>'
       + '</div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
@@ -1951,12 +2163,13 @@ const Settings = {
       const t = e.target.closest('[data-tog]'); if (t) { const k = t.dataset.tog; CFG[k] = !CFG[k]; saveCfg(); this.apply(k); this.refresh(); return; }
       const p = e.target.closest('[data-preset]'); if (p) { CFG.apps.push(Object.assign({}, APP_PRESETS[+p.dataset.preset])); saveCfg(); renderApps(); this.refresh(); return; }
       const d = e.target.closest('[data-appdel]'); if (d) { CFG.apps.splice(+d.dataset.appdel, 1); saveCfg(); renderApps(); this.refresh(); return; }
+      const em = e.target.closest('[data-appemb]'); if (em) { const a = CFG.apps[+em.dataset.appemb]; a.embed = !a.embed; saveCfg(); this.refresh(); toast(a.name + (a.embed ? ' 将嵌在左侧打开' : ' 改为普通打开')); return; }
       const u = e.target.closest('[data-appup]'); if (u) { const i = +u.dataset.appup; if (i > 0) { const a = CFG.apps; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCfg(); renderApps(); this.refresh(); } return; }
     });
     el.addEventListener('change', e => {
       const i = e.target.closest('[data-in]'); if (i) {
         const k = i.dataset.in; let v = i.value;
-        if (i.type === 'number') { v = parseFloat(v); if (!isFinite(v)) return; }
+        if (i.type === 'number' || k === 'embedShare') { v = parseFloat(v); if (!isFinite(v)) return; }
         CFG[k] = v; saveCfg(); this.apply(k); return;
       }
       const a = e.target.closest('[data-appf]'); if (a) { const [idx, f] = a.dataset.appf.split('.'); CFG.apps[+idx][f] = a.value.trim(); saveCfg(); renderApps(); }
@@ -1976,6 +2189,7 @@ const Settings = {
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
+    else if (k === 'musicPkg') renderMedia();
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
     render();
   },
@@ -1983,10 +2197,11 @@ const Settings = {
     const el = $('sub-set'); if (!el.firstChild) return;
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
     el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
-    $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
+    $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button class="embtn' + (a.embed ? ' on' : '') + '" data-appemb="' + i + '">嵌入</button><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
     $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
     { const b = BRIDGE(); let ok = null; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {} $('aboutNotif').textContent = ok === null ? '仅 APK' : ok ? '已授权' : '未授权'; }
     $('camUrlShow').textContent = CFG.camUrl || '未设置';
+    { const b = BRIDGE(); let sup = null; try { if (b && b.embedSupported) sup = b.embedSupported(); } catch (e) {} $('embedSup').textContent = sup === null ? '仅 APK' : sup ? '支持' : '不支持（会用普通方式打开）'; }
   },
   checkGps() {
     const out = $('gpsOut'); out.textContent = '检测中…';
