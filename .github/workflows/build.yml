@@ -73,3 +73,5 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Bezza Dash 构建 ${{ github.run_number }}
           files: BezzaDash.apk
+          # 只有 main 分支的构建算「正式版」；其他分支标成预发布，App 内更新只看正式版
+          prerelease: ${{ github.ref != 'refs/heads/main' }}

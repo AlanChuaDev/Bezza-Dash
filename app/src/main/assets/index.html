@@ -366,8 +366,39 @@ body[data-page=map] .mo-lim.on{display:flex}
 .media .tt{min-width:0;flex:1}
 .media .tt b{display:block;font-size:1.8vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .media .tt span{display:block;font-size:1.4vh;color:var(--dim);margin-top:.3vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.media .prog{height:.35vh;background:var(--card2);margin:0 1.4vh}
-.media .prog i{display:block;height:100%;width:0;background:var(--txt);opacity:.85;transition:width 1s linear}
+.media{position:relative;isolation:isolate}
+.media .prog{position:relative;height:.35vh;background:var(--card2);margin:0 1.4vh;border-radius:99px;cursor:pointer;touch-action:none}
+.media .prog::before{content:"";position:absolute;left:-1vh;right:-1vh;top:-1.6vh;bottom:-1.6vh}   /* 手指好按：上下各多 1.6vh 的触摸区 */
+.media .prog i{display:block;height:100%;width:0;background:var(--txt);opacity:.85;transition:width 1s linear;border-radius:99px;position:relative}
+.media .prog i::after{content:"";position:absolute;right:-.8vh;top:50%;width:1.6vh;height:1.6vh;margin-top:-.8vh;border-radius:50%;background:var(--txt);opacity:0;transition:opacity .2s}
+.media .prog.seek{height:.6vh}
+.media .prog.seek i{transition:none}
+.media .prog.seek i::after{opacity:1}
+.media .prog b{position:absolute;bottom:1.4vh;transform:translateX(-50%);font-size:1.3vh;font-weight:500;padding:.3vh .8vh;border-radius:.6vh;background:var(--card2);display:none;white-space:nowrap}
+.media .prog.seek b{display:block}
+.media.idle .prog{pointer-events:none}
+.media .art{position:relative;overflow:hidden}
+.media .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+.media.hasart .art img{display:block}
+.media.hasart .art{background:var(--card2)}
+/* 特斯拉式：封面模糊后当音乐卡背景 */
+.media::before{content:"";position:absolute;inset:-30%;z-index:-1;background:var(--art,none) center/cover;filter:blur(28px) saturate(1.5);opacity:0;transition:opacity .6s}
+.media.hasart::before{opacity:.32}
+:root[data-theme=light] .media.hasart::before{opacity:.22}
+.pill.upd{color:var(--accent);border-color:rgba(62,139,255,.45)}
+/* 行驶中锁定设置页 */
+.dlock{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:8;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:2vh}
+body.drivelock #sub-set.on + .dlock{display:flex}
+.dlock>div{display:flex;flex-direction:column;align-items:center;gap:1vh;padding:3vh 4vh;border-radius:2vh;background:var(--card);border:1px solid var(--edge)}
+.dlock b{font-size:2.4vh;font-weight:500}.dlock span{font-size:1.6vh;color:var(--dim)}
+.dlock button{margin-top:1vh}
+/* 更新面板 */
+#navSheet .upd{padding:.4vh 2vh 2vh;font-size:1.55vh;color:var(--dim);display:flex;flex-direction:column;gap:1.2vh}
+#navSheet .upd b{color:var(--txt);font-size:1.8vh;font-weight:500}
+#navSheet .upd pre{white-space:pre-wrap;font-family:inherit;margin:0;max-height:22vh;overflow:auto;font-size:1.4vh}
+#navSheet .upd .bar{height:.6vh;border-radius:99px;background:var(--card2);overflow:hidden}
+#navSheet .upd .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+#navSheet .upd .row{display:flex;gap:1vh;flex-wrap:wrap}
 .media .bt{display:grid;grid-template-columns:repeat(3,1fr);padding:.3vh 4vh .5vh}
 .media .bt button{display:flex;justify-content:center;align-items:center;padding:1vh}
 .media .bt .ico{width:2.8vh;height:2.8vh;fill:currentColor;stroke:none}
@@ -713,6 +744,7 @@ body[data-page=map] .navcard{display:none}
       <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
       <div class="pills">
         <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
+        <div class="pill upd" id="updPill" style="display:none"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>有新版本</span></div>
         <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
       </div>
     </div>
@@ -758,10 +790,10 @@ body[data-page=map] .navcard{display:none}
           </div>
           <div class="media glass idle" id="media">
             <div class="top2">
-              <div class="art"><svg class="ico" viewBox="0 0 24 24" data-ico="music"></svg></div>
+              <div class="art"><svg class="ico" viewBox="0 0 24 24" data-ico="music"></svg><img id="mArt" alt="" draggable="false"></div>
               <div class="tt"><b id="mTitle">没有正在播放</b><span id="mArtist">—</span></div>
             </div>
-            <div class="prog"><i id="mProg"></i></div>
+            <div class="prog" id="mProgBar"><i id="mProg"></i><b id="mProgT"></b></div>
             <div class="bt">
               <button data-media="prev"><svg class="ico" viewBox="0 0 24 24" data-ico="prev"></svg></button>
               <button data-media="toggle" id="mPlay"><svg class="ico" viewBox="0 0 24 24" data-ico="play"></svg></button>
@@ -868,6 +900,7 @@ body[data-page=map] .navcard{display:none}
         </div>
 
         <div class="sub" id="sub-set" style="flex:1"></div>
+        <div class="dlock" id="dlock"><div><b>行驶中</b><span>为了安全，停车后再改设置</span><button class="pbtn" id="dlockPass">我是乘客</button></div></div>
       </div>
     </div>
 
@@ -1025,7 +1058,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showLimit: true, overBeep: false, camAlert: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showLimit: true, overBeep: false, camAlert: true, nightDim: true, dimLevel: 40, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -1344,6 +1377,7 @@ function render() {
   prevLocked = S.locked;
 
   // 车速、挡位
+  if (typeof DriveLock !== 'undefined') DriveLock.check(sp.v);
   $('speed').textContent = sp.v == null ? '--' : Math.round(sp.v);
   $('speedSrc').textContent = 'KM/H' + (sp.src ? ' · ' + sp.src : '');
   [...$('gear').children].forEach(e => e.classList.toggle('on', S.gear === e.textContent));
@@ -1500,6 +1534,8 @@ function setMedia(m) {
   m = m || {};
   MEDIA.title = m.title || ''; MEDIA.artist = m.artist || ''; MEDIA.playing = !!m.playing;
   MEDIA.position = +m.position || 0; MEDIA.duration = +m.duration || 0; MEDIA.has = !!(m.title || m.artist);
+  if ('art' in m) MEDIA.art = m.art || '';                 // 封面只在换歌时传
+  if (!MEDIA.has) MEDIA.art = '';
   if (MEDIA.has && (!lastMedia || lastMedia.title !== MEDIA.title || lastMedia.artist !== MEDIA.artist)) { lastMedia = { title: MEDIA.title, artist: MEDIA.artist }; store.set('lastMedia', lastMedia); }
   renderMedia();
 }
@@ -1512,8 +1548,38 @@ function renderMedia() {
   else if (lastMedia && nb && ok) { $('mTitle').textContent = lastMedia.title || '上次播放'; $('mArtist').textContent = '上次播放' + (lastMedia.artist ? ' · ' + lastMedia.artist : '') + ' · 点 ▶ 继续'; }
   else { $('mTitle').textContent = '没有正在播放'; $('mArtist').textContent = idle; }
   $('mPlay').firstElementChild.innerHTML = ICONS[MEDIA.playing ? 'pause' : 'play'];
-  $('mProg').style.width = MEDIA.duration > 0 ? clamp(MEDIA.position / MEDIA.duration, 0, 1) * 100 + '%' : '0%';
+  if (!Seek.on) $('mProg').style.width = MEDIA.duration > 0 ? clamp(MEDIA.position / MEDIA.duration, 0, 1) * 100 + '%' : '0%';
+  const art = MEDIA.has && MEDIA.art ? MEDIA.art : '';
+  if ($('mArt').dataset.src !== art) {
+    $('mArt').dataset.src = art; if (art) $('mArt').src = art; else $('mArt').removeAttribute('src');
+    $('media').style.setProperty('--art', art ? 'url("' + art + '")' : 'none');
+  }
+  $('media').classList.toggle('hasart', !!art);
 }
+/* 拖动进度条换位置（特斯拉式：按住出现小圆点和时间，放手才跳） */
+var Seek = {
+  on: false, frac: 0,
+  at(e) { const r = $('mProgBar').getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); },
+  show() {
+    $('mProg').style.width = (this.frac * 100).toFixed(2) + '%';
+    const t = Math.round(this.frac * MEDIA.duration), mm = Math.floor(t / 60), ss = t % 60;
+    $('mProgT').textContent = mm + ':' + pad2(ss); $('mProgT').style.left = (this.frac * 100).toFixed(2) + '%';
+  }
+};
+$('mProgBar').addEventListener('pointerdown', e => {
+  if (!MEDIA.has || !(MEDIA.duration > 0)) return;
+  Seek.on = true; Seek.frac = Seek.at(e); $('mProgBar').classList.add('seek'); Seek.show();
+  try { $('mProgBar').setPointerCapture(e.pointerId); } catch (_) {}
+  e.preventDefault(); e.stopPropagation();
+});
+$('mProgBar').addEventListener('pointermove', e => { if (Seek.on) { Seek.frac = Seek.at(e); Seek.show(); } });
+const seekEnd = e => {
+  if (!Seek.on) return; Seek.on = false; $('mProgBar').classList.remove('seek');
+  const sec = Seek.frac * MEDIA.duration; MEDIA.position = sec;
+  const b = BRIDGE(); if (b && b.mediaSeek) { try { b.mediaSeek(sec); } catch (_) {} }
+  renderMedia();
+};
+$('mProgBar').addEventListener('pointerup', seekEnd); $('mProgBar').addEventListener('pointercancel', seekEnd);
 /* 一键播放用的音乐应用：快捷应用里有同包名的就用它（带「嵌入」设置），否则按包名直接开 */
 function musicApp() {
   const pkg = CFG.musicPkg || YTM_PKG;
@@ -3414,7 +3480,94 @@ const Theme = {
 window.setLight = lux => { Theme.lux = +lux; Theme.luxAt = Date.now(); };          // 保留给 ESP32 光线传感器用（暂不参与切换）
 window.setSystemDark = on => { Theme.sysDark = !!on; if (CFG.theme === 'system') Theme.apply(); };
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { if (!BRIDGE()) { Theme.sysDark = e.matches; if (CFG.theme === 'system') Theme.apply(); } }); } catch (e) {}
-setInterval(() => Theme.apply(), 30000);
+setInterval(() => { Theme.apply(); Dim.apply(); }, 30000);
+
+/* ---------- 晚上自动调暗：只调本应用窗口亮度（不用系统权限），白天交还系统 ---------- */
+var Dim = {
+  cur: null,
+  apply(force) {
+    const want = CFG.nightDim && Theme.isNight() ? clamp((+CFG.dimLevel || 40) / 100, 0.1, 0.9) : -1;
+    if (want === this.cur && !force) return; this.cur = want;
+    const b = BRIDGE(); if (b && b.setBrightness) { try { b.setBrightness(want); } catch (e) {} }
+  }
+};
+
+/* ---------- 开车时锁定设置页 ---------- */
+var DriveLock = {
+  passUntil: 0,
+  check(v) { document.body.classList.toggle('drivelock', !!CFG.driveLock && (v || 0) > 15 && Date.now() > this.passUntil); }
+};
+
+/* =====================================================================
+   App 内更新（像特斯拉 OTA）：看 GitHub 上最新的正式构建，比本机新就在顶栏提示
+   · 版本号 = GitHub 构建编号；下载后交给系统安装（第一次要允许「安装未知应用」）
+   · 车在动时不让装
+   ===================================================================== */
+var Update = {
+  REPO: 'AlanChuaDev/Bezza-Dash', info: null, avail: false, busy: false, pct: null, err: '',
+  my() { const b = BRIDGE(); try { return b && b.appVersionCode ? +b.appVersionCode() : 0; } catch (e) { return 0; } },
+  async check(manual) {
+    if (this.busy) return; this.busy = true; if (manual) { this.err = ''; this.renderInfo('正在检查…'); }
+    try {
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+      const r = await fetch('https://api.github.com/repos/' + this.REPO + '/releases/latest', { signal: ctl.signal, headers: { Accept: 'application/vnd.github+json' } }); clearTimeout(to);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(), m = String(j.tag_name || '').match(/(\d+)/), a = (j.assets || []).find(x => /\.apk$/i.test(x.name));
+      this.info = m && a ? { n: +m[1], url: a.browser_download_url, size: a.size, at: j.published_at, notes: String(j.body || '').slice(0, 800) } : null;
+      const my = this.my();
+      this.avail = !!(this.info && my > 2 && this.info.n > my);
+      store.set('updChecked', Date.now());
+    } catch (e) { this.err = navigator.onLine === false ? '没有网络' : '连不上 GitHub'; }
+    finally { this.busy = false; }
+    $('updPill').style.display = this.avail ? '' : 'none';
+    this.renderInfo();
+    if (manual) this.open();
+  },
+  renderInfo(txt) {
+    const el = $('updInfo'); if (!el) return;
+    const my = this.my();
+    el.textContent = txt || ((my > 2 ? '本机：构建 ' + my : my ? '本机：旧版本（没有构建编号）' : '浏览器预览') + (this.info ? ' · 最新：构建 ' + this.info.n : '') + (this.err ? ' · ' + this.err : ''));
+  },
+  open() {
+    NavSheet.open('upd', '软件更新'); $('nsChips').classList.remove('show');
+    const my = this.my(), i = this.info, b = BRIDGE();
+    let html = '<div class="upd">';
+    if (!i) html += '<span>' + (this.err || '还没有找到可以安装的版本') + '</span>';
+    else {
+      html += '<b>' + (this.avail ? '有新版本：构建 ' + i.n : my > 2 && i.n <= my ? '已经是最新（构建 ' + my + '）' : '最新版本：构建 ' + i.n) + '</b>';
+      html += '<span>' + (i.at ? new Date(i.at).toLocaleString('zh-CN', { hour12: false }) : '') + (i.size ? ' · ' + (i.size / 1048576).toFixed(1) + ' MB' : '') + '</span>';
+      if (i.notes) html += '<pre>' + esc(i.notes) + '</pre>';
+      html += '<div class="bar"><i id="updBar"></i></div><span id="updMsg">' + (b && b.downloadUpdate ? '' : '浏览器预览不能安装，要在平板 APK 里用') + '</span>';
+      html += '<div class="row"><button class="pbtn pri" id="updGo">' + (this.avail || my <= 2 ? '下载并安装' : '重新安装这个版本') + '</button><button class="pbtn" id="updInstall" style="display:none">安装</button></div>';
+    }
+    $('nsBody').innerHTML = html + '</div>';
+  },
+  go() {
+    const b = BRIDGE(); if (!b || !b.downloadUpdate || !this.info) return;
+    if ((currentSpeed().v || 0) > 5) { $('updMsg').textContent = '车在动，停车后再更新'; return; }
+    $('updMsg').textContent = '正在下载…'; $('updGo').disabled = true;
+    try { b.downloadUpdate(this.info.url); } catch (e) { $('updMsg').textContent = '下载失败'; }
+  }
+};
+window.onUpdateProgress = (pct, st) => {
+  const bar = $('updBar'), msg = $('updMsg');
+  if (pct >= 0 && bar) bar.style.width = pct + '%';
+  if (!msg) { if (st === 'perm') toast('请在系统里允许 Bezza Dash「安装未知应用」，再回来点「安装」', 4000); return; }
+  if (pct < 0) { msg.textContent = '失败：' + (st || '未知错误'); if ($('updGo')) $('updGo').disabled = false; return; }
+  if (st === 'done') msg.textContent = '下载好了，正在打开安装…（设置会保留）';
+  else if (st === 'perm') { msg.textContent = '第一次要在系统里允许「安装未知应用」，允许后回来点「安装」'; if ($('updInstall')) $('updInstall').style.display = ''; }
+  else msg.textContent = '正在下载… ' + pct + '%';
+};
+$('updPill').addEventListener('click', () => Update.open());
+document.addEventListener('click', e => {
+  if (e.target.id === 'updGo') Update.go();
+  else if (e.target.id === 'updInstall') { const b = BRIDGE(); if (b && b.installUpdate) try { b.installUpdate(); } catch (_) {} }
+  else if (e.target.id === 'updCheck') Update.check(true);
+  else if (e.target.id === 'dlockPass') { DriveLock.passUntil = Date.now() + 300000; DriveLock.check(0); toast('已解锁 5 分钟'); }
+});
+setTimeout(() => Dim.apply(), 1500);
+setTimeout(() => { if (BRIDGE() && Date.now() - (store.get('updChecked', 0) || 0) > 6 * 3600e3) Update.check(false); }, 30000);
+setInterval(() => { if (BRIDGE()) Update.check(false); }, 6 * 3600e3);
 
 /* ---------- 屏幕常亮 ---------- */
 let wakeLock = null;
@@ -3469,6 +3622,10 @@ const Settings = {
       + '<div class="sline themetime"><div class="lb">白天开始</div><input type="time" data-in="dayStart"></div>'
       + '<div class="sline themetime"><div class="lb">夜晚开始</div><input type="time" data-in="nightStart"></div>'
       + sw('keepAwake', '屏幕常亮')
+      + sw('nightDim', '晚上自动调暗', '按「日夜模式」里设的夜间时间，把本应用亮度调低；白天恢复系统亮度')
+      + '<div class="sline"><div class="lb">晚上亮度<small>越小越暗</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="10" max="90" step="5" data-in="dimLevel" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="dimLevelV"></span></div></div>'
+      + sw('driveLock', '开车时锁定设置页', '车速超过 15 km/h 时设置页暂时不能改（乘客可以点「我是乘客」解锁 5 分钟）')
+      + '<div class="sline"><div class="lb">软件更新<small id="updInfo">--</small></div><div class="row"><button class="pbtn" id="updCheck">检查更新</button></div></div>'
       + '</div>'
       + '<div class="cardx card"><h3>地图与导航</h3>'
       + '<div class="sline"><div class="lb">地图引擎<small>3D 矢量地图更清楚、能倾斜；有问题可以换回旧地图（切换后会重新载入）</small></div><div class="seg" data-seg="mapEngine"><button data-v="gl">3D 矢量地图</button><button data-v="classic">旧地图</button></div></div>'
@@ -3536,7 +3693,10 @@ const Settings = {
       const em = e.target.closest('[data-appemb]'); if (em) { const a = CFG.apps[+em.dataset.appemb]; a.embed = !a.embed; saveCfg(); this.refresh(); toast(a.name + (a.embed ? ' 将嵌在左侧打开' : ' 改为普通打开')); return; }
       const u = e.target.closest('[data-appup]'); if (u) { const i = +u.dataset.appup; if (i > 0) { const a = CFG.apps; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCfg(); renderApps(); this.refresh(); } return; }
     });
-    el.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.in === 'spdScale') { CFG.spdScale = +e.target.value; applySpdScale(); } });   // 拖滑块时即时看到效果
+    el.addEventListener('input', e => {
+      if (e.target.dataset && e.target.dataset.in === 'spdScale') { CFG.spdScale = +e.target.value; applySpdScale(); }
+      if (e.target.dataset && e.target.dataset.in === 'dimLevel') { CFG.dimLevel = +e.target.value; $('dimLevelV').textContent = CFG.dimLevel + '%'; Dim.apply(true); }
+    });   // 拖滑块时即时看到效果
     el.addEventListener('change', e => {
       const i = e.target.closest('[data-in]'); if (i) {
         const k = i.dataset.in; let v = i.value;
@@ -3568,6 +3728,7 @@ const Settings = {
       CFG.tomtomKey = v.replace(/\s+/g, ''); saveCfg();
       const inp = document.querySelector('[data-in="tomtomKey"]'); if (inp && inp.value !== CFG.tomtomKey) inp.value = CFG.tomtomKey; if (CFG.tomtomKey && CFG.traffic == null) CFG.traffic = true; applyTraffic(); }
     else if (k === 'spdScale') applySpdScale();
+    else if (k === 'dimLevel' || k === 'nightDim') Dim.apply(true);
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
     else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
@@ -3590,6 +3751,8 @@ const Settings = {
     $('camUrlShow').textContent = CFG.camUrl || '未设置';
     Relay.setState(Relay.state);
     $('spdScaleV').textContent = (CFG.spdScale || 100) + '%';
+    if ($('dimLevelV')) $('dimLevelV').textContent = (CFG.dimLevel || 40) + '%';
+    if ($('updInfo')) Update.renderInfo();
     { const b = BRIDGE(); let lv = ''; try { if (b && b.windowExtensionLevel) lv = ' · 扩展 ' + b.windowExtensionLevel() + ' 级'; } catch (e) {}
       $('embedSup').textContent = !b ? '仅 APK' : ({ overlay: '盖在地图上（特斯拉式）', split: '左右分屏', none: '不支持（普通打开）' }[Embed.sysMode()] || '') + lv; }
   },

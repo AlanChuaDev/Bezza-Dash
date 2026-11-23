@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
 
     private MediaSessionManager sessionManager;
     private MediaController controller;
+    private String lastArtKey = null;          // 上次传过封面的歌（标题|歌手）
     private boolean watchingMedia = false;
     // 音乐卡只连接这一个应用（修改版 YT Music）；网页设置里改了会通过 setMusicPackage() 同步过来
     private static final String DEFAULT_MUSIC_PKG = "anddea.youtube.music";
@@ -375,6 +376,7 @@ public class MainActivity extends Activity {
 
     private void pushMedia() {
         if (web == null) return;
+        if (controller == null) lastArtKey = null;
         try {
             JSONObject o = new JSONObject();
             if (controller != null) {
@@ -387,6 +389,26 @@ public class MainActivity extends Activity {
                     o.put("title", title == null ? "" : title);
                     o.put("artist", artist == null ? "" : artist);
                     o.put("duration", m.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000);
+                    // 专辑封面：换歌才传一次（缩到 200 像素的 JPEG，几 KB）
+                    String key = (title == null ? "" : title) + "|" + (artist == null ? "" : artist);
+                    if (!key.equals(lastArtKey)) {
+                        lastArtKey = key;
+                        String art = "";
+                        try {
+                            Bitmap bm = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                            if (bm == null) bm = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                            if (bm == null) bm = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                            if (bm != null) {
+                                int w = bm.getWidth(), h = bm.getHeight(), side = 200;
+                                float k = Math.min(1f, side / (float) Math.max(w, h));
+                                Bitmap sm = k < 1f ? Bitmap.createScaledBitmap(bm, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), true) : bm;
+                                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                                sm.compress(Bitmap.CompressFormat.JPEG, 82, bo);
+                                art = "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+                            }
+                        } catch (Exception ignored) { }
+                        o.put("art", art);
+                    }
                 }
                 if (st != null) {
                     o.put("playing", st.getState() == PlaybackState.STATE_PLAYING);
@@ -797,6 +819,68 @@ public class MainActivity extends Activity {
         return "data:image/png;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
     }
 
+    // ---------------- App 内更新 ----------------
+    private volatile boolean updDownloading = false;
+    private java.io.File updFile() { java.io.File d = new java.io.File(getCacheDir(), "updates"); d.mkdirs(); return new java.io.File(d, "BezzaDash.apk"); }
+    private void updJs(final String js) { runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); }); }
+
+    private void downloadUpdate(final String url) {
+        if (updDownloading || url == null || !url.startsWith("https://")) return;
+        updDownloading = true;
+        new Thread(() -> {
+            java.io.File out = updFile(), tmp = new java.io.File(out.getPath() + ".part");
+            try {
+                String u = url; HttpURLConnection c = null;
+                for (int hop = 0; hop < 6; hop++) {                       // GitHub 会跳转到下载服务器
+                    c = (HttpURLConnection) new URL(u).openConnection();
+                    c.setInstanceFollowRedirects(false); c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                    c.setRequestProperty("User-Agent", "BezzaDash");
+                    int code = c.getResponseCode();
+                    if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) { u = new URL(new URL(u), c.getHeaderField("Location")).toString(); c.disconnect(); continue; }
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    break;
+                }
+                long total = c.getContentLengthLong(), got = 0; int lastPct = -1;
+                try (InputStream in = c.getInputStream(); java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp)) {
+                    byte[] buf = new byte[64 * 1024]; int n;
+                    while ((n = in.read(buf)) > 0) {
+                        fo.write(buf, 0, n); got += n;
+                        int pct = total > 0 ? (int) (got * 100 / total) : -1;
+                        if (pct != lastPct && pct % 5 == 0) { lastPct = pct; updJs("window.onUpdateProgress&&window.onUpdateProgress(" + pct + ")"); }
+                    }
+                }
+                if (got < 100000) throw new Exception("文件太小");
+                if (out.exists()) out.delete();
+                if (!tmp.renameTo(out)) throw new Exception("保存失败");
+                updJs("window.onUpdateProgress&&window.onUpdateProgress(100,'done')");
+                runOnUiThread(this::installUpdate);
+            } catch (Exception e) {
+                tmp.delete();
+                updJs("window.onUpdateProgress&&window.onUpdateProgress(-1," + JSONObject.quote(String.valueOf(e.getMessage())) + ")");
+            } finally { updDownloading = false; }
+        }).start();
+    }
+
+    private void installUpdate() {
+        java.io.File f = updFile();
+        if (!f.exists()) { updJs("window.onUpdateProgress&&window.onUpdateProgress(-1,'没有下载好的安装包')"); return; }
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                // 第一次：系统要你允许「Bezza Dash 安装未知应用」，允许后回来再点一次安装
+                updJs("window.onUpdateProgress&&window.onUpdateProgress(100,'perm')");
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                return;
+            }
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            updJs("window.onUpdateProgress&&window.onUpdateProgress(-1," + JSONObject.quote(String.valueOf(e.getMessage())) + ")");
+        }
+    }
+
     public class Bridge {
         /** 异步列出平板上所有可启动的应用，结果通过 window.onInstalledApps(json) 回传。 */
         @JavascriptInterface
@@ -992,6 +1076,39 @@ public class MainActivity extends Activity {
         public void speak(String text) {
             if (ttsReady && text != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav");
         }
+
+        /* 拖动音乐进度条 */
+        @JavascriptInterface
+        public void mediaSeek(double sec) {
+            MediaController c = controller;
+            if (c == null) return;
+            try { c.getTransportControls().seekTo(Math.max(0L, Math.round(sec * 1000))); } catch (Exception ignored) { }
+        }
+
+        /* 本应用窗口亮度：0.05~1；小于 0 = 跟随系统（不需要额外权限，只影响本应用） */
+        @JavascriptInterface
+        public void setBrightness(final double v) {
+            runOnUiThread(() -> {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.screenBrightness = v < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : (float) Math.max(0.05, Math.min(1.0, v));
+                getWindow().setAttributes(lp);
+            });
+        }
+
+        /* App 内更新：版本号（= GitHub 构建编号）、下载新 APK、交给系统安装 */
+        @JavascriptInterface
+        public long appVersionCode() {
+            try {
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+            } catch (Exception e) { return 0; }
+        }
+
+        @JavascriptInterface
+        public void downloadUpdate(final String url) { MainActivity.this.downloadUpdate(url); }
+
+        @JavascriptInterface
+        public void installUpdate() { MainActivity.this.installUpdate(); }
 
         @JavascriptInterface
         public void keepScreenOn(final boolean on) {
