@@ -432,7 +432,7 @@ public class MainActivity extends Activity {
         embedLeftShare = Math.max(0.25f, Math.min(0.75f, share));
         if (!calculatorOn || !liveResizeOk) return;
         try {
-            SplitController.getInstance(this).invalidateTopVisibleSplitAttributes();
+            ActivityEmbeddingController.getInstance(this).invalidateVisibleActivityStacks();   // 让系统马上按新比例重新布局
         } catch (Throwable t) {
             liveResizeOk = false;
         }
