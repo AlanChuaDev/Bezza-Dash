@@ -50,13 +50,24 @@ body.ready .rise{opacity:1;transform:none}
 @keyframes grow{to{width:34vw}}
 
 /* ---------- 顶栏 ---------- */
-.top{display:flex;align-items:center;justify-content:space-between;min-height:5.6vh}
-.clock{font-size:2.8vh;font-weight:500;letter-spacing:.06em}
-.date{font-size:1.4vh;color:var(--dim);margin-top:.2vh}
-.brand{text-align:center;cursor:pointer}
-.brand b{display:block;font-size:1.9vh;font-weight:300;letter-spacing:.7em;padding-left:.7em}
-.brand span{font-size:1.2vh;letter-spacing:.35em;color:var(--dim)}
-.pills{display:flex;gap:1vh}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1.4vh;min-height:4.4vh;padding:0 .4vw}
+.tl{display:flex;align-items:center;gap:1.6vh;font-size:1.85vh;font-weight:500;white-space:nowrap;min-width:0}
+.clock{letter-spacing:.04em;cursor:pointer}
+.wx{display:flex;align-items:center;gap:.6vh}
+.wx svg{width:2.1vh;height:2.1vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--dim)}
+.tc{display:flex;align-items:center;gap:1.4vh;opacity:.7;min-width:0}
+.brand{cursor:pointer;white-space:nowrap}
+.brand b,.brand span{font-size:1.2vh;font-weight:400;letter-spacing:.45em;color:var(--dim)}
+.brand span{margin-left:.9em}
+.tr{display:flex;justify-content:flex-end;min-width:0}
+.batt{display:flex;align-items:center;gap:.6vh;font-size:1.6vh;font-weight:500;color:var(--txt);white-space:nowrap}
+.batt svg{width:3.3vh;height:1.65vh;color:var(--dim)}
+.batt.low{color:var(--bad)}.batt.low svg{color:var(--bad)}
+.batt.chg svg{color:var(--ok)}
+.pills{display:flex;gap:.8vh}
+.top .pill{padding:.45vh 1.1vh;font-size:1.2vh;gap:.6vh;background:none}
+.top .pill svg{width:1.5vh;height:1.5vh}
+.top .dot{width:.75vh;height:.75vh}
 .pill{display:flex;align-items:center;gap:.9vh;padding:.9vh 1.6vh;border-radius:99px;background:var(--glass);font-size:1.55vh;color:var(--dim);border:1px solid var(--edge);cursor:pointer;white-space:nowrap}
 .dot{width:.95vh;height:.95vh;border-radius:50%;background:var(--dim)}
 .pill.on .dot{background:var(--ok);box-shadow:0 0 1.2vh var(--ok)}
@@ -434,6 +445,7 @@ body[data-page=map] .navcard{display:none}
   .carpanel{padding:0}
 }
 @media (max-aspect-ratio:9/10){
+  .tc .brand{display:none}
   .dk-l .vol button:not(.sp){display:none}
   .gears{font-size:1.9vh}
 }
@@ -480,12 +492,16 @@ body[data-page=map] .navcard{display:none}
 
 <div class="app">
   <div class="top rise">
-    <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
-    <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
-    <div class="pills">
-      <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
-      <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
+    <!-- 特斯拉式顶栏：左 = 室外天气 + 时间；中 = 标志和状态（小、淡）；右 = 平板电量 -->
+    <div class="tl"><span class="wx" id="wx" title=""><svg viewBox="0 0 24 24" id="wxIc"></svg><span id="wxT">--°C</span></span><span class="clock" id="clock">--:--</span></div>
+    <div class="tc">
+      <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
+      <div class="pills">
+        <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
+        <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
+      </div>
     </div>
+    <div class="tr"><span class="batt" id="batt"><span id="battT">--%</span><svg viewBox="0 0 28 14" id="battIc"><rect x="1" y="1.5" width="23" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="25.2" y="5" width="1.8" height="4" rx=".8" fill="currentColor"/><rect id="battFill" x="3" y="3.5" width="0" height="7" rx="1.6" fill="currentColor"/><path id="battBolt" d="M13.5 3 L10 8 H13 L11.5 11.5 L16 6 H13 Z" fill="var(--bg)" stroke="currentColor" stroke-width=".6" style="display:none"/></svg></span></div>
   </div>
 
   <div class="stage" id="stage">
@@ -853,7 +869,13 @@ const ICONS = {
   play: '<path d="M8 5v14l11-7z"/>', pause: '<rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/>',
   prev: '<rect x="5" y="5" width="2.4" height="14"/><path d="M19 5v14L8.5 12z"/>', next: '<rect x="16.6" y="5" width="2.4" height="14"/><path d="M5 5v14l10.5-7z"/>',
   reset: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
-  up: '<path d="M12 20V5M6 11l6-6 6 6"/>'
+  up: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>',
+  pcloud: '<path d="M8 5.5a4 4 0 0 1 6.5 1.8M4.5 9.5A4 4 0 0 1 6 6.6"/><path d="M8 19h9a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8 13a3 3 0 0 0 0 6z"/>',
+  rain: '<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
+  storm: '<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M12.5 15l-2 3.5h3l-2 3.5"/>'
 };
 function icon(name) { return ICONS[name] || ''; }
 function fillIcons(root) {
@@ -2249,7 +2271,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
       + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
-      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim；路线 OSRM。</p>'
+      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim；路线 OSRM；天气 Open-Meteo.com（CC BY 4.0）。</p>'
       + '</div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
@@ -2354,13 +2376,73 @@ addEventListener('resize', bgResize); bgResize();
 function tick() {
   const d = new Date();
   $('clock').textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  $('date').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + '日一二三四五六'[d.getDay()];
+  $('clock').title = (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + '日一二三四五六'[d.getDay()];
 }
 setInterval(tick, 1000); tick();
 setInterval(() => { renderGpsPill(); if (!CFG.demo) { if (ESP.connected && Date.now() - ESP.lastMsg > 30000 && ESP.lastMsg) { /* 长时间没数据，但连接还在：不处理 */ } } render(); }, 3000);
 
+/* =====================================================================
+   顶栏：室外天气（Open-Meteo，免费、不用密钥，按当前 GPS 位置）+ 平板电量
+   ===================================================================== */
+const Weather = {
+  last: store.get('wx', null), busy: false,
+  icon(code, day) {
+    if (code == null) return 'cloud';
+    if (code <= 1) return day ? 'sun' : 'moon';
+    if (code === 2) return 'pcloud';
+    if (code >= 95) return 'storm';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 86) || (code >= 71 && code <= 77)) return 'rain';
+    return 'cloud';
+  },
+  render() {
+    const w = this.last, fresh = w && Date.now() - w.at < 3 * 3600e3;
+    $('wxT').textContent = fresh ? Math.round(w.t) + '°C' : '--°C';
+    $('wxIc').innerHTML = ICONS[this.icon(fresh ? w.code : null, fresh ? w.day : 1)];
+  },
+  async update(force) {
+    const f = GPSS.fix; if (!f || this.busy) return;
+    const w = this.last, moved = w && w.ll ? haversine(w.ll, [f.lat, f.lng]) : 1e9;
+    if (!force && w && Date.now() - w.at < 15 * 60e3 && moved < 10000) return;      // 15 分钟或移动 10 公里才更新
+    this.busy = true;
+    try {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + f.lat.toFixed(3) + '&longitude=' + f.lng.toFixed(3) + '&current=temperature_2m,weather_code,is_day&timezone=auto';
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+      const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
+      const j = await r.json(), c = j && j.current;
+      if (c && isFinite(c.temperature_2m)) { this.last = { t: c.temperature_2m, code: c.weather_code, day: c.is_day, at: Date.now(), ll: [f.lat, f.lng] }; store.set('wx', this.last); }
+    } catch (e) { /* 没网就保留上次的 */ }
+    this.busy = false; this.render();
+  }
+};
+GPS.onFix(() => Weather.update());
+setInterval(() => { Weather.update(); Weather.render(); }, 60000);
+
+const Battery = {
+  set(level, charging) {
+    if (!isFinite(level)) return;
+    const pct = Math.round(clamp(level, 0, 1) * 100);
+    $('battT').textContent = pct + '%';
+    $('battFill').setAttribute('width', (19 * pct / 100).toFixed(1));
+    $('battBolt').style.display = charging ? '' : 'none';
+    $('batt').classList.toggle('low', pct <= 20 && !charging); $('batt').classList.toggle('chg', !!charging);
+  },
+  /* APK 里直接读系统电量最准；浏览器预览时用 navigator.getBattery() */
+  poll() {
+    const b = BRIDGE();
+    if (b && b.getBattery) { try { const j = JSON.parse(b.getBattery()); if (j && j.level >= 0) { this.set(j.level, j.charging); return true; } } catch (e) {} }
+    return false;
+  },
+  start() {
+    if (this.poll()) { setInterval(() => this.poll(), 30000); return; }
+    if (navigator.getBattery) navigator.getBattery().then(bt => {
+      const f = () => this.set(bt.level, bt.charging); f();
+      bt.addEventListener('levelchange', f); bt.addEventListener('chargingchange', f);
+    }).catch(() => {});
+  }
+};
+
 /* 启动 */
-fillIcons();
+fillIcons(); Weather.render(); Battery.start();
 MapView.setHeadingUp(CFG.headingUp !== false);
 Theme.apply(); Settings.build(); Settings.refresh();
 renderApps(); updatePlaces(); syncMusicPkg(); renderMedia(); volInit();

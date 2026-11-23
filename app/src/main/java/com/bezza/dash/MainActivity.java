@@ -625,6 +625,25 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean embedActive() { return embedActive; }
 
+        /** 平板电量：{"level":0~1,"charging":true/false}。读系统粘性广播，不用注册接收器。 */
+        @JavascriptInterface
+        public String getBattery() {
+            try {
+                Intent b = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (b == null) return "{}";
+                int level = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+                int scale = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+                int status = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+                boolean charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING || status == android.os.BatteryManager.BATTERY_STATUS_FULL;
+                JSONObject o = new JSONObject();
+                o.put("level", level < 0 || scale <= 0 ? -1 : level / (double) scale);
+                o.put("charging", charging);
+                return o.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
         /** 整块屏幕的宽度（网页像素）。分屏时网页自己的 screen.width 可能只报本窗口宽度，所以从系统读。 */
         @JavascriptInterface
         public float screenWidthCss() {
