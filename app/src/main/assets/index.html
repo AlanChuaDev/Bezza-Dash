@@ -789,13 +789,14 @@ const DEFAULTS = {
   mapProvider: 'osm', customTiles: '', headingUp: true, voice: false,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
+  relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
   apps: DEFAULT_APPS, home: null, work: null
 };
 const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
 if (!Array.isArray(CFG.apps) || !CFG.apps.length) CFG.apps = DEFAULT_APPS.slice();
 const saveCfg = () => store.set('settings', CFG);
 /* 设置迁移：旧版本存过的值在这里改掉（只改 DEFAULTS 对已保存的设置不起作用） */
-const CFG_VER = 4;
+const CFG_VER = 5;
 if ((CFG.cfgVer || 0) < 2) {
   // v2：CARTO 瓦片现在要 API 密钥（满屏 "API KEY REQUIRED"），改成 OpenStreetMap；自定义地址里填的 CARTO 也一起清掉
   if (CFG.mapProvider === 'carto' || !CFG.mapProvider) CFG.mapProvider = 'osm';
@@ -815,6 +816,14 @@ if ((CFG.cfgVer || 0) < 4) {
   CFG.apps.forEach(a => { if (EMBED_DEFAULT_PKGS.includes(a.pkg)) a.embed = true; });
   if (!CFG.musicPkg || CFG.musicPkg === OFFICIAL) CFG.musicPkg = YTM_PKG;
 }
+/* 手机→平板转发用的 ntfy 频道名：随机生成，相当于密码（别人猜不到就发不进来） */
+function newRelayTopic() {
+  const a = 'abcdefghijkmnpqrstuvwxyz23456789', r = new Uint8Array(12);
+  try { crypto.getRandomValues(r); } catch (e) { for (let i = 0; i < 12; i++) r[i] = Math.random() * 256; }
+  let t = ''; for (let i = 0; i < 12; i++) { t += a[r[i] % a.length]; if (i === 3 || i === 7) t += '-'; }
+  return 'bezza-' + t;
+}
+if (!CFG.relayTopic) CFG.relayTopic = newRelayTopic();
 if ((CFG.cfgVer || 0) !== CFG_VER) { CFG.cfgVer = CFG_VER; saveCfg(); }
 
 /* ---------- 车辆状态（null = 暂无数据，界面灰显） ---------- */
@@ -1882,6 +1891,34 @@ const Share = {
     this.receive({ text: t, urls: [] });
   }
 };
+/* =====================================================================
+   手机分享 → ntfy 转发 → 平板（像特斯拉 App 的「发送到车」）
+   · 手机装 ntfy，Google 地图「分享」→ ntfy → 选本机的频道；平板一直连着这个频道，收到就出路线
+   · ntfy.sh 是开源的推送转发服务，免费；以后可以换成自己架的 ntfy 服务器（设置里改地址）
+   ===================================================================== */
+const Relay = {
+  es: null, state: 'off', seen: new Set(store.get('relaySeen', [])),
+  url() { return (CFG.relayServer || 'https://ntfy.sh').replace(/\/+$/, '') + '/' + encodeURIComponent(CFG.relayTopic) + '/sse'; },
+  setState(s) { this.state = s; const el = document.getElementById('relayState'); if (el) el.textContent = { on: '已连接', wait: '连接中…', off: '已关闭', err: '连不上，自动重试中' }[s] || s; },
+  connect() {
+    this.close();
+    if (!CFG.relayOn || !CFG.relayTopic || typeof EventSource === 'undefined') { this.setState('off'); return; }
+    this.setState('wait');
+    try { this.es = new EventSource(this.url()); } catch (e) { this.setState('err'); return; }
+    this.es.onopen = () => this.setState('on');
+    this.es.onerror = () => this.setState('err');                       // EventSource 会自己重连
+    this.es.onmessage = ev => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (!m || m.event !== 'message' || !m.message || this.seen.has(m.id)) return;
+      this.seen.add(m.id); store.set('relaySeen', [...this.seen].slice(-30));
+      if (m.time && Date.now() / 1000 - m.time > 600) return;            // 超过 10 分钟的旧消息不处理
+      const text = (m.title ? m.title + '\n' : '') + m.message;
+      toast('手机发来地点', 1800);
+      Share.fromText(text);
+    };
+  },
+  close() { if (this.es) { try { this.es.close(); } catch (e) {} this.es = null; } }
+};
 window.onSharedPlace = p => { try { Share.receive(typeof p === 'string' ? JSON.parse(p) : p); } catch (e) { toast('分享的地点解析失败'); } };
 GPS.onFix(() => { if (Share.pending && Nav.state === 'idle') { const s = Share.pending; Share.pending = null; Nav.preview(s.name, s.ll); } });
 
@@ -2291,6 +2328,13 @@ const Settings = {
       + '<div class="sline"><div class="lb">系统支持<small>Android 12L 以上、平板横屏才行。快捷应用里打开「嵌入」的应用，点开后会嵌在左边</small></div><span class="badge" id="embedSup"></span></div>'
       + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
       + '</div>'
+      + '<div class="cardx card"><h3>手机分享到平板（ntfy）</h3>'
+      + sw('relayOn', '接收手机发来的地点', '手机 Google 地图「分享」→ ntfy → 下面这个频道，平板就会显示路线')
+      + '<div class="sline"><div class="lb">频道名<small>相当于密码，只告诉自己的手机</small></div><div class="row" style="flex-wrap:nowrap"><input type="text" data-in="relayTopic" spellcheck="false" autocomplete="off"><button class="pbtn" id="relayNew">换一个</button></div></div>'
+      + tx('relayServer', '服务器', '默认 ntfy.sh；自己架了 ntfy 就填自己的地址', 'https://ntfy.sh')
+      + '<div class="sline"><div class="lb">状态</div><span class="badge" id="relayState">--</span></div>'
+      + '<p class="note">手机设置一次：① 装 ntfy（Play 商店）② 打开 ntfy 点「+」，频道名填上面这串，服务器用默认 → 订阅 ③ 以后在 Google 地图点地点 → 分享 → ntfy → 选这个频道 → 发送。</p>'
+      + '</div>'
       + '<div class="cardx card"><h3>音乐</h3>'
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
       + '</div>'
@@ -2307,7 +2351,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
       + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
-      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim / Photon（komoot）；路线 OSRM；天气 Open-Meteo.com（CC BY 4.0）。</p>'
+      + '<p class="note">地图数据和底图 © OpenStreetMap 贡献者（ODbL）；搜索 Nominatim / Photon（komoot）；路线 OSRM；天气 Open-Meteo.com（CC BY 4.0）；手机转发 ntfy.sh。</p>'
       + '</div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
@@ -2333,6 +2377,7 @@ const Settings = {
     $('replayBoot').addEventListener('click', () => { store.set('replayBoot', 1); location.reload(); });
     $('resetCfg').addEventListener('click', () => { if (confirm('恢复默认设置？行程记录会保留。')) { try { localStorage.removeItem('bezzaDash.v4.settings'); } catch (e) {} location.reload(); } });
     $('gpsCheck').addEventListener('click', () => this.checkGps());
+    $('relayNew').addEventListener('click', () => { if (!confirm('换一个新频道名？手机上也要改成新的。')) return; CFG.relayTopic = newRelayTopic(); saveCfg(); this.refresh(); Relay.connect(); });
     $('notifBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) b.openNotificationAccess(); else toast('只有安装 APK 后才需要这一步'); });
   },
   apply(k) {
@@ -2342,6 +2387,7 @@ const Settings = {
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
+    else if (k === 'relayOn' || k === 'relayServer' || k === 'relayTopic') { if (k === 'relayTopic') CFG.relayTopic = String(CFG.relayTopic || '').trim().replace(/[^-_A-Za-z0-9]/g, '') || newRelayTopic(); saveCfg(); Relay.connect(); }
     else if (k === 'musicPkg') { syncMusicPkg(); renderMedia(); }
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
     render();
@@ -2354,6 +2400,7 @@ const Settings = {
     $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
     { const b = BRIDGE(); let ok = null; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {} $('aboutNotif').textContent = ok === null ? '仅 APK' : ok ? '已授权' : '未授权'; }
     $('camUrlShow').textContent = CFG.camUrl || '未设置';
+    Relay.setState(Relay.state);
     { const b = BRIDGE(); let sup = null; try { if (b && b.embedSupported) sup = b.embedSupported(); } catch (e) {} $('embedSup').textContent = sup === null ? '仅 APK' : sup ? '支持' : '不支持（会用普通方式打开）'; }
   },
   checkGps() {
@@ -2478,7 +2525,7 @@ const Battery = {
 };
 
 /* 启动 */
-fillIcons(); Weather.render(); Battery.start();
+fillIcons(); Weather.render(); Battery.start(); Relay.connect();
 MapView.setHeadingUp(CFG.headingUp !== false);
 Theme.apply(); Settings.build(); Settings.refresh();
 renderApps(); updatePlaces(); syncMusicPkg(); renderMedia(); volInit();
