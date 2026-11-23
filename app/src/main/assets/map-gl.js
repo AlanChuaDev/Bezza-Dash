@@ -474,9 +474,9 @@
         if (!pts || !pts.length) return;
         const b = new ml.LngLatBounds(); pts.forEach(p => b.extend([p[1], p[0]]));
         st.follow = false; st.zoomWant = null; onButtons(st);
-        const p = pad || 90;
+        const p = pad || 90, P = typeof p === 'object' ? p : { top: p, bottom: p, left: p, right: p };   // 可以分别给上下左右留白
         if (b.getNorthEast().lng === b.getSouthWest().lng && b.getNorthEast().lat === b.getSouthWest().lat) map.easeTo({ center: b.getCenter(), zoom: 17, bearing: 0, pitch: 0, padding: 0, duration: 500 });
-        else map.fitBounds(b, { padding: { top: p, bottom: p, left: p, right: p }, maxZoom: 17, bearing: 0, pitch: 0, duration: 600 });
+        else map.fitBounds(b, { padding: P, maxZoom: 17, bearing: 0, pitch: 0, duration: 600 });
       },
       setPois(list, icon, onTap) {
         poiMks.forEach(m => m.remove()); poiMks = [];

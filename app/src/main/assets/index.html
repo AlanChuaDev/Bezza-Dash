@@ -415,6 +415,26 @@ body.drivelock #sub-set.on + .dlock{display:flex}
 .hc-nav .navcard{position:static;width:100%;display:flex;flex-direction:column;justify-content:space-between;border-radius:1.6vh}
 .hc-nav .navcard .sr{flex:1}
 body[data-nav=on] .hc-nav,body[data-nav=preview] .hc-nav{display:none!important}
+/* 主页「偷看」小地图：路线预览且地图收起时，左上角一块渐变淡出的地图（特斯拉右上角那块，右舵镜像到左边） */
+#pg-home.peek .mapslot{position:absolute;left:0;top:0;width:38%;height:56%;flex:none;opacity:.92;pointer-events:none;border:0;border-radius:0;background:transparent;z-index:0;transition:opacity .5s;
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 9%,#000 45%,transparent 98%),linear-gradient(to bottom,transparent,#000 9%,#000 45%,transparent 98%);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(to right,transparent,#000 9%,#000 45%,transparent 98%),linear-gradient(to bottom,transparent,#000 9%,#000 45%,transparent 98%);mask-composite:intersect}
+#pg-home.peek #mapEl .mo{display:none!important}
+#pg-home.peek .carpanel{position:relative;z-index:1}
+.peektap{display:none;position:absolute;left:0;top:0;width:34%;height:50%;z-index:2;background:transparent;border:0;cursor:pointer}
+#pg-home.peek .peektap{display:block}
+/* 目的地卡 */
+.pvc{display:none;flex:1 1 0;min-width:24vh;flex-direction:column;border-radius:1.6vh;overflow:hidden;cursor:pointer}
+body[data-nav=preview] #pg-home.mapoff .pvc{display:flex}
+.pvc .pv-h{background:#ff8a1f;color:#fff;font-size:1.35vh;font-weight:500;padding:.55vh 1.4vh;letter-spacing:.04em}
+.pvc .pv-m{padding:1vh 1.4vh .6vh;min-width:0;flex:1}
+.pvc .pv-m b{display:block;font-size:1.9vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvc .pv-m span{display:block;font-size:1.4vh;color:var(--dim);margin-top:.4vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvc .pv-bt{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--edge)}
+.pvc .pv-bt button{padding:1.1vh 1vh;font-size:1.6vh}
+.pvc .pv-bt button+button{border-left:1px solid var(--edge)}
+.pvc .pv-bt .pri{color:var(--accent);font-weight:500}
+.pvc .pv-bt .dis{opacity:.4;pointer-events:none}
 /* 行程卡：导航中且地图收起才出现，和音乐卡并排 */
 .trip{display:none;flex:1 1 0;min-width:24vh;flex-direction:column;border-radius:1.6vh;overflow:hidden;cursor:pointer}
 body[data-nav=on] #pg-home.mapoff .trip{display:flex}
@@ -755,6 +775,7 @@ body[data-page=map] .navcard{display:none}
     <!-- 主页：右舵镜像，地图在左，车在右 -->
     <div class="page on" id="pg-home">
       <div class="mapslot rise" id="homeMapSlot"></div>
+      <button class="peektap" id="peekTap" aria-label="展开地图"></button>
       <div class="splitter" id="splitter"></div>
       <div class="carpanel rise" id="carPanel">
         <div class="spdrow">
@@ -780,6 +801,12 @@ body[data-page=map] .navcard{display:none}
         <!-- 底部卡片：全屏车图时「导航」卡（地图上那张，搬过来）+「音乐」卡并排居中；地图展开时只有音乐卡 -->
         <div class="homecards" id="homeCards">
           <div class="hc-nav" id="hcNav"></div>
+          <!-- 路线预览（手机发来地点 / 点了住宅公司）、地图收起时：特斯拉式「目的地卡」，点一下展开地图 -->
+          <div class="pvc glass" id="prevCard">
+            <div class="pv-h" id="pvHead">手机发来的目的地</div>
+            <div class="pv-m"><b id="pvName">--</b><span id="pvSum">正在计算路线…</span></div>
+            <div class="pv-bt"><button id="pvCancel">取消</button><button class="pri dis" id="pvGo">开始导航</button></div>
+          </div>
           <!-- 导航中、地图收起时：特斯拉式行程卡（下一个转弯 / 到达时间 / 剩余 / 进度 / 结束 ⋯） -->
           <div class="trip glass" id="tripCard">
             <div class="tc-turn" id="tcTurn"><span class="ar"><svg viewBox="0 0 24 24" id="tcTurnIc"></svg></span><b id="tcTurnD">--</b><span class="r" id="tcTurnR"></span></div>
@@ -2271,6 +2298,7 @@ const Nav = {
     const f = GPSS.fix; if (!f) { toast('还没有定位，无法规划路线'); return; }
     this.dest = { name, ll, sub: sub || '' }; Places.renderFav(); this.setState('preview');
     $('rpName').textContent = name; $('rpSum').textContent = '正在规划路线…'; $('rpGo').classList.add('dis');
+    $('pvName').textContent = name; $('pvHead').textContent = this.fromShare ? '手机发来的目的地' : '路线预览';
     MapView.setDest(ll); MapView.setRoutes([], 0); this.routes = []; $('rpOpts').innerHTML = '';
     await this.plan(true);
   },
@@ -2284,7 +2312,7 @@ const Nav = {
       if (seq !== this._seq || this.dest !== d) return;
       this.routes = list; this.choose(0);
       $('rpGo').classList.remove('dis');
-      if (fit) MapView.fit([].concat(...list.map(r => r.pts)).concat([[f.lat, f.lng]]), 110);
+      if (fit) { if (window.Peek && Peek.on) Peek.fit(); else MapView.fit([].concat(...list.map(r => r.pts)).concat([[f.lat, f.lng]]), 110); }
     } catch (e) {
       if (seq !== this._seq) return;
       $('rpSum').textContent = '规划失败：' + (navigator.onLine === false ? '没有网络' : '服务器不可用或找不到可行驶路线');
@@ -2357,7 +2385,7 @@ const Nav = {
     el.innerHTML = L.lanes.map(l => { const d = l.follow || l.dirs[0] || 'STRAIGHT'; return '<i class="' + (l.follow ? 'go' : '') + '"><svg viewBox="0 0 24 24">' + this.arrow('turn', MOD[d] || 'straight') + '</svg></i>'; }).join('');
     el.dataset.k = key; el.classList.add('show');
   },
-  setState(s) { this.state = s; document.body.dataset.nav = s === 'idle' ? '' : s === 'active' ? 'on' : 'preview'; },
+  setState(s) { this.state = s; document.body.dataset.nav = s === 'idle' ? '' : s === 'active' ? 'on' : 'preview'; if (s !== 'preview') this.fromShare = false; if (window.Peek) Peek.update(); },
 
   /* ---------- 逐向指引 ---------- */
   update() {
@@ -2829,8 +2857,10 @@ const Share = {
   receive(p) {
     const r = this.parse(p || {});
     if (!r.ll && !r.query) { toast('收到的分享里没有找到地点', 2600); return; }
-    if (Pages.cur !== 'map') Pages.go('map');
-    if (!r.ll) { toast('没有坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); return; }
+    if (!r.ll) { if (Pages.cur !== 'map') Pages.go('map'); toast('没有坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); return; }
+    if (Pages.cur !== 'map' && Pages.cur !== 'home') Pages.go('home');       // 在主页就留在主页：左上角出小地图 + 目的地卡（特斯拉一样）
+    if (Nav.state === 'active') Nav.end(true);
+    Nav.fromShare = true;
     const name = r.name || r.query || '分享的地点';
     toast('收到地点：' + name, 2400);
     $('results').classList.remove('show');
@@ -2873,7 +2903,7 @@ const Relay = {
   close() { if (this.es) { try { this.es.close(); } catch (e) {} this.es = null; } }
 };
 window.onSharedPlace = p => { try { Share.receive(typeof p === 'string' ? JSON.parse(p) : p); } catch (e) { toast('分享的地点解析失败'); } };
-GPS.onFix(() => { if (Share.pending && Nav.state === 'idle') { const s = Share.pending; Share.pending = null; Nav.preview(s.name, s.ll); } });
+GPS.onFix(() => { if (Share.pending && Nav.state === 'idle') { const s = Share.pending; Share.pending = null; Nav.fromShare = true; Nav.preview(s.name, s.ll); } });
 
 /* ---- 事件 ---- */
 function doSearch() { const v = $('q').value; if (Share.looksShared(v)) Share.fromText(v); else Nav.search(v); }
@@ -3012,6 +3042,40 @@ const Places = {
 };
 $('rpFav').addEventListener('click', () => Places.toggleFav(Nav.dest));
 $('rpGo').addEventListener('click', () => Nav.start());
+
+/* ---------- 主页「偷看」小地图 + 目的地卡 ---------- */
+var Peek = {
+  on: false,
+  update() {
+    const want = Nav.state === 'preview' && Pages.cur === 'home' && $('pg-home').classList.contains('mapoff') && !document.body.classList.contains('embedded');
+    if (want === this.on) return; this.on = want;
+    $('pg-home').classList.toggle('peek', want);
+    clearTimeout(this.t); this.t = setTimeout(() => { MapView.resize(); if (this.on) this.fit(); }, 80);
+  },
+  pts() {
+    const pts = [].concat(...(Nav.routes || []).map(r => r.pts));
+    if (Nav.dest) pts.push(Nav.dest.ll); if (GPSS.fix) pts.push([GPSS.fix.lat, GPSS.fix.lng]);
+    return pts;
+  },
+  fit() {                                                 // 右边、下边是淡出区，路线放在左上清楚的那块
+    const p = this.pts(); if (!p.length) return;
+    const r = $('homeMapSlot').getBoundingClientRect();
+    MapView.follow(false);
+    MapView.fit(p, MapView.engine === 'gl' ? { top: 50, left: 64, right: Math.round(r.width * 0.36), bottom: Math.round(r.height * 0.36) } : 40);
+  },
+  expand() {                                              // 点小地图 / 目的地卡：地图展开到 70%，路线放大显示
+    if (Pages.cur !== 'home') return;
+    Split.set(Split.MAX);
+    setTimeout(() => { const p = this.pts(); if (p.length) MapView.fit(p, 110); }, 420);
+  }
+};
+$('peekTap').addEventListener('click', () => Peek.expand());
+$('prevCard').addEventListener('click', e => { if (!e.target.closest('button')) Peek.expand(); });
+$('pvGo').addEventListener('click', e => { e.stopPropagation(); $('rpGo').click(); });
+$('pvCancel').addEventListener('click', e => { e.stopPropagation(); Nav.end(true); });
+// 目的地卡的路线信息和地图上的路线卡同步（同一份文字）
+new MutationObserver(() => { $('pvSum').textContent = $('rpSum').textContent; $('pvGo').classList.toggle('dis', $('rpGo').classList.contains('dis')); })
+  .observe($('rp'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
 $('rpOpts').addEventListener('click', e => {
   const b = e.target.closest('[data-ro]'); if (!b) return;
   if (b.dataset.ro === 'avoid') { CFG.avoidToll = !CFG.avoidToll; saveCfg(); toast(CFG.avoidToll ? '避开收费站' : '不避开收费站'); Nav.plan(false); return; }
@@ -3139,7 +3203,7 @@ const Pages = {
     if (p === 'cam') Cam.open();
     document.querySelectorAll('button[data-page]').forEach(b => b.classList.toggle('cur', b.dataset.page === p));
     if (p === 'home') setTimeout(() => Car3D.resize(), 60);
-    placeNavcard();
+    placeNavcard(); if (window.Peek) Peek.update();
   },
   sub(k) {
     store.set('sub', k);
@@ -3398,14 +3462,14 @@ const Split = (function () {
   function apply(v, save) {
     mw = clamp(v); pg.style.setProperty('--mw', mw);
     pg.classList.toggle('mapoff', mw < 0.02);
-    placeNavcard();
+    placeNavcard(); if (window.Peek) Peek.update();
     if (save) store.set('split', +mw.toFixed(3));
     clearTimeout(apply.t); apply.t = setTimeout(() => { MapView.resize(); Callouts.schedule(); }, 360);   // 车图缩放动画结束后再对一次标注
   }
   function usable() { const r = pg.getBoundingClientRect(), h = sp.getBoundingClientRect().width; return Math.max(1, r.width - h); }
   function down(e, fromCar) {
     if (e.button > 0 || document.body.classList.contains('overlaid')) return;   // YT Music 盖着时不让拖，宽度固定
-    if (fromCar && e.target.closest('button,a,.co,.media,.navcard,.trip,input')) return;
+    if (fromCar && e.target.closest('button,a,.co,.media,.navcard,.trip,.pvc,input')) return;
     drag = { x: e.clientX, y: e.clientY, mw, on: !fromCar, car: fromCar, moved: false, id: e.pointerId, el: e.currentTarget, embed: Embed.on && Embed.mode === 'split' };
     if (!fromCar) { try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {} }   // 按住分隔线就锁定手指，拖快了也不会丢
   }
