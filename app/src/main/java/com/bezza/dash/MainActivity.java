@@ -269,6 +269,7 @@ public class MainActivity extends Activity {
             geoCallback.invoke(geoOrigin, hasLocationPermission(), true);
             geoCallback = null;
         }
+        if (pageReady && web != null) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
     }
 
     // ---------------- 正在播放 ----------------
@@ -309,18 +310,6 @@ public class MainActivity extends Activity {
             if (sessionManager != null && watchingMedia) attach(sessionManager.getActiveSessions(new ComponentName(this, MediaListener.class)));
             else pushMedia();
         } catch (Exception e) { pushMedia(); }
-    }
-
-    /** 直接给指定的音乐应用发媒体键（应用没在运行时，它的 MediaButtonReceiver 会被唤醒续播）。 */
-    private void sendMediaKeyToApp(int key) {
-        for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
-            try {
-                Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON);
-                i.setPackage(musicPkg);
-                i.putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(action, key));
-                sendBroadcast(i);
-            } catch (Exception ignored) { }
-        }
     }
 
     private void pushMedia() {
@@ -514,6 +503,8 @@ public class MainActivity extends Activity {
         web.onResume();
         startMediaWatch();
         pushMedia();
+        // 从系统设置页回来：让网页重新检查权限（权限引导页会自动更新 / 关闭）
+        if (pageReady) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
     }
 
     @Override
@@ -724,7 +715,9 @@ public class MainActivity extends Activity {
                     return;
                 } catch (Exception ignored) { }
             }
-            sendMediaKeyToApp(key);                           // 还没连上：只发给指定的音乐应用
+            // 还没连上（没授权「通知使用权」或 YT Music 没在运行）：发系统媒体键，系统会交给正在播放 / 上次播放的应用
+            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
         }
 
         @JavascriptInterface
@@ -753,6 +746,22 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean hasNotificationAccess() { return MainActivity.this.hasNotificationAccess(); }
+
+        @JavascriptInterface
+        public boolean hasLocationPermission() { return MainActivity.this.hasLocationPermission(); }
+
+        @JavascriptInterface
+        public void requestLocation() { runOnUiThread(MainActivity.this::requestLocationPermission); }
+
+        /** 打开本应用的「应用信息」页（解开「受限设置」要从这里：右上角 ⋮ → 允许受限设置）。 */
+        @JavascriptInterface
+        public void openAppDetails() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                } catch (Exception ignored) { }
+            });
+        }
 
         @JavascriptInterface
         public void openNotificationAccess() {
