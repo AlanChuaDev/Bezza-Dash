@@ -666,10 +666,23 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 要打开的界面：有链接（例如 YT Music 的搜索页）且该 app 能打开就用链接，否则打开它的首页 */
+    private String launchUri = null;
+    private Intent appIntent(String pkg) {
+        String u = launchUri; launchUri = null;
+        if (u != null) {
+            try {
+                Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(u)); v.setPackage(pkg);
+                if (v.resolveActivity(getPackageManager()) != null) return v;
+            } catch (Exception ignored) { }
+        }
+        return getPackageManager().getLaunchIntentForPackage(pkg);
+    }
+
     private boolean launchOverlay(String pkg) {
         if (!overlayAvailable()) return false;
         try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent i = appIntent(pkg);
             if (i == null) return false;
             startOverlayWatch();
             configureDim();
@@ -697,7 +710,7 @@ public class MainActivity extends Activity {
     private boolean launchEmbedded(String pkg) {
         if (!embeddingAvailable()) return false;
         try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent i = appIntent(pkg);
             if (i == null) return false;
             installCalculator();
             ensureEmbedRule(pkg);
@@ -711,7 +724,7 @@ public class MainActivity extends Activity {
 
     private void launchNormal(String pkg) {
         try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent i = appIntent(pkg);
             if (i == null) i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
@@ -1059,6 +1072,20 @@ public class MainActivity extends Activity {
             return true;
         }
 
+        /** 和 openAppEmbedded 一样，但打开 app 里的某个链接（语音点歌：YT Music 搜索结果页） */
+        @JavascriptInterface
+        public boolean openAppEmbeddedUri(final String pkg, final String uri) {
+            runOnUiThread(() -> {
+                if (embedActive && overlayOn) {                     // YT Music 已经盖在上面：直接让它打开这个链接
+                    try { Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(uri)); v.setPackage(pkg); v.setFlags(0); startActivity(v); return; } catch (Exception ignored) { }
+                }
+                launchUri = uri; boolean ok = embeddingAvailable() && launchOverlay(pkg);
+                if (!ok) { launchUri = uri; ok = embeddingAvailable() && launchEmbedded(pkg); }
+                if (!ok) { launchUri = uri; launchNormal(pkg); }
+            });
+            return embeddingAvailable();
+        }
+
         /** 嵌入方式："overlay"（盖在地图上）/ "split"（左右分屏）/ "none"（不支持，普通打开）。 */
         @JavascriptInterface
         public String embedMode() { return overlayAvailable() ? "overlay" : embeddingAvailable() ? "split" : "none"; }
@@ -1225,20 +1252,46 @@ public class MainActivity extends Activity {
         public String playSong(String query) {
             if (query == null || query.trim().isEmpty()) return "fail";
             final String q = query.trim();
+            // 只用「正在播放的那个 app」的播放控制（不跳画面）；没在播放就交给网页改用嵌入的搜索页
             MediaController c = controller;
             if (c != null) {
                 try { c.getTransportControls().playFromSearch(q, new Bundle()); return "session"; } catch (Exception ignored) { }
             }
-            try {
-                Intent i = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
-                i.putExtra(android.app.SearchManager.QUERY, q);
-                i.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*");
-                i.setPackage(musicPkg);
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (i.resolveActivity(getPackageManager()) == null) return "fail";
-                startActivity(i);
-                return "intent";
-            } catch (Exception e) { return "fail"; }
+            return "nosession";
+        }
+
+        /* 语音点歌：在后台查 YouTube 搜索结果，拿第一首的影片编号（不用密钥）
+           结果交给 window.onSongFound({q, id, title})；找不到 id 为空 */
+        @JavascriptInterface
+        public void findSong(final String query) {
+            new Thread(() -> {
+                String id = "", title = "";
+                try {
+                    String u = "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(query, "UTF-8") + "&sp=EgIQAQ%253D%253D";   // 只要影片
+                    HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                    c.setConnectTimeout(8000); c.setReadTimeout(10000);
+                    c.setRequestProperty("User-Agent", WebSettings.getDefaultUserAgent(MainActivity.this));
+                    c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+                    c.setRequestProperty("Cookie", "CONSENT=YES+1");
+                    StringBuilder sb = new StringBuilder();
+                    try (InputStream in = c.getInputStream()) {
+                        byte[] buf = new byte[16384]; int n, total = 0;
+                        while ((n = in.read(buf)) > 0 && total < 1500000) { sb.append(new String(buf, 0, n, StandardCharsets.UTF_8)); total += n; }
+                    }
+                    String html = sb.toString();
+                    Matcher m = Pattern.compile("\"videoRenderer\":\\{\"videoId\":\"([\\w-]{11})\"").matcher(html);
+                    if (m.find()) {
+                        id = m.group(1);
+                        Matcher tm = Pattern.compile("\"title\":\\{\"runs\":\\[\\{\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(html);
+                        if (tm.find(m.end())) title = tm.group(1);
+                    }
+                } catch (Exception ignored) { }
+                try {
+                    JSONObject o = new JSONObject(); o.put("q", query); o.put("id", id); o.put("title", title);
+                    final String js = "window.onSongFound&&window.onSongFound(" + o + ")";
+                    runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+                } catch (Exception ignored) { }
+            }).start();
         }
 
         /* 提示声要响之前叫一下：音乐调小 ms 毫秒后恢复 */

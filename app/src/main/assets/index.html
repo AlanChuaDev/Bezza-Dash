@@ -3367,14 +3367,31 @@ const Voice = {
     openApp(hit); this.done(raw, '打开 ' + hit.name);
     return true;
   },
-  /* 语音点歌：交给 YT Music 搜索并播放 */
+  /* 语音点歌
+     · YT Music 正在运行：先叫它「按名字播放」（不跳画面），3.5 秒后看歌有没有换
+     · 没换 / 没在运行：在我们 app 里弹出 YT Music（嵌入面板），直接打开这首歌的搜索结果，点第一首就播 */
   song(q, raw) {
     q = q.trim(); if (!q) { mediaCmd('toggle'); this.done(raw, '播放音乐'); return; }
     const b = BRIDGE();
-    if (!b || !b.playSong) { this.done(raw, '点歌要在平板 APK 里用'); return; }
-    let r = 'fail'; try { r = b.playSong(q); } catch (e) {}
-    if (r === 'fail') { this.box('点歌失败', '音乐 app 不支持「按名字播放」，试试打开 YT Music 自己搜「' + q + '」', false, 4500); return; }
-    this.done(raw, '让 YT Music 播放「' + q + '」', 3500);
+    if (!b || !b.findSong) { if (b && b.openAppEmbeddedUri) this.searchPage(q, raw); else this.done(raw, '点歌要在平板 APK 里用'); return; }
+    // 先在后台查到第一首的影片编号，再让 YT Music 直接打开「播放」链接 → 自动开始放，不用点
+    this.box('正在找「' + q + '」', '', false);
+    this._songQ = q; clearTimeout(this._songT);
+    try { b.findSong(q); } catch (e) { this.searchPage(q, raw); return; }
+    this._songT = setTimeout(() => { if (this._songQ === q) { this._songQ = null; this.searchPage(q, raw); } }, 10000);   // 10 秒没结果：退回搜索页
+  },
+  onSong(r) {
+    if (!r || r.q !== this._songQ) return;
+    this._songQ = null; clearTimeout(this._songT);
+    if (!r.id) { this.searchPage(r.q); return; }
+    const title = String(r.title || '').replace(/\\"/g, '"').replace(/\\u0026/g, '&').replace(/\\\//g, '/');
+    openApp(Object.assign({}, musicApp(), { embed: true }), 'https://music.youtube.com/watch?v=' + r.id);
+    this.box('正在播放', title || r.q, false, 3500);
+  },
+  searchPage(q, raw) {
+    const app = musicApp(), url = 'https://music.youtube.com/search?q=' + encodeURIComponent(q);
+    openApp(Object.assign({}, app, { embed: true }), url);
+    this.box('「' + q + '」', '已在 YT Music 打开搜索结果，点第一首就能播', false, 4000);
   },
   /* 画面上找写着这几个字的按钮（说「停车场」「ATM」「开始导航」「结束」都行）；找到多个就让你选 */
   tryTap(raw) {
@@ -3440,6 +3457,7 @@ const Voice = {
     }, 300);
   }
 };
+window.onSongFound = r => { try { Voice.onSong(typeof r === 'string' ? JSON.parse(r) : r); } catch (_) {} };
 window.onVoice = e => { try { Voice.onEvent(typeof e === 'string' ? JSON.parse(e) : e); } catch (_) {} };
 $('micBtn').addEventListener('click', () => { if ($('micBtn').classList.contains('on')) { const b = BRIDGE(); try { b && b.voiceStop && b.voiceStop(); } catch (e) {} Voice.hide(); } else Voice.start(); });
 $('vbBtns').addEventListener('click', e => { const b = e.target.closest('[data-vb]'); if (b) { const it = Voice._btns[+b.dataset.vb]; if (it && it.run) it.run(); } });
@@ -3984,14 +4002,14 @@ function appIcon(a, cls) {
   if (a.icon) return '<div class="appic img"><img src="' + a.icon + '" alt="" draggable="false"></div>';
   return '<div class="appic" style="background:' + esc(a.color || '#555') + '">' + esc((a.name || '?').trim().charAt(0).toUpperCase()) + '</div>';
 }
-function openApp(a) {
+function openApp(a, uri) {
   const b = BRIDGE();
   if (!b || !b.openApp) { toast('打开 ' + a.name + ' 需要 APK 桥接（包名 ' + a.pkg + '）', 2600); return; }
   try {
     if (a.embed && b.openAppEmbedded) {
       const mode = Embed.sysMode();
       if (mode === 'overlay') {
-        if (Embed.on && Embed.mode === 'overlay' && Embed.pkg === a.pkg) { Embed.close(false); return; }   // 再点一次 = 收起
+        if (!uri && Embed.on && Embed.mode === 'overlay' && Embed.pkg === a.pkg) { Embed.close(false); return; }   // 再点一次 = 收起
         if (Pages.cur !== 'home') Pages.go('home');
         const need = Embed.mapForOverlay();
         if (Split.get() < need) Split.temp(need);                   // 地图不够宽：先拉开到 70%，YT Music 盖在地图上
@@ -3999,12 +4017,12 @@ function openApp(a) {
         if (b.setOverlayBounds) b.setOverlayBounds(o.w, o.h);
         Embed.placeFrame(o);
         Embed.pkg = a.pkg; Perf.quiet(900);
-        b.openAppEmbedded(a.pkg);
+        if (uri && b.openAppEmbeddedUri) b.openAppEmbeddedUri(a.pkg, uri); else b.openAppEmbedded(a.pkg);
         return;
       }
       if (b.setEmbedLeftShare && !Embed.on) b.setEmbedLeftShare(Embed.startShare());
       Embed.pkg = a.pkg;
-      if (!b.openAppEmbedded(a.pkg)) toast('这台设备不支持嵌入，已用普通方式打开 ' + a.name, 2400);
+      if (!(uri && b.openAppEmbeddedUri ? b.openAppEmbeddedUri(a.pkg, uri) : b.openAppEmbedded(a.pkg))) toast('这台设备不支持嵌入，已用普通方式打开 ' + a.name, 2400);
     } else b.openApp(a.pkg);
   } catch (e) { toast('打不开 ' + a.name + '，检查包名'); }
 }
