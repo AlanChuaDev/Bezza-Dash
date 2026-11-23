@@ -185,11 +185,14 @@ body[data-page=map] .mo-back{display:flex}
 :root:not([data-theme=light]) .carphoto .cd{opacity:0}
 .carphoto.lamps-on{filter:brightness(1.12) drop-shadow(0 0 2vh rgba(190,227,255,.35))}
 
-/* 车图标注线 */
-.callouts{position:absolute;top:0;bottom:0;left:50%;width:calc(min(122cqh,112cqw)*1.0667);transform:translateX(-50%);pointer-events:none;transition:opacity .4s}
-.co{position:absolute;top:2%;display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer;color:var(--txt);transform:translateX(-50%)}
+/* 车图标注线：位置由 JS（Callouts）按照片实际位置计算，任何宽度都不重叠 */
+.callouts{position:absolute;inset:0;pointer-events:none;transition:opacity .4s}
+.callouts:not(.ready){opacity:0}
+.co-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.co-lines line{stroke:var(--dim);stroke-width:1;opacity:.85}
+.co-lines circle{fill:var(--txt);stroke:var(--bg);stroke-width:1.5}
+.co{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;color:var(--txt);white-space:nowrap}
 .co .lbl{font-size:1.55vh;padding:.6vh 1.2vh;line-height:1.15;text-align:center;min-height:3vh;display:flex;align-items:center;justify-content:center}
-.co .ln{width:1px;background:linear-gradient(var(--dim),transparent);height:var(--h,10vh)}
 .co .lbl svg{width:2.6vh;height:2.6vh}
 .co.lock.locked{color:var(--ok)}.co.lock.unlocked{color:var(--warn)}.co.lock.unk{color:var(--dim)}
 .co.trunk.open{color:var(--warn)}
@@ -480,9 +483,10 @@ body[data-page=map] .navcard{display:none}
         <div class="stage3d" id="stage3d">
           <div class="carphoto" id="carPhoto"><img class="cd" src="car-day.webp" alt="" draggable="false"><img class="cn" src="car-night.webp" alt="" draggable="false"></div>
           <div class="scanline"></div>
-          <div class="callouts">
-            <div class="co lock unk" id="coLock" style="left:46.7%"><div class="lbl"><svg viewBox="0 0 24 24" id="coLockIc" data-ico="lock"></svg></div><div class="ln" style="--h:9vh"></div></div>
-            <div class="co trunk" id="coTrunk" style="left:73.7%"><div class="lbl">开尾箱</div><div class="ln" style="--h:9vh"></div></div>
+          <div class="callouts" id="callouts">
+            <svg class="co-lines" id="coLines"></svg>
+            <div class="co lock unk" id="coLock"><div class="lbl"><svg viewBox="0 0 24 24" id="coLockIc" data-ico="lock"></svg></div></div>
+            <div class="co trunk" id="coTrunk"><div class="lbl">开尾箱</div></div>
           </div>
         </div>
         <div class="warns" id="warns"></div>
@@ -836,10 +840,95 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ 
    setDoor(key,v) setTrunk(v) setLamps(on) reveal() recolor() resize()
    ===================================================================== */
 const Car3D = {
-  faceCount: 0, recolor() {}, resize() {}, reveal() {},
+  faceCount: 0, recolor() {}, resize() { Callouts.schedule(); }, reveal() {},
   setLamps(on) { const w = $('carPhoto'); if (w) w.classList.toggle('lamps-on', !!on); },
   setDoor() {}, setTrunk() {}
 };
+
+/* =====================================================================
+   车图标注（锁 / 尾箱）
+   · 锚点用照片里的相对位置（占整张图宽高的比例），日夜两张图构图略有不同
+   · 车顶上方有空位 → 标注放车顶上方；没空位（全屏车图时车顶贴着上沿）→ 放车尾右侧
+   · 两个标注会互相推开，永远不重叠；引线从标注指到车上的对应位置
+   ===================================================================== */
+const Callouts = (function () {
+  const GEO = {
+    light: { lock: [0.752, 0.330], trunk: [0.893, 0.300], roof: 0.17, right: 0.915 },
+    dark: { lock: [0.754, 0.372], trunk: [0.893, 0.350], roof: 0.235, right: 0.92 }
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  const box = $('callouts'), svg = $('coLines'), stage = $('stage3d'), img = document.querySelector('#carPhoto .cd');
+  const items = [{ k: 'lock', el: $('coLock') }, { k: 'trunk', el: $('coTrunk') }];
+  let raf = 0;
+  function schedule() { if (!raf) raf = requestAnimationFrame(layout); }
+
+  /* 一维排布：pos 为期望起点，size 为长度；先两两对称推开，再整体收进 [lo, hi] */
+  function spread(arr, gap, lo, hi) {
+    arr.sort((a, b) => a.pos - b.pos);
+    for (let pass = 0; pass < 4; pass++) {
+      for (let i = 1; i < arr.length; i++) {
+        const p = arr[i - 1], c = arr[i], over = p.pos + p.size + gap - c.pos;
+        if (over > 0) { p.pos -= over / 2; c.pos += over / 2; }
+      }
+    }
+    for (let i = 0; i < arr.length; i++) arr[i].pos = Math.max(arr[i].pos, i ? arr[i - 1].pos + arr[i - 1].size + gap : lo);
+    for (let i = arr.length - 1; i >= 0; i--) arr[i].pos = Math.min(arr[i].pos, i < arr.length - 1 ? arr[i + 1].pos - gap - arr[i].size : hi - arr[i].size);
+    if (arr.length && arr[0].pos < lo) { const d = lo - arr[0].pos; arr.forEach(a => a.pos += d); }   // 实在放不下：从 lo 开始排
+  }
+
+  function layout() {
+    raf = 0;
+    const sr = stage.getBoundingClientRect(), ir = img.getBoundingClientRect();
+    if (!sr.width || !sr.height || !ir.width || !ir.height) return;
+    const g = GEO[document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'];
+    const W = sr.width, H = sr.height, vh = innerHeight / 100;
+    const gap = 0.8 * vh, minLine = 2.4 * vh, edge = 0.4 * vh;
+    const ix = ir.left - sr.left, iy = ir.top - sr.top;
+    const P = items.map(it => ({ k: it.k, el: it.el, ax: ix + g[it.k][0] * ir.width, ay: iy + g[it.k][1] * ir.height, w: it.el.offsetWidth, h: it.el.offsetHeight }));
+    const lh = Math.max(...P.map(p => p.h)), lw = Math.max(...P.map(p => p.w));
+    const roofY = iy + g.roof * ir.height, carRight = ix + g.right * ir.width;
+    const roomAbove = roofY - minLine - lh, roomRight = W - edge - (carRight + minLine) - lw;
+
+    let mode = roomAbove >= 0 ? 'above' : roomRight >= 0 ? 'side' : (roomAbove >= roomRight ? 'above' : 'side');
+    const sumW = P.reduce((s, p) => s + p.w, 0) + gap * (P.length - 1);
+    if (mode === 'above' && sumW > W - 2 * edge) {
+      // 车区太窄，横着放不下：上下叠放（尾箱在上，锁在下），各自尽量对准锚点
+      const order = P.slice().sort((a, b) => a.ay - b.ay);
+      let y = Math.max(0, roofY - minLine - (lh + gap) * order.length + gap);
+      order.forEach(p => { p.x = Math.max(edge, Math.min(W - edge - p.w, p.ax - p.w / 2)); p.y = y; p.lx = p.x + p.w / 2; p.ly = y + p.h; y += lh + gap; });
+      mode = 'stack';
+    } else if (mode === 'above') {
+      const top = Math.max(0, Math.min(roomAbove, roofY - minLine - lh));
+      const arr = P.map(p => ({ p, pos: p.ax - p.w / 2, size: p.w }));
+      spread(arr, gap, edge, W - edge);
+      arr.forEach(a => { a.p.x = a.pos; a.p.y = top + (lh - a.p.h) / 2; a.p.lx = a.pos + a.p.w / 2; a.p.ly = a.p.y + a.p.h; });
+    } else {
+      const left = Math.min(W - edge - lw, carRight + minLine);
+      const arr = P.map(p => ({ p, pos: p.ay - p.h / 2, size: p.h }));
+      spread(arr, gap, edge, H - edge);
+      arr.forEach(a => { a.p.x = left; a.p.y = a.pos; a.p.lx = left; a.p.ly = a.pos + a.p.h / 2; });
+    }
+
+    svg.textContent = '';
+    for (const p of P) {
+      p.el.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)';
+      const ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', p.lx.toFixed(1)); ln.setAttribute('y1', p.ly.toFixed(1));
+      ln.setAttribute('x2', p.ax.toFixed(1)); ln.setAttribute('y2', p.ay.toFixed(1));
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', p.ax.toFixed(1)); dot.setAttribute('cy', p.ay.toFixed(1)); dot.setAttribute('r', (0.45 * vh).toFixed(1));
+      svg.appendChild(ln); svg.appendChild(dot);
+    }
+    box.dataset.mode = mode;
+    box.classList.add('ready');
+  }
+
+  const ro = new ResizeObserver(schedule);
+  ro.observe(stage); items.forEach(it => ro.observe(it.el));
+  document.querySelectorAll('#carPhoto img').forEach(im => im.addEventListener('load', schedule));
+  new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  return { schedule, layout };
+})();
 
 /* =====================================================================
    状态渲染、警告、WebSocket、演示数据、音乐、音量
