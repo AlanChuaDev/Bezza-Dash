@@ -250,6 +250,7 @@ body.tracking #mapEl .glass{backdrop-filter:none;-webkit-backdrop-filter:none;ba
 /* 全屏地图控件 */
 .mo-search{left:1.6vh;top:1.6vh;width:min(52vh,52%);display:none;flex-direction:column;border-radius:1.8vh;overflow:hidden}
 body[data-page=map] .mo-search{display:flex}
+body[data-nav=on] .mo-search,body[data-nav=on] .mo-cats{display:none!important}   /* 导航中只留转弯卡，搜索和分类收起（特斯拉一样） */
 .mo-search .row{display:flex;align-items:center;gap:1vh;padding:.5vh .6vh .5vh 1.6vh}
 .mo-search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt);font-size:2vh;padding:1.1vh .4vh;font-family:inherit}
 .mo-search .row .ico{width:2.4vh;height:2.4vh;color:var(--dim)}
@@ -300,7 +301,10 @@ body[data-page=map] .mo-back{display:flex}
 
 .stage3d{position:relative;flex:1;min-height:0;overflow:visible;container-type:size}
 .carphoto{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;pointer-events:none}
-.carphoto img{position:absolute;left:50%;bottom:-6%;height:min(122cqh,112cqw,var(--carH,9999px));max-width:none;width:auto;transform:translateX(-50%);object-fit:contain;transition:opacity 1s;will-change:opacity}
+.carphoto img{position:absolute;left:50%;bottom:-6%;height:min(122cqh,112cqw,var(--carH,9999px));max-width:none;width:auto;object-fit:contain;transition:opacity 1s,transform .32s cubic-bezier(.2,.8,.2,1);will-change:opacity,transform;
+  /* 假 3D：地图拉得越开（车区越窄），镜头越往上抬 —— 车身高度压扁、整体略缩，像从斜上方往下看 */
+  --t:min(1,calc(var(--mw,0) / .7));transform-origin:50% 100%;transform:translateX(-50%) scale(calc(1 - .05 * var(--t)),calc(1 - .13 * var(--t)))}
+#pg-home.dragging .carphoto img{transition:opacity 1s}
 .carphoto .cn{opacity:0;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 52%,#000 35%,transparent 98%);mask-image:radial-gradient(ellipse 50% 50% at 50% 52%,#000 35%,transparent 98%)}
 :root:not([data-theme=light]) .carphoto .cn{opacity:1}
 :root:not([data-theme=light]) .carphoto .cd{opacity:0}
@@ -353,6 +357,37 @@ body[data-page=map] .mo-back{display:flex}
 .hc-nav .navcard{position:static;width:100%;display:flex;flex-direction:column;justify-content:space-between;border-radius:1.6vh}
 .hc-nav .navcard .sr{flex:1}
 body[data-nav=on] .hc-nav,body[data-nav=preview] .hc-nav{display:none!important}
+/* 行程卡：导航中且地图收起才出现，和音乐卡并排 */
+.trip{display:none;flex:1 1 0;min-width:24vh;flex-direction:column;border-radius:1.6vh;overflow:hidden;cursor:pointer}
+body[data-nav=on] #pg-home.mapoff .trip{display:flex}
+.trip .tc-turn{display:flex;align-items:center;gap:1vh;padding:1vh 1.4vh .2vh;font-size:1.45vh;color:var(--dim);min-width:0;transition:color .3s}
+.trip .tc-turn .ar{width:2.8vh;height:2.8vh;border-radius:.7vh;background:var(--card2);display:flex;align-items:center;justify-content:center;flex:none;transition:background .3s}
+.trip .tc-turn svg{width:2vh;height:2vh;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.trip .tc-turn b{font-size:1.7vh;font-weight:500;color:var(--txt);white-space:nowrap}
+.trip .tc-turn .r{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trip .tc-turn.soon{color:var(--txt)}
+.trip .tc-turn.soon .ar{background:var(--accent);color:#fff;animation:tcPulse 1s ease-in-out 3}
+.trip .tc-turn.soon b{color:var(--accent)}
+@keyframes tcPulse{50%{box-shadow:0 0 0 .6vh rgba(62,139,255,.25)}}
+.trip .tc-main{display:flex;align-items:flex-end;justify-content:space-between;gap:1.2vh;padding:.5vh 1.4vh .7vh;min-width:0}
+.trip .tc-main .l{min-width:0}
+.trip .tc-main b{display:block;font-size:2.5vh;font-weight:400;line-height:1.1}
+.trip .tc-main .l span{display:block;font-size:1.4vh;color:var(--dim);margin-top:.2vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trip .tc-main .r{font-size:1.45vh;color:var(--dim);white-space:nowrap;padding-bottom:.2vh}
+.trip .tc-prog{position:relative;height:.45vh;background:var(--card2);margin:0 1.4vh;border-radius:99px;overflow:hidden}
+.trip .tc-prog i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent);border-radius:99px;transition:width 1s linear}
+.trip .tc-bt{display:grid;grid-template-columns:1fr auto;align-items:center}
+.trip .tc-bt button{padding:1.1vh 1.4vh;font-size:1.6vh}
+.trip .tc-bt .more{border-left:1px solid var(--edge);padding:1.1vh 2.2vh}
+.trip .ico,.eta .more .ico{width:2.4vh;height:2.4vh}
+.eta button.more{padding:1.2vh 1.2vh;display:flex;align-items:center}
+/* 导航菜单（行程卡 / 地图到达卡的「⋯」） */
+#navMenu{position:fixed;z-index:60;display:none;flex-direction:column;min-width:24vh;padding:.6vh;border-radius:1.6vh}
+#navMenu.show{display:flex}
+#navMenu button{display:flex;align-items:center;justify-content:space-between;gap:2vh;padding:1.3vh 1.6vh;border-radius:1vh;font-size:1.65vh;text-align:left;white-space:nowrap}
+#navMenu button:active{background:var(--card2)}
+#navMenu button small{color:var(--dim);font-size:1.4vh}
+#navMenu hr{border:0;border-top:1px solid var(--edge);margin:.4vh .6vh}
 
 /* ---------- 底栏 ---------- */
 .dock{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1vw;padding:0 .6vw}
@@ -645,6 +680,13 @@ body[data-page=map] .navcard{display:none}
         <!-- 底部卡片：全屏车图时「导航」卡（地图上那张，搬过来）+「音乐」卡并排居中；地图展开时只有音乐卡 -->
         <div class="homecards" id="homeCards">
           <div class="hc-nav" id="hcNav"></div>
+          <!-- 导航中、地图收起时：特斯拉式行程卡（下一个转弯 / 到达时间 / 剩余 / 进度 / 结束 ⋯） -->
+          <div class="trip glass" id="tripCard">
+            <div class="tc-turn" id="tcTurn"><span class="ar"><svg viewBox="0 0 24 24" id="tcTurnIc"></svg></span><b id="tcTurnD">--</b><span class="r" id="tcTurnR"></span></div>
+            <div class="tc-main"><div class="l"><b id="tcEta">--:--</b><span id="tcDest">--</span></div><div class="r" id="tcRem">--</div></div>
+            <div class="tc-prog" id="tcProg"><i id="tcProgI"></i></div>
+            <div class="tc-bt"><button id="tcEnd">结束</button><button class="more" id="tcMore" aria-label="更多"><svg class="ico" viewBox="0 0 24 24" data-ico="more"></svg></button></div>
+          </div>
           <div class="media glass idle" id="media">
             <div class="top2">
               <div class="art"><svg class="ico" viewBox="0 0 24 24" data-ico="music"></svg></div>
@@ -834,7 +876,7 @@ body[data-page=map] .navcard{display:none}
   </div>
   <div class="mo eta glass" id="eta">
     <div><b id="etaT">--:--</b><span id="etaS">--</span></div>
-    <button id="navEnd">结束</button>
+    <button id="navEnd">结束</button><button class="more" id="navMore" aria-label="更多"><svg class="ico" viewBox="0 0 24 24" data-ico="more"></svg></button>
   </div>
   <div class="mo rp glass" id="rp">
     <div class="tt"><b id="rpName">--</b><span id="rpSum">--</span></div>
@@ -854,6 +896,7 @@ body[data-page=map] .navcard{display:none}
   <div class="mo mo-attr" id="attr"></div>
 </div>
 <div class="toast" id="toast"></div>
+<div id="navMenu" class="glass"></div>
 <div id="ovFrame"><div id="ovHead"><i></i><button id="ovClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div></div>
 <div id="embedBar" class="glass"><button id="ebMap"><svg viewBox="0 0 24 24" data-ico="map"></svg>地图</button><button id="ebClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div>
 
@@ -998,6 +1041,7 @@ const ICONS = {
   music: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
   warn: '<path d="M12 3L2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  more: '<circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   therm: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
   drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
@@ -1027,6 +1071,10 @@ function haversine(a, b) {                       // a,b = [lat,lng]
   const dLat = (b[0] - a[0]) * D2R, dLng = (b[1] - a[1]) * D2R;
   const s = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * D2R) * Math.cos(b[0] * D2R) * Math.sin(dLng / 2) ** 2;
   return 2 * R_EARTH * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+function destPoint(a, hdg, d) {                   // 从 a 朝 hdg 度走 d 米
+  const R = 6371000, br = hdg * Math.PI / 180, la = a[0] * Math.PI / 180;
+  return [a[0] + (d * Math.cos(br) / R) * 180 / Math.PI, a[1] + (d * Math.sin(br) / (R * Math.cos(la))) * 180 / Math.PI];
 }
 function bearing(a, b) {
   const y = Math.sin((b[1] - a[1]) * D2R) * Math.cos(b[0] * D2R);
@@ -1352,7 +1400,8 @@ function startDemo() {
   demoTimer = setInterval(() => {
     t++;
     S.temp = 31 + Math.sin(t / 8) * 2; S.hum = 58 + Math.sin(t / 11) * 6; S.volt = 12.6 + Math.sin(t / 6) * 0.3;
-    if (S.gear === 'D' || S.gear === 'R') { S.speed = 45 + Math.sin(t / 5) * 25; S.trip += S.speed / 3600; } else S.speed = 0;
+    if (GPSS.drive) { /* 模拟开车自己管车速 */ }
+    else if (S.gear === 'D' || S.gear === 'R') { S.speed = 45 + Math.sin(t / 5) * 25; S.trip += S.speed / 3600; } else S.speed = 0;
     render();
   }, 1000);
   render();
@@ -1739,6 +1788,7 @@ const GPS = (function () {
 
   function onFix(pos) {
     const c = pos.coords;
+    if (drv) { drv.real = { pos, at: Date.now() }; return; }          // 演示开车中：真实定位先收着，结束后再用
     GPSS.fix = { lat: c.latitude, lng: c.longitude, accuracy: c.accuracy, speed: c.speed, heading: c.heading, ts: pos.timestamp };
     GPSS.lastFix = Date.now(); GPSS.err = null; GPSS.perm = 'granted'; GPSS.sim = false;
     listeners.forEach(fn => fn(GPSS.fix));
@@ -1785,6 +1835,7 @@ const GPS = (function () {
   /* 演示模式下如果真的没有 GPS，就用一条假路线跑起来，方便预览地图和导航 */
   function refreshMode() {
     clearInterval(simT);
+    if (!CFG.demo && drv) drive(false);                                // 关掉演示模式：停止模拟开车
     if (CFG.demo && (!('geolocation' in navigator) || GPSS.err || !GPSS.fix)) {
       setTimeout(() => {
         if (!CFG.demo || (GPSS.fix && Date.now() - GPSS.lastFix < 5000)) return;
@@ -1796,6 +1847,7 @@ const GPS = (function () {
   }
   function simStep() {
     if (!GPSS.sim) { clearInterval(simT); return; }
+    if (drv) return;                                                   // 正在沿导航路线开：绕圈模拟先停
     const v = S.gear === 'D' ? Math.max(20, S.speed || 40) : 0;                      // 挂 D 挡才会动
     let hdg = GPSS.fix ? GPSS.fix.heading : 0;
     if (v > 0) {
@@ -1812,7 +1864,84 @@ const GPS = (function () {
     listeners.forEach(fn => fn(GPSS.fix));
     render();
   }
-  return { start, restart, refreshMode, onFix: fn => listeners.push(fn) };
+  /* ---------- 演示模式：沿导航路线自己开 ----------
+     · 直路约 60 km/h，快到转弯先减到 25，到终点慢慢停下；1 / 2 / 4 倍速
+     · 「开错路」：朝路线侧面直开一段，触发偏离 → 重新规划，再沿新路线开 */
+  let drv = null, lastMult = 1;
+  const TURNY = { turn: 1, roundabout: 1, rotary: 1, fork: 1, 'off ramp': 1, 'on ramp': 1, 'end of road': 1, arrive: 1 };
+  function pointAt(pts, cum, s) {
+    let i = 1; while (i < pts.length - 1 && cum[i] < s) i++;
+    const a = pts[i - 1], b = pts[i], L = (cum[i] - cum[i - 1]) || 1, t = Math.max(0, Math.min(1, (s - cum[i - 1]) / L));
+    return { ll: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], hdg: bearing(a, b) };
+  }
+  function project(pts, cum, ll) {                                   // 当前位置投影到路线上，返回沿线距离
+    const k = Math.cos(ll[0] * Math.PI / 180); let best = 1e18, bs = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const ax = pts[i - 1][1] * k, ay = pts[i - 1][0], bx = pts[i][1] * k, by = pts[i][0], px = ll[1] * k, py = ll[0];
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2));
+      const qx = ax + dx * t - px, qy = ay + dy * t - py, d = qx * qx + qy * qy;
+      if (d < best) { best = d; bs = cum[i - 1] + (cum[i] - cum[i - 1]) * t; }
+    }
+    return bs;
+  }
+  function drive(on) {
+    if (!on) {
+      if (!drv) return;
+      clearInterval(drv.t); const real = drv.real; drv = null; GPSS.drive = false;
+      S.gear = CFG.demo ? 'P' : S.gear; S.speed = CFG.demo ? 0 : S.speed;
+      if (real && Date.now() - real.at < 5000) onFix(real.pos);          // 回到真实位置
+      else if (!GPSS.sim) { GPSS.fix = null; refreshMode(); }
+      render(); return;
+    }
+    if (drv || !Nav.pts) return;
+    const f = GPSS.fix, here = f ? [f.lat, f.lng] : Nav.pts[0];
+    drv = { pts: Nav.pts, s: project(Nav.pts, Nav.cum, here), v: 0, mult: lastMult, off: null, last: Date.now(), real: null };
+    // 从路线起点开（定位可能离路线有点远）：直接把车放到路线上
+    GPSS.drive = true; S.gear = 'D';
+    drv.t = setInterval(driveStep, 1000); driveStep();
+  }
+  function driveStep() {
+    if (!drv) return;
+    if (Nav.state !== 'active' || !Nav.pts) { drive(false); return; }
+    const now = Date.now(), dt = Math.min(2, (now - drv.last) / 1000) * drv.mult; drv.last = now;
+    let ll, hdg;
+    if (drv.off) {                                                     // 开错路中：沿侧面方向直开
+      if (Nav.pts !== drv.pts || drv.off.left <= 0) {                  // 已经重新规划（或开够了）→ 回到路线上
+        drv.pts = Nav.pts; drv.s = project(Nav.pts, Nav.cum, drv.off.ll); drv.off = null;
+      } else {
+        drv.v = Math.min(drv.v + 2 * dt, 40 / 3.6);
+        const d = drv.v * dt; drv.off.left -= d; drv.off.ll = destPoint(drv.off.ll, drv.off.hdg, d);
+        ll = drv.off.ll; hdg = drv.off.hdg;
+      }
+    }
+    if (!drv.off) {
+      if (Nav.pts !== drv.pts) { drv.pts = Nav.pts; drv.s = project(Nav.pts, Nav.cum, GPSS.fix ? [GPSS.fix.lat, GPSS.fix.lng] : Nav.pts[0]); }
+      const total = Nav.total || 0, s0 = drv.s;
+      // 限速：下一个转弯前减到 25 km/h，终点前停下
+      let allow = 60 / 3.6;
+      for (const st of Nav.steps) { if (st.at > s0 + 1 && TURNY[(st.maneuver || {}).type]) { allow = Math.min(allow, Math.sqrt(Math.pow(25 / 3.6, 2) + 2 * 2.2 * Math.max(0, st.at - s0 - 15))); break; } }
+      allow = Math.min(allow, Math.sqrt(2 * 2.2 * Math.max(0, total - s0 - 8)));
+      drv.v = Math.max(0, Math.min(drv.v + 2.5 * dt, allow));
+      drv.s = Math.min(total, s0 + drv.v * dt);
+      const p = pointAt(Nav.pts, Nav.cum, drv.s); ll = p.ll; hdg = p.hdg;
+      if (total - drv.s < 3) drv.v = 0;
+    }
+    S.speed = drv.v * 3.6; S.gear = 'D'; S.trip = (S.trip || 0) + drv.v * dt / 1000;
+    GPSS.fix = { lat: ll[0], lng: ll[1], accuracy: 5, speed: drv.v * drv.mult, heading: hdg, ts: now };   // 倍速时地图按真实移动速度预测，才顺
+    GPSS.lastFix = now; GPSS.err = null; $('noGps').classList.remove('show');
+    listeners.forEach(fn => fn(GPSS.fix));
+    render();
+  }
+  function wrongTurn() {
+    if (!drv || drv.off) return;
+    const f = GPSS.fix; if (!f) return;
+    const side = Math.random() < 0.5 ? -90 : 90;
+    drv.off = { ll: [f.lat, f.lng], hdg: ((f.heading || 0) + side + 360) % 360, left: 450 };
+    drv.v = Math.max(drv.v, 25 / 3.6);
+    toast('模拟：开错路了（' + (side < 0 ? '向左' : '向右') + '拐出路线）', 2500);
+  }
+  function driveMult() { if (!drv) return 1; drv.mult = lastMult = drv.mult === 1 ? 2 : drv.mult === 2 ? 4 : 1; return drv.mult; }
+  return { start, restart, refreshMode, onFix: fn => listeners.push(fn), drive, wrongTurn, driveMult, driving: () => !!drv, mult: () => drv ? drv.mult : 1 };
 })();
 
 /* ================= 行程 ================= */
@@ -2043,12 +2172,14 @@ const Nav = {
     this.setState('active'); MapView.setNavTilt(true, CFG.navTilt !== false); MapView.follow(true); MapView.setHeadingUp(CFG.headingUp);
     if (document.body.dataset.page === 'map') Pages.go('home');                                 // 开始导航回主页，和 Tesla 一样
     this._prevSplit = null;
-    if (!document.body.classList.contains('embedded') && Split.get() < 0.75) { this._prevSplit = Split.get(); Split.temp(0.75); }   // 地图自动展开到左边 75%
+    if (!document.body.classList.contains('embedded') && Split.get() < Split.MAX) { this._prevSplit = Split.get(); Split.temp(Split.MAX); }   // 地图自动展开到上限 70%（和手拉一样）
+    if (CFG.demo) { GPS.drive(true); toast('演示模式：车会沿路线自己开（⋯ 里可调倍速、模拟开错路）', 3200); }
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
   end(quiet) {
     if (this.state === 'active' && this._prevSplit != null) { Split.temp(this._prevSplit); this._prevSplit = null; }   // 导航结束：地图恢复导航前的样子
     this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = []; MapView.setNavTilt(false);
+    if (window.NavMenu) NavMenu.close(); if (GPS.driving()) GPS.drive(false);
     MapView.setDest(null); MapView.setRoutes([], 0); this.routes = []; $('rpOpts').innerHTML = '';
     if (!quiet) toast('已结束导航');
   },
@@ -2058,13 +2189,22 @@ const Nav = {
   update() {
     if (this.state !== 'active' || !this.pts || !GPSS.fix) return;
     const here = [GPSS.fix.lat, GPSS.fix.lng];
-    // 找最近的折线点（只在当前进度附近往前找，避免折返路线误判）
-    let bi = this.progress, bd = 1e12;
-    const from = Math.max(0, this.progress - 5), to = Math.min(this.pts.length - 1, this.progress + 400);
-    for (let i = from; i <= to; i++) { const d = haversine(here, this.pts[i]); if (d < bd) { bd = d; bi = i; } }
-    if (bd > 120 && to < this.pts.length - 1) { for (let i = 0; i < this.pts.length; i++) { const d = haversine(here, this.pts[i]); if (d < bd) { bd = d; bi = i; } } }
+    // 找最近的路段（量到线段本身，不是折点 —— 高速上折点可能隔几百米；只在当前进度附近往前找，避免折返路线误判）
+    const P = this.pts, kx = Math.cos(here[0] * D2R) * 111320, ky = 110540;
+    const seg = (i) => {                                    // 点到第 i 段（P[i]→P[i+1]）的距离和沿线位置
+      const ax = P[i][1] * kx, ay = P[i][0] * ky, bx = P[i + 1][1] * kx, by = P[i + 1][0] * ky, px = here[1] * kx, py = here[0] * ky;
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2));
+      return [Math.hypot(ax + dx * t - px, ay + dy * t - py), this.cum[i] + (this.cum[i + 1] - this.cum[i]) * t];
+    };
+    let bi = this.progress, bd = 1e12, done = this.cum[bi] || 0;
+    const scan = (a, b) => { for (let i = a; i < b; i++) { const r = seg(i); if (r[0] < bd) { bd = r[0]; bi = i; done = r[1]; } } };
+    if (P.length < 2) { bd = haversine(here, P[0]); }
+    else {
+      scan(Math.max(0, this.progress - 5), Math.min(P.length - 1, this.progress + 400));
+      if (bd > 120) scan(0, P.length - 1);
+    }
     this.progress = bi;
-    const done = this.cum[bi], remain = Math.max(0, this.total - done);
+    const remain = Math.max(0, this.total - done);
     // 偏离路线 → 重新规划
     this.off = bd > 60 ? this.off + 1 : 0;
     if (this.off >= 3 && Date.now() - this.lastReroute > 15000) {
@@ -2084,6 +2224,12 @@ const Nav = {
     const eta = (this.duration || 0) * (remain / (this.total || 1));
     $('etaT').textContent = fmtClock(new Date(Date.now() + eta * 1000));
     $('etaS').textContent = fmtDist(remain) + ' · ' + fmtDur(eta);
+    // 车辆页的行程卡（地图收起时看）：下一个转弯 + 到达时间 + 剩余 + 进度
+    $('tcTurnIc').innerHTML = $('turnIc').innerHTML; $('tcTurnD').textContent = fmtDist(distTo); $('tcTurnR').textContent = $('turnR').textContent;
+    $('tcTurn').classList.toggle('soon', distTo < 200 && m.type !== 'depart');
+    $('tcEta').textContent = $('etaT').textContent; $('tcDest').textContent = this.dest ? this.dest.name : '';
+    $('tcRem').textContent = fmtDur(eta) + ' · ' + fmtDist(remain);
+    $('tcProgI').style.width = (this.total ? Math.min(100, 100 * done / this.total) : 0).toFixed(1) + '%';
     // 语音：500m / 150m / 即将
     const key = si + '|' + (distTo < 120 ? 'n' : distTo < 400 ? 'm' : 'f');
     if (!this.spoken[key] && m.type !== 'depart') {
@@ -2386,6 +2532,35 @@ $('rpWaze').addEventListener('click', () => externalNav('waze'));
 $('rpGmap').addEventListener('click', () => externalNav('google'));
 $('rpCancel').addEventListener('click', () => Nav.end(true));
 $('navEnd').addEventListener('click', () => Nav.end());
+$('tcEnd').addEventListener('click', e => { e.stopPropagation(); Nav.end(); });
+$('tripCard').addEventListener('click', e => { if (!e.target.closest('button')) Split.set(Split.MAX); });   // 点行程卡 = 展开地图回到导航画面
+
+/* 导航菜单：行程卡和地图到达卡的「⋯」共用。各功能用 NavMenu.add() 往里加项目 */
+var NavMenu = {
+  items: [],
+  add(fn) { this.items.push(fn); },            // fn() 返回 null（不显示）或 { label, sub, run, sep }
+  open(btn) {
+    const m = $('navMenu'), list = this.items.map(f => { try { return f(); } catch (e) { return null; } }).filter(Boolean);
+    m.innerHTML = list.map((it, i) => (it.sep ? '<hr>' : '') + '<button data-i="' + i + '">' + esc(it.label) + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</button>').join('');
+    m._list = list; m.classList.add('show');
+    const r = btn.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    const x = Math.max(8, Math.min(innerWidth - mr.width - 8, r.right - mr.width)), y = r.top - mr.height - 8 > 8 ? r.top - mr.height - 8 : Math.min(innerHeight - mr.height - 8, r.bottom + 8);
+    m.style.left = x + 'px'; m.style.top = y + 'px';
+  },
+  close() { $('navMenu').classList.remove('show'); }
+};
+$('navMenu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const it = $('navMenu')._list[+b.dataset.i]; NavMenu.close(); if (it && it.run) it.run(); });
+document.addEventListener('pointerdown', e => { if ($('navMenu').classList.contains('show') && !e.target.closest('#navMenu,#navMore,#tcMore')) NavMenu.close(); }, true);
+$('navMore').addEventListener('click', e => { e.stopPropagation(); $('navMenu').classList.contains('show') ? NavMenu.close() : NavMenu.open(e.currentTarget); });
+$('tcMore').addEventListener('click', e => { e.stopPropagation(); $('navMenu').classList.contains('show') ? NavMenu.close() : NavMenu.open(e.currentTarget); });
+NavMenu.add(() => ({ label: '全程路线', run() {
+  if (!Nav.pts) return;
+  if (Pages.cur === 'home' && Split.get() < 0.3) Split.set(Split.MAX);
+  setTimeout(() => { MapView.follow(false); MapView.fit(Nav.pts, 90); }, 380);              // 8 秒没动手会自动回到跟随
+} }));
+NavMenu.add(() => GPS.driving() ? { sep: true, label: '模拟速度', sub: GPS.mult() + '×', run() { const m = GPS.driveMult(); toast('模拟速度 ' + m + '×'); } } : null);
+NavMenu.add(() => GPS.driving() ? { label: '模拟开错路', sub: '测试重新规划', run() { GPS.wrongTurn(); } } : null);
+NavMenu.add(() => ({ label: '语音提示', sub: CFG.voice ? '开' : '关', run() { CFG.voice = !CFG.voice; saveCfg(); toast(CFG.voice ? '语音提示已开' : '语音提示已关'); } }));
 $('ncSearch').addEventListener('click', () => { Pages.go('map'); setTimeout(() => $('q').focus(), 350); });
 $('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exit(); Pages.go('home'); });
 /* =====================================================================
@@ -2714,19 +2889,22 @@ function placeNavcard() {
 /* ---------- 主页：特斯拉式拖动分栏（默认只显示车，手指拖开才出现地图） ---------- */
 const Split = (function () {
   const pg = $('pg-home'), sp = $('splitter'), cp = $('carPanel');
-  let mw = +store.get('split', 0) || 0, drag = null;
-  const clamp = v => Math.max(0, Math.min(1, v));
+  const MAX = 0.70;                                                     // 特斯拉式：地图最多占 70%，车区永远留 30%
+  let mw = Math.min(MAX, +store.get('split', 0) || 0), drag = null;
+  const clamp = v => Math.max(0, Math.min(MAX, v));
+  /* 拖过上限：像橡皮筋一样越拉越紧（最多多出 4%），放手弹回 70% */
+  const rubber = v => v <= MAX ? Math.max(0, v) : MAX + 0.04 * (1 - Math.exp(-(v - MAX) / 0.06));
   function apply(v, save) {
     mw = clamp(v); pg.style.setProperty('--mw', mw);
-    pg.classList.toggle('mapoff', mw < 0.02); pg.classList.toggle('caroff', mw > 0.98);
+    pg.classList.toggle('mapoff', mw < 0.02);
     placeNavcard();
     if (save) store.set('split', +mw.toFixed(3));
-    clearTimeout(apply.t); apply.t = setTimeout(() => { MapView.resize(); }, 340);
+    clearTimeout(apply.t); apply.t = setTimeout(() => { MapView.resize(); Callouts.schedule(); }, 360);   // 车图缩放动画结束后再对一次标注
   }
   function usable() { const r = pg.getBoundingClientRect(), h = sp.getBoundingClientRect().width; return Math.max(1, r.width - h); }
   function down(e, fromCar) {
     if (e.button > 0 || document.body.classList.contains('overlaid')) return;   // YT Music 盖着时不让拖，宽度固定
-    if (fromCar && e.target.closest('button,a,.co,.media,.navcard,input')) return;
+    if (fromCar && e.target.closest('button,a,.co,.media,.navcard,.trip,input')) return;
     drag = { x: e.clientX, y: e.clientY, mw, on: !fromCar, car: fromCar, moved: false, id: e.pointerId, el: e.currentTarget, embed: Embed.on && Embed.mode === 'split' };
     if (!fromCar) { try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {} }   // 按住分隔线就锁定手指，拖快了也不会丢
   }
@@ -2756,7 +2934,8 @@ const Split = (function () {
     drag.moved = drag.moved || Math.abs(e.clientX - drag.x) > 6;
     pg.classList.add('dragging');
     const w = usable(), d = e.clientX - drag.x;
-    mw = clamp(drag.mw + d / w); pg.style.setProperty('--mw', mw);
+    mw = rubber(drag.mw + d / w); pg.style.setProperty('--mw', mw.toFixed(4));
+    pg.classList.toggle('mapoff', mw < 0.02); placeNavcard();
     if (drag.car === false) { try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} }
     e.preventDefault();
   }
@@ -2766,14 +2945,14 @@ const Split = (function () {
     if (!d.on) return;
     if (d.embed) { if (d.ok && e) { drag = d; embedMove(e, true); drag = null; } return; }
     if (!d.moved && !d.car) { apply(mw < 0.02 ? 0.55 : 0, true); return; }
-    apply(mw < 0.1 ? 0 : mw > 0.9 ? 1 : mw, true);
+    apply(mw < 0.1 ? 0 : mw, true);
 
   }
   sp.addEventListener('pointerdown', e => down(e, false));
   cp.addEventListener('pointerdown', e => down(e, true));
   for (const el of [sp, cp]) { el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
   apply(mw, false);
-  return { set: v => apply(v, true), temp: v => apply(v, false), get: () => mw };
+  return { set: v => apply(v, true), temp: v => apply(v, false), get: () => mw, MAX };
 })();
 
 /* ---------- 日夜主题 ---------- */
@@ -2943,7 +3122,13 @@ const Settings = {
     if (k === 'demo') { applyMode(); }
     else if (k === 'wsUrl' || k === 'token') { if (!CFG.demo) applyMode(); }
     else if (['theme', 'dayStart', 'nightStart'].includes(k)) Theme.apply();
-    else if (k === 'tomtomKey') { CFG.tomtomKey = String(CFG.tomtomKey || '').trim(); saveCfg(); if (CFG.tomtomKey && CFG.traffic == null) CFG.traffic = true; applyTraffic(); }
+    else if (k === 'tomtomKey') {
+      let v = String(CFG.tomtomKey || '').trim();
+      const m = v.match(/[?&]key=([A-Za-z0-9_-]{10,})/);                // 贴了整条网址：自动取出 key= 后面那段
+      if (m) { v = m[1]; toast('已从网址里取出密钥', 2200); }
+      else if (/YOUR-API-KEY/i.test(v)) { v = ''; toast('这是示范网址，里面没有你的密钥。到 TomTom 后台 Keys 页面复制', 3600); }
+      CFG.tomtomKey = v.replace(/\s+/g, ''); saveCfg();
+      const inp = document.querySelector('[data-in="tomtomKey"]'); if (inp && inp.value !== CFG.tomtomKey) inp.value = CFG.tomtomKey; if (CFG.tomtomKey && CFG.traffic == null) CFG.traffic = true; applyTraffic(); }
     else if (k === 'spdScale') applySpdScale();
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
     else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
