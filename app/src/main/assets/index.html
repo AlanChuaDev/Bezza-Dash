@@ -208,6 +208,9 @@ body[data-page=map]:not([data-pick]) .mo-cats{display:flex}
 .cat svg{width:2.1vh;height:2.1vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cat.on{background:var(--accent);color:#fff;border-color:transparent}
 .poi-mk{pointer-events:auto}
+.fuel-mk{pointer-events:auto}
+.fuel-mk button{position:absolute;left:-1.35vh;top:-1.35vh;width:2.7vh;height:2.7vh;border-radius:50%;background:#e5484d;border:.25vh solid #fff;box-shadow:0 .2vh .6vh rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.fuel-mk svg{width:1.5vh;height:1.5vh;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .poi-mk button{position:absolute;left:-1.9vh;top:-1.9vh;width:3.8vh;height:3.8vh;border-radius:50%;background:var(--accent);border:.3vh solid #fff;box-shadow:0 .3vh .9vh rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff}
 .poi-mk svg{width:2vh;height:2vh;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .results .it .dist{float:right;color:var(--dim);font-size:1.35vh;margin-left:1vh}
@@ -1193,7 +1196,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showFuel: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -2538,7 +2541,7 @@ const Nav = {
     if (document.body.dataset.page === 'map') Pages.go('home');                                 // 开始导航回主页，和 Tesla 一样
     this._prevSplit = null;
     if (!document.body.classList.contains('embedded') && Split.get() < Split.MAX) { this._prevSplit = Split.get(); Split.temp(Split.MAX); }   // 地图自动展开到上限 70%（和手拉一样）
-    this.via = null; this.parkAsked = false; Rain.check(true);
+    this.via = null; this.parkAsked = false; Rain.check(true); setTimeout(() => FuelMap.refresh(true), 800);
     if (CFG.demo) { GPS.drive(true); toast('演示模式：车会沿路线自己开（⋯ 里可调倍速、模拟开错路）', 3200); }
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
@@ -2546,7 +2549,7 @@ const Nav = {
     if (this.state === 'active' && this._prevSplit != null) { Split.temp(this._prevSplit); this._prevSplit = null; }   // 导航结束：地图恢复导航前的样子
     this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = []; MapView.setNavTilt(false);
     if (window.NavMenu) NavMenu.close(); if (GPS.driving()) GPS.drive(false);
-    this.via = null; Park.hide(); Rain.clear(); NavSheet.close(); MapView.setPois(null);
+    this.via = null; Park.hide(); Rain.clear(); NavSheet.close(); MapView.setPois(null); setTimeout(() => { FuelMap.key = null; FuelMap.lastQ = 0; FuelMap.refresh(true); }, 500);
     this.jams = []; this.lanes = []; this.limits = []; this.routeLimit = null; this._jamN = -1; this.paintJams(); $('turnLanes').classList.remove('show');
     MapView.setDest(null); MapView.setRoutes([], 0); this.routes = []; $('rpOpts').innerHTML = '';
     if (!quiet) toast('已结束导航');
@@ -2940,49 +2943,20 @@ var NavSheet = {
   async search() {
     const c = CATS.find(x => x.k === this.cat); if (!c) return;
     if (this.ctl) this.ctl.abort(); const ctl = this.ctl = new AbortController();
-    $('nsBody').innerHTML = '<div class="msg ld">正在沿路线找' + c.n + '…</div>';
-    const P = Nav.pts, C = Nav.cum, done = Nav.done || 0, poly = [];
-    let nextAt = done;
-    for (let i = 0; i < P.length; i++) { if (C[i] >= nextAt && C[i] <= done + 40000) { poly.push(P[i]); nextAt = C[i] + 700; } }
-    if (poly.length < 2) poly.push(P[P.length - 1]);
-    const ps = poly.slice(0, 70).map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(',');
-    // TomTom（会算绕路几分钟）和 OpenStreetMap（油站很全）同时查，合并后按前方远近排
-    const fromTT = async () => {
-      if (!TT.on() || !c.tt) return [];
-      const pts = []; let nx = done;
-      for (let i = 0; i < P.length && pts.length < 400; i++) { if (C[i] >= nx && C[i] <= done + 40000) { pts.push(P[i]); nx = C[i] + 150; } }
-      if (pts.length < 2) return [];
-      const r = await TT.alongRoute(c.en, c.tt, pts, ctl.signal);
-      return r.map(x => { const a = alongRoute(x.ll); return { name: x.name, ll: x.ll, ahead: a[0] - done, off: a[1], detour: x.info.detour, info: x.info }; });
-    };
-    const fromOSM = async () => {
-      const els = await overpassQ('(' + c.q.split(';').map(x => x + '(around:700,' + ps + ');').join('') + ');out center 150;', 25000);
-      return els.map(e => {
-        const t = e.tags || {}, ll = [e.lat != null ? e.lat : e.center && e.center.lat, e.lon != null ? e.lon : e.center && e.center.lon];
-        if (!isFinite(ll[0])) return null;
-        const r = alongRoute(ll);
-        return { name: t['name:zh'] || t.name || t.brand || c.n, ll, ahead: r[0] - done, off: r[1], info: { src: 'osm', brand: t.brand || '' } };
-      }).filter(Boolean);
-    };
-    const parts = { tt: null, osm: null };
-    const show = () => {
+    $('nsBody').innerHTML = '<div class="msg ld">正在沿整条路线找' + c.n + '…</div>';
+    // 整条剩下的路线（以前只找前方 40 公里，长途就只看到前面一点）；TomTom 先回来先显示，OpenStreetMap 到了再补上
+    await Finder.along(c, { signal: ctl.signal, onPart: (list, pending) => {
       if (ctl.signal.aborted || this.mode !== 'stop') return;
-      const pending = parts.tt === null || parts.osm === null;
-      this.list = mergePlaces([parts.tt || [], parts.osm || []], null, true)
-        .filter(x => x.ahead > -30 && x.off < 900).sort((a, b) => a.ahead - b.ahead).slice(0, 30)
-        .map(x => Object.assign(x, { brand: x.info && x.info.brand && x.info.brand !== x.name ? x.info.brand : '' }));
+      this.list = list.slice(0, 60).map(x => Object.assign(x, { brand: x.info && x.info.brand && x.info.brand !== x.name ? x.info.brand : '' }));
       if (!this.list.length && pending) return;
-      if (!this.list.length && parts.ttErr && parts.osmErr) { $('nsBody').innerHTML = '<div class="msg">找不到：' + (navigator.onLine === false ? '没有网络' : '服务器忙，稍后再试') + '</div>'; return; }
       this.renderStops(c);
       if (pending) $('nsBody').insertAdjacentHTML('beforeend', '<div class="msg ld">还在找更多…</div>');
-    };
-    const run = (key, fn) => fn().then(r => { parts[key] = r; }, e => { parts[key] = []; parts[key + 'Err'] = e; }).then(show);
-    await Promise.all([run('tt', fromTT), run('osm', fromOSM)]);
+    } });
   },
   renderStops(c) {
     $('nsBody').innerHTML = this.list.length ? this.list.map((x, i) => '<div class="it" data-si="' + i + '"><div class="ar"><svg viewBox="0 0 24 24">' + c.ico + '</svg></div><div class="tx"><b>' + esc(x.name) + '</b><span>' + (x.brand ? esc(x.brand) + ' · ' : '')
       + (x.detour != null ? (x.detour < 30 ? '就在路边' : '绕路约 ' + Math.max(1, Math.round(x.detour / 60)) + ' 分钟') : x.off < 80 ? '就在路边' : '绕路约 ' + fmtDist(x.off * 2)) + '</span></div><div class="d">前方 ' + fmtDist(Math.max(0, x.ahead)) + '</div></div>').join('')
-      : '<div class="msg">前方 40 公里路线附近没找到' + c.n + '</div>';
+      : '<div class="msg">前方路线附近没找到' + c.n + '</div>';
   },
   pickStop(i) {
     const x = this.list[i], c = CATS.find(y => y.k === this.cat); if (!x) return;
@@ -2999,6 +2973,90 @@ $('nsBody').addEventListener('click', e => {
 });
 document.addEventListener('pointerdown', e => { if (NavSheet.mode && !e.target.closest('#navSheet,#navMenu,#turn')) NavSheet.close(); }, true);
 $('turn').addEventListener('click', () => { NavSheet.mode === 'steps' ? NavSheet.close() : NavSheet.steps(); });
+
+/* =====================================================================
+   Finder：TomTom + OpenStreetMap 一起查、合并去重
+   · near(c, 中心, 半径)：附近    · along(c, …)：沿导航路线（整条剩下的路）
+   ===================================================================== */
+const Finder = {
+  osmItem(e, c, extra) {
+    const t = e.tags || {}, ll = [e.lat != null ? e.lat : e.center && e.center.lat, e.lon != null ? e.lon : e.center && e.center.lon];
+    if (!isFinite(ll[0]) || !isFinite(ll[1])) return null;
+    const name = t['name:zh'] || t.name || t.brand || c.n;
+    return Object.assign({ name, sub: [t.brand && t.brand !== name ? t.brand : '', t['addr:street']].filter(Boolean).join(' · '), ll,
+      info: { src: 'osm', brand: t.brand || '', phone: t.phone || '', hoursText: t.opening_hours || '' } }, extra ? extra(ll) : {});
+  },
+  async near(c, center, r, signal) {
+    const tt = TT.on() && c.tt ? TT.nearby(c.tt, center, r, 50, signal).catch(() => []) : Promise.resolve([]);
+    const osm = overpassQ('(' + c.q.split(';').map(x => x + '(around:' + r + ',' + center[0].toFixed(5) + ',' + center[1].toFixed(5) + ');').join('') + ');out center 120;', 20000)
+      .then(els => els.map(e => this.osmItem(e, c)).filter(Boolean)).catch(() => []);
+    const [a, b] = await Promise.all([tt, osm]);
+    return mergePlaces([a, b], center, true);
+  },
+  async along(c, opt) {
+    opt = opt || {};
+    const P = Nav.pts, C = Nav.cum; if (!P || P.length < 2) return [];
+    const done = Nav.done || 0, end = C[C.length - 1], remain = Math.max(1, end - done);
+    const sample = (gap, max) => { const out = []; let nx = done; for (let i = 0; i < P.length; i++) if (C[i] >= nx) { out.push(P[i]); nx = C[i] + gap; } out.push(P[P.length - 1]); return out.slice(0, max); };
+    const osmPts = sample(Math.max(700, remain / 140), 150), ttPts = sample(Math.max(150, remain / 900), 1000);
+    const ps = osmPts.map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(',');
+    const parts = { tt: null, osm: null };
+    const fin = () => mergePlaces([parts.tt || [], parts.osm || []], null, true)
+      .map(x => { if (x.ahead == null) { const a = alongRoute(x.ll); x.ahead = a[0] - done; x.off = a[1]; } return x; })
+      .filter(x => x.ahead > -30 && x.off < 900).sort((a, b) => a.ahead - b.ahead);
+    const run = (key, pr) => pr.then(r => { parts[key] = r; }, () => { parts[key] = []; }).then(() => { if (opt.onPart) opt.onPart(fin(), parts.tt === null || parts.osm === null); });
+    await Promise.all([
+      run('tt', TT.on() && c.tt && ttPts.length >= 2 ? TT.alongRoute(c.en, c.tt, ttPts, opt.signal).then(r => r.map(x => { const a = alongRoute(x.ll); return { name: x.name, ll: x.ll, ahead: a[0] - done, off: a[1], detour: x.info.detour, info: x.info }; })) : Promise.resolve([])),
+      run('osm', overpassQ('(' + c.q.split(';').map(x => x + '(around:700,' + ps + ');').join('') + ');out center 300;', 30000)
+        .then(els => els.map(e => this.osmItem(e, c, ll => { const r = alongRoute(ll); return { ahead: r[0] - done, off: r[1] }; })).filter(Boolean)))
+    ]);
+    return fin();
+  }
+};
+
+/* =====================================================================
+   地图上的油站：导航时显示整条路线经过的油站；不导航时显示附近 3 公里（没有就 8 公里、再没有就 15 公里）
+   · 点一下：导航中 = 加为途经点；没导航 = 出路线预览
+   ===================================================================== */
+const FuelMap = {
+  list: [], key: null, at: null, busy: false, lastQ: 0,
+  clear() { this.list = []; this.key = null; this.at = null; if (MapView.setFuel) MapView.setFuel(null); },
+  async refresh(force) {
+    if (!MapView.setFuel) return;
+    if (!CFG.showFuel) { if (this.list.length || this.key) this.clear(); return; }
+    if (this.busy) return;
+    const c = CATS.find(x => x.k === 'fuel'), nav = Nav.state === 'active' && Nav.pts;
+    const f = GPSS.fix; if (!f && !nav) return;
+    if (nav) {
+      if (!force && this.key === Nav.pts) return;
+      this.busy = true; this.key = Nav.pts; this.at = null;
+      try { const r = await Finder.along(c); if (Nav.pts === this.key) this.show(r); } catch (e) {} finally { this.busy = false; }
+      return;
+    }
+    const here = [f.lat, f.lng];
+    if (!force && this.key === 'near' && this.at && haversine(here, this.at) < 2000) return;   // 移动 2 公里内不重查
+    if (!force && Date.now() - this.lastQ < 20000) return;
+    this.busy = true; this.key = 'near'; this.at = here; this.lastQ = Date.now();
+    try {
+      let r = [];
+      for (const rad of [3000, 8000, 15000]) { r = await Finder.near(c, here, rad); if (r.length) break; }   // 3 公里没有 → 8 公里 → 15 公里
+      if (Nav.state !== 'active') this.show(r.slice(0, 40));
+    } catch (e) {} finally { this.busy = false; }
+  },
+  show(list) {
+    this.list = list.slice(0, 80);
+    const c = CATS.find(x => x.k === 'fuel');
+    MapView.setFuel(this.list.map(x => ({ ll: x.ll, label: x.name })), c.ico, i => this.pick(i));
+  },
+  pick(i) {
+    const x = this.list[i]; if (!x) return;
+    if (Nav.state === 'active') {
+      Nav.via = { name: x.name, ll: x.ll }; MapView.setPois([{ ll: x.ll, label: x.name }], CATS.find(y => y.k === 'fuel').ico, () => {});
+      toast('已加途经点：' + x.name, 2500); Nav.reroute(true);
+    } else Nav.preview(x.name, x.ll, x.sub || '', x.info);
+  }
+};
+GPS.onFix(() => { try { FuelMap.refresh(false); } catch (e) {} });
 
 /* =====================================================================
    目的地附近停车场：离终点 1.3 公里时自动找一次，地图右上角弹小卡；⋯ 里也能随时找
@@ -4198,7 +4256,24 @@ $('apClose').addEventListener('click', () => AppPicker.close());
 $('appPicker').addEventListener('click', e => { if (e.target === $('appPicker')) AppPicker.close(); });
 $('apq').addEventListener('input', () => AppPicker.render());
 $('apList').addEventListener('click', e => { const b = e.target.closest('[data-pk]'); if (b) AppPicker.pick(b.dataset.pk); });
-window.onInstalledApps = js => { try { AppPicker.list = JSON.parse(js); } catch (e) { AppPicker.list = []; } if ($('appPicker').classList.contains('show')) AppPicker.render(); };
+/* 应用列表：APK 先秒回名字，图标随后分批送来（以前要等全部图标画完才显示，很慢）；图标存起来，下次直接用 */
+AppPicker.icons = store.get('appIcons', {});
+window.onInstalledApps = js => {
+  try { AppPicker.list = JSON.parse(js); } catch (e) { AppPicker.list = []; }
+  AppPicker.list.forEach(a => { if (!a.i && AppPicker.icons[a.p]) a.i = AppPicker.icons[a.p]; });
+  if ($('appPicker').classList.contains('show')) AppPicker.render();
+};
+window.onAppIcons = js => {
+  let m = {}; try { m = typeof js === 'string' ? JSON.parse(js) : js; } catch (e) { return; }
+  Object.assign(AppPicker.icons, m);
+  (AppPicker.list || []).forEach(a => { if (m[a.p]) a.i = m[a.p]; });
+  for (const pk in m) {                                             // 只换掉那几个图标，不整个重画
+    const btn = document.querySelector('#apList [data-pk="' + CSS.escape(pk) + '"] .appic');
+    if (btn && !btn.querySelector('img')) { btn.classList.add('img'); btn.style.background = ''; btn.innerHTML = '<img src="' + m[pk] + '" alt="" draggable="false">'; }
+  }
+  clearTimeout(window.onAppIcons.t); window.onAppIcons.t = setTimeout(() => { try { store.set('appIcons', AppPicker.icons); } catch (e) {} }, 2000);
+};
+setTimeout(() => { const b = BRIDGE(); if (b && b.requestInstalledApps && !AppPicker.list) { AppPicker.wait = true; try { b.requestInstalledApps(); } catch (e) {} } }, 25000);   // 闲时先读好，点「添加应用」就秒开
 document.addEventListener('click', e => { if (AppEdit.on || Date.now() - AppEdit.justEnded < 350) return; const b = e.target.closest('[data-app]'); if (b) { const a = CFG.apps[+b.dataset.app]; if (a) openApp(a); } });
 
 
@@ -4484,6 +4559,7 @@ const Settings = {
       + sl('mapProvider', '旧地图样式', [['osm', 'OpenStreetMap（夜间自动变深色）'], ['custom', '自定义瓦片地址']])
       + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
       + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
+      + sw('showFuel', '地图上显示油站', '导航时显示整条路线经过的油站；不导航时显示附近 3 公里（没有就 8、15 公里）；点红圈可加为途经点')
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>导航</h3>'
       + sw('showLimit', '显示限速', '车速旁边显示当前路段限速，超速时车速变红。数据来自 TomTom（导航时）或 OpenStreetMap，小路可能没有')
@@ -4597,6 +4673,7 @@ const Settings = {
       const inp = document.querySelector('[data-in="tomtomKey"]'); if (inp && inp.value !== CFG.tomtomKey) inp.value = CFG.tomtomKey; if (CFG.tomtomKey && CFG.traffic == null) CFG.traffic = true; applyTraffic(); }
     else if (k === 'spdScale') applySpdScale();
     else if (k === 'dimLevel' || k === 'nightDim' || k === 'brightMode' || k === 'brightBias') Dim.apply(true);
+    else if (k === 'showFuel') FuelMap.refresh(true);
     else if (k === 'duckMusic') { const b = BRIDGE(); if (b && b.setDuckMusic) try { b.setDuckMusic(CFG.duckMusic !== false); } catch (e) {} }
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
     else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
