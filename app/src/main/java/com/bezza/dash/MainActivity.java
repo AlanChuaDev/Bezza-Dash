@@ -569,6 +569,53 @@ public class MainActivity extends Activity {
         return m.find() ? new String[]{m.group(1), ""} : null;
     }
 
+    /* ---------- Google 地点链接：网址和网页里都没有坐标时，开一个看不见的浏览器窗口把 Google 地图跑完，
+       等它把网址改成带坐标的样子（…!3d纬度!4d经度 或 /@纬度,经度），结果送 window.onMapsResolved(id, 网址或 "") ---------- */
+    private WebView mapsProbe;
+    private static final Pattern PROBE_OK = Pattern.compile("!3d-?\\d+\\.\\d+!4d-?\\d+\\.\\d+");   // 只认地点本身的大头针坐标（视野中心 @ 可能是「平板在哪里」）
+    private void resolveMapsWeb(final String id, final String url) {
+        runOnUiThread(() -> {
+            finishProbe(null, null);
+            final long start = System.currentTimeMillis();
+            final String[] seen = { "" };
+            WebView w = new WebView(this);
+            mapsProbe = w;
+            WebSettings st = w.getSettings();
+            st.setJavaScriptEnabled(true); st.setDomStorageEnabled(true); st.setBlockNetworkImage(true);
+            st.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            w.setAlpha(0f); w.setTranslationX(-20000f);
+            w.setWebViewClient(new WebViewClient() {
+                @Override public void doUpdateVisitedHistory(WebView v, String u, boolean reload) { check(u); }
+                @Override public void onPageFinished(WebView v, String u) { check(u); }
+                @Override public boolean shouldOverrideUrlLoading(WebView v, String u) { return u != null && !u.startsWith("http"); }   // 不让它跳去开 Google 地图 app
+                void check(String u) {
+                    if (u == null || mapsProbe != w) return;
+                    seen[0] = u;
+                    if (PROBE_OK.matcher(u).find()) finishProbe(id, u);
+                }
+            });
+            try { addContentView(w, new android.view.ViewGroup.LayoutParams(900, 700)); } catch (Exception ignored) { }
+            w.loadUrl(url);
+            // 每半秒看一次网址（有些改网址的方式不会通知），最多 12 秒
+            final Runnable[] poll = new Runnable[1];
+            poll[0] = () -> {
+                if (mapsProbe != w) return;
+                String u = w.getUrl();
+                if (u != null && PROBE_OK.matcher(u).find()) { finishProbe(id, u); return; }
+                if (System.currentTimeMillis() - start > 12000) { finishProbe(id, ""); return; }
+                ui.postDelayed(poll[0], 500);
+            };
+            ui.postDelayed(poll[0], 1500);
+        });
+    }
+    private void finishProbe(String id, String url) {
+        WebView w = mapsProbe; mapsProbe = null;
+        if (w != null) {
+            try { w.stopLoading(); android.view.ViewParent pr = w.getParent(); if (pr instanceof android.view.ViewGroup) ((android.view.ViewGroup) pr).removeView(w); w.destroy(); } catch (Exception ignored) { }
+        }
+        if (id != null && web != null) web.evaluateJavascript("window.onMapsResolved&&window.onMapsResolved(" + JSONObject.quote(id) + "," + JSONObject.quote(url == null ? "" : url) + ")", null);
+    }
+
     // ---------------- 定位权限 ----------------
     private boolean hasLocationPermission() {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -1312,6 +1359,13 @@ public class MainActivity extends Activity {
         /** 覆盖层的大小（占屏幕宽、高的比例）；打开着时立刻生效（拖地图分隔线时用）。 */
         @JavascriptInterface
         public void setOverlayBounds(final float w, final float h) { runOnUiThread(() -> MainActivity.this.setOverlayBounds(w, h)); }
+
+        /** Google 地点链接没有坐标：用看不见的浏览器窗口跑一次 Google 地图拿坐标（只接受 google 网址） */
+        @JavascriptInterface
+        public void resolveMapsWeb(String id, String url) {
+            if (url == null || !url.matches("https://(www\\.)?google\\.[a-z.]+/maps/.*")) { final String js = "window.onMapsResolved&&window.onMapsResolved(" + JSONObject.quote(id) + ",\"\")"; runOnUiThread(() -> web.evaluateJavascript(js, null)); return; }
+            MainActivity.this.resolveMapsWeb(id, url);
+        }
 
         /** 网页搜索框里贴的 Google 地图链接，也走同样的解析。 */
         @JavascriptInterface
