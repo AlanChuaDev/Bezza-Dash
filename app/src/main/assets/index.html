@@ -2331,11 +2331,18 @@ function quickPlay() {
   try { b.mediaCommand('play'); } catch (e) {}
   toast('正在播放…', 1500);
   clearTimeout(_quickT);
-  _quickT = setTimeout(() => {
-    if (MEDIA.has && MEDIA.playing) return;
+  // 每 0.3 秒看一次：开始播了就停。后台预热还在连（音乐 app 刚被叫醒）就多等一会儿（最多 7 秒）；
+  // 预热被拒绝 / 不支持就 2.5 秒后照旧打开音乐 app 的页面再按一次播放
+  const t0 = Date.now();
+  const tick = () => {
+    if (MEDIA.playing) return;
+    let w = ''; try { w = b.musicWarmState ? b.musicWarmState() : ''; } catch (e) {}
+    const waiting = /连接中|准备好/.test(w);
+    if (Date.now() - t0 < (waiting ? 7000 : 2500)) { _quickT = setTimeout(tick, 300); return; }
     openApp(musicApp());
-    _quickT = setTimeout(() => { if (!MEDIA.playing) { try { b.mediaCommand('play'); } catch (e) {} } }, 4000);
-  }, 2500);
+    _quickT = setTimeout(() => { if (!MEDIA.playing) { try { b.mediaCommand('play'); } catch (e) {} } }, 3000);
+  };
+  _quickT = setTimeout(tick, 300);
 }
 /* 告诉 APK 音乐卡只连这个应用 */
 function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} if (b && b.setExternalNavSplit) try { b.setExternalNavSplit(CFG.navSplit !== false); } catch (e) {} if (b && b.setBackGuard) try { b.setBackGuard(CFG.backGuard !== false); } catch (e) {} if (b && b.setChatPlaces) try { b.setChatPlaces(CFG.chatPlaces !== false); } catch (e) {} }
@@ -6271,6 +6278,7 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>音乐</h3>'
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
+      + '<div class="sline"><div class="lb">后台预热<small>本 app 打开时在后台连上音乐 app，第一次点 ▶ 就马上播；真的播不了才会打开它的页面</small></div><span class="badge" id="warmSt">--</span></div>'
       + sw('backGuard', '音乐 app 一全屏就自动返回', 'YT Music 变成全屏时马上替你按「返回」（嵌在左边时不动它）。同一个无障碍服务也负责打开 Maps、Waze 时自动进入平板分屏。要在系统「无障碍」里打开「Bezza Dash 防全屏」')
       + '<div class="sline"><div class="lb">无障碍服务「Bezza Dash 防全屏」<small id="bgState">—</small></div><div class="row"><button class="pbtn" id="bgGo">去打开</button><button class="pbtn" id="bgInfo">打不开？</button></div></div>'
       + '</div>'
@@ -6400,6 +6408,7 @@ const Settings = {
     this.chatDbg();
     if (window.Obd) Obd.paint(); if (window.Tpms) Tpms.paint();
     if ($('hidN')) $('hidN').textContent = Hidden.list.length ? '已隐藏 ' + Hidden.list.length + ' 笔；按「查看」可以还原' : '搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原';
+    { const b = BRIDGE(), w = $('warmSt'); if (w) { let t = '没有 APK 桥接'; try { if (b && b.musicWarmState) t = b.musicWarmState(); } catch (e) {} w.textContent = t; } }
     BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';
