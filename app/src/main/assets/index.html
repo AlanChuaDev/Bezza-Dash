@@ -4865,6 +4865,7 @@ function openApp(a, uri) {
         if (!uri && Embed.on && Embed.mode === 'overlay' && Embed.pkg === a.pkg) { Embed.close(false); return; }   // 再点一次 = 收起
         if (Pages.cur !== 'home') Pages.go('home');
         const need = Embed.mapForOverlay();
+        if (!Embed.on) Embed.prevSplit = Split.get();               // 记住打开前地图开多大，收起 YT 时还原（没开地图就还是不开）
         if (Split.get() < need) Split.temp(need);                   // 地图不够宽：先拉开到 70%，YT Music 盖在地图上
         const o = Embed.overlayBounds();
         if (b.setOverlayBounds) b.setOverlayBounds(o.w, o.h);
@@ -4948,7 +4949,7 @@ window.onEmbedState = (on, mode) => {
   document.body.classList.toggle('overlaid', ovl);               // 覆盖层：地图留着，YT Music 盖在上面
   if (ovl) { Embed.placeFrame(); return; }
   if (on) { Embed.screenW(); Embed.prevSplit = Split.get(); if (Pages.cur !== 'home') Pages.go('home'); Split.temp(0); }
-  else if (Embed.mode === 'split') { Split.temp(Embed.wantMap ? Math.max(Embed.prevSplit, 0.55) : Embed.prevSplit); }
+  else { Split.temp(Embed.wantMap ? Math.max(Embed.prevSplit, 0.55) : Embed.prevSplit); }   // 收起：地图回到打开 YT 之前的样子
   Embed.wantMap = false; Embed.pkg = '';
   setTimeout(() => { MapView.resize(); Car3D.resize(); }, 150);
 };
