@@ -4259,14 +4259,18 @@ const Share = {
     if (lines.length) name = lines[0].replace(/https?:\/\/\S+/g, '').trim();
     if (/waze/i.test(p.text || '')) name = name.replace(/^.*?(?:drive to|navigate to|on my way to|驾车前往|开车去|导航到|导航至|前往)\s*/i, '');
     if (/\d°\s*\d|^[23456789CFGHJMPQRVWX]{4,8}\+/i.test(name) && ll) name = '';
+    // WhatsApp 链接预览：「🔗 Rumah Pangsa Loke Yew Block 52 · 吉隆坡, 吉隆坡 | Google 地图」→ 名字 + 城市
+    let area = '';
+    name = name.replace(/^[^\p{L}\p{N}]+/u, '');
+    { const cut = name.split(/\s*[|｜]\s*/)[0].split(/\s+[·•]\s+/); name = cut[0]; area = (cut[1] || '').split(/[,，]/)[0].trim(); }
     name = name.replace(/[:：]\s*$/, '').replace(/^(?:check out|看看)\s+/i, '').trim();
     for (const s of all) {
       if (!name) { const m = s.match(/\/maps\/place\/([^/@?]+)/); if (m && !/^-?\d+\.\d+,/.test(m[1])) name = m[1].trim(); }
       if (!name) { const m = s.match(/geo:[^?]*\?q=[^()]*\(([^)]+)\)/); if (m) name = m[1].trim(); }
-      if (!query) { const m = s.match(/[?&](?:q|query|daddr|destination)=([^&#]+)/); if (m && !/^\s*-?\d+\.\d+\s*,/.test(m[1])) query = m[1].replace(/\(.*\)$/, '').trim(); }
+      if (!query && !/share\.google/i.test(s)) { const m = s.match(/[?&](?:q|query|daddr|destination)=([^&#]+)/); if (m && !/^\s*-?\d+\.\d+\s*,/.test(m[1]) && !/^[A-Za-z0-9_-]{10,}$/.test(m[1].trim())) query = m[1].replace(/\(.*\)$/, '').trim(); }
     }
     if (!query && !ll) query = name || lines.join(' ');
-    return { ll, name: name.slice(0, 80), query: query.slice(0, 160) };
+    return { ll, name: name.slice(0, 80), query: query.slice(0, 160), area };
   },
   /* 没有普通坐标时再试：Waze 短链接 waze.com/ul/h + geohash、Plus Code（6PH57VP3+PR / 7VP3+PR 吉隆坡）、度分秒 3°08'51"N 101°42'45"E */
   special(all) {
@@ -4333,6 +4337,7 @@ const Share = {
       // 链接里没有坐标（Google 短链接常这样）：先在后台按地名查一下，查到就照样在主页显示，查不到才去地图页搜索
       this.lookup(r.query).then(hit => {
         if (hit) this.receive({ text: (r.name || hit.name) + '\n' + hit.ll[0] + ',' + hit.ll[1], urls: [] });
+        else if (r.area && !this._area) { this._area = 1; this.lookup(r.query + ' ' + r.area).then(h2 => { this._area = 0; if (h2) this.receive({ text: (r.name || h2.name) + '\n' + h2.ll[0] + ',' + h2.ll[1], urls: [] }); else { if (Pages.cur !== 'map') Pages.go('map'); toast('没找到坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); } }); }
         else { if (Pages.cur !== 'map') Pages.go('map'); toast('没找到坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); }
       });
       return;
