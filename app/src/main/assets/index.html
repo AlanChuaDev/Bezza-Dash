@@ -1390,7 +1390,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
@@ -2019,7 +2019,7 @@ function quickPlay() {
   }, 2500);
 }
 /* 告诉 APK 音乐卡只连这个应用 */
-function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} if (b && b.setExternalNavSplit) try { b.setExternalNavSplit(CFG.navSplit !== false); } catch (e) {} if (b && b.setBackGuard) try { b.setBackGuard(CFG.backGuard !== false); } catch (e) {} }
+function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} if (b && b.setExternalNavSplit) try { b.setExternalNavSplit(CFG.navSplit !== false); } catch (e) {} if (b && b.setBackGuard) try { b.setBackGuard(CFG.backGuard !== false); } catch (e) {} if (b && b.setChatPlaces) try { b.setChatPlaces(CFG.chatPlaces !== false); } catch (e) {} }
 /* 防全屏（无障碍服务）的状态 */
 var BackGuard = {
   on() { const b = BRIDGE(); try { return !!(b && b.backGuardOn && b.backGuardOn()); } catch (e) { return false; } },
@@ -3112,6 +3112,12 @@ function chime(kind) {
     }
   } catch (e) {}
 }
+/* 马上闭嘴：停掉正在念的话（早安卡关掉、按麦克风时） */
+function shutUp() {
+  const b = BRIDGE();
+  try { if (b && b.stopSpeak) b.stopSpeak(); } catch (e) {}
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+}
 /* 试听语音：不管有没有开「语音播报」都念一次 */
 function sayNow(t) {
   const b = BRIDGE();
@@ -3530,8 +3536,12 @@ var Ask = {
     });
     $('askBg').classList.add('show'); $('askBox').classList.add('show');
     clearTimeout(this.t); this.t = setTimeout(() => this.hide(), 20000);    // 开车中没理它：20 秒自己关掉
+    this.onHide = null;
   },
-  hide() { $('askBg').classList.remove('show'); $('askBox').classList.remove('show'); clearTimeout(this.t); }
+  hide() {
+    $('askBg').classList.remove('show'); $('askBox').classList.remove('show'); clearTimeout(this.t);
+    const f = this.onHide; this.onHide = null; if (f) try { f(); } catch (e) {}
+  }
 };
 $('askBg').addEventListener('click', () => Ask.hide());
 
@@ -3879,6 +3889,7 @@ const Voice = {
     if (!b || !b.voiceStart) { toast('语音指令要在平板 APK 里用（浏览器预览不能用）'); return; }
     this.box('正在听…', '说「导航去 …」「回家」「附近油站」「下一首」…', true);
     $('micBtn').classList.add('on');
+    shutUp();
     try { b.voiceStart(); } catch (e) { this.box('语音识别打不开', '', false, 2500); }
   },
   box(t, x, listen, hideMs, btns) {
@@ -4231,17 +4242,24 @@ const Share = {
       new RegExp('geo:' + N + ',' + N),
       new RegExp('[?&](?:q|query|ll|daddr|destination|sll|center)=\\s*' + N + '\\s*,\\s*\\+?' + N),
       new RegExp('/maps/(?:place|search|dir/[^/]*)/' + N + ',\\s*\\+?' + N),
+      new RegExp('[?&/=]ll\\.' + N + ',\\s*' + N),                                      // Waze live-map：to=ll.3.1,101.6
+      new RegExp('[?&](?:coordinate|latlng|location|to)=\\s*' + N + '\\s*,\\s*' + N),   // Apple 地图 coordinate=、其它
+
       new RegExp('^\\s*' + N + '\\s*,\\s*' + N + '\\s*$', 'm')                         // 纯坐标文字
     ];
     let ll = null;
     const find = (srcs, res) => { for (const re of res) for (const s of srcs) { const m = s.match(re); if (m && this.ok(+m[1], +m[2])) return [+m[1], +m[2]]; } return null; };
     ll = find(all, tries)                                              // 先看分享文字和跳转地址
       || find(all, [new RegExp('@' + N + ',' + N)])                    // 地图视野中心（退而求其次）
-      || (body ? find([body], tries.slice(0, 1).concat([new RegExp('center=' + N + '(?:%2C|,)' + N)])) : null);   // 最后才看网页内容
+      || this.special(raw.concat(all))                                         // Waze 短链接（geohash）、Plus Code、度分秒
+      || (body ? find([body], tries.slice(0, 1).concat([new RegExp('center=' + N + '(?:%2C|,)' + N), new RegExp('"lat(?:itude)?"\\s*:\\s*' + N + '\\s*,\\s*"(?:lng|lon|longitude)"\\s*:\\s*' + N)])) : null);   // 最后才看网页内容
     // 名称：分享文字里第一行不是链接的内容 → /maps/place/名称/ → geo:…(名称) → q=地名
     let name = '', query = '';
     const lines = (p.text || '').split(/\n+/).map(x => x.trim()).filter(x => x && !/^(https?:|geo:)/i.test(x) && !/^-?\d+\.\d+\s*,/.test(x));
     if (lines.length) name = lines[0].replace(/https?:\/\/\S+/g, '').trim();
+    if (/waze/i.test(p.text || '')) name = name.replace(/^.*?(?:drive to|navigate to|on my way to|驾车前往|开车去|导航到|导航至|前往)\s*/i, '');
+    if (/\d°\s*\d|^[23456789CFGHJMPQRVWX]{4,8}\+/i.test(name) && ll) name = '';
+    name = name.replace(/[:：]\s*$/, '').replace(/^(?:check out|看看)\s+/i, '').trim();
     for (const s of all) {
       if (!name) { const m = s.match(/\/maps\/place\/([^/@?]+)/); if (m && !/^-?\d+\.\d+,/.test(m[1])) name = m[1].trim(); }
       if (!name) { const m = s.match(/geo:[^?]*\?q=[^()]*\(([^)]+)\)/); if (m) name = m[1].trim(); }
@@ -4250,9 +4268,47 @@ const Share = {
     if (!query && !ll) query = name || lines.join(' ');
     return { ll, name: name.slice(0, 80), query: query.slice(0, 160) };
   },
+  /* 没有普通坐标时再试：Waze 短链接 waze.com/ul/h + geohash、Plus Code（6PH57VP3+PR / 7VP3+PR 吉隆坡）、度分秒 3°08'51"N 101°42'45"E */
+  special(all) {
+    for (const s of all) {
+      let m = s.match(/waze\.com\/ul\/h([0-9b-hjkmnp-z]{5,12})/i);
+      if (m) { const g = this.geohash(m[1].toLowerCase()); if (g) return g; }
+      m = s.match(/(\d{1,2})°\s*(\d{1,2})['′]\s*(\d{1,2}(?:\.\d+)?)["″]?\s*([NS])[\s,]*(\d{1,3})°\s*(\d{1,2})['′]\s*(\d{1,2}(?:\.\d+)?)["″]?\s*([EW])/i);
+      if (m) { const la = (+m[1] + m[2] / 60 + m[3] / 3600) * (/s/i.test(m[4]) ? -1 : 1), lo = (+m[5] + m[6] / 60 + m[7] / 3600) * (/w/i.test(m[8]) ? -1 : 1); if (this.ok(la, lo)) return [la, lo]; }
+      m = s.match(/(?:^|[^A-Z0-9])([23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3})(?![A-Z0-9])/i);
+      if (m) { const r = this.olc(m[1].toUpperCase()); if (r && this.ok(r[0], r[1])) return r; }
+    }
+    return null;
+  },
+  geohash(h) {
+    const B = '0123456789bcdefghjkmnpqrstuvwxyz'; let la = [-90, 90], lo = [-180, 180], even = true;
+    for (const ch of h) { const v = B.indexOf(ch); if (v < 0) return null; for (let b = 4; b >= 0; b--) { const r = even ? lo : la, mid = (r[0] + r[1]) / 2; if ((v >> b) & 1) r[0] = mid; else r[1] = mid; even = !even; } }
+    return [(la[0] + la[1]) / 2, (lo[0] + lo[1]) / 2];
+  },
+  olc(code) {
+    const A = '23456789CFGHJMPQRVWX', R = [20, 1, 0.05, 0.0025, 0.000125], plus = code.indexOf('+');
+    const dec = c => {
+      c = c.replace('+', ''); let la = -90, lo = -180, rla = 20, rlo = 20;
+      for (let i = 0; i < Math.min(10, c.length); i += 2) { rla = rlo = R[i / 2]; la += A.indexOf(c[i]) * rla; lo += A.indexOf(c[i + 1]) * rlo; }
+      for (let i = 10; i < c.length; i++) { const d = A.indexOf(c[i]); rla /= 5; rlo /= 4; la += Math.floor(d / 4) * rla; lo += (d % 4) * rlo; }
+      return [la + rla / 2, lo + rlo / 2];
+    };
+    if (plus === 8) return dec(code);
+    if (plus < 2 || plus > 8 || plus % 2) return null;
+    // 短码：用现在的位置（没有就用地图中心）补回前面几位，再取最近的那一格
+    const f = GPSS.fix, ref = f ? [f.lat, f.lng] : [MapView.view.lat, MapView.view.lng];
+    const pad = 8 - plus, res = Math.pow(20, 2 - pad / 2);
+    let la = ref[0] + 90, lo = ref[1] + 180, pre = '';
+    for (let i = 0; i < pad / 2; i++) { const a = Math.floor(la / R[i]), b = Math.floor(lo / R[i]); pre += A[a] + A[b]; la -= a * R[i]; lo -= b * R[i]; }
+    const c = dec(pre + code);
+    if (ref[0] + res / 2 < c[0] && c[0] - res >= -90) c[0] -= res; else if (ref[0] - res / 2 > c[0] && c[0] + res <= 90) c[0] += res;
+    if (ref[1] + res / 2 < c[1]) c[1] -= res; else if (ref[1] - res / 2 > c[1]) c[1] += res;
+    return c;
+  },
   async lookup(q) {
     if (!q) return null;
     const f = GPSS.fix;
+    if (TT.on()) { try { const r = await TT.search(q, { limit: 1, ms: 8000 }); if (r[0]) return { name: r[0].name, ll: r[0].ll }; } catch (e) {} }   // 有 TomTom 先用它（马来西亚的店名、地址比较准）
     const tries = [
       () => NOMINATIM + '?format=jsonv2&limit=1&accept-language=zh-CN,en&q=' + encodeURIComponent(q) + (f ? '&viewbox=' + [f.lng - 1.5, f.lat + 1.5, f.lng + 1.5, f.lat - 1.5].join(',') : ''),
       () => PHOTON + '?limit=1&q=' + encodeURIComponent(q) + (f ? '&lat=' + f.lat.toFixed(3) + '&lon=' + f.lng.toFixed(3) : '')
@@ -4269,7 +4325,7 @@ const Share = {
     }
     return null;
   },
-  looksShared(q) { return /https?:\/\/|geo:/i.test(q) || /^\s*-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(q); },
+  looksShared(q) { return /https?:\/\/|geo:/i.test(q) || /^\s*-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(q) || /\d°\s*\d/.test(q) || /(?:^|\s)[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}(?:\s|$)/i.test(q); },
   receive(p) {
     const r = this.parse(p || {});
     if (!r.ll && !r.query) { toast('收到的分享里没有找到地点', 2600); return; }
@@ -4325,6 +4381,31 @@ const Relay = {
   },
   close() { if (this.es) { try { this.es.close(); } catch (e) {} this.es = null; } }
 };
+/* =====================================================================
+   WhatsApp / 微信 发来的地点：朋友照平常在 Google 地图 / Waze 按「分享」→ WhatsApp 或微信 → 选你
+   · 平板登录同一个 WhatsApp（关联设备）/ 微信，收到消息时本 app 看通知，里面有地图链接、坐标、📍位置 才弹卡片
+   · 按「看路线」才出路线；不存、不上传任何聊天内容
+   ===================================================================== */
+var Chat = {
+  APPS: { 'com.whatsapp': 'WhatsApp', 'com.whatsapp.w4b': 'WhatsApp', 'com.tencent.mm': '微信' },
+  got(m) {
+    if (!m || !m.text || CFG.chatPlaces === false) return;
+    if (m.at && Date.now() - m.at > 15 * 60e3) return;
+    const app = this.APPS[m.app] || '聊天', who = String(m.from || '').trim() || '朋友', text = String(m.text).slice(0, 2000);
+    const head = '📍 ' + who + (m.group ? '（' + m.group + '）' : '') + ' 在 ' + app + ' 发来地点';
+    // 只有「📍 位置」没有链接：WhatsApp / 微信 自己的定位，通知里没有坐标；有店名就用店名搜
+    const pin = /^(?:📍|\[位置]|\[Location])/i.test(text) && !/https?:\/\//i.test(text);
+    const name = pin ? text.replace(/^(?:📍|\[位置]|\[Location])\s*/i, '').replace(/^(?:位置|Location|Live location|实时位置|共享实时位置|当前位置|Current location)$/i, '').trim() : '';
+    const open = { t: '打开 ' + app + ' 看', run: () => { const b = BRIDGE(); if (b && b.openApp) try { b.openApp(m.app); } catch (e) {} } };
+    try { chime('turn'); } catch (e) {}
+    if (pin && !name) { Ask.show(head, app + ' 自己的定位没有给坐标，要在 ' + app + ' 里看。下次请朋友在 Google 地图 / Waze 按「分享」发给你，就能直接导航。', [open, { t: '知道了' }]); return; }
+    Ask.show(head, text.length > 160 ? text.slice(0, 160) + '…' : text, [
+      { t: pin ? '搜索「' + name.slice(0, 24) + '」' : '看路线', pri: true, run: () => Share.fromText(pin ? name : text) },
+      open, { t: '不用了' }
+    ]);
+  }
+};
+window.onChatPlace = j => { try { Chat.got(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) {} };
 window.onSharedPlace = p => { try { Share.receive(typeof p === 'string' ? JSON.parse(p) : p); } catch (e) { toast('分享的地点解析失败'); } };
 GPS.onFix(() => { if (Share.pending && Nav.state === 'idle') { const s = Share.pending; Share.pending = null; Nav.fromShare = true; Nav.preview(s.name, s.ll); } });
 
@@ -5325,7 +5406,10 @@ const Settings = {
       + '<div class="sline"><div class="lb">系统支持<small>快捷应用里打开「嵌入」的应用会盖在地图上（系统支持时），不支持就左右分屏</small></div><span class="badge" id="embedSup"></span></div>'
       + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
       + '</div>'
-      + '<div class="cardx card" data-tab="apps"><h3>手机分享到平板（ntfy）</h3>'
+      + '<div class="cardx card" data-tab="apps"><h3>朋友发地点（WhatsApp / 微信）</h3>'
+      + sw('chatPlaces', '朋友在 WhatsApp / 微信发地点就弹出路线', '朋友在 Google 地图或 Waze 按「分享」→ WhatsApp / 微信 → 选你。平板要登录同一个 WhatsApp（关联设备）或微信，并给本 app「通知使用权」。只看这两个 app 里带地图链接、坐标或📍位置的消息，不存、不上传')
+      + '</div>'
+      + '<div class="cardx card" data-tab="apps"><h3>手机分享到平板（ntfy，后备）</h3>'
       + sw('relayOn', '接收手机发来的地点', '手机 Google 地图「分享」→ ntfy → 下面这个频道，平板就会显示路线')
       + '<div class="sline"><div class="lb">频道名<small>相当于密码，只告诉自己的手机</small></div><div class="row" style="flex-wrap:nowrap"><input type="text" data-in="relayTopic" spellcheck="false" autocomplete="off"><button class="pbtn" id="relayNew">换一个</button></div></div>'
       + tx('relayServer', '服务器', '默认 ntfy.sh；自己架了 ntfy 就填自己的地址', 'https://ntfy.sh')
@@ -5353,7 +5437,7 @@ const Settings = {
       + '<div class="cardx card" data-tab="about"><h3>关于</h3>'
       + '<div class="sline"><div class="lb">版本</div><span class="badge">Bezza Dash ' + VERSION + '</span></div>'
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
-      + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
+      + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名，也用来接收 WhatsApp / 微信 里朋友发的地点。需要在系统里给本应用「通知使用权」；其它通知不看</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
       + '<p class="note">地图数据 © OpenStreetMap 贡献者（ODbL）；3D 地图 OpenFreeMap、MapLibre GL（BSD）；搜索 Nominatim / Photon（komoot）；路线 OSRM；附近地点 Overpass（OpenStreetMap）；天气 Open-Meteo.com（CC BY 4.0）；路况和路况路线 TomTom（需自己的密钥）；手机转发 ntfy.sh。</p>'
       + '</div></div>';
@@ -5428,7 +5512,7 @@ const Settings = {
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
     else if (k === 'relayOn' || k === 'relayServer' || k === 'relayTopic') { if (k === 'relayTopic') CFG.relayTopic = String(CFG.relayTopic || '').trim().replace(/[^-_A-Za-z0-9]/g, '') || newRelayTopic(); saveCfg(); Relay.connect(); }
-    else if (k === 'navSplit') syncMusicPkg();
+    else if (k === 'navSplit' || k === 'chatPlaces') syncMusicPkg();
     else if (k === 'musicPkg' || k === 'backGuard') { syncMusicPkg(); renderMedia(); if (k === 'backGuard' && CFG.backGuard !== false && !BackGuard.on()) toast('还要在系统「无障碍」里打开「Bezza Dash 防全屏」，点下面的「去打开」', 3500); }
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
     render();
@@ -6049,7 +6133,7 @@ var Morning = {
     const hi = now.getHours() < 10 ? '早安' : '早上好';
     Ask.show(hi + ' ☀', parts.join('\n'), (goWork ? [{ t: '导航去公司', pri: true, run: () => Nav.preview('公司', CFG.work.ll, CFG.work.sub || '', null) }] : []).concat([{ t: '知道了', pri: !goWork }]));
     $('askS').style.whiteSpace = 'pre-line';
-    if (CFG.morningVoice !== false) sayNow(hi + '。' + said.join('。') + '。');
+    if (CFG.morningVoice !== false) { sayNow(hi + '。' + said.join('。') + '。'); Ask.onHide = shutUp; }   // 按「知道了」/ 点旁边关掉卡片 = 马上停止播报
   }
 };
 GPS.onFix(() => { if (!Morning.first) { Morning.first = 1; setTimeout(() => { try { Morning.check(); } catch (e) {} }, 4000); } });

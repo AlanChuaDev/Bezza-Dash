@@ -254,6 +254,24 @@ public class MainActivity extends Activity {
     private boolean pageReady = false;
     private String pendingShareJs = null;
 
+    /* ---- WhatsApp / 微信 发来的地点（MediaListener 读到通知后叫这里） ---- */
+    private static volatile MainActivity live = null;
+    private static volatile String pendingChat = null;
+    private static volatile long pendingChatAt = 0;
+    static void chatPlace(final String json) {
+        MainActivity a = live;
+        if (a != null && a.pageReady && a.web != null) {
+            a.runOnUiThread(() -> { if (a.web != null) a.web.evaluateJavascript("window.onChatPlace&&window.onChatPlace(" + JSONObject.quote(json) + ")", null); });
+        } else { pendingChat = json; pendingChatAt = System.currentTimeMillis(); }   // app 没开：等打开后再弹（15 分钟内）
+    }
+    private void flushChat() {
+        String j = pendingChat; pendingChat = null;
+        if (j != null && System.currentTimeMillis() - pendingChatAt < 15 * 60_000L && web != null) {
+            final String js = "window.onChatPlace&&window.onChatPlace(" + JSONObject.quote(j) + ")";
+            web.postDelayed(() -> { if (web != null) web.evaluateJavascript(js, null); }, 2500);
+        }
+    }
+
     private final MediaController.Callback controllerCallback = new MediaController.Callback() {
         @Override public void onMetadataChanged(MediaMetadata metadata) { pushMedia(); }
         @Override public void onPlaybackStateChanged(PlaybackState state) { pushMedia(); }
@@ -269,6 +287,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        BackGuardService.hostPkg = getPackageName();
+        live = this;
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
 
         tts = new TextToSpeech(this, status -> {
@@ -315,6 +335,7 @@ public class MainActivity extends Activity {
                 pageReady = true;
                 pushMedia(); pushEmbedState(); pushSystemTheme();
                 if (pendingShareJs != null) { final String js = pendingShareJs; pendingShareJs = null; web.postDelayed(() -> web.evaluateJavascript(js, null), 1500); }
+                flushChat();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -375,7 +396,8 @@ public class MainActivity extends Activity {
                 if (m.find()) {
                     String u = m.group();
                     String host = Uri.parse(u).getHost();
-                    if (host != null && (host.contains("goo.gl") || host.contains("google.") || host.equals("g.co"))) {
+                    if (host != null && (host.contains("goo.gl") || host.contains("google.") || host.equals("g.co")
+                            || host.endsWith("waze.com") || host.equals("maps.apple.com") || host.equals("maps.apple") || host.equals("apple.co"))) {   // 只跟地图网站的跳转
                         String ua = WebSettings.getDefaultUserAgent(this);
                         for (int hop = 0; hop < 8 && u != null; hop++) {
                             urls.put(u);
@@ -862,8 +884,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onMultiWindowModeChanged(boolean on, android.content.res.Configuration c) {
+        super.onMultiWindowModeChanged(on, c);
+        BackGuardService.hostMulti = on;
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        BackGuardService.hostMulti = isInMultiWindowMode();
         hideSystemUi();
         web.onResume();
         startMediaWatch();
@@ -943,6 +972,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        try { startService(new Intent(this, ExitWatch.class)); } catch (Exception ignored) { }   // 从最近任务划掉本 app 时顺便暂停音乐
         if (web != null) web.onResume();
         startSplitWatch();
         startOverlayWatch();
@@ -973,6 +1003,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (live == this) live = null;
         try { if (recog != null) recog.destroy(); } catch (Exception ignored) { }
         try { if (overlayWatch != null) overlayWatch.cancel(null); } catch (Throwable ignored) { }
         try {
@@ -1300,6 +1331,10 @@ public class MainActivity extends Activity {
         /* 防全屏（无障碍服务）：开关、状态、去系统设置打开 */
         @JavascriptInterface
         public void setBackGuard(boolean on) { BackGuardService.enabled = on; }
+
+        /** 读 WhatsApp / 微信 里朋友发来的地点（设置里可关） */
+        @JavascriptInterface
+        public void setChatPlaces(boolean on) { MediaListener.chatOn = on; }
         @JavascriptInterface
         public boolean backGuardOn() {
             if (BackGuardService.running != null) return true;
@@ -1347,6 +1382,15 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void speakNow(String text) { if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "test"); } }
+
+        /* 马上停掉正在念的话（早安卡按「知道了」、按麦克风时），音乐马上恢复音量 */
+        @JavascriptInterface
+        public void stopSpeak() {
+            runOnUiThread(() -> {
+                try { if (tts != null) tts.stop(); } catch (Exception ignored) { }
+                ui.removeCallbacks(unduck); ui.post(unduck);
+            });
+        }
 
         /* 语音点歌：交给音乐 app 搜索并播放（安卓标准「按名字播放」，Google 助理也是这样叫 YT Music 的）
            · 音乐 app 正在运行：直接用它的播放控制换歌，不跳画面

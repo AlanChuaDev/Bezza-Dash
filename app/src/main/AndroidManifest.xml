@@ -111,6 +111,12 @@
             </intent-filter>
         </activity>
 
+        <!-- 本 app 被划掉时暂停 YT Music -->
+        <service
+            android:name=".ExitWatch"
+            android:exported="false"
+            android:stopWithTask="false" />
+
         <!-- 只用来读取「正在播放」的歌曲信息，不读通知内容 -->
         <service
             android:name=".MediaListener"
