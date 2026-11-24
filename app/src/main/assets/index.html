@@ -899,6 +899,16 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .hist .it .m small{display:block;color:var(--dim);font-size:1.3vh;margin-top:.3vh}
 .empty{color:var(--dim);font-size:1.6vh;padding:1.2vh 0}
 .note{font-size:1.35vh;color:var(--dim);line-height:1.55;margin-top:1vh}
+.obdlive{display:grid;grid-template-columns:repeat(4,1fr);gap:1vh;margin:1vh 0}
+.obdlive div{background:var(--card2);border:1px solid var(--edge);border-radius:1.2vh;padding:1vh 1.2vh}
+.obdlive div.na{opacity:.4}
+.obdlive b{display:block;font-size:2vh;font-weight:500}.obdlive small{display:block;font-size:1.25vh;color:var(--dim)}
+.tpmsrow{display:flex;align-items:center;gap:1vh;padding:1vh 0;border-top:1px solid var(--edge);font-size:1.5vh}
+.tpmsrow .v{flex:1;min-width:0}.tpmsrow .v b{font-size:1.8vh;font-weight:500}.tpmsrow .v small{display:block;color:var(--dim);font-size:1.25vh}
+.tpmsrow button{padding:.7vh 1.1vh;border-radius:1vh;background:var(--card2);border:1px solid var(--edge);font-size:1.4vh}
+.tpmsrow button.on{background:var(--accent);color:#fff;border-color:transparent}
+.rawlog{font-family:ui-monospace,Menlo,monospace;font-size:1.2vh;line-height:1.5;color:var(--dim);max-height:32vh;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.rawlog:empty{display:none}
 
 /* 看守 / 摄像头 */
 .badge{display:inline-flex;align-items:center;gap:.8vh;padding:.6vh 1.4vh;border-radius:99px;background:var(--card2);color:var(--dim);font-size:1.35vh;border:1px solid var(--edge)}
@@ -1192,6 +1202,12 @@ body[data-page=map] .navcard{display:none}
               <div class="stat nodata" id="s-volt"><div class="k"><svg viewBox="0 0 24 24" data-ico="batt"></svg>车电池</div><div class="v"><span>--</span><small>V</small></div><div class="bar"><i></i></div></div>
               <div class="stat nodata" id="s-trip"><div class="k"><svg viewBox="0 0 24 24" data-ico="trip"></svg>本次里程</div><div class="v"><span>--</span><small>km</small></div><div class="bar"><i></i></div></div>
             </div>
+            <div class="stats" id="obdStats" style="display:none">
+              <div class="stat nodata" id="s-rpm"><div class="k">转速</div><div class="v"><span>--</span><small>rpm</small></div><div class="bar"><i></i></div></div>
+              <div class="stat nodata" id="s-cool"><div class="k">水温</div><div class="v"><span>--</span><small>°C</small></div><div class="bar"><i></i></div></div>
+              <div class="stat nodata" id="s-fuelc"><div class="k" id="s-fuelcK">油耗</div><div class="v"><span>--</span><small id="s-fuelcU">L/100km</small></div><div class="bar"><i></i></div></div>
+              <div class="stat nodata" id="s-load"><div class="k">引擎负荷</div><div class="v"><span>--</span><small>%</small></div><div class="bar"><i></i></div></div>
+            </div>
             <div class="cardx card" style="margin:0"><h3>车辆提示</h3><div class="wlist" id="wlist"></div></div>
           </div>
         </div>
@@ -1412,6 +1428,7 @@ const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
@@ -1696,6 +1713,7 @@ const GPSS = { fix: null, lastFix: 0, err: null, perm: 'unknown', watching: fals
 /* 车速：ESP32 优先，没有就用 GPS */
 function currentSpeed() {
   if (S.speed != null && ESP.connected) return { v: S.speed, src: 'ESP32' };
+  if (CFG.obdSpeed !== false && window.Obd && Obd.fresh() && Obd.d.speed != null) return { v: Obd.d.speed, src: 'OBD' };
   if (CFG.demo && S.speed != null) return { v: S.speed, src: '演示' };
   const f = GPSS.fix;
   if (f && Date.now() - GPSS.lastFix < 6000 && f.speed != null && isFinite(f.speed)) return { v: Math.max(0, f.speed * 3.6), src: 'GPS' };
@@ -1710,6 +1728,8 @@ function computeWarnings() {
   if (open.length) w.push({ lvl: sp > 5 ? 'bad' : 'warn', text: open.join('、') + (sp > 5 ? ' 未关好（行驶中）' : ' 没关好') });
   if (S.volt != null && S.volt < CFG.warnVolt) w.push({ lvl: 'bad', text: '车电池电压偏低 ' + S.volt.toFixed(1) + ' V（低于 ' + CFG.warnVolt + ' V）' });
   if (S.temp != null && S.temp >= CFG.warnTemp) w.push({ lvl: 'bad', text: '车内温度过高 ' + Math.round(S.temp) + '°C，注意儿童和宠物' });
+  if (window.Obd) Obd.warnings(w);
+  if (window.Tpms) Tpms.warnings(w);
   if (!CFG.demo && !ESP.connected && store.get('espSeen', false)) w.push({ lvl: 'warn', text: 'ESP32 已断线，车辆数据不可用' });   // 从没连上过（还没装 ESP32）就不提示
   if (GPSS.perm === 'denied') w.push({ lvl: 'warn', text: '没有定位权限，地图和车速不可用' });
   else if (gpsLost()) w.push({ lvl: 'warn', text: 'GPS 信号丢失' });
@@ -1983,7 +2003,7 @@ var MPages = {
 MPages.init();
 /* 胎压（第三页）：ESP32 送 tires:{fl,fr,rl,rr}（psi）；还没装硬件时显示 --，演示模式给假数据 */
 var Tires = {
-  LOW: 28, HIGH: 40,
+  get LOW() { return +CFG.tireLow || 30; }, HIGH: 42,
   render() {
     let t = S.tires, demo = false;
     if (!t && CFG.demo) { t = { fl: 33, fr: 33, rl: 32, rr: 26 }; demo = true; }
@@ -1994,9 +2014,223 @@ var Tires = {
       $('tp' + K).classList.toggle('low', low); $('tp' + K).classList.toggle('hi', hi);
       $('tpw' + K).classList.toggle('low', low); $('tpw' + K).classList.toggle('hi', hi);
     });
-    $('tpSub').textContent = demo ? 'PSI · 演示' : t ? 'PSI' : '接 ESP32 胎压传感器后显示';
+    $('tpSub').textContent = demo ? 'PSI · 演示' : t ? 'PSI' : CFG.tpmsOn ? '等传感器讯号…（车子开一下才会送）' : '设置 → 车辆 打开胎压传感器';
   }
 };
+/* =====================================================================
+   OBD（蓝牙插头，ELM327）：APK 连插头、一直问资料，送 window.onObd({...})
+   · 车速、转速、水温、进气温度、油门、负荷、进气量、进气压力、电压、油量（有给才有）
+   · 油耗：有进气量（MAF）直接算；没有就用进气压力 + 转速 + 1.3 升排量估算
+   ===================================================================== */
+var Obd = {
+  st: 'off', why: '', d: {}, at: 0, pids: [], id: '', dtcTxt: '', lastSay: {},
+  fresh() { return Date.now() - this.at < 3500; },
+  active() { return CFG.obdOn && (!!CFG.obdAddr || CFG.demo); },
+  start() {
+    const b = BRIDGE();
+    clearInterval(this.demoT);
+    if (CFG.demo && CFG.obdOn) { this.st = 'demo'; this.demoT = setInterval(() => this.demoTick(), 1000); this.paint(); return; }
+    if (!b || !b.obdConnect) { this.st = CFG.obdOn ? 'noapk' : 'off'; this.paint(); return; }
+    if (!CFG.obdOn || !CFG.obdAddr) { try { b.obdStop(); } catch (e) {} this.st = 'off'; this.d = {}; this.at = 0; this.paint(); return; }
+    if (!this.perm()) { this.st = 'perm'; this.paint(); return; }
+    try { b.obdConnect(CFG.obdAddr); } catch (e) {}
+  },
+  perm() { const b = BRIDGE(); try { return !!JSON.parse(b.btStatus()).perm; } catch (e) { return false; } },
+  askPerm(then) {
+    const b = BRIDGE(); if (!b || !b.btRequest) return;
+    window.onBtPerm = ok => { window.onBtPerm = null; if (ok) then(); else toast('没有蓝牙权限，连不了 OBD 和胎压传感器', 3000); };
+    b.btRequest();
+  },
+  demoTick() {
+    const v = currentSpeed().v || 0, d = this.d;
+    Object.assign(d, { speed: Math.round(v), rpm: Math.round(750 + v * 28 + Math.random() * 60), coolant: 88, iat: 34, throttle: +(8 + v / 6).toFixed(1), load: +(22 + v / 3).toFixed(1), map: Math.round(32 + v / 2), volt: 14.1, t: Date.now() });
+    this.at = Date.now(); this.derive(); this.paint();
+  },
+  onMsg(o) {
+    if (o.state) this.st = o.state;
+    if (o.why != null) this.why = o.why; else if (o.state === 'on' && !o.t) this.why = '';
+    if (o.pids) this.pids = o.pids;
+    if (o.id) this.id = o.id;
+    if (o.t) { Object.assign(this.d, o); this.at = Date.now(); this.derive(); }
+    if (o.state && o.state !== 'on') this.at = 0;
+    this.paint();
+  },
+  derive() {
+    const d = this.d;
+    let maf = d.maf;
+    if (maf == null && d.map != null && d.rpm != null) {                 // 进气压力法：MAF ≈ MAP × 转速/120 × 排量 × 充气效率 × 空气分子量 /(R × 温度)
+      const T = (d.iat != null ? d.iat : 30) + 273.15;
+      maf = d.map * 1000 * (d.rpm / 120) * 1.329e-3 * 0.85 * 0.02897 / (8.314 * T);
+    }
+    d.lph = maf != null ? maf * 3600 / (14.7 * 745) : null;            // 汽油：空燃比 14.7、密度 745 g/L
+    d.l100 = d.lph != null && d.speed > 5 ? d.lph / d.speed * 100 : null;
+    if (!ESP.connected && d.volt != null) S.volt = d.volt;
+    this.alerts();
+  },
+  /* 严重的（水温、充电）大字 + 语音，每种 10 分钟最多说一次 */
+  alerts() {
+    const d = this.d, say = (k, t) => { if (Date.now() - (this.lastSay[k] || 0) < 600e3) return; this.lastSay[k] = Date.now(); try { chime('over'); } catch (e) {} toast('⚠ ' + t, 6000); sayNow(t); };
+    if (CFG.obdWarnHot !== false && d.coolant != null && d.coolant >= (+CFG.obdHotC || 105)) say('hot', '水温过高，' + d.coolant + ' 度，请马上靠边停车熄火');
+    if (CFG.obdWarnCharge !== false && d.rpm > 500 && d.volt != null && (d.volt < 13 || d.volt > 15.2)) say('chg', d.volt < 13 ? '充电异常，电压只有 ' + d.volt.toFixed(1) + ' 伏，发电机或皮带可能有问题' : '电压过高 ' + d.volt.toFixed(1) + ' 伏');
+  },
+  warnings(w) {
+    if (!this.fresh()) return;
+    const d = this.d;
+    if (CFG.obdWarnHot !== false && d.coolant != null && d.coolant >= (+CFG.obdHotC || 105)) w.push({ lvl: 'bad', text: '水温过高 ' + d.coolant + '°C，马上靠边停车熄火' });
+    if (CFG.obdWarnCharge !== false && d.rpm > 500 && d.volt != null && d.volt < 13) w.push({ lvl: 'bad', text: '充电异常：引擎开着但电压只有 ' + d.volt.toFixed(1) + ' V（发电机或皮带）' });
+    if (CFG.obdWarnCharge !== false && d.volt != null && d.volt > 15.2) w.push({ lvl: 'bad', text: '电压过高 ' + d.volt.toFixed(1) + ' V' });
+  },
+  label() {
+    return { off: CFG.obdOn ? '还没选插头' : '已关闭', connecting: '连接中…', on: this.fresh() ? '已连接' : '已连接，等资料', idle: '插头连着，引擎没开', noecu: '车子电脑没回应（引擎开了吗？）', err: '连不上，5 秒后再试', perm: '要蓝牙权限', noapk: '只有平板 APK 能用', demo: '演示资料' }[this.st] || this.st;
+  },
+  ITEMS: [['rpm', 0x0C, '转速', 'rpm', 0], ['speed', 0x0D, '车速', 'km/h', 0], ['coolant', 0x05, '水温', '°C', 0], ['iat', 0x0F, '进气温度', '°C', 0],
+    ['throttle', 0x11, '油门', '%', 0], ['load', 0x04, '引擎负荷', '%', 0], ['volt', 0x42, '电压', 'V', 1], ['fuel', 0x2F, '油量', '%', 0],
+    ['l100', 0, '即时油耗', 'L/100km', 1], ['lph', 0, '油耗（每小时）', 'L/h', 1], ['maf', 0x10, '进气量', 'g/s', 1], ['map', 0x0B, '进气压力', 'kPa', 0]],
+  paint() {
+    // 车辆页的引擎资料
+    const show = CFG.obdOn && CFG.obdShowCar !== false;
+    if ($('obdStats')) $('obdStats').style.display = show ? '' : 'none';
+    if (show) {
+      const f = this.fresh(), d = f ? this.d : {};
+      setStat('s-rpm', d.rpm != null ? d.rpm : null, 0, v => v / 6500, v => v > 6000 ? 'bad' : v > 5000 ? 'warn' : '');
+      setStat('s-cool', d.coolant != null ? d.coolant : null, 0, v => (v - 40) / 80, v => v >= (+CFG.obdHotC || 105) ? 'bad' : v >= (+CFG.obdHotC || 105) - 7 ? 'warn' : '');
+      const useL100 = d.l100 != null;
+      $('s-fuelcU').textContent = useL100 ? 'L/100km' : 'L/h';
+      setStat('s-fuelc', useL100 ? d.l100 : d.lph != null ? d.lph : null, 1, v => v / (useL100 ? 15 : 3));
+      setStat('s-load', d.load != null ? d.load : null, 0, v => v / 100);
+    }
+    // 设置页
+    const st = $('obdState'); if (!st) return;
+    st.textContent = this.label();
+    $('obdWhy').textContent = this.why || (this.id ? '插头：' + this.id : '');
+    $('obdDev').textContent = CFG.obdAddr ? (CFG.obdName || '未命名') + ' · ' + CFG.obdAddr : '还没选';
+    const f = this.fresh(), d = this.d, known = this.pids.length > 0;
+    $('obdLive').innerHTML = !CFG.obdOn ? '' : this.ITEMS.map(([k, pid, n, u, dg]) => {
+      const v = f ? d[k] : null, na = known && pid && !this.pids.includes(pid) && !(k === 'volt');
+      return '<div class="' + (na ? 'na' : '') + '"><b>' + (v == null ? '--' : (+v).toFixed(dg)) + '</b><small>' + n + ' · ' + u + (na ? '（车子没提供）' : '') + '</small></div>';
+    }).join('');
+    if (this.dtcTxt) $('obdDtc').textContent = this.dtcTxt;
+  },
+  /* 选插头：已配对的 + 附近扫到的，像 OBD 的排前面 */
+  pick() {
+    const b = BRIDGE();
+    if (!b || !b.btDevices) { toast('只有平板 APK 能连 OBD'); return; }
+    if (!this.perm()) { this.askPerm(() => this.pick()); return; }
+    let st = {}; try { st = JSON.parse(b.btStatus()); } catch (e) {}
+    if (!st.on) { toast('先打开平板的蓝牙', 2600); b.btSettings(); return; }
+    let list = []; try { list = JSON.parse(b.btDevices()) || []; } catch (e) {}
+    toast('正在找附近的蓝牙设备（6 秒）…', 2400);
+    window.onBtScan = o => {
+      if (o && o.addr && !list.some(x => x.addr === o.addr)) list.push(o);
+      if (!o || !o.done) return;
+      window.onBtScan = null;
+      const like = x => /obd|elm|v-?link|icar|vgate|konnwei|obdlink|obdii|327/i.test(x.name || '');
+      list.sort((x, y) => (like(y) - like(x)) || ((y.bonded ? 1 : 0) - (x.bonded ? 1 : 0)));
+      const btns = list.slice(0, 8).map(x => ({ t: (like(x) ? '⭐ ' : '') + (x.name || '未命名'), sub: x.addr + (x.bonded ? ' · 已配对' : x.ble ? ' · BLE' : ''), run: () => { CFG.obdAddr = x.addr; CFG.obdName = x.name || ''; CFG.obdOn = true; saveCfg(); Settings.refresh(); this.start(); toast('已选 ' + (x.name || x.addr) + '，正在连接…', 2600); } }));
+      btns.push({ t: '去蓝牙设置配对', sub: '经典蓝牙的插头（例如 iCar 2 蓝牙版）要先配对，密码 1234 或 0000', run: () => b.btSettings() });
+      btns.push({ t: '取消' });
+      Ask.show('选择 OBD 插头', list.length ? '插头要插在车上、车子开到 ACC 或发动才找得到' : '没找到蓝牙设备：插头插好、车子发动后再试，或先去蓝牙设置配对', btns);
+    };
+  },
+  job(what) {
+    const b = BRIDGE();
+    if (CFG.demo && CFG.obdOn) { this.onJob(what === 'dtc' ? { dtc: ['P0171'] } : { cleared: true }); return; }
+    if (!b || !b.obdJob || this.st !== 'on') { toast('OBD 还没连上', 2200); return; }
+    $('obdDtc').textContent = what === 'dtc' ? '正在读取…' : '正在清除…';
+    b.obdJob(what);
+  },
+  DTC: { P0100: '进气量传感器（MAF）线路', P0101: '进气量传感器读数不对', P0110: '进气温度传感器线路', P0115: '水温传感器线路', P0116: '水温传感器读数不对', P0118: '水温传感器讯号过高', P0120: '油门位置传感器线路',
+    P0128: '引擎一直热不起来（节温器可能卡开）', P0130: '前含氧传感器线路', P0133: '前含氧传感器反应慢', P0135: '前含氧传感器加热器', P0136: '后含氧传感器线路', P0141: '后含氧传感器加热器', P0171: '混合气太稀（漏气、喷油嘴或进气量传感器）', P0172: '混合气太浓',
+    P0300: '多缸失火（火花塞、点火线圈）', P0301: '第 1 缸失火', P0302: '第 2 缸失火', P0303: '第 3 缸失火', P0304: '第 4 缸失火', P0325: '爆震传感器', P0335: '曲轴位置传感器', P0340: '凸轮轴位置传感器', P0420: '三元催化器效率低',
+    P0440: '油箱蒸汽回收系统', P0443: '炭罐电磁阀', P0455: '油箱蒸汽大漏（油箱盖没盖紧？）', P0500: '车速传感器', P0505: '怠速控制', P0560: '系统电压', P0562: '系统电压太低', P0563: '系统电压太高', P0600: '引擎电脑通讯', P0700: '自排变速箱有故障（另有故障码）', P0705: '排挡位置开关', P0715: '变速箱输入转速传感器', P0720: '变速箱输出转速传感器' },
+  dtcName(c) {
+    if (this.DTC[c]) return this.DTC[c];
+    const sys = { P: '引擎 / 变速箱', C: '底盘（ABS 等）', B: '车身', U: '电脑通讯' }[c[0]] || '';
+    return sys + (c[1] === '1' ? '（原厂专用码，要查 Perodua 资料）' : '');
+  },
+  onJob(o) {
+    if (o.err) this.dtcTxt = '失败：' + o.err;
+    else if (o.dtc) this.dtcTxt = o.dtc.length ? o.dtc.map(c => c + ' ' + this.dtcName(c)).join('；') : '没有故障码 ✓';
+    else if ('cleared' in o) this.dtcTxt = o.cleared ? '已清除故障码（问题没修好的话故障灯会再亮）' : '清除失败（车子没回应）';
+    this.paint();
+    if (o.dtc && o.dtc.length) Ask.show('故障码', o.dtc.map(c => c + '：' + this.dtcName(c)).join('\n'), [{ t: '知道了', pri: true }]);
+  }
+};
+window.onObd = o => { try { Obd.onMsg(typeof o === 'string' ? JSON.parse(o) : o); } catch (e) {} };
+window.onObdJob = o => { try { Obd.onJob(typeof o === 'string' ? JSON.parse(o) : o); } catch (e) {} };
+
+/* =====================================================================
+   蓝牙胎压传感器：APK 只听广播，原始资料送 window.onTpms({a 地址, n 名称, r 讯号, m [厂商资料 hex], s [服务资料 hex]})
+   · 甲种（TPMSII / ZEEPIN / TP630）：厂商资料 18 字节，开头 0001；第 3 字节 80–83 = 第几个轮子
+   · 乙种（SYTPMS，名称「BR」）：厂商资料 7 字节：状态、电压/10、温度、绝对胎压/10 psi、校验
+   ===================================================================== */
+var Tpms = {
+  sensors: store.get('tpmsSensors', {}), diag: false, raw: {},
+  start() { const b = BRIDGE(); if (!b || !b.tpmsScan) return; if ((CFG.tpmsOn || this.diag) && !Obd.perm()) { Obd.askPerm(() => this.start()); return; } try { b.tpmsScan(!!CFG.tpmsOn || this.diag, this.diag); } catch (e) {} this.apply(); },
+  toggleDiag() {
+    const b = BRIDGE(); if (!b || !b.tpmsScan) { toast('只有平板 APK 能用'); return; }
+    this.diag = !this.diag; this.raw = {}; $('tpmsDiag').textContent = this.diag ? '停止侦测' : '开始侦测'; this.start(); this.paint();
+    if (this.diag) toast('侦测中：靠近轮胎，传感器每几分钟才送一次，转一下轮子或打一点气会马上送', 4000);
+  },
+  le(h, i, n) { let v = 0; for (let k = n - 1; k >= 0; k--) v = v * 256 + parseInt(h.substr((i + k) * 2, 2), 16); return v; },
+  decode(o) {
+    for (const m of o.m || []) {
+      if (m.length === 36 && m.startsWith('0001')) {                    // 甲种
+        let c = this.le(m, 12, 4); if (c > 0x7fffffff) c -= 0x100000000;
+        return { id: m.substr(6, 10), kind: 'TPMSII', idx: parseInt(m.substr(4, 2), 16) - 0x80, psi: this.le(m, 8, 4) / 1000 * 0.1450377, c: c / 100, batt: parseInt(m.substr(32, 2), 16) + '%', alarm: parseInt(m.substr(34, 2), 16) };
+      }
+      if (m.length === 14 && (o.n === 'BR' || !o.n)) {                   // 乙种
+        let c = parseInt(m.substr(4, 2), 16); if (c > 127) c -= 256;
+        return { id: o.a, kind: 'SYTPMS', idx: null, psi: Math.max(0, parseInt(m.substr(6, 4), 16) / 10 - 14.5), c, batt: (parseInt(m.substr(2, 2), 16) / 10).toFixed(1) + 'V', alarm: parseInt(m.substr(0, 2), 16) & 0x80 ? 1 : 0 };
+      }
+    }
+    return null;
+  },
+  onAdv(o) {
+    if (this.diag) { this.raw[o.a] = o; this.paint(); }
+    const s = this.decode(o); if (!s) return;
+    s.at = Date.now(); s.a = o.a;
+    this.sensors[s.id] = s; store.set('tpmsSensors', this.sensors);
+    this.apply(); this.paint();
+  },
+  wheel(s) { const m = CFG.tpmsMap || {}; if (m[s.id]) return m[s.id] === 'none' ? null : m[s.id]; return s.idx >= 0 && s.idx < 4 ? ['fl', 'fr', 'rl', 'rr'][s.idx] : null; },
+  assign(id, w) {
+    const m = CFG.tpmsMap = Object.assign({}, CFG.tpmsMap || {});
+    for (const k in m) if (m[k] === w && k !== id && w !== 'none') delete m[k];     // 一个轮子只能有一个传感器
+    m[id] = w; saveCfg(); this.apply(); this.paint();
+  },
+  apply() {
+    if (!CFG.tpmsOn) return;
+    const t = { fl: null, fr: null, rl: null, rr: null }; let any = false;
+    for (const id in this.sensors) {
+      const s = this.sensors[id], w = this.wheel(s);
+      if (!w || Date.now() - s.at > 6 * 3600e3) continue;                // 6 小时没收到就不算
+      t[w] = Math.round(s.psi * 10) / 10; any = true;
+    }
+    S.tires = any ? t : null; Tires.render();
+  },
+  warnings(w) {
+    if (!CFG.tpmsOn || !S.tires) return;
+    const N = { fl: '左前', fr: '右前', rl: '左后', rr: '右后' }, low = +CFG.tireLow || 30;
+    const bad = Object.keys(N).filter(k => S.tires[k] != null && S.tires[k] < low);
+    if (bad.length) w.push({ lvl: bad.some(k => S.tires[k] < low - 6) ? 'bad' : 'warn', text: '胎压低：' + bad.map(k => N[k] + ' ' + Math.round(S.tires[k]) + ' psi').join('、') + '（标准 36 psi）' });
+  },
+  paint() {
+    const box = $('tpmsList'); if (!box) return;
+    const ids = Object.keys(this.sensors).sort((a, b) => this.sensors[b].at - this.sensors[a].at);
+    $('tpmsState').textContent = !CFG.tpmsOn ? '已关闭' : ids.length ? ids.length + ' 个传感器' : '等讯号…';
+    const W = [['fl', '左前'], ['fr', '右前'], ['rl', '左后'], ['rr', '右后'], ['none', '不用']];
+    box.innerHTML = ids.slice(0, 8).map(id => {
+      const s = this.sensors[id], w = this.wheel(s) || ((CFG.tpmsMap || {})[id] === 'none' ? 'none' : ''), age = Math.round((Date.now() - s.at) / 60000);
+      return '<div class="tpmsrow"><div class="v"><b>' + s.psi.toFixed(1) + ' psi · ' + Math.round(s.c) + '°C</b><small>' + s.kind + ' · ' + esc(id) + ' · 电池 ' + s.batt + ' · ' + (age < 1 ? '刚刚' : age + ' 分钟前') + '</small></div>'
+        + W.map(([k, n]) => '<button data-id="' + esc(id) + '" data-tw="' + k + '"' + (w === k ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div>';
+    }).join('');
+    const raw = Object.values(this.raw).sort((a, b) => b.r - a.r).slice(0, 25);
+    $('tpmsRaw').textContent = this.diag ? (raw.length ? raw.map(o => (o.n || '（没名字）') + '  ' + o.a + '  ' + o.r + 'dBm\n  厂商: ' + (o.m.join(' ') || '-') + (o.s.length ? '\n  服务: ' + o.s.join(' ') : '')).join('\n') : '侦测中…（还没收到任何蓝牙广播）') : '';
+  }
+};
+window.onTpms = o => { try { o = typeof o === 'string' ? JSON.parse(o) : o; if (o && !o.err) Tpms.onAdv(o); } catch (e) {} };
+setInterval(() => { if (CFG.tpmsOn) { Tpms.apply(); } if (Obd.st === 'on' && !Obd.fresh()) Obd.paint(); }, 60e3);
 /* 拖动进度条换位置（特斯拉式：按住出现小圆点和时间，放手才跳） */
 var Seek = {
   on: false, frac: 0,
@@ -5489,6 +5723,28 @@ const Settings = {
       + plays.map(k => '<button class="play" data-play="' + k + '" aria-label="试听"><svg class="ico" viewBox="0 0 24 24">' + ICONS.play2 + '</svg></button>').join('') + (id ? '<div class="tog" data-tog="' + id + '"></div>' : '') + '</div></div>';
     el.innerHTML =
       '<div class="stabs">' + TABS.map(t => '<button data-stab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div><div class="sgrid">'
+      + '<div class="cardx card" data-tab="car"><h3>OBD 引擎资料（蓝牙插头）</h3>'
+      + sw('obdOn', '使用 OBD 蓝牙插头', '插在司机座仪表台下方的 OBD 口（例如 Vgate iCar 2 蓝牙版）。经典蓝牙的插头要先在平板蓝牙设置里配对，密码 1234 或 0000')
+      + '<div class="sline"><div class="lb">插头<small id="obdDev">还没选</small></div><div class="row"><button class="pbtn" id="obdPick">选择插头</button><button class="pbtn" id="obdBt">蓝牙设置</button></div></div>'
+      + '<div class="sline"><div class="lb">状态<small id="obdWhy"></small></div><span class="badge" id="obdState">--</span></div>'
+      + '<div class="obdlive" id="obdLive"></div>'
+      + sw('obdSpeed', '车速用 OBD 的', '比 GPS 准，隧道和高楼旁边也有')
+      + sw('obdShowCar', '车辆页显示引擎资料', '转速、水温、油耗、引擎负荷')
+      + sw('obdWarnHot', '水温过高警告', '超过下面的温度就大字 + 语音提醒，要马上靠边熄火')
+      + sl('obdHotC', '水温警告线', [['100', '100°C'], ['105', '105°C（建议）'], ['110', '110°C']])
+      + sw('obdWarnCharge', '充电异常警告', '引擎开着但电压低于 13 V（发电机或皮带可能有问题），或高于 15.2 V')
+      + '<div class="sline"><div class="lb">故障码<small id="obdDtc">按「读取」看引擎故障灯为什么亮</small></div><div class="row"><button class="pbtn" id="obdRead">读取</button><button class="pbtn" id="obdClear">清除</button></div></div>'
+      + '<p class="note">油量和排挡（P/R/N/D）不是每台车都会给，接上后上面灰色的就是你的车没提供。电压是插头自己量的（没熄火 13.5–14.5 V 正常）。</p>'
+      + '</div>'
+      + '<div class="cardx card" data-tab="car"><h3>胎压传感器（蓝牙）</h3>'
+      + sw('tpmsOn', '接收蓝牙胎压传感器', '气嘴帽式蓝牙传感器（配 TPMSII / SYTPMS app 那种），不用配对，平板直接收。显示在音乐卡第 3 页')
+      + sl('tireLow', '胎压低于多少提醒', [['28', '28 psi'], ['30', '30 psi（建议）'], ['32', '32 psi']])
+      + '<div class="sline"><div class="lb">传感器<small>收到的会列在下面；按「左前 / 右前 / 左后 / 右后」指定是哪个轮子</small></div><span class="badge" id="tpmsState">--</span></div>'
+      + '<div id="tpmsList"></div>'
+      + '<div class="sline"><div class="lb">侦测工具<small>收不到你的传感器时打开，靠近轮胎、把下面的原始讯号截图给我</small></div><button class="pbtn" id="tpmsDiag">开始侦测</button></div>'
+      + '<div class="rawlog" id="tpmsRaw"></div>'
+      + '<p class="note">你的标准胎压是 36 psi（前后一样）。传感器停着时大约每几分钟才送一次，车子开起来就会常常送。打气前要先把传感器拧下来。</p>'
+      + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>ESP32 连接</h3>'
       + tx('wsUrl', 'WebSocket 地址', '格式 ws://地址/ws', 'ws://192.168.4.1/ws')
       + tx('token', '配对密钥', '连上后先发送 {"auth":"密钥"}，ESP32 校验通过才接受指令；留空则不发送')
@@ -5671,6 +5927,12 @@ const Settings = {
     $('gpsCheck').addEventListener('click', () => this.checkGps());
     $('relayNew').addEventListener('click', () => { if (!confirm('换一个新频道名？手机上也要改成新的。')) return; CFG.relayTopic = newRelayTopic(); saveCfg(); this.refresh(); Relay.connect(); });
     $('chatDbgBtn').addEventListener('click', () => this.chatDbg());
+    $('obdPick').addEventListener('click', () => Obd.pick());
+    $('obdBt').addEventListener('click', () => { const b = BRIDGE(); if (b && b.btSettings) b.btSettings(); else toast('只有安装 APK 后才能用'); });
+    $('obdRead').addEventListener('click', () => Obd.job('dtc'));
+    $('obdClear').addEventListener('click', () => { if (confirm('清除故障码会把引擎故障灯关掉，但问题没修好的话还会再亮。确定清除？')) Obd.job('clear'); });
+    $('tpmsDiag').addEventListener('click', () => Tpms.toggleDiag());
+    $('tpmsList').addEventListener('click', e => { const b = e.target.closest('[data-tw]'); if (b) Tpms.assign(b.dataset.id, b.dataset.tw); });
     $('notifBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) b.openNotificationAccess(); else toast('只有安装 APK 后才需要这一步'); });
   },
   apply(k) {
@@ -5702,6 +5964,10 @@ const Settings = {
     else if (k === 'keepAwake') applyKeepAwake();
     else if (k === 'relayOn' || k === 'relayServer' || k === 'relayTopic') { if (k === 'relayTopic') CFG.relayTopic = String(CFG.relayTopic || '').trim().replace(/[^-_A-Za-z0-9]/g, '') || newRelayTopic(); saveCfg(); Relay.connect(); }
     else if (k === 'navSplit' || k === 'chatPlaces') syncMusicPkg();
+    else if (k === 'obdOn') { saveCfg(); Obd.start(); if (CFG.obdOn && !CFG.obdAddr) setTimeout(() => Obd.pick(), 300); }
+    else if (k === 'obdShowCar' || k === 'obdHotC') { saveCfg(); Obd.paint(); }
+    else if (k === 'tpmsOn') { saveCfg(); Tpms.start(); Tires.render(); }
+    else if (k === 'tireLow') { saveCfg(); Tires.render(); }
     else if (k === 'musicPkg' || k === 'backGuard') { syncMusicPkg(); renderMedia(); if (k === 'backGuard' && CFG.backGuard !== false && !BackGuard.on()) toast('还要在系统「无障碍」里打开「Bezza Dash 防全屏」，点下面的「去打开」', 3500); }
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
     render();
@@ -5710,6 +5976,7 @@ const Settings = {
   refresh() {
     const el = $('sub-set'); if (!el.firstChild) return;
     this.chatDbg();
+    if (window.Obd) Obd.paint(); if (window.Tpms) Tpms.paint();
     BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';
@@ -6018,7 +6285,7 @@ applySpdScale();
 if (CFG.showFps) $('fpsM').style.display = '';
 
 /* 启动 */
-fillIcons(); Nearby.render(); Weather.render(); Battery.start(); Relay.connect();
+fillIcons(); Nearby.render(); Weather.render(); Battery.start(); Relay.connect(); Obd.start(); Tpms.start();
 MapView.setHeadingUp(CFG.headingUp !== false);
 Theme.apply(); Settings.build(); Settings.refresh();
 /* =====================================================================

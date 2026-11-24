@@ -85,6 +85,18 @@ import kotlinx.coroutines.flow.FlowCollector;
 public class MainActivity extends Activity {
 
     private static final int REQ_LOCATION = 77;
+    private static final int REQ_BT = 88;
+    /* 蓝牙：OBD 插头、胎压传感器 */
+    private CarLink car;
+    private boolean btHasPerm() {
+        if (Build.VERSION.SDK_INT < 31) return hasLocationPermission();
+        return checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
+    }
+    private void jsCall(String fn, String json) {
+        final String js = "window." + fn + "&&window." + fn + "(" + json + ")";
+        runOnUiThread(() -> { if (web != null && pageReady) web.evaluateJavascript(js, null); });
+    }
 
     private WebView web;
     private AudioManager audio;
@@ -570,6 +582,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_BT) { jsCall("onBtPerm", btHasPerm() ? "true" : "false"); return; }
         if (requestCode == REQ_LOCATION && geoCallback != null) {
             boolean ok = hasLocationPermission();
             geoCallback.invoke(geoOrigin, ok, ok);          // 只记住「允许」，不记住「拒绝」
@@ -1111,6 +1124,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (live == this) live = null;
+        if (car != null) car.shutdown();
         try { if (recog != null) recog.destroy(); } catch (Exception ignored) { }
         try { if (overlayWatch != null) overlayWatch.cancel(null); } catch (Throwable ignored) { }
         try {
@@ -1438,6 +1452,35 @@ public class MainActivity extends Activity {
         /* 防全屏（无障碍服务）：开关、状态、去系统设置打开 */
         @JavascriptInterface
         public void setBackGuard(boolean on) { BackGuardService.enabled = on; }
+
+        /* ---------- 蓝牙：OBD 插头、胎压传感器 ---------- */
+        private CarLink link() { if (car == null) car = new CarLink(MainActivity.this, MainActivity.this::jsCall); return car; }
+        /** {"perm":true,"on":true,"hw":true} */
+        @JavascriptInterface
+        public String btStatus() {
+            try { JSONObject o = new JSONObject(); o.put("perm", btHasPerm()); o.put("hw", link().available()); o.put("on", link().enabled()); return o.toString(); } catch (Exception e) { return "{}"; }
+        }
+        @JavascriptInterface
+        public void btRequest() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 31) requestPermissions(new String[]{ Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.ACCESS_FINE_LOCATION }, REQ_BT);
+                else requestPermissions(new String[]{ Manifest.permission.ACCESS_FINE_LOCATION }, REQ_BT);
+            });
+        }
+        @JavascriptInterface
+        public void btSettings() { try { Intent i = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); } catch (Exception ignored) { } }
+        /** 已配对的设备（JSON 数组）；同时扫附近 6 秒，结果陆续送 window.onBtScan */
+        @JavascriptInterface
+        public String btDevices() { if (!btHasPerm()) return "[]"; String b = link().bonded(); link().scanDevices(6000); return b; }
+        @JavascriptInterface
+        public void obdConnect(String addr) { if (btHasPerm()) link().obdStart(addr); }
+        @JavascriptInterface
+        public void obdStop() { if (car != null) car.obdStop(); }
+        /** "dtc" 读故障码 / "clear" 清故障码，结果送 window.onObdJob */
+        @JavascriptInterface
+        public void obdJob(String what) { if (car != null) car.obdJob(what); }
+        @JavascriptInterface
+        public void tpmsScan(boolean on, boolean diag) { if (!btHasPerm()) return; if (on) link().tpmsStart(diag); else link().tpmsStop(); }
 
         /** 读 WhatsApp / 微信 里朋友发来的地点（设置里可关） */
         @JavascriptInterface
