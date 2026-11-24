@@ -732,6 +732,14 @@ public class MainActivity extends Activity {
     }
 
     private boolean navSplit = true;
+    /* 已经在分屏：直接开在另一半。还没分屏：用无障碍服务叫系统进入分屏，0.7 秒后再开（Samsung 不让「开在旁边」自己进分屏） */
+    private void splitThen(Runnable launch) {
+        String how;
+        if (isInMultiWindowMode()) { launch.run(); how = "ok"; }
+        else if (BackGuardService.splitScreen()) { ui.postDelayed(launch, 700); how = "a11y"; }
+        else { launch.run(); how = "noa11y"; }
+        if (web != null) { final String js = "window.onSplitOpen&&window.onSplitOpen('" + how + "')"; web.evaluateJavascript(js, null); }
+    }
     /* 系统分屏：FLAG_ACTIVITY_LAUNCH_ADJACENT（Android 12L 起，大屏幕从全屏也能直接分屏） */
     private void launchAdjacent(String pkg, Intent given) {
         try {
@@ -1108,7 +1116,7 @@ public class MainActivity extends Activity {
         /** 用平板自带的分屏打开（本 app 留在一边，那个 app 在另一边）；不支持分屏的 app 系统会照样全屏打开 */
         @JavascriptInterface
         public void openAppSplit(final String pkg) {
-            runOnUiThread(() -> launchAdjacent(pkg, null));
+            runOnUiThread(() -> splitThen(() -> launchAdjacent(pkg, null)));
         }
         @JavascriptInterface
         public void setExternalNavSplit(boolean on) { navSplit = on; }
@@ -1218,7 +1226,12 @@ public class MainActivity extends Activity {
                     i.setPackage("com.google.android.apps.maps");
                 }
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (navSplit ? Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT : 0));
-                startActivity(i);
+                if (i.resolveActivity(getPackageManager()) == null) return false;
+                final Intent go = i;
+                runOnUiThread(() -> {
+                    if (navSplit) splitThen(() -> { try { startActivity(go); } catch (Exception ignored) { } });
+                    else { try { startActivity(go); } catch (Exception ignored) { } }
+                });
                 return true;
             } catch (Exception e) {
                 return false;

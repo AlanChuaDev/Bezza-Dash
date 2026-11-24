@@ -28,6 +28,13 @@ public class BackGuardService extends AccessibilityService {
     private boolean checking = false;
 
     @Override protected void onServiceConnected() { running = this; }
+
+    /** 叫系统进入分屏（和手动在最近任务里选「分屏」一样）：本 app 在一边，另一边等着放别的 app */
+    static boolean splitScreen() {
+        BackGuardService sv = running;
+        if (sv == null) return false;
+        try { return sv.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN); } catch (Throwable t) { return false; }
+    }
     @Override public boolean onUnbind(android.content.Intent i) { running = null; return super.onUnbind(i); }
     @Override public void onDestroy() { running = null; super.onDestroy(); }
     @Override public void onInterrupt() { }
