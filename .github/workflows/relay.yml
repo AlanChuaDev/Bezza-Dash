@@ -1,0 +1,31 @@
+name: 部署朋友发送服务器
+
+# 手动按一次就好（Actions → 部署朋友发送服务器 → Run workflow）
+# 先在仓库 Settings → Secrets and variables → Actions 加两个：
+#   CLOUDFLARE_API_TOKEN   （Cloudflare 里用「Edit Cloudflare Workers」模板建的令牌）
+#   CLOUDFLARE_ACCOUNT_ID  （Cloudflare 首页右边的「Account ID」）
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 检查密钥
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$T" ] || [ -z "$A" ]; then echo "::error::还没在仓库 Secrets 里加 CLOUDFLARE_API_TOKEN 和 CLOUDFLARE_ACCOUNT_ID"; exit 1; fi
+      - name: 部署到 Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: server
+      - name: 服务器地址
+        run: echo "部署好了。地址在上面「部署到 Cloudflare」那一步的最后，长得像 https://bezza-relay.你的名字.workers.dev ，把它填进平板 设置 → 应用 → 朋友发送到车 → 服务器地址"
