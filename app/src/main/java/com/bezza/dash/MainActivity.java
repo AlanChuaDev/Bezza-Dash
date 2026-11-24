@@ -1304,17 +1304,20 @@ public class MainActivity extends Activity {
                     String u = "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(query, "UTF-8") + "&sp=EgIQAQ%253D%253D";   // 只要影片
                     HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
                     c.setConnectTimeout(8000); c.setReadTimeout(10000);
-                    c.setRequestProperty("User-Agent", WebSettings.getDefaultUserAgent(MainActivity.this));
+                    // 用电脑版的浏览器标识：平板 WebView 的标识会被转去手机版网页，里面的格式不一样，找不到影片编号
+                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
                     c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
-                    c.setRequestProperty("Cookie", "CONSENT=YES+1");
-                    StringBuilder sb = new StringBuilder();
+                    c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI");
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
                     try (InputStream in = c.getInputStream()) {
-                        byte[] buf = new byte[16384]; int n, total = 0;
-                        while ((n = in.read(buf)) > 0 && total < 1500000) { sb.append(new String(buf, 0, n, StandardCharsets.UTF_8)); total += n; }
+                        byte[] buf = new byte[16384]; int n;
+                        while ((n = in.read(buf)) > 0 && bo.size() < 2500000) bo.write(buf, 0, n);
                     }
-                    String html = sb.toString();
-                    Matcher m = Pattern.compile("\"videoRenderer\":\\{\"videoId\":\"([\\w-]{11})\"").matcher(html);
-                    if (m.find()) {
+                    String html = new String(bo.toByteArray(), StandardCharsets.UTF_8);   // 整个读完再转文字（以前一段段转，中文会被切坏）
+                    Matcher m = Pattern.compile("\"(?:videoRenderer|videoWithContextRenderer|compactVideoRenderer)\":\\{\"videoId\":\"([\\w-]{11})\"").matcher(html);
+                    boolean ok = m.find();
+                    if (!ok) { m = Pattern.compile("\"videoId\":\"([\\w-]{11})\"").matcher(html); ok = m.find(); }
+                    if (ok) {
                         id = m.group(1);
                         Matcher tm = Pattern.compile("\"title\":\\{\"runs\":\\[\\{\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(html);
                         if (tm.find(m.end())) title = tm.group(1);
