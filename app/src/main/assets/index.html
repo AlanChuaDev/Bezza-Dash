@@ -348,7 +348,8 @@ body.tracking #mapEl .glass{backdrop-filter:none;-webkit-backdrop-filter:none;ba
 /* 拉地图 / YT 动画期间：卡片的毛玻璃（每帧都要重新模糊背后）先换成实色，放手后恢复，动画才顺 */
 #pg-home.dragging .glass,body.ovanim .glass{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(18,22,28,.92)}
 :root[data-theme=light] #pg-home.dragging .glass,:root[data-theme=light] body.ovanim .glass{background:rgba(255,255,255,.95)}
-#pg-home .mapslot,#pg-home .carpanel{contain:layout paint}   /* 一边变动不牵连另一边重新排版 */
+#pg-home .mapslot,#pg-home .carpanel{contain:layout paint}
+#pg-home.ytonly .mapslot,#pg-home.ytonly .peektap{visibility:hidden}   /* 单独开 YT：位置让出来，但不显示地图 */
 
 /* 全屏地图控件 */
 .mo-search{left:1.6vh;top:1.6vh;width:min(52vh,52%);display:none;flex-direction:column;border-radius:1.8vh;overflow:hidden}
@@ -4988,7 +4989,9 @@ function openApp(a, uri) {
         if (Pages.cur !== 'home') Pages.go('home');
         const need = Embed.mapForOverlay();
         if (!Embed.on) Embed.prevSplit = Split.get();               // 记住打开前地图开多大，收起 YT 时还原（没开地图就还是不开）
-        if (Split.get() < need) Split.temp(need);                   // 地图不够宽：先拉开到 70%，YT Music 盖在地图上
+        // 原本没开地图：只把车子挤到右边让出位置，YT 后面不显示地图（不然地图会从 YT 旁边露出来）
+        if (Embed.prevSplit < 0.05) $('pg-home').classList.add('ytonly');
+        if (Split.get() < need) Split.temp(need);
         const o = Embed.overlayBounds();
         if (b.setOverlayBounds) b.setOverlayBounds(o.w, o.h);
         Embed.placeFrame(o);
@@ -5071,7 +5074,7 @@ window.onEmbedState = (on, mode) => {
   document.body.classList.toggle('overlaid', ovl);               // 覆盖层：地图留着，YT Music 盖在上面
   if (ovl) { Embed.placeFrame(); return; }
   if (on) { Embed.screenW(); Embed.prevSplit = Split.get(); if (Pages.cur !== 'home') Pages.go('home'); Split.temp(0); }
-  else { Split.temp(Embed.wantMap ? Math.max(Embed.prevSplit, 0.55) : Embed.prevSplit); }   // 收起：地图回到打开 YT 之前的样子
+  else { $('pg-home').classList.remove('ytonly'); Split.temp(Embed.wantMap ? Math.max(Embed.prevSplit, 0.55) : Embed.prevSplit); }   // 收起：地图回到打开 YT 之前的样子
   Embed.wantMap = false; Embed.pkg = '';
   setTimeout(() => { MapView.resize(); Car3D.resize(); }, 150);
 };
@@ -5220,6 +5223,7 @@ const Split = (function () {
   function apply(v, save) {
     const to = clamp(v);
     if (Math.abs(to - mw) > 0.01 || pg.classList.contains('fixmap')) { if (to > 0.02) fix(Math.max(to, mw) * usable()); unfixLater(380); }
+    if (save) pg.classList.remove('ytonly');                          // 自己要开地图（按钮 / 语音）：照样显示
     mw = to; pg.style.setProperty('--mw', mw);
     pg.classList.toggle('mapoff', mw < 0.02);
     placeNavcard(); if (window.Peek) Peek.update();
