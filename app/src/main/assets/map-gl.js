@@ -152,7 +152,7 @@
     const destEl = document.createElement('div'); destEl.className = 'dest-mk gl-dest';
     destEl.innerHTML = '<svg viewBox="0 0 36 48"><path d="M18 46 C18 46 3 28 3 17 a15 15 0 0 1 30 0 C33 28 18 46 18 46z" fill="#ff4d4f" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="17" r="5.5" fill="#fff"/></svg>';
     const destMk = new ml.Marker({ element: destEl });
-    let fuelMks = [], poiMks = [];
+    let fuelMks = [], poiMks = [], stopMks = [], incMks = [];
 
     /* ----- 样式：白天直接用，夜间逐层改深色 ----- */
     const CACHE_KEY = 'bezzaDash.v4.glStyle';
@@ -219,12 +219,14 @@
       if (!map.getLayer('bz-alt')) map.addLayer({ id: 'bz-alt', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? '#5d6875' : '#9aa5b3', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 7, 18, 12], 'line-opacity': 0.85 } });
       if (!map.getSource('bz-done')) map.addSource('bz-done', { type: 'geojson', data: empty });
       if (!map.getLayer('bz-done')) map.addLayer({ id: 'bz-done', type: 'line', source: 'bz-done', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? '#4a515c' : '#aab2bd', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 8, 18, 15], 'line-opacity': 0.9 } });
+      if (!map.getSource('bz-next')) map.addSource('bz-next', { type: 'geojson', data: empty });
+      if (!map.getLayer('bz-next')) map.addLayer({ id: 'bz-next', type: 'line', source: 'bz-next', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#3e8bff', 'line-opacity': 0.38, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 8, 18, 15] } });   // 「完成后再去」那段：半透明
       if (!map.getLayer('bz-case')) map.addLayer({ id: 'bz-case', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? 'rgba(10,30,60,.85)' : 'rgba(25,70,150,.55)', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 15, 12, 18, 22] } });
       if (!map.getLayer('bz-line')) map.addLayer({ id: 'bz-line', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#3e8bff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 8, 18, 15] } });
       if (!map.getSource('bz-jam')) map.addSource('bz-jam', { type: 'geojson', data: empty });
       if (!map.getLayer('bz-jam')) map.addLayer({ id: 'bz-jam', type: 'line', source: 'bz-jam', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['case', ['get', 'closed'], '#7a1a1e', ['>=', ['get', 'mag'], 3], '#e5383b', '#ff9d2a'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 8, 18, 15] } });
-      pushRoute(); pushTrail(); pushJams(); applyTraffic(); applyRadar();
+      pushRoute(); pushTrail(); pushJams(); pushNext(); applyTraffic(); applyRadar();
     }
     /* ----- 雨云雷达（RainViewer 图块，半透明，盖在道路上、导航线下面）----- */
     function applyRadar() {
@@ -248,6 +250,14 @@
       try { map.addImage(e.id, g.getImageData(0, 0, W, H), { pixelRatio: r, stretchX: [[rad, W - rad]], stretchY: [[rad, H - rad]], content: [rad, rad / 2, W - rad, H - rad / 2] }); } catch (_) {}
     });
     map.on('click', 'bz-alt', e => { const f = e.features && e.features[0]; if (f && st.onSelect) st.onSelect(f.properties.idx); });
+    /* 点地图上的店名 / 小圆点 → 交给主程序（没导航 = 预览；导航中 = 问要不要加进行程） */
+    map.on('click', e => {
+      if (!st.onPoi || !map.getLayer('bz-poi')) return;
+      const p = e.point, fs = map.queryRenderedFeatures([[p.x - 14, p.y - 14], [p.x + 14, p.y + 14]], { layers: ['bz-poi', 'bz-poi-dot'] });
+      const f = fs && fs.find(x => x.properties && (x.properties.name || x.properties.name_en)); if (!f) return;
+      const c = f.geometry && f.geometry.coordinates; if (!c || !isFinite(c[0])) return;
+      st.onPoi({ name: f.properties.name || f.properties.name_en, ll: [c[1], c[0]], cls: f.properties.class || '', sub: f.properties.subclass || '' });
+    });
     map.on('mouseenter', 'bz-alt', () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('error', e => { if (!loaded && onFail && e && e.error && /style/i.test(String(e.error.message))) onFail(e.error); });
 
@@ -257,6 +267,7 @@
       s.setData({ type: 'FeatureCollection', features: st.routes.map((r, i) => ({ type: 'Feature', properties: { sel: i === st.sel, idx: i }, geometry: line(r) }))
         .sort((a, b) => (a.properties.sel ? 1 : 0) - (b.properties.sel ? 1 : 0)) });
     }
+    function pushNext() { const s = map.getSource && map.getSource('bz-next'); if (s) s.setData(st.next && st.next.length > 1 ? { type: 'Feature', properties: {}, geometry: line(st.next) } : empty); }
     function pushTrail() { const s = map.getSource && map.getSource('bz-trail'); if (s) s.setData(st.trail ? { type: 'Feature', properties: {}, geometry: line(st.trail) } : empty); }
 
     /* ----- 路况（TomTom）-----
@@ -465,7 +476,7 @@
         tr.zoom = lerp(tr.zoom, pz, kz); tr.pitch = lerp(tr.pitch, pp, kz);
         const sp = tr.pitch / 55;
         map.jumpTo({ center: [tr.pos[1], tr.pos[0]], zoom: tr.zoom, pitch: tr.pitch, bearing: st.headingUp ? tr.hdg : lerp(map.getBearing(), 0, kz),
-          padding: { top: h * 0.42 * sp, bottom: 0, left: 0, right: 0 } });
+          padding: { top: h * 0.42 * sp * (st.inset ? 0.35 : 1) + (st.inset ? st.inset.top || 0 : 0), bottom: st.inset ? st.inset.bottom || 0 : 0, left: st.inset ? st.inset.left || 0 : 0, right: st.inset ? st.inset.right || 0 : 0 } });
         // 马上把这一帧的地图画出来：车图标（网页元素）和地图画面同一帧更新，车就不会相对路线抖动（以前地图慢一帧）
         try { map.redraw(); } catch (e) {}
         moving = moving || Math.abs(tr.zoom - pz) > 0.01 || Math.abs(tr.pitch - pp) > 0.2 || (!st.headingUp && Math.abs(map.getBearing()) > 0.2);
@@ -557,6 +568,30 @@
         });
       },
       setJams(list) { st.jams = list || []; pushJams(); },
+      onPoiTap(fn) { st.onPoi = fn || null; },
+      setNextLeg(pts) { st.next = pts || null; pushNext(); },
+      /* 途经点（a = 先去，实心旗）/ 下一站（b = 完成后再去，半透明旗） */
+      setStops(list, icon) {
+        stopMks.forEach(m => m.remove()); stopMks = [];
+        (list || []).forEach(p => {
+          const el = document.createElement('div'); el.className = 'stop-mk gl-poi ' + (p.kind || 'a');
+          el.innerHTML = '<span><svg viewBox="0 0 24 24">' + (icon || '') + '</svg></span><b></b>';
+          el.lastChild.textContent = p.label || '';
+          stopMks.push(new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
+        });
+      },
+      /* 路况事件（施工 / 封路 / 车祸 …）：小圆图标，点一下看详情 */
+      setIncidents(list, onTap) {
+        incMks.forEach(m => m.remove()); incMks = [];
+        (list || []).forEach((p, i) => {
+          const el = document.createElement('div'); el.className = 'inc-mk gl-poi ' + (p.cls || '');
+          el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg></button>';
+          el.firstChild.setAttribute('aria-label', p.label || '');
+          el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
+          incMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
+        });
+      },
+      setInset(o) { st.inset = o || null; kick(); },             // 主页左上角渐变小地图：车放在清楚的那块（右、下是淡出区）
       setRadar(url) { st.radar = url || null; applyRadar(); },
       setTraffic(on, key) {
         if (key !== st.traffic.key) { tMode = null; dropTraffic(); }               // 换了密钥：重新探测

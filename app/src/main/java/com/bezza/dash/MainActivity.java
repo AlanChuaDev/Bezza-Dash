@@ -536,6 +536,15 @@ public class MainActivity extends Activity {
                 if (st != null) {
                     o.put("playing", st.getState() == PlaybackState.STATE_PLAYING);
                     o.put("position", st.getPosition() / 1000);
+                    // 音乐 app 自己提供的按钮（YT Music 给 Android Auto 用的：喜欢 / 随机 / 循环 …）
+                    try {
+                        JSONArray acts = new JSONArray();
+                        for (PlaybackState.CustomAction ca : st.getCustomActions()) {
+                            JSONObject a = new JSONObject(); a.put("a", ca.getAction()); a.put("n", String.valueOf(ca.getName())); acts.put(a);
+                        }
+                        o.put("acts", acts);
+                        o.put("rating", (st.getActions() & PlaybackState.ACTION_SET_RATING) != 0);
+                    } catch (Exception ignored) { }
                 }
             }
             final String js = "window.setMedia&&window.setMedia(" + o.toString() + ")";
@@ -1242,6 +1251,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void speak(String text) {
             if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav"); }
+        }
+
+        /* 音乐卡的「喜欢 / 随机 / 循环」：执行音乐 app 自己的按钮；like=true 时没有按钮就用「评分：喜欢」 */
+        @JavascriptInterface
+        public boolean mediaCustom(String action, boolean like) {
+            MediaController c = controller; if (c == null) return false;
+            try {
+                if (action != null && !action.isEmpty()) { c.getTransportControls().sendCustomAction(action, new Bundle()); return true; }
+                if (like) { c.getTransportControls().setRating(android.media.Rating.newThumbRating(true)); return true; }
+            } catch (Exception ignored) { }
+            return false;
         }
 
         /* 现在这首歌的封面（网页重新载入、或中间丢了封面时主动来要） */
