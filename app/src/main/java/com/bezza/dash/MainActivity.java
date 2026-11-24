@@ -239,9 +239,10 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (!overlayOn) return;
             if (taskActivityCount() <= 1) { overlayOn = false; overlayStack = null; updateEmbedActive(); return; }
-            ui.postDelayed(this, 600);
+            ui.postDelayed(this, System.currentTimeMillis() < closingUntil ? 120 : 600);   // 正在收起：查得勤一点，网页才能马上恢复操作
         }
     };
+    private long closingUntil = 0;
 
     private int taskActivityCount() {
         if (Build.VERSION.SDK_INT < 29) return 99;
@@ -904,7 +905,7 @@ public class MainActivity extends Activity {
     /** 收起左边的嵌入应用：重新把本界面拉到最前（singleTask + CLEAR_TOP 会关掉叠在上面的嵌入界面）。 */
     private void closeEmbedded() {
         boolean wasOverlay = overlayOn;
-        if (overlayOn) { ui.removeCallbacks(overlayCheck); ui.postDelayed(overlayCheck, 500); }
+        if (overlayOn) { closingUntil = System.currentTimeMillis() + 3000; ui.removeCallbacks(overlayCheck); ui.postDelayed(overlayCheck, 120); }
         // 新办法：直接关掉覆盖层那一叠，并请系统用「往下滑出」的动画（系统接受的话就是往下收）
         if (wasOverlay && overlayStack != null) {
             try {
@@ -1335,6 +1336,8 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject();
                 o.put("level", level < 0 || scale <= 0 ? -1 : level / (double) scale);
                 o.put("charging", charging);
+                int t = b.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+                if (t != Integer.MIN_VALUE) o.put("temp", t / 10.0);          // 平板电池温度（°C）
                 return o.toString();
             } catch (Exception e) {
                 return "{}";

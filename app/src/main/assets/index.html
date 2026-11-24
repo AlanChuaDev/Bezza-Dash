@@ -103,6 +103,10 @@ body.ready .rise{opacity:1;transform:none}
 .batt svg{width:3.3vh;height:1.65vh;color:var(--dim)}
 .batt.low{color:var(--bad)}.batt.low svg{color:var(--bad)}
 .batt.chg svg{color:var(--ok)}
+.ttemp{display:flex;align-items:center;gap:.4vh;font-size:1.6vh;font-weight:500;color:var(--dim);margin-right:1.6vh;white-space:nowrap}
+.ttemp:empty{display:none}
+.ttemp svg{width:1.8vh;height:1.8vh}
+.ttemp.warm{color:var(--warn)}.ttemp.hot{color:var(--bad)}
 .pills{display:flex;gap:.8vh}
 .top .pill{padding:.45vh 1.1vh;font-size:1.2vh;gap:.6vh;background:none}
 .top .pill svg{width:1.5vh;height:1.5vh}
@@ -916,6 +920,14 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .tpmsrow button.on{background:var(--accent);color:#fff;border-color:transparent}
 .rawlog{font-family:ui-monospace,Menlo,monospace;font-size:1.2vh;line-height:1.5;color:var(--dim);max-height:32vh;overflow:auto;white-space:pre-wrap;word-break:break-all}
 .rawlog:empty{display:none}
+#dispBox{display:flex;flex-direction:column;gap:1.6vh}
+.dgrp h3{margin:0 0 1vh}
+.dgrp .dg{display:grid;grid-template-columns:repeat(auto-fill,minmax(19vh,1fr));gap:1.2vh}
+.dgrp .dv{background:var(--card2);border:1px solid var(--edge);border-radius:1.4vh;padding:1.3vh 1.5vh}
+.dgrp .dv b{display:block;font-size:2.6vh;font-weight:500;font-variant-numeric:tabular-nums}.dgrp .dv b small{font-size:1.4vh;color:var(--dim);font-weight:400;margin-left:.3vh}
+.dgrp .dv span{display:block;font-size:1.35vh;color:var(--dim);margin-top:.3vh}
+.dgrp .dv.na{opacity:.45}.dgrp .dv.warn b{color:var(--warn)}.dgrp .dv.bad b{color:var(--bad)}
+.dgrp .src{font-size:1.3vh;color:var(--dim);font-weight:400;margin-left:1vh}
 
 /* 看守 / 摄像头 */
 .badge{display:inline-flex;align-items:center;gap:.8vh;padding:.6vh 1.4vh;border-radius:99px;background:var(--card2);color:var(--dim);font-size:1.35vh;border:1px solid var(--edge)}
@@ -1065,7 +1077,7 @@ body[data-page=map] .navcard{display:none}
         <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
       </div>
     </div>
-    <div class="tr"><span class="batt" id="batt"><span id="battT">--%</span><svg viewBox="0 0 28 14" id="battIc"><rect x="1" y="1.5" width="23" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="25.2" y="5" width="1.8" height="4" rx=".8" fill="currentColor"/><rect id="battFill" x="3" y="3.5" width="0" height="7" rx="1.6" fill="currentColor"/><path id="battBolt" d="M13.5 3 L10 8 H13 L11.5 11.5 L16 6 H13 Z" fill="var(--bg)" stroke="currentColor" stroke-width=".6" style="display:none"/></svg></span></div>
+    <div class="tr"><span class="ttemp" id="tabTemp" title="平板温度"></span><span class="batt" id="batt"><span id="battT">--%</span><svg viewBox="0 0 28 14" id="battIc"><rect x="1" y="1.5" width="23" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="25.2" y="5" width="1.8" height="4" rx=".8" fill="currentColor"/><rect id="battFill" x="3" y="3.5" width="0" height="7" rx="1.6" fill="currentColor"/><path id="battBolt" d="M13.5 3 L10 8 H13 L11.5 11.5 L16 6 H13 Z" fill="var(--bg)" stroke="currentColor" stroke-width=".6" style="display:none"/></svg></span></div>
   </div>
 
   <div class="stage" id="stage">
@@ -1162,6 +1174,7 @@ body[data-page=map] .navcard{display:none}
         <button data-sub="trip"><svg class="ico" viewBox="0 0 24 24" data-ico="trip"></svg>行程</button>
         <button data-sub="sentry"><svg class="ico" viewBox="0 0 24 24" data-ico="eye"></svg>看守</button>
         <button data-sub="cam"><svg class="ico" viewBox="0 0 24 24" data-ico="camera"></svg>摄像头</button>
+        <button data-sub="disp"><svg class="ico" viewBox="0 0 24 24" data-ico="grid"></svg>显示</button>
         <button data-sub="set"><svg class="ico" viewBox="0 0 24 24" data-ico="gear"></svg>设置</button>
       </div>
       <div style="position:relative;min-height:0;display:flex;flex-direction:column">
@@ -1256,6 +1269,7 @@ body[data-page=map] .navcard{display:none}
           </div>
         </div>
 
+        <div class="sub" id="sub-disp" style="flex:1"><div id="dispBox"></div></div>
         <div class="sub" id="sub-set" style="flex:1"></div>
         <div class="dlock" id="dlock"><div><b>行驶中</b><span>为了安全，停车后再改设置</span><button class="pbtn" id="dlockPass">我是乘客</button></div></div>
       </div>
@@ -1736,6 +1750,8 @@ function computeWarnings() {
   if (open.length) w.push({ lvl: sp > 5 ? 'bad' : 'warn', text: open.join('、') + (sp > 5 ? ' 未关好（行驶中）' : ' 没关好') });
   if (S.volt != null && S.volt < CFG.warnVolt) w.push({ lvl: 'bad', text: '车电池电压偏低 ' + S.volt.toFixed(1) + ' V（低于 ' + CFG.warnVolt + ' V）' });
   if (S.temp != null && S.temp >= CFG.warnTemp) w.push({ lvl: 'bad', text: '车内温度过高 ' + Math.round(S.temp) + '°C，注意儿童和宠物' });
+  if (Battery.temp != null && Battery.temp >= 47) w.push({ lvl: 'bad', text: '平板温度过高 ' + Math.round(Battery.temp) + '°C（挡住阳光、开冷气）' });
+  else if (Battery.temp != null && Battery.temp >= 42) w.push({ lvl: 'warn', text: '平板有点热 ' + Math.round(Battery.temp) + '°C' });
   if (window.Obd) Obd.warnings(w);
   if (window.Tpms) Tpms.warnings(w);
   if (!CFG.demo && !ESP.connected && store.get('espSeen', false)) w.push({ lvl: 'warn', text: 'ESP32 已断线，车辆数据不可用' });   // 从没连上过（还没装 ESP32）就不提示
@@ -2239,6 +2255,41 @@ var Tpms = {
 };
 window.onTpms = o => { try { o = typeof o === 'string' ? JSON.parse(o) : o; if (o && !o.err) Tpms.onAdv(o); } catch (e) {} };
 setInterval(() => { if (CFG.tpmsOn) { Tpms.apply(); } if (Obd.st === 'on' && !Obd.fresh()) Obd.paint(); }, 60e3);
+/* =====================================================================
+   「显示」页：所有读得到的资料放在一起看（平板、车速、引擎 OBD、胎压、车内 ESP32），每秒更新
+   ===================================================================== */
+var Disp = {
+  on() { return Pages.cur === 'hub' && $('sub-disp').classList.contains('on'); },
+  card(name, v, unit, dg, cls) {
+    const has = v != null && v !== '' && !(typeof v === 'number' && !isFinite(v));
+    return '<div class="dv' + (has ? '' : ' na') + (cls ? ' ' + cls : '') + '"><b>' + (has ? (typeof v === 'number' ? v.toFixed(dg || 0) : esc(v)) : '--') + (unit ? '<small>' + unit + '</small>' : '') + '</b><span>' + name + '</span></div>';
+  },
+  grp(title, src, cards) { return '<div class="cardx card dgrp"><h3>' + title + (src ? '<span class="src">' + src + '</span>' : '') + '</h3><div class="dg">' + cards.join('') + '</div></div>'; },
+  render() {
+    if (!this.on()) return;
+    const C = this.card.bind(this), sp = currentSpeed(), f = GPSS.fix, o = Obd.fresh() ? Obd.d : {}, hot = +CFG.obdHotC || 105;
+    const T = S.tires || {}, N = { fl: '左前', fr: '右前', rl: '左后', rr: '右后' }, low = +CFG.tireLow || 30;
+    const tc = {}; for (const id in Tpms.sensors) { const s = Tpms.sensors[id], w = Tpms.wheel(s); if (w) tc[w] = s; }
+    let html = '';
+    html += this.grp('车速 / 定位', sp.src ? '来源：' + sp.src : '', [
+      C('车速', sp.v != null ? Math.round(sp.v) : null, 'km/h'), C('GPS 精准度', f && f.accuracy != null ? Math.round(f.accuracy) : null, 'm'),
+      C('定位', GPSS.perm === 'denied' ? '没权限' : gpsLost() ? '信号丢失' : f ? '正常' : null), C('方向', f && f.heading != null && isFinite(f.heading) ? Math.round(f.heading) : null, '°')]);
+    html += this.grp('引擎（OBD）', CFG.obdOn ? Obd.label() : '设置 → 车辆 打开', Obd.ITEMS.map(([k, pid, n, u, dg]) => {
+      const v = o[k] != null ? +o[k] : null, cls = k === 'coolant' && v != null ? (v >= hot ? 'bad' : v >= hot - 7 ? 'warn' : '') : k === 'volt' && v != null && o.rpm > 500 && (v < 13 || v > 15.2) ? 'bad' : '';
+      return C(n, v, u, dg, cls);
+    }));
+    html += this.grp('胎压', CFG.tpmsOn ? '标准 36 psi' : '设置 → 车辆 打开', ['fl', 'fr', 'rl', 'rr'].map(k => C(N[k] + '胎压', T[k] != null ? +T[k] : null, 'psi', 1, T[k] != null && T[k] < low ? (T[k] < low - 6 ? 'bad' : 'warn') : ''))
+      .concat(['fl', 'fr', 'rl', 'rr'].map(k => C(N[k] + '温度', tc[k] ? Math.round(tc[k].c) : null, '°C'))));
+    html += this.grp('车内（ESP32）', ESP.connected ? '已连接' : CFG.demo ? '演示' : '还没接 ESP32', [
+      C('车内温度', S.temp, '°C', 1), C('湿度', S.hum, '%'), C('车电池', S.volt, 'V', 1), C('车门', DOOR_KEYS.some(k => S.doors[k] === true) ? '有门开着' : DOOR_KEYS.some(k => S.doors[k] === false) ? '全关' : null),
+      C('锁', S.locked == null ? null : S.locked ? '已锁' : '没锁'), C('排挡', S.gear)]);
+    html += this.grp('平板', '', [
+      C('平板温度', Battery.temp, '°C', 0, Battery.temp >= 47 ? 'bad' : Battery.temp >= 42 ? 'warn' : ''), C('电量', $('battT').textContent.replace('%', '') || null, '%'),
+      C('充电', $('batt').classList.contains('chg') ? '充电中' : '没在充'), C('网络', navigator.onLine === false ? '没有网络' : '已连接')]);
+    $('dispBox').innerHTML = html;
+  }
+};
+setInterval(() => Disp.render(), 1000);
 /* 拖动进度条换位置（特斯拉式：按住出现小圆点和时间，放手才跳） */
 var Seek = {
   on: false, frac: 0,
@@ -5149,6 +5200,7 @@ const Pages = {
     document.querySelectorAll('.sub').forEach(el => el.classList.toggle('on', el.id === 'sub-' + k));
     if (k === 'trip') Trip.renderStats();
     if (k === 'set') Settings.refresh();
+    if (window.Disp) Disp.render();
   }
 };
 document.body.dataset.page = 'home';
@@ -5317,7 +5369,11 @@ const Embed = {
     const v = Pages.cur === 'home' && Split.get() > 0.05 && ms > 0 ? (ms + $('splitter').getBoundingClientRect().width / 2) / innerWidth : (CFG.embedShare || 50) / 100;
     return clamp(v, 0.3, 0.7);
   },
-  close(toMap) { this.wantMap = !!toMap; const b = BRIDGE(); if (b && b.closeEmbedded) try { b.closeEmbedded(); } catch (e) {} }
+  close(toMap) {
+    this.wantMap = !!toMap; const b = BRIDGE(); if (b && b.closeEmbedded) try { b.closeEmbedded(); } catch (e) {}
+    // 不等系统回报（要半秒以上）：网页这边马上当它收起了，挡板拿掉、地图复原，可以马上点下一样东西
+    if (this.on && this.mode === 'overlay') window.onEmbedState(false, 'overlay');
+  }
 };
 window.onEmbedState = (on, mode) => {
   on = !!on; if (on === Embed.on) return; Embed.on = on;
@@ -6263,6 +6319,15 @@ document.addEventListener('pointerdown', e => { if (WxPop.isOpen() && !e.target.
 setInterval(() => { Weather.update(); Weather.render(); }, 60000);
 
 const Battery = {
+  temp: null,
+  /* 平板温度（电池温度），显示在右上角电量左边；≥ 42°C 变黄、≥ 47°C 变红并提醒 */
+  setTemp(t) {
+    if (!isFinite(t)) return; this.temp = t;
+    const el = $('tabTemp');
+    el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/></svg>' + Math.round(t) + '°';
+    el.classList.toggle('warm', t >= 42 && t < 47); el.classList.toggle('hot', t >= 47);
+    if (t >= 47 && Date.now() - (this.hotAt || 0) > 15 * 60e3) { this.hotAt = Date.now(); toast('⚠ 平板太热了（' + Math.round(t) + '°C）：挡住阳光、开冷气，过热会自动降速或关机', 6000); }
+  },
   set(level, charging) {
     if (!isFinite(level)) return;
     const pct = Math.round(clamp(level, 0, 1) * 100);
@@ -6274,11 +6339,11 @@ const Battery = {
   /* APK 里直接读系统电量最准；浏览器预览时用 navigator.getBattery() */
   poll() {
     const b = BRIDGE();
-    if (b && b.getBattery) { try { const j = JSON.parse(b.getBattery()); if (j && j.level >= 0) { this.set(j.level, j.charging); return true; } } catch (e) {} }
+    if (b && b.getBattery) { try { const j = JSON.parse(b.getBattery()); if (j && j.level >= 0) { this.set(j.level, j.charging); if (j.temp != null) this.setTemp(+j.temp); return true; } } catch (e) {} }
     return false;
   },
   start() {
-    if (this.poll()) { setInterval(() => this.poll(), 30000); return; }
+    if (this.poll()) { setInterval(() => this.poll(), 20000); return; }
     if (navigator.getBattery) navigator.getBattery().then(bt => {
       const f = () => this.set(bt.level, bt.charging); f();
       bt.addEventListener('levelchange', f); bt.addEventListener('chargingchange', f);
