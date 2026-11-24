@@ -123,7 +123,11 @@ body.embedded #embedBar{display:flex}
 body.embedded .splitter::before{background:var(--accent);opacity:.9}
 /* 覆盖层面板框（画在 YT Music 后面）：圆角、阴影、顶部标题栏；YT Music 正好嵌在框里 */
 #ovFrame{display:none;position:fixed;z-index:38;border-radius:0 1.8vh 1.8vh 0;background:#121519;box-shadow:0 1.2vh 4vh rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06);transition:transform .18s cubic-bezier(.2,.8,.2,1);will-change:transform}
-body.overlaid #ovFrame{display:none}   /* 不要外框：YT 直接盖在地图上，往左划收起（和地图一样） */
+body.overlaid #ovFrame{display:none}
+#ytCatch{display:none;position:fixed;right:0;z-index:60;touch-action:none}
+body.overlaid #ytCatch{display:block}
+#ytCatch i{position:absolute;left:1.2vh;top:50%;width:.7vh;height:9vh;margin-top:-4.5vh;border-radius:99px;background:var(--dim2);opacity:.8;transition:height .2s,background .2s}
+#ytCatch.drag i{background:var(--accent);opacity:1;height:12vh;margin-top:-6vh}   /* 不要外框：YT 直接盖在地图上，往左划收起（和地图一样） */
 #pg-home.ytdrag .splitter::before{background:var(--accent);opacity:1;height:12vh;margin-top:-6vh}
 #ovHead{position:relative;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
 #ovHead i{display:block;width:7vh;height:.65vh;border-radius:99px;background:rgba(255,255,255,.55)}
@@ -439,6 +443,9 @@ body[data-page=map] .mo-lim.on{display:flex}
   /* 假 3D：地图拉得越开（车区越窄），镜头越往上抬 —— 车身高度压扁、整体略缩，像从斜上方往下看 */
   --t:min(1,calc(var(--mw,0) / .7));transform-origin:50% 100%;transform:translateX(-50%) scale(calc(1 - .05 * var(--t)),calc(1 - .13 * var(--t)))}
 #pg-home.dragging .carphoto img{transition:opacity 1s}
+#pg-home.dragging .carphoto{transform:scale(var(--cs,1));transform-origin:50% 100%;will-change:transform}
+#pg-home.dragging .media::before{display:none}                 /* 封面模糊背景每帧重算很重，拉动时先隐藏 */
+#pg-home.dragging .co{opacity:0;transition:none}               /* 车上的小标注放手后再对位置 */
 .carphoto .cn{opacity:0;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 52%,#000 35%,transparent 98%);mask-image:radial-gradient(ellipse 50% 50% at 50% 52%,#000 35%,transparent 98%)}
 :root:not([data-theme=light]) .carphoto .cn{opacity:1}
 :root:not([data-theme=light]) .carphoto .cd{opacity:0}
@@ -1373,6 +1380,7 @@ body[data-page=map] .navcard{display:none}
 <div id="voiceBox" class="glass"><span class="vdot"></span><span class="wave" id="vbWave"><i></i><i></i><i></i><i></i><i></i></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>
 <div id="photoBox"><img id="photoBig" alt=""><span id="photoSrc"></span></div>
 <div id="navSheet" class="glass"><div class="hd"><b id="nsTitle"></b><button id="nsClose" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div class="chips" id="nsChips"></div><div class="bd" id="nsBody"></div></div>
+<div id="ytCatch"><i></i></div>
 <div id="ovFrame"><div id="ovHead"><i></i><button id="ovClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div></div>
 <div id="embedBar" class="glass"><button id="ebMap"><svg viewBox="0 0 24 24" data-ico="map"></svg>地图</button><button id="ebClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div>
 
@@ -5220,15 +5228,18 @@ function openApp(a, uri) {
       const mode = Embed.sysMode();
       if (mode === 'overlay') {
         if (!uri && Embed.on && Embed.mode === 'overlay' && Embed.pkg === a.pkg) { Embed.close(false); return; }   // 再点一次 = 收起
-        if (Pages.cur !== 'home') Pages.go('home');
-        const need = Embed.mapForOverlay();
-        if (!Embed.on) Embed.prevSplit = Split.get();               // 记住打开前地图开多大，收起 YT 时还原（没开地图就还是不开）
-        // 原本没开地图：只把车子挤到右边让出位置，YT 后面不显示地图（不然地图会从 YT 旁边露出来）
-        if (Embed.prevSplit < 0.05) $('pg-home').classList.add('ytonly');
-        if (Split.get() < need) Split.temp(need);
+        if (!Embed.on) Embed.onMapPage = Pages.cur === 'map';      // 在全屏地图页打开：YT 直接盖在地图上，地图页留着
+        if (!Embed.onMapPage) {
+          if (Pages.cur !== 'home') Pages.go('home');
+          const need = Embed.mapForOverlay();
+          if (!Embed.on) Embed.prevSplit = Split.get();             // 记住打开前地图开多大，收起 YT 时还原（没开地图就还是不开）
+          // 原本没开地图：只把车子挤到右边让出位置，YT 后面不显示地图（不然地图会从 YT 旁边露出来）
+          if (Embed.prevSplit < 0.05) $('pg-home').classList.add('ytonly');
+          if (Split.get() < need) Split.temp(need);
+        }
         const o = Embed.overlayBounds();
         if (b.setOverlayBounds) b.setOverlayBounds(o.w, o.h);
-        Embed.placeFrame(o);
+        Embed.placeFrame(o); Embed.placeCatch(o);
         Embed.pkg = a.pkg; Perf.quiet(900);
         if (uri && b.openAppEmbeddedUri) b.openAppEmbeddedUri(a.pkg, uri); else b.openAppEmbedded(a.pkg);
         return;
@@ -5263,10 +5274,13 @@ const Embed = {
   },
   overlayBounds() {
     const g = this.geom(), H = innerHeight, W = innerWidth, vh = H / 100;
-    const dockTop = document.querySelector('.dock').getBoundingClientRect().top, topBot = document.querySelector('.top').getBoundingClientRect().bottom;
     const head = 0;                                                            // 不要标题栏了：往左划收起
-    // 系统把 YT Music 在「窗口」里上下居中，所以全部换到窗口坐标算：往下盖到底栏上边，上边对称，标题栏紧贴顶栏下面
-    const topP = Math.max(g.ph - (dockTop + g.oy) + 0.3 * vh, topBot + g.oy + 0.3 * vh + head);
+    // 系统把 YT Music 在「窗口」里上下居中：上边对齐地图的上边；下边对称，可以伸进底栏上方的空白，但不盖到底栏的按钮
+    const dk = document.querySelector('.dock'); let btnTop = dk.getBoundingClientRect().top;
+    const bs = [...dk.querySelectorAll('button,.di')].map(b => b.getBoundingClientRect()).filter(r => r.height > 0);
+    if (bs.length) btnTop = Math.min(...bs.map(r => r.top));
+    const mapTop = document.querySelector('.stage').getBoundingClientRect().top;
+    const topP = Math.max(mapTop + g.oy, g.ph - (btnTop + g.oy) + 0.4 * vh);
     const h = clamp(1 - 2 * topP / g.ph, 0.35, 0.98);
     const rightP = this.OV_W * W + g.ox, w = clamp(rightP / g.pw, 0.2, 0.95);
     const top = topP - g.oy;                                                   // 换回网页坐标画框
@@ -5284,6 +5298,12 @@ const Embed = {
     f.style.left = Math.min(0, -(o.ox || 0)) + 'px'; f.style.top = (o.top - o.head) + 'px';
     f.style.width = (o.right + pad) + 'px'; f.style.height = (o.bottom - o.top + o.head + pad) + 'px';
     $('ovHead').style.height = o.head + 'px';
+  },
+  /* 6：YT 盖着时，YT 右边那一块（车子 / 地图露出来的部分）放一层透明的「挡板」：后面的东西点不到、拖不到；往左划 = 收起 YT */
+  placeCatch(o) {
+    o = o || this.overlayBounds();
+    const c = $('ytCatch'), st = document.querySelector('.stage').getBoundingClientRect(), dk = document.querySelector('.dock').getBoundingClientRect();
+    c.style.left = Math.max(0, o.right) + 'px'; c.style.top = st.top + 'px'; c.style.height = Math.max(0, dk.top - st.top) + 'px';
   },
   _sw: 0,
   screenW() {                                    // 整块屏幕宽度：优先问 APK（分屏时网页的 screen.width 不一定准），记住最大值
@@ -5306,8 +5326,9 @@ window.onEmbedState = (on, mode) => {
   const ovl = on && Embed.mode === 'overlay';
   document.body.classList.toggle('embedded', on && !ovl);       // 分屏：本界面变窄，地图让出去
   document.body.classList.toggle('overlaid', ovl);               // 覆盖层：地图留着，YT Music 盖在上面
-  if (ovl) { Embed.placeFrame(); return; }
-  if (on) { Embed.screenW(); Embed.prevSplit = Split.get(); if (Pages.cur !== 'home') Pages.go('home'); Split.temp(0); }
+  if (ovl) { Embed.placeFrame(); Embed.placeCatch(); return; }
+  if (on) { Embed.screenW(); Embed.onMapPage = Pages.cur === 'map'; if (!Embed.onMapPage) { Embed.prevSplit = Split.get(); if (Pages.cur !== 'home') Pages.go('home'); Split.temp(0); } }
+  else if (Embed.onMapPage) { Embed.onMapPage = false; }                                   // 全屏地图页：什么都不用动
   else { $('pg-home').classList.remove('ytonly'); Split.temp(Embed.wantMap ? Math.max(Embed.prevSplit, 0.55) : Embed.prevSplit); }   // 收起：地图回到打开 YT 之前的样子
   Embed.wantMap = false; Embed.pkg = '';
   setTimeout(() => { MapView.resize(); Car3D.resize(); }, 150);
@@ -5320,6 +5341,23 @@ window.onEmbedState = (on, mode) => {
   const end = e => { if (!d || e.pointerId !== d.id) return; const pulled = d.dy; d = null; f.style.transform = ''; if (pulled > 24) Embed.close(false); };
   h.addEventListener('pointerup', end); h.addEventListener('pointercancel', e => { d = null; f.style.transform = ''; });
   $('ovClose').addEventListener('click', () => Embed.close(false));
+})();
+(function () {
+  const c = $('ytCatch'), h = c.firstElementChild; let d = null;
+  c.addEventListener('pointerdown', e => { if (d) return; d = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false }; try { c.setPointerCapture(e.pointerId); } catch (_) {} e.preventDefault(); });
+  c.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.on) { if (dx < -10 && Math.abs(dx) > Math.abs(dy) * 1.3) { d.on = true; c.classList.add('drag'); } else return; }
+    h.style.transform = 'translateX(' + Math.min(0, dx).toFixed(1) + 'px)';
+  });
+  const end = e => {
+    if (!d || (e && e.pointerId !== d.id)) return;
+    const was = d; d = null; c.classList.remove('drag'); h.style.transform = '';
+    if (was.on && e && e.type === 'pointerup' && e.clientX - was.x < -innerWidth * 0.04) Embed.close(false);   // 往左划 = 只收起 YT
+  };
+  c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end); c.addEventListener('lostpointercapture', end);
+  addEventListener('resize', () => { if (document.body.classList.contains('overlaid')) Embed.placeCatch(); });
 })();
 $('ebMap').addEventListener('click', () => Embed.close(true));
 $('ebClose').addEventListener('click', () => Embed.close(false));
@@ -5450,7 +5488,10 @@ const Split = (function () {
     fixPx = px; pg.style.setProperty('--mapw', px + 'px'); pg.classList.add('fixmap');
   }
   function unfixLater(ms) { clearTimeout(unfixT); unfixT = setTimeout(() => { if (drag && drag.on) return; pg.classList.remove('fixmap'); fixPx = 0; }, ms); }
-  function paint() { raf = 0; pg.style.setProperty('--mw', mw.toFixed(4)); pg.classList.toggle('mapoff', mw < 0.02); placeNavcard(); }
+  function paint() {
+    raf = 0; pg.style.setProperty('--mw', mw.toFixed(4)); pg.classList.toggle('mapoff', mw < 0.02); placeNavcard();
+    if (drag && drag.cp) { const c = drag.cp, W = c.W0 - (mw - drag.mw) * drag.w; pg.style.setProperty('--cs', (Math.max(0.2, Math.min(c.Hl, 1.12 * W, 1.22 * c.H)) / c.Hl).toFixed(4)); }
+  }
   const clamp = v => Math.max(0, Math.min(MAX, v));
   /* 拖过上限：像橡皮筋一样越拉越紧（最多多出 4%），放手弹回 70% */
   const rubber = v => v <= MAX ? Math.max(0, v) : MAX + 0.04 * (1 - Math.exp(-(v - MAX) / 0.06));
@@ -5467,6 +5508,7 @@ const Split = (function () {
   function usable() { const r = pg.getBoundingClientRect(), h = sp.getBoundingClientRect().width; return Math.max(1, r.width - h); }
   function down(e, fromCar) {
     if (e.button > 0) return;
+    if (drag) return;                                               // 已经有一只手指在拉：第二只手指不理（以前会把第一只的记录盖掉，卡在拉动中）
     if (fromCar && e.target.id !== 'peekTap' && e.target.closest('button,a,.co,.media,.navcard,.trip,.pvc,input')) return;
     if (document.body.classList.contains('overlaid')) {          // YT Music 盖着：往左划 = 只收起 YT（最上面那层），地图保持原样
       drag = { x: e.clientX, y: e.clientY, yt: true, on: false, id: e.pointerId, el: e.currentTarget };
@@ -5505,6 +5547,13 @@ const Split = (function () {
     }
     drag.moved = drag.moved || Math.abs(e.clientX - drag.x) > 6;
     if (!pg.classList.contains('dragging')) {
+      // 车图的大小原本跟着车区宽度算（每帧都要重新缩放大图）：拉动中先固定成现在的大小，只移动位置
+      // 拉动中把车图的版面大小固定住，改用显卡缩放（scale）来变大变小，效果一样但轻很多
+      const ph = pg.querySelector('.carphoto'), im = ph && ph.querySelector('img:not([style*="display: none"])');
+      if (ph && im) {
+        const r = ph.getBoundingClientRect(), Hl = parseFloat(getComputedStyle(im).height) || 0;
+        if (Hl > 0) { drag.cp = { W0: r.width, H: r.height, Hl }; ph.querySelectorAll('img').forEach(x => { x.style.height = Hl + 'px'; }); }
+      }
       pg.classList.add('dragging'); drag.w = usable();
       // 收起时左上角那块「偷看」小地图是固定的：一开始拉就换回正常地图，地图才会跟着手指出来
       if (pg.classList.contains('peek')) { pg.classList.remove('peek'); if (window.Peek) { Peek.on = false; Peek.mode = null; } if (MapView.setInset) MapView.setInset(null); }
@@ -5518,6 +5567,7 @@ const Split = (function () {
   function up(e) {
     if (!drag || (e && e.pointerId !== drag.id)) return;
     const d = drag; drag = null; pg.classList.remove('dragging');
+    pg.querySelectorAll('.carphoto img').forEach(im => { im.style.height = ''; }); pg.style.removeProperty('--cs');
     if (d.on) Split.dragEnd = Date.now();
     if (d.yt) {
       pg.classList.remove('ytdrag'); sp.style.transform = '';
@@ -5527,7 +5577,7 @@ const Split = (function () {
     if (raf) { cancelAnimationFrame(raf); raf = 0; paint(); }
     if (!d.on) return;
     if (d.embed) { if (d.ok && e) { drag = d; embedMove(e, true); drag = null; } return; }
-    if (!d.moved && !d.car) { apply(mw < 0.02 ? 0.55 : 0, true); return; }
+    if (!d.moved && !d.car) { apply(mw < 0.02 ? MAX : 0, true); return; }   // 点一下把手：直接全开 70% / 收起
     apply(mw < 0.1 ? 0 : mw, true);
 
   }
@@ -5536,6 +5586,9 @@ const Split = (function () {
   const pk = $('peekTap');                                           // 左上角小地图上往右拉，也能直接把地图拉出来（跟手）
   pk.addEventListener('pointerdown', e => down(e, true));
   pk.addEventListener('click', e => { if (Date.now() - (Split.dragEnd || 0) < 400) e.stopImmediatePropagation(); }, true);
+  // 手指在别的地方放开、或被系统中断：也要正常收尾
+  addEventListener('pointerup', e => { if (drag && e.pointerId === drag.id) up(e); }, true);
+  addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) up(e); }, true);
   for (const el of [sp, cp, pk]) { el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
   apply(mw, false);
   return { set: v => apply(v, true), temp: v => apply(v, false), get: () => mw, MAX };
