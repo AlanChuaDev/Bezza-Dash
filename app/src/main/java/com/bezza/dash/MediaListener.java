@@ -38,7 +38,7 @@ public class MediaListener extends NotificationListenerService {
     }
 
     private static final Pattern PLACE = Pattern.compile(
-            "(https?://\\S*(share\\.google|goo\\.gle|g\\.page|maps\\.app\\.goo\\.gl|goo\\.gl/maps|google\\.[a-z.]+/maps|maps\\.google|waze\\.com|maps\\.apple|apple\\.co|g\\.co/kgs|amap\\.com|map\\.baidu|surl\\.amap))"
+            "(https?://\\S*(share\\.google|goo\\.gle|g\\.page|maps\\.app\\.goo\\.gl|goo\\.gl/maps|google\\.[a-z.]+/maps|maps\\.google|waze\\.com|maps\\.apple|apple\\.co|g\\.co/kgs|amap\\.com|map\\.baidu|surl\\.amap|here\\.com|petalmaps|openstreetmap\\.org|osm\\.org|bing\\.com/maps))|google\\.navigation:|waze://"
             + "|geo:-?\\d|-?\\d{1,2}\\.\\d{4,}\\s*,\\s*-?\\d{1,3}\\.\\d{4,}|\\d°\\s*\\d"
             + "|📍|\\[位置]|\\[Location]|[23456789CFGHJMPQRVWX]{4,8}\\+[23456789CFGHJMPQRVWX]{2,3}",
             Pattern.CASE_INSENSITIVE);
