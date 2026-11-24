@@ -301,6 +301,7 @@ body[data-page=map]:not([data-pick]) .mo-cats{display:flex}
 .poi-mk button{position:absolute;left:-1.9vh;top:-1.9vh;width:3.8vh;height:3.8vh;border-radius:50%;background:var(--accent);border:.3vh solid #fff;box-shadow:0 .3vh .9vh rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff}
 .poi-mk svg{width:2vh;height:2vh;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .results .it .dist{float:right;color:var(--dim);font-size:1.35vh;margin-left:1vh}
+.results .it .srct{float:right;clear:right;font-style:normal;font-size:1.15vh;color:var(--dim2);margin-left:1vh;margin-top:.3vh}
 
 body[data-engine=classic] #tiltBtn,body[data-engine=classic] #trafBtn{display:none}
 #glmap .maplibregl-canvas{outline:none}
@@ -1450,6 +1451,7 @@ const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
@@ -3039,12 +3041,160 @@ function mergePlaces(lists, here, loose) {
     if (!p || !p.ll || !isFinite(p.ll[0]) || !isFinite(p.ll[1])) continue;
     const dup = out.find(o => { const d = haversine(o.ll, p.ll); return d < 25 || (d < 250 && norm(o.name) && norm(o.name) === norm(p.name))
       || (loose && d < 150 && w1(o.name) && (w1(o.name) === w1(p.name) || w1(o.info && o.info.brand) === w1(p.name) || w1(p.info && p.info.brand) === w1(o.name))); });
-    if (dup) { dup.info = Object.assign({}, p.info || {}, dup.info || {}); if (!dup.sub && p.sub) dup.sub = p.sub; continue; }
-    out.push(Object.assign({}, p));
+    if (dup) {
+      const srcs = [...new Set([].concat((dup.info && dup.info.srcs) || (dup.info && dup.info.src ? [dup.info.src] : []), (p.info && p.info.src) ? [p.info.src] : []))];
+      dup.info = Object.assign({}, p.info || {}, dup.info || {}, { srcs }); if (!dup.sub && p.sub) dup.sub = p.sub; continue;
+    }
+    out.push(Object.assign({}, p, { info: Object.assign({}, p.info || {}, { srcs: p.info && p.info.src ? [p.info.src] : [] }) }));
   }
   if (here) { out.forEach(p => p.d = haversine(here, p.ll)); out.sort((a, b) => a.d - b.d); }
   return out;
 }
+/* =====================================================================
+   更多地图资料来源（Google / Foursquare / HERE）：自己的密钥，填了才用
+   · 都经过 APK 发请求（window.Android.httpReq），不受网页跨网域限制；浏览器预览时退回 fetch
+   · Google 每天最多用 CFG.googleCap 次（本机算），到了当天就不再问 Google，绝不超过免费额度
+   ===================================================================== */
+const XHTTP = { n: 0, cb: {} };
+window.onHttp = (id, status, text) => { const f = XHTTP.cb[id]; if (f) { delete XHTTP.cb[id]; f(status, text); } };
+function xfetch(url, o) {
+  o = o || {}; const b = BRIDGE(), ms = o.ms || 9000;
+  const wrap = (status, text) => ({ ok: status >= 200 && status < 300, status, text: () => text, json: () => { try { return JSON.parse(text); } catch (e) { return {}; } } });
+  if (b && b.httpReq) return new Promise((res, rej) => {
+    const id = 'h' + (++XHTTP.n), to = setTimeout(() => { delete XHTTP.cb[id]; rej(new Error('timeout')); }, ms);
+    if (o.signal) o.signal.addEventListener('abort', () => { clearTimeout(to); delete XHTTP.cb[id]; rej(new Error('abort')); });
+    XHTTP.cb[id] = (st, tx) => { clearTimeout(to); if (st === 0) rej(new Error(tx || 'net')); else res(wrap(st, tx)); };
+    try { b.httpReq(id, o.method || 'GET', url, JSON.stringify(o.headers || {}), o.body || ''); } catch (e) { clearTimeout(to); rej(e); }
+  });
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms);
+  if (o.signal) o.signal.addEventListener('abort', () => ctl.abort());
+  return fetch(url, { method: o.method || 'GET', headers: o.headers, body: o.body || undefined, signal: ctl.signal }).then(r => r.text().then(t => wrap(r.status, t))).finally(() => clearTimeout(to));
+}
+const here0 = () => { const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] }); return f ? [f.lat, f.lng] : null; };
+
+/* ---------- Google（Places API New + 街景） ---------- */
+const GG = {
+  on() { return !!String(CFG.googleKey || '').trim(); },
+  k() { return String(CFG.googleKey || '').trim(); },
+  use() { const d = new Date().toDateString(); let u = store.get('gUse', null); if (!u || u.d !== d) u = { d, n: 0 }; return u; },
+  can(n) { return this.on() && this.use().n + (n || 1) <= (+CFG.googleCap || 200); },
+  count(n) { const u = this.use(); u.n += n || 1; store.set('gUse', u); },
+  sess: null,
+  async post(path, body, mask, signal) {
+    if (!this.can()) throw new Error('cap'); this.count();
+    const r = await xfetch('https://places.googleapis.com/v1/' + path, { method: 'POST', signal, ms: 8000, headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': this.k(), 'X-Goog-FieldMask': mask }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error('G' + r.status); return r.json();
+  },
+  async get(path, mask) {
+    if (!this.can()) throw new Error('cap'); this.count();
+    const r = await xfetch('https://places.googleapis.com/v1/' + path, { ms: 8000, headers: { 'X-Goog-Api-Key': this.k(), 'X-Goog-FieldMask': mask } });
+    if (!r.ok) throw new Error('G' + r.status); return r.json();
+  },
+  bias(ll, r) { return ll ? { circle: { center: { latitude: ll[0], longitude: ll[1] }, radius: r || 30000 } } : undefined; },
+  place(p) { const l = p.location || {}; return { name: (p.displayName || {}).text || '', sub: p.formattedAddress || '', ll: [+l.latitude, +l.longitude], info: { src: 'google', gid: p.id } }; },
+  async text(q, signal) {   // 文字搜索（Pro 级别：只要名称、地址、坐标）
+    const j = await this.post('places:searchText', { textQuery: q, languageCode: 'zh-CN', regionCode: 'MY', maxResultCount: 10, locationBias: this.bias(here0()) }, 'places.id,places.displayName,places.formattedAddress,places.location', signal);
+    return (j.places || []).map(p => this.place(p)).filter(p => p.name && isFinite(p.ll[0]));
+  },
+  async suggest(q, signal) {   // 边打边提示：有 session 的联想不另算钱，选了才查坐标
+    if (!this.sess) this.sess = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+    const j = await this.post('places:autocomplete', { input: q, languageCode: 'zh-CN', includedRegionCodes: ['my', 'sg'], sessionToken: this.sess, locationBias: this.bias(here0()) }, '*', signal);
+    return (j.suggestions || []).map(x => x.placePrediction).filter(Boolean).map(p => ({ name: ((p.structuredFormat || {}).mainText || {}).text || (p.text || {}).text || '', sub: ((p.structuredFormat || {}).secondaryText || {}).text || '', ll: null, info: { src: 'google', gid: p.placeId } })).filter(p => p.name);
+  },
+  async locate(gid) {   // 选了联想结果：查坐标（结束这次 session）
+    const tok = this.sess; this.sess = null;
+    const j = await this.get('places/' + encodeURIComponent(gid) + (tok ? '?sessionToken=' + encodeURIComponent(tok) : ''), 'id,displayName,formattedAddress,location');
+    return this.place(j);
+  },
+  async details(gid) {   // 地点卡：评分、营业时间、电话、网站、照片
+    return this.get('places/' + encodeURIComponent(gid) + '?languageCode=zh-CN', 'rating,userRatingCount,currentOpeningHours,regularOpeningHours,nationalPhoneNumber,websiteUri,photos');
+  },
+  async find(name, ll) {   // 别的来源的地点：用名字在附近 250 米找 Google 的同一个地方
+    const j = await this.post('places:searchText', { textQuery: name, maxResultCount: 1, locationBias: this.bias(ll, 250) }, 'places.id,places.displayName,places.location');
+    const p = (j.places || [])[0]; if (!p) return null; const x = this.place(p);
+    return haversine(x.ll, ll) < 300 ? x : null;
+  },
+  photo(name) { this.count(); return 'https://places.googleapis.com/v1/' + name + '/media?maxWidthPx=900&key=' + encodeURIComponent(this.k()); },
+  TYPES: { fuel: ['gas_station'], parking: ['parking'], food: ['restaurant'], cafe: ['cafe'], hotel: ['lodging'], shop: ['supermarket', 'convenience_store'], atm: ['atm'] },
+  async nearby(k, ll, r, signal) {
+    const t = this.TYPES[k]; if (!t) return [];
+    const j = await this.post('places:searchNearby', { includedTypes: t, maxResultCount: 20, languageCode: 'zh-CN', rankPreference: 'DISTANCE', locationRestriction: this.bias(ll, Math.min(r, 50000)) }, 'places.id,places.displayName,places.formattedAddress,places.location', signal);
+    return (j.places || []).map(p => this.place(p)).filter(p => p.name && isFinite(p.ll[0]));
+  },
+  street(ll, hdg) {   // 街景静态图（没有街景时回 404，图片会自己消失）
+    if (!this.can()) return null; this.count();
+    return 'https://maps.googleapis.com/maps/api/streetview?size=900x500&location=' + ll[0].toFixed(6) + ',' + ll[1].toFixed(6) + '&heading=' + Math.round(hdg) + '&fov=85&pitch=0&source=outdoor&return_error_code=true&key=' + encodeURIComponent(this.k());
+  },
+  hours(h) {   // → PlaceCard 用的 {text, open}
+    if (!h) return null;
+    const d = new Date().getDay(), w = (h.weekdayDescriptions || [])[(d + 6) % 7];
+    return { text: w ? w.replace(/^[^:：]+[:：]\s*/, '今天 ') : '', open: h.openNow };
+  }
+};
+/* ---------- Foursquare（餐厅、咖啡馆、店铺很多） ---------- */
+const FSQ = {
+  on() { return !!String(CFG.fsqKey || '').trim(); },
+  async q(params, signal) {
+    const r = await xfetch('https://places-api.foursquare.com/places/search?' + new URLSearchParams(params), { signal, ms: 8000, headers: { Authorization: 'Bearer ' + String(CFG.fsqKey).trim(), 'X-Places-Api-Version': '2025-06-17' } });
+    if (!r.ok) throw new Error('F' + r.status);
+    return (r.json().results || []).map(p => ({ name: p.name || '', sub: (p.location || {}).formatted_address || '', ll: [+p.latitude, +p.longitude], info: { src: 'foursquare', fsq: p.fsq_place_id || p.fsq_id, cat: ((p.categories || [])[0] || {}).name || '' } })).filter(p => p.name && isFinite(p.ll[0]));
+  },
+  search(q, signal) { const h = here0(); return this.q(Object.assign({ query: q, limit: 10 }, h ? { ll: h[0].toFixed(5) + ',' + h[1].toFixed(5), radius: 50000 } : {}), signal); },
+  WORDS: { fuel: 'petrol station', parking: 'parking', food: 'restaurant', cafe: 'cafe', hotel: 'hotel', shop: 'supermarket', atm: 'atm' },
+  nearby(k, ll, r, signal) { return this.WORDS[k] ? this.q({ query: this.WORDS[k], ll: ll[0].toFixed(5) + ',' + ll[1].toFixed(5), radius: Math.min(r, 100000), sort: 'DISTANCE', limit: 30 }, signal) : Promise.resolve([]); }
+};
+/* ---------- HERE（地址、路况事故、限速） ---------- */
+const HERE = {
+  on() { return !!String(CFG.hereKey || '').trim(); },
+  k() { return encodeURIComponent(String(CFG.hereKey).trim()); },
+  item(x) { const p = x.position || x.access && x.access[0] || {}; return { name: x.title || '', sub: (x.address || {}).label || '', ll: [+p.lat, +p.lng], info: { src: 'here', phone: (((x.contacts || [])[0] || {}).phone || [{}])[0].value || '', hoursText: ((x.openingHours || [])[0] || {}).text ? x.openingHours[0].text.join('、') : '' } }; },
+  async get(url, signal) { const r = await xfetch(url + '&apiKey=' + this.k(), { signal, ms: 8000 }); if (!r.ok) throw new Error('H' + r.status); return r.json(); },
+  at() { const h = here0() || [3.139, 101.6869]; return h[0].toFixed(5) + ',' + h[1].toFixed(5); },
+  async search(q, signal) { const j = await this.get('https://discover.search.hereapi.com/v1/discover?at=' + this.at() + '&limit=10&lang=zh-CN&q=' + encodeURIComponent(q), signal); return (j.items || []).map(x => this.item(x)).filter(p => p.name && isFinite(p.ll[0])); },
+  async suggest(q, signal) { const j = await this.get('https://autosuggest.search.hereapi.com/v1/autosuggest?at=' + this.at() + '&limit=6&lang=zh-CN&q=' + encodeURIComponent(q), signal); return (j.items || []).filter(x => x.position).map(x => this.item(x)).filter(p => p.name); },
+  CATS: { fuel: '700-7600-0116', parking: '800-8500-0000', food: '100-1000-0000', cafe: '100-1100-0010', hotel: '500-5000-0000', shop: '600-6300-0066', atm: '700-7010-0108' },
+  async nearby(k, ll, r, signal) { if (!this.CATS[k]) return []; const j = await this.get('https://browse.search.hereapi.com/v1/browse?at=' + ll[0].toFixed(5) + ',' + ll[1].toFixed(5) + '&categories=' + this.CATS[k] + '&limit=40&lang=zh-CN&in=circle:' + ll[0].toFixed(5) + ',' + ll[1].toFixed(5) + ';r=' + Math.round(r), signal); return (j.items || []).map(x => this.item(x)).filter(p => p.name && isFinite(p.ll[0])); },
+  /* 路况事故 → 换成 TomTom 的格式交给 Incidents（类型对应 TomTom 的 iconCategory） */
+  TYPE: { accident: 1, construction: 9, roadClosure: 8, laneRestriction: 7, disabledVehicle: 14, congestion: 6, roadHazard: 3, weather: 3, flooding: 11, plannedEvent: 9, massTransit: 0, other: 0 },
+  async incidents(ll, r) {
+    const j = await this.get('https://data.traffic.hereapi.com/v7/incidents?in=circle:' + ll[0].toFixed(5) + ',' + ll[1].toFixed(5) + ';r=' + Math.round(r) + '&locationReferencing=shape');
+    return (j.results || []).map(x => {
+      const d = x.incidentDetails || {}, pt = ((((x.location || {}).shape || {}).links || [])[0] || {}).points || [];
+      if (!pt.length) return null;
+      return { properties: { id: 'here-' + d.id, iconCategory: d.roadClosed ? 8 : (this.TYPE[d.type] != null ? this.TYPE[d.type] : 0), magnitudeOfDelay: d.criticality === 'critical' ? 4 : d.criticality === 'major' ? 3 : 2, events: [{ description: (d.description || {}).value || '' }], endTime: d.endTime || '', from: '', to: '', roadNumbers: [], src: 'HERE' },
+        geometry: pt.length > 1 ? { type: 'LineString', coordinates: pt.map(q => [q.lng, q.lat]) } : { type: 'Point', coordinates: [pt[0].lng, pt[0].lat] } };
+    }).filter(Boolean);
+  },
+  /* HERE 的「弹性折线」解码 */
+  decode(enc) {
+    const T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    let i = 0; const nums = [];
+    while (i < enc.length) { let v = 0, sh = 0, c; do { c = T.indexOf(enc[i++]); v |= (c & 31) << sh; sh += 5; } while (c & 32 && i < enc.length); nums.push(v); }
+    const sgn = v => (v & 1) ? ~(v >>> 1) : (v >>> 1);
+    const prec = nums[1] & 15, thirdDim = (nums[1] >> 4) & 7, m = Math.pow(10, prec), out = [];
+    let la = 0, lo = 0, k = 2;
+    while (k < nums.length) { la += sgn(nums[k++]); lo += sgn(nums[k++]); if (thirdDim) k++; out.push([la / m, lo / m]); }
+    return out;
+  },
+  /* 导航路线的限速：HERE 算同一条路，拿每一段的限速，交给 SpeedLimit 当成路段 */
+  async limits(from, to) {
+    const j = await this.get('https://router.hereapi.com/v8/routes?transportMode=car&origin=' + from[0].toFixed(6) + ',' + from[1].toFixed(6) + '&destination=' + to[0].toFixed(6) + ',' + to[1].toFixed(6) + '&return=polyline&spans=speedLimit');
+    const ways = [];
+    ((j.routes || [])[0] || { sections: [] }).sections.forEach((sec, si) => {
+      const pts = this.decode(sec.polyline || ''), sp = sec.spans || [];
+      sp.forEach((s, i) => {
+        if (!(s.speedLimit > 0)) return;
+        const a = s.offset, b = i + 1 < sp.length ? sp[i + 1].offset : pts.length - 1;
+        const seg = pts.slice(a, b + 1); if (seg.length < 2) return;
+        ways.push({ id: 'here-' + si + '-' + i, kmh: Math.round(s.speedLimit * 3.6 / 5) * 5 || Math.round(s.speedLimit * 3.6), pts: seg });
+      });
+    });
+    return ways;
+  }
+};
+/* 来源的小标签 */
+const SRC_LBL = { google: 'Google', tomtom: 'TomTom', osm: 'OSM', foursquare: 'Foursquare', here: 'HERE' };
+function srcTags(p) { const s = (p.info && p.info.srcs) || (p.info && p.info.src ? [p.info.src] : []); return s.length ? '<i class="srct">' + s.map(x => SRC_LBL[x] || x).join(' · ') + '</i>' : ''; }
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
 const PHOTON = 'https://photon.komoot.io/api/';
 /* =====================================================================
@@ -3155,28 +3305,41 @@ const Nav = {
     const wait = 1100 - (Date.now() - this.lastSearch);
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
     this.lastSearch = Date.now();
-    const ttP = TT.on() ? TT.search(q, { limit: 10 }).catch(() => []) : Promise.resolve([]);   // TomTom 和 OpenStreetMap 一起搜
+    // 五个来源一起查（填了密钥的才查）：谁先回来先显示，重复的合并；Google 的排最前面，其它按距离
+    const seq = this._sseq = (this._sseq || 0) + 1, parts = {};
+    const src = { g: GG.on() && GG.can() ? () => GG.text(q) : null, tt: TT.on() ? () => TT.search(q, { limit: 10 }) : null, h: HERE.on() ? () => HERE.search(q) : null, f: FSQ.on() ? () => FSQ.search(q) : null, osm: () => this.osmSearch(q) };
+    const keys = Object.keys(src).filter(k => src[k]);
+    const render = final => {
+      if (seq !== this._sseq) return;
+      const list = this.combine(['g', 'tt', 'h', 'f', 'osm'].map(k => parts[k] || []));
+      if (list.length) this.showResults(list.slice(0, 16), !final && keys.some(k => !parts[k]));
+      else if (final) box.innerHTML = '<div class="msg">' + (navigator.onLine === false ? '没有网络，检查手机热点' : '找不到「' + esc(q) + '」，试试换个写法或加上城市名') + '</div>';
+    };
+    await Promise.all(keys.map(k => src[k]().then(r => { parts[k] = r || []; }, () => { parts[k] = []; }).then(() => render(false))));
+    render(true);
+  },
+  async osmSearch(q) {
     let url = NOMINATIM + '?format=jsonv2&limit=7&addressdetails=0&extratags=1&accept-language=zh-CN,en&q=' + encodeURIComponent(q);
     const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] });
     if (f) url += '&viewbox=' + [f.lng - 1, f.lat + 1, f.lng + 1, f.lat - 1].join(',');
-    try {
-      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
-      let arr = [];
-      try { const r = await fetch(url, { signal: ctl.signal, headers: { 'Accept': 'application/json' } }); clearTimeout(to); if (r.ok) arr = await r.json(); } catch (e) { clearTimeout(to); }
-      const osm = (arr || []).map(p => { const x = p.extratags || {}; return { name: (p.name || p.display_name.split(',')[0]), sub: p.display_name, ll: [+p.lat, +p.lon],
-        info: { src: 'osm', phone: x.phone || x['contact:phone'] || '', url: x.website || '', hoursText: x.opening_hours || '' } }; });
-      const tt = await ttP;
-      const list = mergePlaces([tt, osm], TT.here());
-      if (!list.length) { box.innerHTML = '<div class="msg">找不到「' + esc(q) + '」，试试换个写法或加上城市名' + (TT.on() ? '' : '（填了 TomTom 密钥会搜得更全）') + '</div>'; return; }
-      this.showResults(list.slice(0, 14));
-    } catch (e) {
-      box.innerHTML = '<div class="msg">搜索失败：' + (navigator.onLine === false ? '没有网络，检查手机热点' : '网络或服务器不可用，稍后再试') + '</div>';
-    }
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+    let arr = [];
+    try { const r = await fetch(url, { signal: ctl.signal, headers: { 'Accept': 'application/json' } }); if (r.ok) arr = await r.json(); } finally { clearTimeout(to); }
+    return (arr || []).map(p => { const x = p.extratags || {}; return { name: (p.name || p.display_name.split(',')[0]), sub: p.display_name, ll: [+p.lat, +p.lon],
+      info: { src: 'osm', phone: x.phone || x['contact:phone'] || '', url: x.website || '', hoursText: x.opening_hours || '' } }; });
   },
-  showResults(list) {
+  /* 合并：重复的只留一个（来源标签会合在一起）；有 Google 的照 Google 的顺序排最前面，其它按距离 */
+  combine(lists) {
+    const h = TT.here(), m = mergePlaces(lists, null);
+    m.forEach(p => { if (h) p.d = haversine(h, p.ll); });
+    const isG = p => ((p.info && p.info.srcs) || []).includes('google');
+    return m.filter(isG).concat(m.filter(p => !isG(p)).sort((a, b) => (a.d || 0) - (b.d || 0)));
+  },
+  showResults(list, pending) {
     this.lastResults = list;
     $('results').classList.add('show');
-    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + (p.d != null ? '<span class="dist">' + fmtDist(p.d) + '</span>' : '') + esc(p.name) + '</b><span>' + esc(p.sub || '') + '</span></div>').join('');
+    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + (p.d != null ? '<span class="dist">' + fmtDist(p.d) + '</span>' : '') + srcTags(p) + esc(p.name) + '</b><span>' + esc(p.sub || '') + '</span></div>').join('')
+      + (pending ? '<div class="msg ld">还在找更多…</div>' : '');
   },
   /* 边打边搜：用 Photon（专门做输入联想的免费服务；Nominatim 条款不允许边打边搜，只在按「搜索」时用） */
   _sugCtl: null,
@@ -3189,6 +3352,8 @@ const Nav = {
     try {
       const to = setTimeout(() => ctl.abort(), 8000);
       const ttP = TT.on() && q.length >= 3 ? TT.search(q, { limit: 6, typeahead: true, signal: ctl.signal, ms: 6000 }).catch(() => []) : Promise.resolve([]);
+      const gP = GG.on() && GG.can() && q.length >= 2 ? GG.suggest(q, ctl.signal).catch(() => []) : Promise.resolve([]);
+      const hP = HERE.on() && q.length >= 2 ? HERE.suggest(q, ctl.signal).catch(() => []) : Promise.resolve([]);
       let j = {};
       try { const r = await fetch(url, { signal: ctl.signal }); j = await r.json(); } catch (e) { if (ctl.signal.aborted && ctl !== this._sugCtl) return; }
       clearTimeout(to);
@@ -3201,13 +3366,24 @@ const Nav = {
           .filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== name).join(', ');
         return { name, sub, ll: [+c[1], +c[0]] };
       }).filter(x => x.name && isFinite(x.ll[0]) && isFinite(x.ll[1]));
-      const merged = mergePlaces([tt, list], TT.here()).slice(0, 10);
-      if (merged.length) this.showResults(merged);
+      const [gs, hs] = await Promise.all([gP, hP]);
+      if (ctl !== this._sugCtl || $('q').value.trim() !== q) return;
+      const merged = mergePlaces([tt, hs, list], TT.here());
+      // Google 的联想没有坐标（选了才查）：同名的已经在别的来源有了，就只加上 Google 标签
+      const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+      const gOnly = gs.filter(g => { const o = merged.find(m => norm(m.name) === norm(g.name)); if (o) { o.info.srcs = [...new Set(['google'].concat(o.info.srcs || []))]; return false; } return true; });
+      const all = gOnly.concat(merged).slice(0, 12);
+      if (all.length) this.showResults(all);
       else { $('results').classList.add('show'); $('results').innerHTML = '<div class="msg">没有联想结果，按「搜索」再找一次</div>'; }
     } catch (e) { /* 联想失败不打扰，按「搜索」照样能用 */ }
   },
   pick(i) {
     const p = this.lastResults && this.lastResults[i]; if (!p) return;
+    if (!p.ll && p.info && p.info.gid) {                                  // Google 联想：选了才查坐标
+      toast('正在找位置…', 1500);
+      GG.locate(p.info.gid).then(x => { if (x && isFinite(x.ll[0])) { this.lastResults[i] = Object.assign({}, p, { ll: x.ll, sub: p.sub || x.sub }); this.pick(i); } else toast('找不到这个地点的位置'); }, () => toast('Google 查不到（今天次数用完或网络不好）'));
+      return;
+    }
     if (PlacePick.kind) { PlacePick.jump(p.name, p.ll); return; }
     $('results').classList.remove('show'); $('q').blur();
     this.preview(p.name, p.ll, p.sub, p.info);
@@ -3346,7 +3522,16 @@ const Nav = {
     el.innerHTML = L.lanes.map(l => { const d = l.follow || l.dirs[0] || 'STRAIGHT'; return '<i class="' + (l.follow ? 'go' : '') + '"><svg viewBox="0 0 24 24">' + this.arrow('turn', MOD[d] || 'straight') + '</svg></i>'; }).join('');
     el.dataset.k = key; el.classList.add('show');
   },
-  setState(s) { this.state = s; document.body.dataset.nav = s === 'idle' ? '' : s === 'active' ? 'on' : 'preview'; if (s !== 'preview') this.fromShare = false; if (window.Peek) Peek.update(); },
+  setState(s) {
+    this.state = s; document.body.dataset.nav = s === 'idle' ? '' : s === 'active' ? 'on' : 'preview'; if (s !== 'preview') this.fromShare = false; if (window.Peek) Peek.update();
+    if (s === 'active') setTimeout(() => this.hereLimits(), 1500);
+  },
+  /* 导航开始 / 重新规划：向 HERE 拿整条路的限速，当成路段交给 SpeedLimit（TomTom 路线没给限速的地方用得到） */
+  hereLimits() {
+    const f = GPSS.fix, d = this.dest; if (!HERE.on() || !f || !d || this.state !== 'active') return;
+    const key = d.ll.join(','); if (this._hl === key && Date.now() - this._hlAt < 600000) return; this._hl = key; this._hlAt = Date.now();
+    HERE.limits([f.lat, f.lng], d.ll).then(ways => { if (!ways.length) return; SpeedLimit.ways = ways.concat(SpeedLimit.ways.filter(w => !String(w.id).startsWith('here-'))).slice(0, 800); }).catch(() => {});
+  },
 
   /* ---------- 逐向指引 ---------- */
   update() {
@@ -3637,6 +3822,8 @@ const PlaceCard = {
     const h = this.hoursToday(info.hours);
     if (h) out.push('<span class="' + (h.open ? 'ok' : 'no') + '">' + (h.open ? '营业中' : '已打烊') + '</span><span>' + esc(h.text) + '</span>');
     else if (info.hoursText) out.push('<span>营业时间 ' + esc(info.hoursText) + '</span>');
+    const gh = !h && info.gHours;
+    if (gh && gh.text) out.push((gh.open != null ? '<span class="' + (gh.open ? 'ok' : 'no') + '">' + (gh.open ? '营业中' : '已打烊') + '</span>' : '') + '<span>' + esc(gh.text) + '</span>');
     if (extra && extra.rating) out.push('<span>★ ' + esc(extra.rating) + '</span>');
     if (info.phone) out.push('<span>☎ ' + esc(info.phone) + '</span>');
     return out.join('');
@@ -3662,12 +3849,12 @@ const PlaceCard = {
         if (seq !== this.seq) return; paint([], '', null);
       }
       // 2) 三个来源一起查，谁先回来谁先放；排列顺序固定：TomTom → Mapillary 街景 → 维基百科 / Wikimedia
-      const got = { tt: null, mp: null, wk: null }, LBL = { tt: 'TomTom', mp: '街景 Mapillary', wk: 'Wikimedia' };
+      const got = { g: null, tt: null, mp: null, wk: null }, LBL = { g: 'Google', tt: 'TomTom', mp: '街景 Mapillary', wk: 'Wikimedia' };
       let rating = '';
       const draw = () => {
         if (seq !== this.seq) return;
         const list = [];
-        ['tt', 'mp', 'wk'].forEach(k => (got[k] || []).slice(0, k === 'tt' ? 6 : 4).forEach(u => list.push({ u, k })));
+        ['g', 'tt', 'mp', 'wk'].forEach(k => (got[k] || []).slice(0, k === 'tt' ? 6 : 4).forEach(u => list.push({ u, k })));
         const shown = list.slice(0, 10), used = [...new Set(shown.map(x => LBL[x.k]))];
         this.srcOf = shown.map(x => LBL[x.k]);
         paint(shown.map(x => x.u), used.length ? '照片 ' + used.join(' · ') : '', rating ? { rating } : null);
@@ -3678,6 +3865,17 @@ const PlaceCard = {
         rating = d && d.rating && d.rating.value ? (d.rating.value / 2).toFixed(1) + (d.rating.totalRatings ? '（' + d.rating.totalRatings + '）' : '') : '';
         draw();
       }).catch(() => {}));
+      if (GG.on() && GG.can(3)) jobs.push((async () => {             // Google：评分、营业时间、电话、照片（最多 3 张）
+        let gid = info.gid;
+        if (!gid && dest.name) { const x = await GG.find(dest.name, dest.ll); gid = x && x.info.gid; }
+        if (!gid || seq !== this.seq) return;
+        const d = await GG.details(gid);
+        if (d.rating) rating = d.rating.toFixed(1) + (d.userRatingCount ? '（' + d.userRatingCount + '）' : '');
+        info.gHours = GG.hours(d.currentOpeningHours || d.regularOpeningHours);
+        if (!info.phone && d.nationalPhoneNumber) info.phone = d.nationalPhoneNumber;
+        got.g = (d.photos || []).slice(0, 3).map(ph => GG.photo(ph.name));
+        draw();
+      })().catch(() => {}));
       if (CFG.mapillaryToken) jobs.push(this.mapillary(dest.ll).then(r => { got.mp = r || []; draw(); }).catch(() => {}));
       jobs.push(this.wiki(dest).then(r => { got.wk = r || []; draw(); }).catch(() => {}));
       await Promise.all(jobs);
@@ -3864,7 +4062,7 @@ var Incidents = {
   list: [], at: null, lastQ: 0, spoken: {}, closedSeen: {},
   T: { 0: ['路况', 'crash', 'g'], 1: ['车祸', 'crash', 'r'], 2: ['有雾', 'warn', 'g'], 3: ['危险路况', 'warn', 'o'], 4: ['大雨', 'drop', 'g'], 5: ['路面结冰', 'warn', 'g'], 6: ['塞车', 'warn', 'o'],
        7: ['车道封闭', 'lane', 'o'], 8: ['封路', 'noentry', 'r'], 9: ['道路施工', 'cone', 'o'], 10: ['大风', 'warn', 'g'], 11: ['淹水', 'drop', 'r'], 14: ['故障车', 'warn', 'o'] },
-  on() { return CFG.showInc !== false && !!CFG.tomtomKey; },
+  on() { return CFG.showInc !== false && (!!CFG.tomtomKey || HERE.on()); },
   clear() { this.list = []; this.at = null; if (MapView.setIncidents) MapView.setIncidents(null); },
   boxes() {                                                // 导航：整条剩下路线切成一块块（每块不超过 TomTom 的面积上限）；没导航：身边 ±12 公里
     const out = [], add = pts => { let a = 90, b = -90, c = 180, d = -180; pts.forEach(p => { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); }); out.push([c - 0.01, a - 0.01, d + 0.01, b + 0.01]); };
@@ -3887,10 +4085,14 @@ var Incidents = {
     if (this.busy) return; this.busy = true; this.lastQ = Date.now(); if (f) this.at = [f.lat, f.lng];
     const fields = '{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description,code},startTime,endTime,from,to,length,delay,roadNumbers}}}';
     try {
-      const all = {}, boxes = this.boxes();
+      const all = {}, boxes = CFG.tomtomKey ? this.boxes() : [];
+      // HERE：身边 20 公里（导航中再加目的地附近），和 TomTom 重复的（同类型、150 米内）不要
+      const hereP = HERE.on() ? Promise.all([f ? [f.lat, f.lng] : null, nav && Nav.dest ? Nav.dest.ll : null].filter(Boolean).map(c => HERE.incidents(c, 20000).catch(() => []))).then(a => [].concat(...a)) : Promise.resolve([]);
       await Promise.all(boxes.map(bb => fetch('https://api.tomtom.com/traffic/services/5/incidentDetails?key=' + encodeURIComponent(CFG.tomtomKey) + '&bbox=' + bb.map(x => x.toFixed(4)).join(',') + '&fields=' + encodeURIComponent(fields) + '&language=en-GB&timeValidityFilter=present')
         .then(r => r.ok ? r.json() : { incidents: [] }).then(j => (j.incidents || []).forEach(x => { const p = x.properties || {}; if (p.id) all[p.id] = x; })).catch(() => {})));
-      this.show(Object.values(all));
+      const tt = Object.values(all), pt = x => { const g = x.geometry || {}; const c = g.type === 'Point' ? g.coordinates : (g.coordinates || [])[0]; return c ? [c[1], c[0]] : null; };
+      const hx = (await hereP).filter(h => { const a = pt(h); return a && !tt.some(t => { const b = pt(t); return b && (t.properties || {}).iconCategory === h.properties.iconCategory && haversine(a, b) < 150; }); });
+      const seen = {}; this.show(tt.concat(hx.filter(h => !seen[h.properties.id] && (seen[h.properties.id] = 1))));
     } finally { this.busy = false; }
   },
   show(raw) {
@@ -4936,11 +5138,13 @@ const Nearby = {
           info: { src: 'osm', brand: t.brand || '', phone: t.phone || '', hoursText: t.opening_hours || '' } };
       }).filter(x => isFinite(x.ll[0]) && isFinite(x.ll[1]));
     };
-    const parts = { tt: null, osm: null }; let fitted = false;
+    // 五个来源一起找（填了密钥的才找）：Google、TomTom、HERE、Foursquare、OpenStreetMap，重复的合并
+    const extra = { g: GG.on() && GG.can() ? () => GG.nearby(k, center, 5000, ctl.signal) : null, h: HERE.on() ? () => HERE.nearby(k, center, 5000, ctl.signal) : null, f: FSQ.on() ? () => FSQ.nearby(k, center, 5000, ctl.signal) : null };
+    const parts = { tt: null, osm: null }; Object.keys(extra).forEach(x => { if (extra[x]) parts[x] = null; }); let fitted = false;
     const show = () => {
       if (this.cat !== k || ctl.signal.aborted) return;
-      const pending = parts.tt === null || parts.osm === null;
-      this.list = mergePlaces([parts.tt || [], parts.osm || []], center, true).slice(0, 40);
+      const pending = Object.keys(parts).some(x => !x.endsWith('Err') && parts[x] === null);
+      this.list = mergePlaces([parts.g || [], parts.tt || [], parts.h || [], parts.f || [], parts.osm || []], center, true).slice(0, 40);
       if (!this.list.length) {
         if (!pending) {
           box.innerHTML = '<div class="msg" data-ni="-1">' + (parts.ttErr && parts.osmErr ? '找不到：' + (navigator.onLine === false ? '没有网络' : '服务器忙，稍后再试') : '附近 8 公里内没找到' + c.n) + '</div>';
@@ -4948,13 +5152,13 @@ const Nearby = {
         }
         return;
       }
-      box.innerHTML = this.list.map((x, i) => '<div class="it" data-ni="' + i + '"><b><span class="dist">' + fmtDist(x.d) + '</span>' + esc(x.name) + '</b>' + (x.sub ? '<span>' + esc(x.sub) + '</span>' : '') + '</div>').join('')
+      box.innerHTML = this.list.map((x, i) => '<div class="it" data-ni="' + i + '"><b><span class="dist">' + fmtDist(x.d) + '</span>' + srcTags(x) + esc(x.name) + '</b>' + (x.sub ? '<span>' + esc(x.sub) + '</span>' : '') + '</div>').join('')
         + (pending ? '<div class="msg ld" data-ni="-1">还在找更多…</div>' : '');
       MapView.setPois(this.list.map(x => ({ ll: x.ll, label: x.name })), c.ico, i => this.pick(i));
       if (!fitted) { fitted = true; MapView.fit(this.list.slice(0, 12).map(x => x.ll).concat([center]), 90); }
     };
     const run = (key, fn) => fn().then(r => { parts[key] = r; }, e => { parts[key] = []; parts[key + 'Err'] = e; }).then(show);
-    await Promise.all([run('tt', fromTT), run('osm', fromOSM)]);
+    await Promise.all([run('tt', fromTT), run('osm', fromOSM)].concat(Object.keys(extra).filter(x => extra[x]).map(x => run(x, extra[x]))));
   },
   pick(i) { const x = this.list[i]; if (!x) return; $('results').classList.remove('show'); Nav.preview(x.name, x.ll, x.sub, x.info); }
 };
@@ -5911,6 +6115,15 @@ const Settings = {
       + '<div class="sline"><div class="lb">住宅 / 公司<small>输入地址或在地图上放大头针；导航卡上长按也能改</small></div><div class="row"><button class="pbtn" id="setHome">设置住宅</button><button class="pbtn" id="setWork">设置公司</button><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
       + '<p class="note">Google 地图的瓦片和导航不能直接放进自己的 app（服务条款不允许）。想用 Google 地图，把它加到「快捷应用」，一点就切过去。</p>'
       + '</div>'
+      + '<div class="cardx card" data-tab="map"><h3>更多地图资料（Google / Foursquare / HERE）</h3>'
+      + '<p class="note" style="margin-top:0">填了密钥的才会用：搜索、附近、地点照片、评分、营业时间都会几个来源一起查，重复的合并，旁边标出来源。没填就照旧。</p>'
+      + tx('googleKey', 'Google 密钥', '搜索最准，还有评分、营业时间、照片、快到目的地的 Google 街景。console.cloud.google.com → 启用「Places API (New)」和「Street View Static API」→ 凭据 → 建 API 密钥', '粘贴 Google API Key')
+      + sl('googleCap', 'Google 每天最多用几次', [['100', '100 次'], ['200', '200 次（建议）'], ['300', '300 次'], ['500', '500 次']])
+      + '<div class="sline"><div class="lb">Google 今天已用<small>到了上限当天就不再问 Google，自动用其它来源；另外在 Google Cloud 也设每日上限，双重保险</small></div><span class="badge" id="gUseN">0</span></div>'
+      + tx('fsqKey', 'Foursquare 密钥', '餐厅、咖啡馆、店铺很多。foursquare.com/developers → 建 Project → Service API Key', '粘贴 Foursquare Service API Key')
+      + tx('hereKey', 'HERE 密钥', '地址比较准，还有路况事故和限速。platform.here.com → 注册 → Access Manager → 建 App → API Key', '粘贴 HERE API Key')
+      + '<p class="note">Google 的条款规定它的资料要显示在 Google 地图上，用在这个 app 里是你自己承担的风险（最坏是密钥被停用）。</p>'
+      + '</div>'
       + '<div class="cardx card" data-tab="snd"><h3>提示声</h3>'
       + snd('overBeep', '超速提示', '超过限速 5 km/h 时（每 30 秒最多一次）', ['over'])
       + snd('camSound', 'AES / 测速照相', '左：约 500 米前；右：快到了（150 米）', ['cam1', 'cam2'])
@@ -6076,6 +6289,7 @@ const Settings = {
     else if (k === 'obdOn') { saveCfg(); Obd.start(); if (CFG.obdOn && !CFG.obdAddr) setTimeout(() => Obd.pick(), 300); }
     else if (k === 'obdShowCar' || k === 'obdHotC') { saveCfg(); Obd.paint(); }
     else if (k === 'tpmsOn') { saveCfg(); Tpms.start(); Tires.render(); }
+    else if (k === 'googleKey' || k === 'fsqKey' || k === 'hereKey') { CFG[k] = String(CFG[k] || '').trim(); saveCfg(); if (k === 'hereKey') Incidents.refresh(true); }
     else if (k === 'tireLow') { saveCfg(); Tires.render(); }
     else if (k === 'musicPkg' || k === 'backGuard') { syncMusicPkg(); renderMedia(); if (k === 'backGuard' && CFG.backGuard !== false && !BackGuard.on()) toast('还要在系统「无障碍」里打开「Bezza Dash 防全屏」，点下面的「去打开」', 3500); }
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
@@ -6086,6 +6300,7 @@ const Settings = {
     const el = $('sub-set'); if (!el.firstChild) return;
     this.chatDbg();
     if (window.Obd) Obd.paint(); if (window.Tpms) Tpms.paint();
+    if ($('gUseN')) $('gUseN').textContent = GG.on() ? GG.use().n + ' / ' + (+CFG.googleCap || 200) : '没填密钥';
     BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';
@@ -6850,8 +7065,16 @@ document.addEventListener('click', e => { if (e.target.closest('[data-kball]')) 
 var ArrivePhoto = {
   key: null, list: [], shown: false, busy: false,
   async prep() {
-    if (!CFG.mapillaryToken || CFG.arrivePhoto === false || !Nav.pts || this.busy) return;
+    if ((!CFG.mapillaryToken && !GG.on()) || CFG.arrivePhoto === false || !Nav.pts || this.busy) return;
     const P = Nav.pts, C = Nav.cum, end = C[C.length - 1]; this.key = P; this.list = []; this.shown = false; this.busy = true;
+    // Google 街景：目的地前 60 米、20 米，镜头朝目的地（马来西亚几乎每条路都有）
+    const gl = [];
+    if (GG.on()) [60, 20].forEach(back => {
+      let i = P.length - 1; while (i > 0 && C[i] > end - back) i--;
+      const u = GG.street(P[i], bearing(P[i], P[P.length - 1])); if (u) gl.push({ u, left: end - C[i], src: 'Google 街景' });
+    });
+    this.list = gl.slice();
+    if (!CFG.mapillaryToken) { this.busy = false; return; }
     try {
       const seg = []; for (let i = 0; i < P.length; i++) if (C[i] >= end - 300) seg.push(i);
       if (seg.length < 2) seg.unshift(Math.max(0, P.length - 2));
@@ -6866,14 +7089,14 @@ var ArrivePhoto = {
         const ll = [g[1], g[0]], r = alongRoute(ll); if (r[1] > 25 || r[0] < end - 320) return;
         const ang = x.computed_compass_angle != null ? x.computed_compass_angle : x.compass_angle;
         if (ang == null || angDiff(ang, segHdg(ll)) > 45) return;                    // 要和车头同方向拍的
-        out.push({ u: x.thumb_1024_url, left: end - r[0], at: x.captured_at });
+        out.push({ u: x.thumb_1024_url, left: end - r[0], at: x.captured_at, src: '街景 Mapillary' });
       });
       out.sort((p, q) => Math.abs(p.left - 70) - Math.abs(q.left - 70));
-      const seen = []; this.list = out.filter(o => { if (seen.some(s => Math.abs(s - o.left) < 15)) return false; seen.push(o.left); return true; }).slice(0, 4).sort((p, q) => q.left - p.left);
+      const seen = []; this.list = gl.concat(out.filter(o => { if (seen.some(s => Math.abs(s - o.left) < 15)) return false; seen.push(o.left); return true; }).slice(0, 4).sort((p, q) => q.left - p.left));
     } catch (e) {} finally { this.busy = false; }
   },
   tick(remain, side) {
-    if (CFG.arrivePhoto === false || !CFG.mapillaryToken || Nav.next) return;
+    if (CFG.arrivePhoto === false || (!CFG.mapillaryToken && !GG.on()) || Nav.next) return;
     if (remain < 3000 && this.key !== Nav.pts && !this.busy) this.prep();
     if (!this.shown && this.list.length && remain <= (+CFG.arrivePhotoM || 300) && remain > 20) this.show(side);
   },
@@ -6881,14 +7104,14 @@ var ArrivePhoto = {
     this.shown = true;
     const yr = this.list.map(x => x.at ? new Date(x.at).getFullYear() : 0).filter(Boolean);
     $('arrT').textContent = side ? '快到了 · 目的地在' + (side === 'L' ? '左边' : '右边') : '快到了';
-    $('arrS').textContent = '街景 Mapillary' + (yr.length ? ' · ' + Math.min(...yr) + (Math.max(...yr) !== Math.min(...yr) ? '–' + Math.max(...yr) : '') + ' 年拍' : '') + (this.list.length > 1 ? ' · 左右滑' : '');
+    $('arrS').textContent = [...new Set(this.list.map(x => x.src || '街景'))].join(' · ') + (yr.length ? ' · ' + Math.min(...yr) + (Math.max(...yr) !== Math.min(...yr) ? '–' + Math.max(...yr) : '') + ' 年拍' : '') + (this.list.length > 1 ? ' · 左右滑' : '');
     $('arrPh').innerHTML = this.list.map(x => '<img src="' + esc(x.u) + '" alt="" draggable="false" onerror="this.remove()">').join('');
     $('arrCard').classList.add('show');
   },
   hide() { $('arrCard').classList.remove('show'); this.shown = !!this.list.length; }
 };
 $('arrX').addEventListener('click', () => ArrivePhoto.hide());
-$('arrPh').addEventListener('click', e => { const im = e.target.closest('img'); if (!im) return; $('photoBig').src = im.src; $('photoSrc').textContent = '街景 Mapillary'; $('photoBox').classList.add('show'); });
+$('arrPh').addEventListener('click', e => { const im = e.target.closest('img'); if (!im) return; $('photoBig').src = im.src; $('photoSrc').textContent = /googleapis/.test(im.src) ? 'Google 街景' : '街景 Mapillary'; $('photoBox').classList.add('show'); });
 
 /* =====================================================================
    大道上：前方的 R&R / 服务区、油站、出口（OpenStreetMap，按整条剩下的路线查一次）
