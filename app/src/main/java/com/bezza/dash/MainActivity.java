@@ -674,9 +674,58 @@ public class MainActivity extends Activity {
             for (MediaController c : list) {                 // 只认指定的音乐应用，别的应用在放歌也不理
                 if (musicPkg.equals(c.getPackageName())) { controller = c; break; }
             }
-            if (controller != null) controller.registerCallback(controllerCallback);
         }
+        if (controller == null && warmCtl != null) controller = warmCtl;   // YT Music 还没在放，但已经预热连上：音乐卡照样能控制它
+        if (controller != null) controller.registerCallback(controllerCallback);
         pushMedia();
+    }
+
+    /* ---- 预热音乐 app：像车机 / Android Auto 那样在后台连上它的播放服务，让它一直醒着，第一次点 ▶ 就马上播 ---- */
+    private android.media.browse.MediaBrowser warmBrowser;
+    private MediaController warmCtl;
+    private volatile String warmState = "还没连接";
+    private volatile boolean warmPlay = false;
+    private long warmAt = 0;
+    private void warmMusic() {
+        if (warmBrowser != null && (warmBrowser.isConnected() || System.currentTimeMillis() - warmAt < 15000)) return;
+        warmAt = System.currentTimeMillis();
+        ComponentName svc = null;
+        try {
+            List<ResolveInfo> l = getPackageManager().queryIntentServices(new Intent("android.media.browse.MediaBrowserService").setPackage(musicPkg), 0);
+            if (l != null && !l.isEmpty()) svc = new ComponentName(l.get(0).serviceInfo.packageName, l.get(0).serviceInfo.name);
+        } catch (Exception ignored) { }
+        if (svc == null) { warmState = "这个音乐 app 没有开放后台播放服务（或没安装）"; warmPlay = false; return; }
+        dropWarm();
+        final android.media.browse.MediaBrowser[] ref = new android.media.browse.MediaBrowser[1];
+        ref[0] = new android.media.browse.MediaBrowser(this, svc, new android.media.browse.MediaBrowser.ConnectionCallback() {
+            @Override public void onConnected() {
+                if (warmBrowser != ref[0]) return;
+                try {
+                    warmCtl = new MediaController(MainActivity.this, ref[0].getSessionToken());
+                    warmState = "已在后台准备好 ✓";
+                    if (controller == null) { controller = warmCtl; controller.registerCallback(controllerCallback); pushMedia(); }
+                    if (warmPlay) { warmPlay = false; warmCtl.getTransportControls().play(); }
+                } catch (Exception e) { warmState = "连接出错：" + e.getMessage(); warmPlay = false; }
+            }
+            @Override public void onConnectionFailed() {
+                if (warmBrowser != ref[0]) return;
+                warmState = "被音乐 app 拒绝了（它不让别的 app 连）"; warmCtl = null; warmPlay = false;
+            }
+            @Override public void onConnectionSuspended() {
+                if (warmBrowser != ref[0]) return;
+                warmState = "连接断了，下次回到本 app 会再连";
+                if (controller != null && controller == warmCtl) { try { controller.unregisterCallback(controllerCallback); } catch (Exception ignored) { } controller = null; pushMedia(); }
+                warmCtl = null; warmBrowser = null;
+            }
+        }, null);
+        warmBrowser = ref[0];
+        try { warmBrowser.connect(); warmState = "连接中…"; } catch (Exception e) { warmState = "连接出错：" + e.getMessage(); warmBrowser = null; warmPlay = false; }
+    }
+    private void dropWarm() {
+        android.media.browse.MediaBrowser b = warmBrowser; warmBrowser = null;
+        if (controller != null && controller == warmCtl) { try { controller.unregisterCallback(controllerCallback); } catch (Exception ignored) { } controller = null; }
+        warmCtl = null;
+        if (b != null) try { b.disconnect(); } catch (Exception ignored) { }
     }
 
     private void reattachMedia() {
@@ -1064,6 +1113,7 @@ public class MainActivity extends Activity {
         hideSystemUi();
         web.onResume();
         startMediaWatch();
+        warmMusic();
         pushMedia();
         // 从系统设置页回来：让网页重新检查权限（权限引导页会自动更新 / 关闭）
         if (pageReady) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
@@ -1173,6 +1223,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (live == this) live = null;
         if (car != null) car.shutdown();
+        dropWarm();
         try { if (recog != null) recog.destroy(); } catch (Exception ignored) { }
         try { if (overlayWatch != null) overlayWatch.cancel(null); } catch (Throwable ignored) { }
         try {
@@ -1484,6 +1535,7 @@ public class MainActivity extends Activity {
                     return;
                 } catch (Exception ignored) { }
             }
+            if (key == KeyEvent.KEYCODE_MEDIA_PLAY) { warmPlay = true; runOnUiThread(MainActivity.this::warmMusic); }   // 顺便把它叫醒，连上后马上播
             // 还没连上（没授权「通知使用权」或 YT Music 没在运行）：发系统媒体键，系统会交给正在播放 / 上次播放的应用
             audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
             audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
@@ -1494,12 +1546,15 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 String p = (pkg == null || pkg.trim().isEmpty()) ? DEFAULT_MUSIC_PKG : pkg.trim();
                 BackGuardService.musicPkg = p;
-                if (!p.equals(musicPkg)) { musicPkg = p; reattachMedia(); }
+                if (!p.equals(musicPkg)) { musicPkg = p; dropWarm(); reattachMedia(); warmMusic(); }
             });
         }
 
         @JavascriptInterface
         public String musicPackage() { return musicPkg; }
+
+        @JavascriptInterface
+        public String musicWarmState() { return warmState; }
 
         @JavascriptInterface
         public void speak(String text) {
