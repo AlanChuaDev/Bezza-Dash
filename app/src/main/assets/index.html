@@ -9,7 +9,6 @@
 <script src="vendor/maplibre-gl.js"></script>
 <script src="map-gl.js"></script>
 <script src="cams-my.js"></script>
-<script src="vendor/qrcode.js"></script>
 <style>
 :root{
   --bg:#06080b; --txt:#eef1f5; --dim:#7b8592; --dim2:#47515c; --accent:#4aa3ff; --accent2:#9ad0ff;
@@ -502,17 +501,6 @@ body[data-page=map] .mo-lim.on{display:flex}
 @keyframes micspin{to{transform:rotate(360deg)}}
 @keyframes micring{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.7)}}
 body.tracking .micbtn::before{animation-play-state:paused}
-.qrb{margin-left:1.4vh;width:4.2vh;height:3.4vh;border-radius:1vh;display:flex;align-items:center;justify-content:center;color:var(--dim);position:relative}
-.qrb svg{width:2.4vh;height:2.4vh}
-.qrb::after{content:'';position:absolute;right:.2vh;top:.2vh;width:.8vh;height:.8vh;border-radius:50%;background:var(--dim);opacity:0}
-.qrb.on::after{background:var(--ok);opacity:1}.qrb.err::after{background:var(--bad);opacity:1}
-#qrPop{position:fixed;left:50%;top:50%;z-index:72;width:min(60vh,92vw);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2.6vh;text-align:center;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
-#qrPop.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
-#qrPop b{display:block;font-size:2.2vh;font-weight:500}
-#qrPop .qimg{margin:2vh auto 1.4vh;width:34vh;height:34vh;background:#fff;border-radius:1.6vh;padding:1.6vh;box-sizing:border-box}
-#qrPop .qimg svg{width:100%;height:100%;display:block}
-#qrPop p{font-size:1.55vh;color:var(--dim);margin:.6vh 0;line-height:1.45}
-#qrPop .row{display:flex;gap:1vh;margin-top:1.8vh}#qrPop .row button{flex:1;padding:1.4vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:1.7vh}
 #askBg{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s}
 #askBg.show{opacity:1;pointer-events:auto}
 #askBox{position:fixed;left:50%;top:50%;z-index:71;width:min(56vh,92vw);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2.4vh 2.4vh 2vh;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
@@ -1040,7 +1028,7 @@ body[data-page=map] .navcard{display:none}
         <div class="pill demo" id="conn"><span class="dot"></span><span id="connText">演示模式</span></div>
       </div>
     </div>
-    <div class="tr"><span class="batt" id="batt"><span id="battT">--%</span><svg viewBox="0 0 28 14" id="battIc"><rect x="1" y="1.5" width="23" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="25.2" y="5" width="1.8" height="4" rx=".8" fill="currentColor"/><rect id="battFill" x="3" y="3.5" width="0" height="7" rx="1.6" fill="currentColor"/><path id="battBolt" d="M13.5 3 L10 8 H13 L11.5 11.5 L16 6 H13 Z" fill="var(--bg)" stroke="currentColor" stroke-width=".6" style="display:none"/></svg></span><button class="qrb" id="qrBtn" aria-label="朋友发送到车"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h3M20 18v3"/></svg></button></div>
+    <div class="tr"><span class="batt" id="batt"><span id="battT">--%</span><svg viewBox="0 0 28 14" id="battIc"><rect x="1" y="1.5" width="23" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="25.2" y="5" width="1.8" height="4" rx=".8" fill="currentColor"/><rect id="battFill" x="3" y="3.5" width="0" height="7" rx="1.6" fill="currentColor"/><path id="battBolt" d="M13.5 3 L10 8 H13 L11.5 11.5 L16 6 H13 Z" fill="var(--bg)" stroke="currentColor" stroke-width=".6" style="display:none"/></svg></span></div>
   </div>
 
   <div class="stage" id="stage">
@@ -1344,7 +1332,6 @@ body[data-page=map] .navcard{display:none}
 <div id="arrCard" class="glass"><div class="ah"><b id="arrT">快到了</b><span id="arrS"></span><button id="arrX" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div class="ap" id="arrPh"></div></div>
 <div id="sugCard" class="glass"><div class="ic"><svg viewBox="0 0 24 24" id="sugIc"></svg></div><div class="tx"><b id="sugT"></b><span id="sugS"></span></div><button class="pri" id="sugGo">出发</button><button id="sugNo">不用</button></div>
 <div id="askBg"></div>
-<div id="qrPop" class="glass"><b>朋友发送地点到车上</b><div class="qimg" id="qrImg"></div><p id="qrTxt"></p><p id="qrState"></p><div class="row"><button id="qrNew">换新码</button><button id="qrClose">关闭</button></div></div>
 <div id="askBox" class="glass"><div class="ah"><b id="askT"></b><span id="askS"></span></div><div class="abt" id="askBtns"></div></div>
 <div id="voiceBox" class="glass"><span class="vdot"></span><span class="wave" id="vbWave"><i></i><i></i><i></i><i></i><i></i></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>
 <div id="photoBox"><img id="photoBig" alt=""><span id="photoSrc"></span></div>
@@ -1403,11 +1390,11 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
-  relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '', friendServer: '', friendHours: '4',
+  relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
   apps: DEFAULT_APPS, home: null, work: null
 };
 const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
@@ -2032,7 +2019,7 @@ function quickPlay() {
   }, 2500);
 }
 /* 告诉 APK 音乐卡只连这个应用 */
-function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} if (b && b.setExternalNavSplit) try { b.setExternalNavSplit(CFG.navSplit !== false); } catch (e) {} if (b && b.setBackGuard) try { b.setBackGuard(CFG.backGuard !== false); } catch (e) {} }
+function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} if (b && b.setExternalNavSplit) try { b.setExternalNavSplit(CFG.navSplit !== false); } catch (e) {} if (b && b.setBackGuard) try { b.setBackGuard(CFG.backGuard !== false); } catch (e) {} if (b && b.setChatPlaces) try { b.setChatPlaces(CFG.chatPlaces !== false); } catch (e) {} }
 /* 防全屏（无障碍服务）的状态 */
 var BackGuard = {
   on() { const b = BRIDGE(); try { return !!(b && b.backGuardOn && b.backGuardOn()); } catch (e) { return false; } },
@@ -4395,96 +4382,30 @@ const Relay = {
   close() { if (this.es) { try { this.es.close(); } catch (e) {} this.es = null; } }
 };
 /* =====================================================================
-   朋友发送到车（自己的服务器，Cloudflare 免费版）：朋友扫右上角二维码 → 手机网页贴地点 → 平板弹卡片问要不要导航
-   · 二维码里是临时码：每次开 app（离上次换码超过 30 分钟）自动换新，几个小时后失效 → 朋友下车后、陌生人都发不进来
-   · 平板只收文字，不下载、不自动打开任何东西；按「看路线」才出路线
-   · ntfy（上面 Relay）留着当后备
+   WhatsApp / 微信 发来的地点：朋友照平常在 Google 地图 / Waze 按「分享」→ WhatsApp 或微信 → 选你
+   · 平板登录同一个 WhatsApp（关联设备）/ 微信，收到消息时本 app 看通知，里面有地图链接、坐标、📍位置 才弹卡片
+   · 按「看路线」才出路线；不存、不上传任何聊天内容
    ===================================================================== */
-var Friend = {
-  ws: null, state: 'off', retry: 2000, seen: new Set(store.get('friendSeen', [])),
-  base() { return String(CFG.friendServer || '').trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)/, 'https://'); },
-  on() { return !!String(CFG.friendServer || '').trim(); },
-  rnd(n) { const a = new Uint8Array(n), c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; crypto.getRandomValues(a); return [...a].map(x => c[x % c.length]).join(''); },
-  key() { let k = store.get('friendKey', ''); if (!k) { k = this.rnd(40); store.set('friendKey', k); } return k; },
-  tok() { return store.get('friendTok', null); },
-  link() { const t = this.tok(); return t && t.car ? this.base() + '/s?c=' + t.car + '&t=' + t.t : ''; },
-  setState(s, why) {
-    this.state = s; this.why = why || '';
-    const b = $('qrBtn'); if (b) { b.classList.toggle('on', s === 'on'); b.classList.toggle('err', s === 'err'); }
-    const txt = { on: '已连接', wait: '连接中…', off: '未设置服务器', err: '连不上，自动重试中' }[s] || s;
-    const el = document.getElementById('friendState'); if (el) el.textContent = txt;
-    if ($('qrPop').classList.contains('show')) this.paintQr();
-  },
-  async api(path, body) {
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
-    try {
-      const r = await fetch(this.base() + path, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.key() }, body: JSON.stringify(body || {}) });
-      let j = {}; try { j = await r.json(); } catch (e) {}
-      return Object.assign({ status: r.status }, j);
-    } finally { clearTimeout(to); }
-  },
-  /* 换新的临时码（force = 用户按「换新码」）；没过期且换过不到 30 分钟就沿用 */
-  async newToken(force) {
-    const old = this.tok(), now = Date.now();
-    if (!force && old && old.car && old.exp - now > 20 * 60e3 && now - old.made < 30 * 60e3 && old.srv === this.base()) return true;
-    const t = this.rnd(18), hours = +CFG.friendHours || 4;
-    const j = await this.api('/api/token', { token: t, hours });
-    if (!j.ok) return false;
-    store.set('friendTok', { t, exp: j.exp, car: j.car, made: now, srv: this.base() });
-    return true;
-  },
-  async start() {
-    this.close();
-    if (!this.on()) { this.setState('off'); return; }
-    this.setState('wait');
-    try {
-      if (!await this.newToken(false)) throw new Error('tok');
-    } catch (e) { this.setState('err'); this.later(); return; }
-    this.connect();
-  },
-  later() { clearTimeout(this.rt); this.rt = setTimeout(() => this.start(), this.retry); this.retry = Math.min(60000, this.retry * 2); },
-  connect() {
-    const url = this.base().replace(/^http/, 'ws') + '/api/ws?k=' + encodeURIComponent(this.key()) + '&after=' + (store.get('friendAfter', 0) || 0);
-    let ws; try { ws = this.ws = new WebSocket(url); } catch (e) { this.setState('err'); this.later(); return; }
-    ws.onopen = () => { this.retry = 2000; this.setState('on'); clearInterval(this.pi); this.pi = setInterval(() => { try { ws.send('ping'); } catch (e) {} }, 25000); };
-    ws.onmessage = ev => { if (ev.data === 'pong') return; let j; try { j = JSON.parse(ev.data); } catch (e) { return; } (j.msgs || []).forEach(m => this.got(m)); };
-    ws.onclose = () => { clearInterval(this.pi); if (this.ws !== ws) return; this.ws = null; this.setState('err'); this.later(); };
-  },
-  close() { clearTimeout(this.rt); clearInterval(this.pi); const w = this.ws; this.ws = null; if (w) try { w.close(); } catch (e) {} },
+var Chat = {
+  APPS: { 'com.whatsapp': 'WhatsApp', 'com.whatsapp.w4b': 'WhatsApp', 'com.tencent.mm': '微信' },
   got(m) {
-    if (!m || !m.id || this.seen.has(m.id)) return;
-    this.seen.add(m.id); store.set('friendSeen', [...this.seen].slice(-40));
-    if (m.at) store.set('friendAfter', Math.max(store.get('friendAfter', 0) || 0, m.at));
-    if (m.at && Date.now() - m.at > 15 * 60e3) return;                   // 太旧的不弹
-    const text = String(m.text || '').slice(0, 2000), who = String(m.from || '').trim() || '朋友';
-    const place = Share.looksShared(text) || /\d\.\d{3,}/.test(text) || /[A-Z0-9]{4,8}\+[A-Z0-9]{2,}/i.test(text);
+    if (!m || !m.text || CFG.chatPlaces === false) return;
+    if (m.at && Date.now() - m.at > 15 * 60e3) return;
+    const app = this.APPS[m.app] || '聊天', who = String(m.from || '').trim() || '朋友', text = String(m.text).slice(0, 2000);
+    const head = '📍 ' + who + (m.group ? '（' + m.group + '）' : '') + ' 在 ' + app + ' 发来地点';
+    // 只有「📍 位置」没有链接：WhatsApp / 微信 自己的定位，通知里没有坐标；有店名就用店名搜
+    const pin = /^(?:📍|\[位置]|\[Location])/i.test(text) && !/https?:\/\//i.test(text);
+    const name = pin ? text.replace(/^(?:📍|\[位置]|\[Location])\s*/i, '').replace(/^(?:位置|Location|Live location|实时位置|共享实时位置|当前位置|Current location)$/i, '').trim() : '';
+    const open = { t: '打开 ' + app + ' 看', run: () => { const b = BRIDGE(); if (b && b.openApp) try { b.openApp(m.app); } catch (e) {} } };
     try { chime('turn'); } catch (e) {}
-    Ask.show('📍 ' + who + ' 发来地点', text.length > 160 ? text.slice(0, 160) + '…' : text, [
-      { t: place ? '看路线' : '按这个地名搜索', pri: true, run: () => Share.fromText(text) },
-      { t: '不用了' }
+    if (pin && !name) { Ask.show(head, app + ' 自己的定位没有给坐标，要在 ' + app + ' 里看。下次请朋友在 Google 地图 / Waze 按「分享」发给你，就能直接导航。', [open, { t: '知道了' }]); return; }
+    Ask.show(head, text.length > 160 ? text.slice(0, 160) + '…' : text, [
+      { t: pin ? '搜索「' + name.slice(0, 24) + '」' : '看路线', pri: true, run: () => Share.fromText(pin ? name : text) },
+      open, { t: '不用了' }
     ]);
-  },
-  paintQr() {
-    const L = this.link(), t = this.tok();
-    if (!this.on()) { $('qrImg').innerHTML = ''; $('qrTxt').textContent = '还没设置服务器：设置 → 应用 → 朋友发送到车，照说明架好（免费）再填地址。'; $('qrState').textContent = ''; return; }
-    if (!L) { $('qrImg').innerHTML = ''; $('qrTxt').textContent = this.state === 'err' ? '连不上服务器，检查地址和网络（自动重试中）' : '正在连服务器…'; $('qrState').textContent = ''; return; }
-    try { const q = qrcode(0, 'M'); q.addData(L); q.make(); $('qrImg').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { $('qrImg').innerHTML = ''; }
-    const left = Math.max(0, Math.round((t.exp - Date.now()) / 60000));
-    $('qrTxt').textContent = '朋友用手机相机扫这个码，在网页贴上 Google 地图 / Waze 链接、地址或地名就能发过来。';
-    $('qrState').textContent = (this.state === 'on' ? '✓ 已连上服务器' : '⚠ 服务器' + ({ wait: '连接中…', err: '暂时连不上' }[this.state] || '')) + ' · 这个码还有 ' + (left >= 60 ? Math.round(left / 6) / 10 + ' 小时' : left + ' 分钟') + ' 有效';
-  },
-  showQr() { this.paintQr(); $('qrPop').classList.add('show'); $('askBg').classList.add('show'); if (this.on() && this.state !== 'on' && this.state !== 'wait') this.start(); },
-  hideQr() { $('qrPop').classList.remove('show'); if (!$('askBox').classList.contains('show')) $('askBg').classList.remove('show'); }
+  }
 };
-$('qrBtn').addEventListener('click', () => Friend.showQr());
-$('qrClose').addEventListener('click', () => Friend.hideQr());
-$('askBg').addEventListener('click', () => Friend.hideQr());
-$('qrNew').addEventListener('click', async () => {
-  if (!Friend.on()) return;
-  if (!confirm('换一个新码？之前扫过的朋友要重新扫。')) return;
-  try { if (await Friend.newToken(true)) { Friend.paintQr(); toast('已换新码，旧的马上失效'); } else toast('换码失败，服务器连不上'); } catch (e) { toast('换码失败，服务器连不上'); }
-});
-setInterval(() => { if (Friend.on() && Friend.state === 'on') Friend.newToken(false).then(() => { if ($('qrPop').classList.contains('show')) Friend.paintQr(); }).catch(() => {}); }, 10 * 60e3);
+window.onChatPlace = j => { try { Chat.got(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) {} };
 window.onSharedPlace = p => { try { Share.receive(typeof p === 'string' ? JSON.parse(p) : p); } catch (e) { toast('分享的地点解析失败'); } };
 GPS.onFix(() => { if (Share.pending && Nav.state === 'idle') { const s = Share.pending; Share.pending = null; Nav.fromShare = true; Nav.preview(s.name, s.ll); } });
 
@@ -5485,11 +5406,8 @@ const Settings = {
       + '<div class="sline"><div class="lb">系统支持<small>快捷应用里打开「嵌入」的应用会盖在地图上（系统支持时），不支持就左右分屏</small></div><span class="badge" id="embedSup"></span></div>'
       + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
       + '</div>'
-      + '<div class="cardx card" data-tab="apps"><h3>朋友发送到车（自己的服务器）</h3>'
-      + tx('friendServer', '服务器地址', '照仓库 server/README.md 在 Cloudflare 免费架好，把地址贴在这里', 'https://bezza-relay.xxx.workers.dev')
-      + sl('friendHours', '二维码有效时间', [['2', '2 小时'], ['4', '4 小时'], ['8', '8 小时'], ['24', '24 小时']])
-      + '<div class="sline"><div class="lb">状态<small>右上角电池旁边的二维码按钮：绿点 = 已连上</small></div><span class="badge" id="friendState">--</span></div>'
-      + '<p class="note">朋友扫右上角的二维码，不用装 app、不用登录，网页贴上 Google 地图 / Waze 链接、地址或地名就能发过来；平板会先问你要不要导航。二维码每次开 app 自动换新，过了有效时间就不能用，陌生人发不进来。下面的 ntfy 继续当后备。</p>'
+      + '<div class="cardx card" data-tab="apps"><h3>朋友发地点（WhatsApp / 微信）</h3>'
+      + sw('chatPlaces', '朋友在 WhatsApp / 微信发地点就弹出路线', '朋友在 Google 地图或 Waze 按「分享」→ WhatsApp / 微信 → 选你。平板要登录同一个 WhatsApp（关联设备）或微信，并给本 app「通知使用权」。只看这两个 app 里带地图链接、坐标或📍位置的消息，不存、不上传')
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>手机分享到平板（ntfy，后备）</h3>'
       + sw('relayOn', '接收手机发来的地点', '手机 Google 地图「分享」→ ntfy → 下面这个频道，平板就会显示路线')
@@ -5519,9 +5437,9 @@ const Settings = {
       + '<div class="cardx card" data-tab="about"><h3>关于</h3>'
       + '<div class="sline"><div class="lb">版本</div><span class="badge">Bezza Dash ' + VERSION + '</span></div>'
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
-      + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名。需要在系统里给本应用「通知使用权」，只读取播放信息</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
+      + '<div class="sline"><div class="lb">读取正在播放<small>让音乐条显示歌名，也用来接收 WhatsApp / 微信 里朋友发的地点。需要在系统里给本应用「通知使用权」；其它通知不看</small></div><div class="row"><span class="badge" id="aboutNotif"></span><button class="pbtn" id="notifBtn">去授权</button></div></div>'
       + '<div class="row" style="margin-top:1vh"><button class="pbtn" id="replayBoot">重播开机动画</button><button class="pbtn dng" id="resetCfg">恢复默认设置</button></div>'
-      + '<p class="note">地图数据 © OpenStreetMap 贡献者（ODbL）；3D 地图 OpenFreeMap、MapLibre GL（BSD）；搜索 Nominatim / Photon（komoot）；路线 OSRM；附近地点 Overpass（OpenStreetMap）；天气 Open-Meteo.com（CC BY 4.0）；路况和路况路线 TomTom（需自己的密钥）；手机转发 ntfy.sh；二维码 qrcode-generator（Kazuhiko Arase，MIT）。</p>'
+      + '<p class="note">地图数据 © OpenStreetMap 贡献者（ODbL）；3D 地图 OpenFreeMap、MapLibre GL（BSD）；搜索 Nominatim / Photon（komoot）；路线 OSRM；附近地点 Overpass（OpenStreetMap）；天气 Open-Meteo.com（CC BY 4.0）；路况和路况路线 TomTom（需自己的密钥）；手机转发 ntfy.sh。</p>'
       + '</div></div>';
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
@@ -5593,17 +5511,15 @@ const Settings = {
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
-    else if (k === 'friendServer') { saveCfg(); Friend.retry = 2000; Friend.start(); }
-    else if (k === 'friendHours') { saveCfg(); if (Friend.on()) Friend.newToken(true).then(() => Friend.paintQr()).catch(() => {}); }
     else if (k === 'relayOn' || k === 'relayServer' || k === 'relayTopic') { if (k === 'relayTopic') CFG.relayTopic = String(CFG.relayTopic || '').trim().replace(/[^-_A-Za-z0-9]/g, '') || newRelayTopic(); saveCfg(); Relay.connect(); }
-    else if (k === 'navSplit') syncMusicPkg();
+    else if (k === 'navSplit' || k === 'chatPlaces') syncMusicPkg();
     else if (k === 'musicPkg' || k === 'backGuard') { syncMusicPkg(); renderMedia(); if (k === 'backGuard' && CFG.backGuard !== false && !BackGuard.on()) toast('还要在系统「无障碍」里打开「Bezza Dash 防全屏」，点下面的「去打开」', 3500); }
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
     render();
   },
   refresh() {
     const el = $('sub-set'); if (!el.firstChild) return;
-    BackGuard.paint(); if (window.Friend) Friend.setState(Friend.state, Friend.why); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
+    BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';
       const rl = Service.rangeLeft(); $('fillState').textContent = rl == null ? '加满时点一下，回家路上油不多会提醒' : '加满后已开 ' + Math.round((Drives.odo - CFG.fillGps) / 1000) + ' 公里，估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里'; }
@@ -5904,7 +5820,7 @@ applySpdScale();
 if (CFG.showFps) $('fpsM').style.display = '';
 
 /* 启动 */
-fillIcons(); Nearby.render(); Weather.render(); Battery.start(); Relay.connect(); Friend.start();
+fillIcons(); Nearby.render(); Weather.render(); Battery.start(); Relay.connect();
 MapView.setHeadingUp(CFG.headingUp !== false);
 Theme.apply(); Settings.build(); Settings.refresh();
 /* =====================================================================
