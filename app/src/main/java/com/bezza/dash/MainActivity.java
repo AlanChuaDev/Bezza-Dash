@@ -399,7 +399,7 @@ public class MainActivity extends Activity {
                 if (m.find()) {
                     String u = m.group();
                     String host = Uri.parse(u).getHost();
-                    if (host != null && (host.contains("goo.gl") || host.contains("google.") || host.equals("g.co")
+                    if (host != null && (host.contains("goo.gl") || host.contains("google.") || host.equals("g.co") || host.endsWith("share.google") || host.equals("goo.gle") || host.equals("g.page")
                             || host.endsWith("waze.com") || host.equals("maps.apple.com") || host.equals("maps.apple") || host.equals("apple.co"))) {   // 只跟地图网站的跳转
                         String ua = WebSettings.getDefaultUserAgent(this);
                         for (int hop = 0; hop < 8 && u != null; hop++) {
