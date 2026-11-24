@@ -57,7 +57,42 @@ body.ready .rise{opacity:1;transform:none}
 .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1.4vh;min-height:4.4vh;padding:0 .4vw}
 .tl{display:flex;align-items:center;gap:1.6vh;font-size:1.85vh;font-weight:500;white-space:nowrap;min-width:0}
 .clock{letter-spacing:.04em;cursor:pointer}
-.wx{display:flex;align-items:center;gap:.6vh}
+.wx{display:flex;align-items:center;gap:.6vh;cursor:pointer;border-radius:99px;padding:.3vh 1vh;margin:-.3vh -1vh;transition:background .2s}
+.wx.open{background:var(--card2)}
+.clock small{font-size:.62em;margin-left:.35em;opacity:.75;letter-spacing:0}
+/* 天气卡（点左上角温度） */
+#wxPop{position:fixed;left:1.6vh;top:7vh;z-index:80;width:min(62vh,92vw);max-height:84vh;overflow:auto;border-radius:2.2vh;padding:2.2vh 2.4vh 1.6vh;box-shadow:0 2vh 6vh rgba(0,0,0,.45);opacity:0;transform:translateY(-1vh) scale(.98);transform-origin:0 0;pointer-events:none;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
+#wxPop.show{opacity:1;transform:none;pointer-events:auto}
+#wxPop .hd{display:flex;align-items:center;gap:2vh}
+#wxPop .hd>svg{width:7vh;height:7vh;stroke:#ffd166;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#wxPop .hd .t{font-size:6.4vh;font-weight:200;line-height:1;font-variant-numeric:tabular-nums}
+#wxPop .hd .m{flex:1;min-width:0}
+#wxPop .hd .m b{display:block;font-size:2vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wxPop .hd .m span{display:block;font-size:1.5vh;color:var(--dim);margin-top:.4vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wxPop .hd .rd{align-self:flex-start;display:flex;align-items:center;gap:.7vh;padding:1vh 1.4vh;border-radius:1.2vh;background:var(--card2);border:1px solid var(--edge);font-size:1.5vh;white-space:nowrap}
+#wxPop .hd .rd svg{width:2vh;height:2vh;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#wxPop .wxal{margin:1.6vh 0 0;padding:1vh 1.4vh;border-radius:1.2vh;background:rgba(62,139,255,.14);color:#8fb8ff;font-size:1.5vh;display:flex;gap:1vh;align-items:center}
+#wxPop .wxal svg{width:2vh;height:2vh;stroke:currentColor;fill:none;stroke-width:2;flex:none}
+#wxPop .sec{font-size:1.3vh;color:var(--dim);letter-spacing:.08em;margin:2vh 0 1vh}
+#wxPop .hours{display:grid;grid-template-columns:repeat(8,1fr);gap:.4vh;text-align:center}
+#wxPop .hours div{padding:.8vh 0;border-radius:1.2vh}
+#wxPop .hours div.now{background:var(--card2)}
+#wxPop .hours span{display:block;font-size:1.25vh;color:var(--dim);white-space:nowrap}
+#wxPop .hours svg{width:2.6vh;height:2.6vh;margin:.6vh auto;display:block;stroke:var(--txt);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#wxPop .hours b{display:block;font-size:1.7vh;font-weight:500}
+#wxPop .hours i{display:block;font-style:normal;font-size:1.2vh;color:#5aa2ff;height:1.5vh}
+#wxPop .days div.r{display:grid;grid-template-columns:7vh 3.4vh 6vh 4vh 1fr 4vh;align-items:center;gap:1.2vh;padding:.85vh 0;border-top:1px solid var(--edge);font-size:1.7vh}
+#wxPop .days div.r:first-child{border-top:0}
+#wxPop .days svg{width:2.6vh;height:2.6vh;stroke:var(--txt);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#wxPop .days .p{font-size:1.3vh;color:#5aa2ff}
+#wxPop .days .lo{color:var(--dim);text-align:right}
+#wxPop .days .bar{position:relative;height:.55vh;border-radius:99px;background:var(--card2)}
+#wxPop .days .bar u{position:absolute;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,#4fc3f7,#ffd166,#ff8a3d)}
+#wxPop .days .bar em{position:absolute;top:50%;width:1vh;height:1vh;margin:-.5vh 0 0 -.5vh;border-radius:50%;background:#fff;border:.2vh solid #1b1f24}
+#wxPop .ft{margin-top:1.2vh;font-size:1.2vh;color:var(--dim);display:flex;justify-content:space-between}
+#wxPop .msg{padding:3vh 0;text-align:center;color:var(--dim);font-size:1.6vh}
+/* 点行程卡 → 行程页 */
+.drv,.mp-trip{cursor:pointer}
 .wx svg{width:2.1vh;height:2.1vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--dim)}
 .tc{display:flex;align-items:center;gap:1.4vh;opacity:.7;min-width:0}
 .brand{cursor:pointer;white-space:nowrap}
@@ -1222,6 +1257,7 @@ body[data-page=map] .navcard{display:none}
 <div class="toast" id="toast"></div>
 <div id="navMenu" class="glass"></div>
 <!-- 加进行程？（导航中点地图上的店 / 油站）：先确认，再选 A 先去 / B 完成后再去 -->
+<div id="wxPop" class="glass"></div>
 <div id="askBg"></div>
 <div id="askBox" class="glass"><div class="ah"><b id="askT"></b><span id="askS"></span></div><div class="abt" id="askBtns"></div></div>
 <div id="voiceBox" class="glass"><span class="vdot"></span><span class="wave" id="vbWave"><i></i><i></i><i></i><i></i><i></i></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>
@@ -1281,7 +1317,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, clock12: false, showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -1434,7 +1470,9 @@ function fmtDur(s) {
   if (m < 60) return Math.max(1, m) + ' 分钟';
   return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
 }
-function fmtClock(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+/* 时间：设置里可以选 12 小时制（下午 3:15）或 24 小时制（15:15） */
+function fmtClock(d) { const h = d.getHours(), m = pad2(d.getMinutes()); return CFG.clock12 ? (h < 12 ? '上午' : '下午') + ' ' + (h % 12 || 12) + ':' + m : pad2(h) + ':' + m; }
+function fmtHour(h) { return CFG.clock12 ? (h < 12 ? '上午' : '下午') + (h % 12 || 12) + '点' : h + '点'; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 /* =====================================================================
@@ -1824,6 +1862,9 @@ var MediaX = {
     store.set('mediaX', this.st); this.paint();
   }
 };
+/* 点「本次行程」（开车时的小卡 / 音乐卡第二页）→ 车辆中心的行程页 */
+document.querySelector('#media .mp-trip').addEventListener('click', () => Pages.go('hub', 'trip'));
+$('driveCard').addEventListener('click', () => Pages.go('hub', 'trip'));
 document.querySelectorAll('[data-mx]').forEach(b => b.addEventListener('click', () => MediaX.run(b.dataset.mx)));
 /* 音乐卡三页：滑动换页，小圆点跟着走，记住上次看的那页 */
 var MPages = {
@@ -5048,6 +5089,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">车速显示大小<small>车速数字、KM/H、P R N D 一起放大缩小</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="70" max="150" step="10" data-in="spdScale" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="spdScaleV"></span></div></div>'
       + '<div class="sline themetime"><div class="lb">白天开始</div><input type="time" data-in="dayStart"></div>'
       + '<div class="sline themetime"><div class="lb">夜晚开始</div><input type="time" data-in="nightStart"></div>'
+      + sw('clock12', '12 小时制', '时间显示成「3:15 下午」；关闭 = 24 小时制「15:15」（到达时间、天气卡一起改）')
       + sw('boot', '开机动画')
       + '</div>'
       + '<div class="cardx card" data-tab="disp"><h3>屏幕</h3>'
@@ -5189,6 +5231,7 @@ const Settings = {
     else if (k === 'spdScale') applySpdScale();
     else if (k === 'dimLevel' || k === 'nightDim' || k === 'brightMode' || k === 'brightBias') Dim.apply(true);
     else if (k === 'showFuel') FuelMap.refresh(true);
+    else if (k === 'clock12') { tick(); if (Nav.state === 'active') Nav.update(); if (WxPop.isOpen()) WxPop.render(); }
     else if (k === 'showInc') Incidents.refresh(true);
     else if (k === 'duckMusic') { const b = BRIDGE(); if (b && b.setDuckMusic) try { b.setDuckMusic(CFG.duckMusic !== false); } catch (e) {} }
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
@@ -5289,7 +5332,12 @@ let bgOdd = false;
 
 function tick() {
   const d = new Date();
-  $('clock').textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  const h = d.getHours(), key = h + ':' + d.getMinutes() + (CFG.clock12 ? 'a' : 'b');
+  if ($('clock').dataset.k !== key) {
+    $('clock').dataset.k = key;
+    if (CFG.clock12) { $('clock').textContent = (h % 12 || 12) + ':' + pad2(d.getMinutes()); const sm = document.createElement('small'); sm.textContent = h < 12 ? '上午' : '下午'; $('clock').appendChild(sm); }
+    else $('clock').textContent = pad2(h) + ':' + pad2(d.getMinutes());
+  }
   $('clock').title = (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + '日一二三四五六'[d.getDay()];
 }
 setInterval(tick, 1000); tick();
@@ -5329,6 +5377,95 @@ const Weather = {
   }
 };
 GPS.onFix(() => Weather.update());
+
+/* =====================================================================
+   天气卡：点左上角温度 → 现在的天气 + 快下雨提示 + 接下来 8 小时 + 未来 7 天 + 雨云雷达按钮
+   数据：Open-Meteo（免费、不用密钥）；地名：OpenStreetMap；15 分钟内不重查
+   ===================================================================== */
+var WxPop = {
+  data: null, place: '', placeAt: null, busy: false,
+  TXT: { 0: '晴', 1: '大致晴朗', 2: '多云', 3: '阴', 45: '有雾', 48: '有雾', 51: '毛毛雨', 53: '毛毛雨', 55: '毛毛雨', 56: '冻毛毛雨', 57: '冻毛毛雨', 61: '小雨', 63: '中雨', 65: '大雨', 66: '冻雨', 67: '冻雨',
+    71: '小雪', 73: '中雪', 75: '大雪', 77: '雪粒', 80: '阵雨', 81: '阵雨', 82: '大阵雨', 85: '阵雪', 86: '阵雪', 95: '雷雨', 96: '雷雨冰雹', 99: '雷雨冰雹' },
+  isOpen() { return $('wxPop').classList.contains('show'); },
+  toggle() { if (this.isOpen()) this.close(); else this.open(); },
+  open() {
+    $('wxPop').classList.add('show'); $('wx').classList.add('open');
+    this.render();
+    if (!this.data || Date.now() - this.data.at > 15 * 60e3) this.load();
+  },
+  close() { $('wxPop').classList.remove('show'); $('wx').classList.remove('open'); },
+  async load() {
+    const f = GPSS.fix || (Weather.last && Weather.last.ll && { lat: Weather.last.ll[0], lng: Weather.last.ll[1] });
+    if (!f) { if (!this.data) $('wxPop').innerHTML = '<div class="msg">还没有定位，拿不到天气</div>'; return; }
+    if (this.busy) return; this.busy = true;
+    try {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + f.lat.toFixed(3) + '&longitude=' + f.lng.toFixed(3)
+        + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day'
+        + '&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunset&timezone=auto&forecast_days=7';
+      const j = await TT.get(url, 12000);
+      if (j && j.current && j.daily) {
+        this.data = { j, at: Date.now() };
+        const c = j.current; Weather.last = { t: c.temperature_2m, code: c.weather_code, day: c.is_day, at: Date.now(), ll: [f.lat, f.lng] }; store.set('wx', Weather.last); Weather.render();
+      }
+    } catch (e) { if (!this.data) $('wxPop').innerHTML = '<div class="msg">拿不到天气：' + (navigator.onLine === false ? '没有网络' : '服务器没回应，稍后再试') + '</div>'; }
+    this.busy = false;
+    if (!this.placeAt || haversine(this.placeAt, [f.lat, f.lng]) > 8000) this.loadPlace(f);
+    if (this.isOpen()) this.render();
+  },
+  async loadPlace(f) {
+    try {
+      const j = await TT.get('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=zh-CN,en&lat=' + f.lat.toFixed(3) + '&lon=' + f.lng.toFixed(3), 8000);
+      const a = (j && j.address) || {};
+      this.place = a.city || a.town || a.municipality || a.county || a.state || ''; this.placeAt = [f.lat, f.lng];
+      if (this.isOpen()) this.render();
+    } catch (e) {}
+  },
+  ico(code, day) { return ICONS[Weather.icon(code, day)] || ICONS.cloud; },
+  render() {
+    const box = $('wxPop'), D = this.data && this.data.j;
+    if (!D) { if (!box.innerHTML) box.innerHTML = '<div class="msg">正在载入天气…</div>'; return; }
+    const c = D.current, H = D.hourly, d = D.daily;
+    // 现在是第几个小时（时间都是当地时间字符串，例如 2026-11-24T09:00）
+    let i0 = H.time.indexOf(String(c.time).slice(0, 13) + ':00'); if (i0 < 0) i0 = 0;
+    const hrs = [];
+    for (let i = i0; i < Math.min(H.time.length, i0 + 8); i++) {
+      const h = +H.time[i].slice(11, 13), now = i === i0;
+      hrs.push({ lab: now ? '现在' : fmtHour(h), code: now ? c.weather_code : H.weather_code[i], day: now ? c.is_day : H.is_day[i], t: now ? c.temperature_2m : H.temperature_2m[i], p: H.precipitation_probability ? H.precipitation_probability[i] : null, now });
+    }
+    // 快下雨提示：接下来 12 小时里，下雨机会 ≥ 60% 的第一个小时 → 到 < 40% 为止
+    let al = '';
+    const P = H.precipitation_probability || [];
+    let st = -1, en = -1;
+    for (let i = i0; i < Math.min(P.length, i0 + 13); i++) { if (st < 0 && P[i] >= 60) st = i; else if (st >= 0 && P[i] < 40) { en = i; break; } }
+    if (st >= 0) {
+      const hh = i => fmtHour(+H.time[i].slice(11, 13)).replace(/点$/, '') + (CFG.clock12 ? '点' : ':00');
+      al = (st === i0 ? '现在附近可能正在下雨' : '大约 ' + hh(st) + ' 开始下雨') + (en > 0 ? '，' + hh(en) + ' 左右停' : '，会持续一阵子') + '（机会 ' + P[st] + '%）';
+    }
+    const lo = Math.min(...d.temperature_2m_min), hi = Math.max(...d.temperature_2m_max), span = Math.max(1, hi - lo);
+    const pct = v => ((v - lo) / span * 100).toFixed(1) + '%';
+    const dayName = (t, k) => k === 0 ? '今天' : k === 1 ? '明天' : '周' + '日一二三四五六'[new Date(t + 'T12:00').getDay()];
+    const R = Math.round, sun = d.sunset && d.sunset[0] ? fmtClock(new Date(d.sunset[0])) : '';
+    box.innerHTML = '<div class="hd"><svg viewBox="0 0 24 24">' + this.ico(c.weather_code, c.is_day) + '</svg><div class="t">' + R(c.temperature_2m) + '°</div>'
+      + '<div class="m"><b>' + esc((this.TXT[c.weather_code] || '') + (this.place ? ' · ' + this.place : '')) + '</b>'
+      + '<span>体感 ' + R(c.apparent_temperature) + '° · 湿度 ' + R(c.relative_humidity_2m) + '% · 风 ' + R(c.wind_speed_10m) + ' km/h</span>'
+      + '<span>今天 ' + R(d.temperature_2m_min[0]) + '° / ' + R(d.temperature_2m_max[0]) + '°' + (sun ? ' · 日落 ' + sun : '') + '</span></div>'
+      + '<button class="rd" id="wxRadar"><svg viewBox="0 0 24 24">' + ICONS.rain + '</svg>雨云雷达</button></div>'
+      + (al ? '<div class="wxal"><svg viewBox="0 0 24 24">' + ICONS.rain + '</svg>' + esc(al) + '</div>' : '')
+      + '<div class="sec">接下来几小时</div><div class="hours">' + hrs.map(h => '<div' + (h.now ? ' class="now"' : '') + '><span>' + h.lab + '</span><svg viewBox="0 0 24 24">' + this.ico(h.code, h.day) + '</svg><b>' + R(h.t) + '°</b><i>' + (h.p >= 20 ? h.p + '%' : '') + '</i></div>').join('') + '</div>'
+      + '<div class="sec">未来 7 天</div><div class="days">' + d.time.map((t, k) => {
+          const mn = d.temperature_2m_min[k], mx = d.temperature_2m_max[k], pp = d.precipitation_probability_max ? d.precipitation_probability_max[k] : 0;
+          return '<div class="r"><span>' + dayName(t, k) + '</span><svg viewBox="0 0 24 24">' + this.ico(d.weather_code[k], 1) + '</svg><span class="p">' + (pp >= 20 ? '💧' + pp + '%' : '') + '</span><span class="lo">' + R(mn) + '°</span>'
+            + '<div class="bar"><u style="left:' + pct(mn) + ';right:calc(100% - ' + pct(mx) + ')"></u>' + (k === 0 ? '<em style="left:' + pct(Math.max(mn, Math.min(mx, c.temperature_2m))) + '"></em>' : '') + '</div><span>' + R(mx) + '°</span></div>';
+        }).join('') + '</div>'
+      + '<div class="ft"><span>点外面任何地方关闭</span><span>Open-Meteo · ' + fmtClock(new Date(this.data.at)) + ' 更新</span></div>';
+  }
+};
+$('wx').addEventListener('click', e => { e.stopPropagation(); WxPop.toggle(); });
+$('wxPop').addEventListener('click', e => {
+  e.stopPropagation();
+  if (e.target.closest('#wxRadar')) { WxPop.close(); Pages.go('map'); setTimeout(() => Radar.toggle(true), 350); }
+});
+document.addEventListener('pointerdown', e => { if (WxPop.isOpen() && !e.target.closest('#wxPop') && !e.target.closest('#wx')) WxPop.close(); }, true);
 setInterval(() => { Weather.update(); Weather.render(); }, 60000);
 
 const Battery = {
