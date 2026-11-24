@@ -221,6 +221,14 @@ public class MainActivity extends Activity {
     private Job overlayWatch = null;
     private boolean overlayOn = false, splitOn = false;
 
+    /* 防跳出：YT Music 自己跳成全屏（打开链接、点它的通知…）把本界面挤到后台 → 马上把本界面拉回前面、再把它放回左边
+       · 你自己按 Home / 最近任务（系统会先叫 onUserLeaveHint）、或本界面故意用普通方式打开别的 app → 不拉回
+       · 要「显示在其他应用上层」权限：Android 不让后台的 app 自己跳回前面，有这个权限才可以 */
+    private boolean embedGuard = true;
+    private long userLeaveAt = 0, allowLeaveUntil = 0, lastMusicLaunch = 0, guardWinStart = 0;
+    private int guardCount = 0;
+    private boolean guardReturning = false;
+
     // 覆盖层有没有关掉（包括在 YT Music 里按返回）：数一下本任务里还有几个界面。只剩自己 = 已关闭。
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable overlayCheck = new Runnable() {
@@ -693,6 +701,7 @@ public class MainActivity extends Activity {
         try {
             Intent i = appIntent(pkg);
             if (i == null) return false;
+            if (pkg.equals(musicPkg)) lastMusicLaunch = System.currentTimeMillis();
             startOverlayWatch();
             configureDim();
             i.setFlags(0);                                // 和分屏一样，不能带 NEW_TASK
@@ -721,6 +730,7 @@ public class MainActivity extends Activity {
         try {
             Intent i = appIntent(pkg);
             if (i == null) return false;
+            if (pkg.equals(musicPkg)) lastMusicLaunch = System.currentTimeMillis();
             installCalculator();
             ensureEmbedRule(pkg);
             i.setFlags(0);                                // 关键：不要 FLAG_ACTIVITY_NEW_TASK
@@ -841,6 +851,12 @@ public class MainActivity extends Activity {
         pushMedia();
         // 从系统设置页回来：让网页重新检查权限（权限引导页会自动更新 / 关闭）
         if (pageReady) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
+        if (guardReturning) {                             // 防跳出拉回来了：左边没有音乐 app 了就重新嵌回去
+            guardReturning = false;
+            ui.postDelayed(() -> {
+                if (web != null && pageReady) web.evaluateJavascript("window.onGuardReturn&&window.onGuardReturn(" + (embedActive ? "true" : "false") + ")", null);
+            }, 700);
+        }
     }
 
     // ---------------- 原生 GPS（比网页自己要定位更稳、更及时）----------------
@@ -922,7 +938,49 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onUserLeaveHint() {                    // 你自己按了 Home / 最近任务
+        userLeaveAt = System.currentTimeMillis();
+        super.onUserLeaveHint();
+    }
+
+    /* 本界面自己用「新任务」方式打开别的 app（导航给 Waze、普通打开、系统设置…）= 你要去那边，不拉回 */
+    @Override
+    public void startActivity(Intent intent, Bundle options) {
+        try {
+            String tp = intent.getComponent() != null ? intent.getComponent().getPackageName() : intent.getPackage();
+            boolean self = getPackageName().equals(tp), music = musicPkg.equals(tp);
+            // 嵌在左边打开音乐 app（不带「新任务」）不算离开；其它（系统设置、安装、Waze、普通打开）都算
+            if (!self && (!music || (intent.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0)) allowLeaveUntil = System.currentTimeMillis() + 8000;
+        } catch (Exception ignored) { }
+        super.startActivity(intent, options);
+    }
+
+    private boolean guardWanted() {
+        if (!embedGuard || isFinishing() || isChangingConfigurations()) return false;
+        try { if (!getSystemService(android.os.PowerManager.class).isInteractive()) return false; } catch (Exception ignored) { }   // 关屏幕不算
+        long now = System.currentTimeMillis();
+        if (now - userLeaveAt < 2000 || now < allowLeaveUntil) return false;
+        if (!(embedActive || overlayOn || now - lastMusicLaunch < 20000)) return false;   // 只管音乐 app 嵌着 / 刚打开时
+        if (now - guardWinStart > 30000) { guardWinStart = now; guardCount = 0; }
+        return guardCount < 3;                            // 30 秒内最多拉回 3 次，避免和它来回抢
+    }
+
+    private void guardReturn() {
+        if (!guardWanted()) return;
+        guardCount++;
+        guardReturning = true;
+        ui.postDelayed(() -> {
+            try {
+                Intent i = new Intent(this, MainActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                super.startActivity(i, null);
+            } catch (Exception e) { guardReturning = false; }
+        }, 250);
+    }
+
+    @Override
     protected void onStop() {
+        guardReturn();
         stopNativeLocation();                             // 退到后台不耗电
         stopLight();
         stopSplitWatch();
@@ -1251,6 +1309,21 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void speak(String text) {
             if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav"); }
+        }
+
+        /* 防跳出开关 + 「显示在其他应用上层」权限 */
+        @JavascriptInterface
+        public void setEmbedGuard(boolean on) { embedGuard = on; }
+        @JavascriptInterface
+        public boolean canDrawOverlays() { return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(MainActivity.this); }
+        @JavascriptInterface
+        public void openOverlaySettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i);
+                } catch (Exception ignored) { }
+            });
         }
 
         /* 音乐卡的「喜欢 / 随机 / 循环」：执行音乐 app 自己的按钮；like=true 时没有按钮就用「评分：喜欢」 */
