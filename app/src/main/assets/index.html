@@ -1281,7 +1281,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showFuel: true, showInc: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -1898,7 +1898,17 @@ function quickPlay() {
   }, 2500);
 }
 /* 告诉 APK 音乐卡只连这个应用 */
-function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} }
+function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} if (b && b.setBackGuard) try { b.setBackGuard(CFG.backGuard !== false); } catch (e) {} }
+/* 防全屏（无障碍服务）的状态 */
+var BackGuard = {
+  on() { const b = BRIDGE(); try { return !!(b && b.backGuardOn && b.backGuardOn()); } catch (e) { return false; } },
+  paint() {
+    const el = $('bgState'); if (!el) return;
+    const b = BRIDGE(), on = this.on(); let info = ''; try { info = b && b.backGuardInfo ? b.backGuardInfo() : ''; } catch (e) {}
+    el.textContent = on ? '已打开 ✓ · ' + (info || '还没有拦过') : '还没打开：点「去打开」，在列表里找「Bezza Dash 防全屏」打开';
+    $('bgGo').style.display = on ? 'none' : ''; $('bgInfo').style.display = on ? 'none' : '';
+  }
+};
 /* 没授权「读取正在播放」时，点音乐卡文字直接去授权页 */
 /* 点音乐卡（歌名 / 封面）：打开 YT Music（覆盖层从地图下面弹上来）；还没授权「读取正在播放」时先弹权限引导 */
 function onMediaCardTap() {
@@ -4965,6 +4975,8 @@ document.addEventListener('click', e => {
   else if (e.target.id === 'updCheck') Update.check(true);
   else if (e.target.id === 'myCamList') MyCams.manage();
   else if (e.target.id === 'scList') Shortcuts.manage();
+  else if (e.target.id === 'bgGo') { const b = BRIDGE(); if (b && b.openAccessibilitySettings) b.openAccessibilitySettings(); toast('找「已下载的应用」→「Bezza Dash 防全屏」→ 打开', 4000); }
+  else if (e.target.id === 'bgInfo') { const b = BRIDGE(); if (b && b.openAppInfo) b.openAppInfo(); toast('自己装的 app 要先解锁：右上角 ⋮ →「允许受限制的设置」，再回去打开无障碍', 6000); }
   else if (e.target.id === 'vcTry') Voice.start();
   else if (e.target.closest('[data-play]')) { const k = e.target.closest('[data-play]').dataset.play; if (k === 'voice') sayNow('前方 300 米左转，进入 Jalan Loke Yew'); else chime(k); }
   else if (e.target.id === 'dlockPass') { DriveLock.passUntil = Date.now() + 300000; DriveLock.check(0); toast('已解锁 5 分钟'); }
@@ -5104,6 +5116,8 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>音乐</h3>'
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
+      + sw('backGuard', '音乐 app 一全屏就自动返回', 'YT Music 变成全屏时马上替你按「返回」，回到 Bezza Dash（嵌在左边时不动它）。要在系统「无障碍」里打开「Bezza Dash 防全屏」')
+      + '<div class="sline"><div class="lb">无障碍服务「Bezza Dash 防全屏」<small id="bgState">—</small></div><div class="row"><button class="pbtn" id="bgGo">去打开</button><button class="pbtn" id="bgInfo">打不开？</button></div></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>快捷应用</h3><div id="appEdit"></div>'
       + '<div class="row"><button class="pbtn" id="appAdd">添加空白</button></div>'
@@ -5183,12 +5197,13 @@ const Settings = {
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
     else if (k === 'relayOn' || k === 'relayServer' || k === 'relayTopic') { if (k === 'relayTopic') CFG.relayTopic = String(CFG.relayTopic || '').trim().replace(/[^-_A-Za-z0-9]/g, '') || newRelayTopic(); saveCfg(); Relay.connect(); }
-    else if (k === 'musicPkg') { syncMusicPkg(); renderMedia(); }
+    else if (k === 'musicPkg' || k === 'backGuard') { syncMusicPkg(); renderMedia(); if (k === 'backGuard' && CFG.backGuard !== false && !BackGuard.on()) toast('还要在系统「无障碍」里打开「Bezza Dash 防全屏」，点下面的「去打开」', 3500); }
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
     render();
   },
   refresh() {
     const el = $('sub-set'); if (!el.firstChild) return;
+    BackGuard.paint();
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
     el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', (CFG[g.dataset.seg] || '') === b.dataset.v)));
     el.querySelectorAll('.themetime').forEach(r => r.style.display = CFG.theme === 'time' ? '' : 'none');
@@ -5375,7 +5390,7 @@ window.onEmbedFail = why => {
   store.set('embedFail', { at: Date.now(), msg }); toast('打开 ' + musicApp().name + ' 变成全屏：' + msg, 6000);
 };
 window.onAppResume = () => {
-  const ef = store.get('embedFail', null); if (ef && Date.now() - ef.at < 10 * 60000 && !ef.shown) { ef.shown = true; store.set('embedFail', ef); setTimeout(() => toast('刚才 ' + musicApp().name + ' 变成全屏的原因：' + ef.msg, 7000), 600); } GPS.restart(); Perm.render(); renderMedia(); if (Pages.cur === 'hub') Settings.refresh(); };
+  const ef = store.get('embedFail', null); if (ef && Date.now() - ef.at < 10 * 60000 && !ef.shown) { ef.shown = true; store.set('embedFail', ef); setTimeout(() => toast('刚才 ' + musicApp().name + ' 变成全屏的原因：' + ef.msg, 7000), 600); } GPS.restart(); Perm.render(); renderMedia(); BackGuard.paint(); if (Pages.cur === 'hub') Settings.refresh(); };
 
 function applySpdScale() {
   const v = clamp(+CFG.spdScale || 100, 70, 150);
