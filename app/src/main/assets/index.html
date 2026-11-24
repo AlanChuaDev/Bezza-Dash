@@ -1291,7 +1291,7 @@ const CFG = Object.assign({}, DEFAULTS, store.get('settings', {}));
 if (!Array.isArray(CFG.apps) || !CFG.apps.length) CFG.apps = DEFAULT_APPS.slice();
 const saveCfg = () => store.set('settings', CFG);
 /* 设置迁移：旧版本存过的值在这里改掉（只改 DEFAULTS 对已保存的设置不起作用） */
-const CFG_VER = 6;
+const CFG_VER = 7;
 if ((CFG.cfgVer || 0) < 2) {
   // v2：CARTO 瓦片现在要 API 密钥（满屏 "API KEY REQUIRED"），改成 OpenStreetMap；自定义地址里填的 CARTO 也一起清掉
   if (CFG.mapProvider === 'carto' || !CFG.mapProvider) CFG.mapProvider = 'osm';
@@ -1323,6 +1323,10 @@ if ((CFG.cfgVer || 0) < 6) {
   // v6：日夜模式改成 白天 / 夜间 / 跟随系统 / 自定义时间；原来的「自动」= 按时间，保留已设的时间
   if (!['light', 'dark', 'system', 'time'].includes(CFG.theme)) CFG.theme = 'time';
   delete CFG.autoBy;
+}
+if ((CFG.cfgVer || 0) < 7) {
+  // v7：音乐 app / CoMaps 的「嵌入」设定被关掉过的，重新打开
+  CFG.apps.forEach(a => { if (EMBED_DEFAULT_PKGS.includes(a.pkg) || a.pkg === (CFG.musicPkg || YTM_PKG)) a.embed = true; });
 }
 if ((CFG.cfgVer || 0) !== CFG_VER) { CFG.cfgVer = CFG_VER; saveCfg(); }
 
@@ -4554,6 +4558,8 @@ function appIcon(a, cls) {
 }
 function openApp(a, uri) {
   const b = BRIDGE();
+  // 音乐 app（和 CoMaps）永远嵌在左边打开：以前它的「嵌入」设定可能被关掉了（例如在「添加应用」里删掉又加回来，新加的没带嵌入），点音乐卡 / 底栏按钮就会变全屏
+  if (a && (a.pkg === (CFG.musicPkg || YTM_PKG) || EMBED_DEFAULT_PKGS.includes(a.pkg)) && !a.embed) a = Object.assign({}, a, { embed: true });
   if (!b || !b.openApp) { toast('打开 ' + a.name + ' 需要 APK 桥接（包名 ' + a.pkg + '）', 2600); return; }
   try {
     if (a.embed && b.openAppEmbedded) {
@@ -4740,7 +4746,7 @@ const AppPicker = {
   pick(pk) {
     const a = (this.list || []).find(x => x.p === pk); if (!a) return;
     const k = CFG.apps.findIndex(x => x.pkg === pk);
-    if (k >= 0) CFG.apps.splice(k, 1); else CFG.apps.push({ name: a.n, pkg: a.p, color: '#556', icon: a.i || '' });
+    if (k >= 0) CFG.apps.splice(k, 1); else CFG.apps.push({ name: a.n, pkg: a.p, color: '#556', icon: a.i || '', embed: EMBED_DEFAULT_PKGS.includes(a.p) || a.p === (CFG.musicPkg || YTM_PKG) });
     saveCfg(); renderApps(); this.render();
   }
 };
