@@ -11,6 +11,12 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 语音指令：按麦克风按钮时才会听 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 蓝牙：OBD 插头（ELM327）和胎压传感器 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <!-- Android 11+：要先声明才能看见并打开其他应用（Waze、YouTube Music 等） -->
     <queries>
