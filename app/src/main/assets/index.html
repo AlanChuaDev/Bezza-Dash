@@ -809,6 +809,17 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 .pbtn:disabled,.pbtn.dis{opacity:.4;pointer-events:none}
 .hist .it{display:flex;align-items:center;gap:1.6vh;padding:1.3vh 0;border-bottom:1px solid var(--edge);font-size:1.6vh}
 .hist .it:last-child{border:0}
+.kbq{font-size:1.5vh;color:var(--dim);margin:.4vh 0 1vh}
+.kba{font-size:1.85vh;line-height:1.6}
+.kbs{font-size:1.25vh;color:var(--dim);margin-top:1.2vh}
+.kbx{margin-top:1.4vh}
+.kbi{border-top:1px solid var(--edge);padding:1.1vh 0}
+.kbi:first-of-type{border-top:0}
+.kbi summary{font-size:1.75vh;font-weight:500;cursor:pointer;list-style:none}
+.kbi summary::-webkit-details-marker{display:none}
+.kbi summary::after{content:'›';float:right;color:var(--dim);transition:transform .2s}
+.kbi[open] summary::after{transform:rotate(90deg)}
+.kbi div{font-size:1.6vh;line-height:1.6;color:var(--txt);margin-top:.8vh;opacity:.9}
 .dvsum{display:grid;grid-template-columns:repeat(4,1fr);gap:1vh;margin:.4vh 0 1.2vh}
 .dvsum div{background:var(--card2);border-radius:1.2vh;padding:1vh 1.2vh}
 .dvsum b{display:block;font-size:2.4vh;font-weight:400;font-variant-numeric:tabular-nums}
@@ -858,7 +869,7 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 /* 分页按钮固定在上面，只有下面的卡片区滚动（不会再钻到按钮底下被挡住） */
 #sub-set .sgrid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:0 1.4vw;align-items:start;align-content:start;overscroll-behavior:contain}
 .sline .seg{flex-shrink:0}
-input[data-in=tomtomKey]:not(:focus),input[data-in=mapillaryToken]:not(:focus){-webkit-text-security:disc}   /* 密钥平时显示成圆点，点进去才看得到 */
+input[data-in=tomtomKey]:not(:focus),input[data-in=mapillaryToken]:not(:focus),input[data-in=geminiKey]:not(:focus){-webkit-text-security:disc}   /* 密钥平时显示成圆点，点进去才看得到 */
 .sline input[type=text],.sline input[type=number],.sline input[type=time],.sline select{background:var(--card2);border:1px solid var(--edge);border-radius:1.1vh;color:var(--txt);padding:1vh 1.2vh;font-size:1.6vh;min-width:0;width:26vh;font-family:inherit;outline:0}
 .sline input[type=color]{width:6vh;height:4vh;border:0;background:none;padding:0}
 .sline input[type=number]{width:11vh}
@@ -1338,7 +1349,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, geminiKey: '', clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true,
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
@@ -3829,8 +3840,12 @@ const Voice = {
   /* 把听到的话变成动作。先比对指令表（同一个功能好几种说法），没有就去画面上找写着这几个字的按钮点下去 */
   run(raw, alts) {
     const cands = [raw].concat((alts || []).filter(x => x && x !== raw)).slice(0, 3);
+    // 「问一下 / 请问 / 问车子 …」开头 = 问车子的问题
+    const pre = /^(请问|问一下|问问|问车子?|车子|我想问)[，,\s]*/;
+    if (pre.test(raw.trim())) { const q = raw.trim().replace(pre, ''); if (q) { CarAsk.ask(q, raw); return; } }
     for (const c of cands) if (this.tryCmd(c)) return;
     for (const c of cands) if (this.tryTap(c)) return;
+    if (CarAsk.carWords.test(raw) || CarAsk.isQuestion(raw)) { CarAsk.ask(raw, raw); return; }   // 不是指令、像是在问车子的事 → 问 AI / 查小百科
     this.box('没听懂', '「' + raw + '」· 说「帮助」看能说什么', false, 3500);
   },
   norm(x) { return String(x || '').toLowerCase().replace(/[，。！？、,.!?\s'"“”]/g, ''); },
@@ -5192,6 +5207,10 @@ const Settings = {
       + snd('voice', '语音播报', '转弯、测速照相、到达时用说的；点 ▶ 听听音色和音量', ['voice'])
       + '<div class="sline"><div class="lb">语音指令<small>点底栏左边的麦克风说话：「导航去 Pavilion」「回家」「附近油站」「下一首」「音量大一点」「打开雨云」「取消导航」</small></div><div class="sndr"><button class="pbtn" id="vcTry">试一下</button></div></div>'
       + '</div>'
+      + '<div class="cardx card" data-tab="car"><h3>问车子（AI + 小百科）</h3>'
+      + '<div class="sline"><div class="lb">车子小百科<small>从车主手册整理：保险丝、警告灯、保养、胎压、机油…不用网络。语音说「请问 冷气不冷怎么办」也会来这里找</small></div><div class="row"><button class="pbtn" id="kbOpen">打开</button></div></div>'
+      + tx('geminiKey', 'Google Gemini 免费密钥', '填了就用 AI 回答（参考你的车主手册），没网或额度用完自动改用小百科。到 aistudio.google.com 用 Google 账号免费申请', 'AIza…')
+      + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>保养和路税</h3>'
       + '<div class="sline"><div class="lb">现在状况<small id="svcState">—</small></div><div class="row"><button class="pbtn" id="svcOil">刚换了机油</button></div></div>'
       + nm('oilEveryKm', '每多少公里换机油', 'Bezza 一般 10000（半合成 5000）', 500)
@@ -5931,6 +5950,120 @@ var Morning = {
   }
 };
 GPS.onFix(() => { if (!Morning.first) { Morning.first = 1; setTimeout(() => { try { Morning.check(); } catch (e) {} }, 4000); } });
+
+/* =====================================================================
+   车子小百科：从车主手册整理出来（2017 Perodua Bezza 1.3 1NR-VE 自排、智能钥匙、无 Eco Idle）
+   · 不用网络也能查   · 也是给 AI 的参考资料（AI 照这些答，不乱猜）
+   ===================================================================== */
+const CAR_KB = [
+  { t: '我的车', k: '车型 引擎 规格 1.3 1NR 马力 扭力 排量 尺寸 重量', x: '2017 Perodua Bezza 1.3，引擎 1NR-VE：直列 4 缸、1,329 cc、70 kW / 6,000 rpm、121 Nm / 4,000 rpm。自排（AT），智能钥匙按钮发动，没有 Eco Idle 怠速熄火。全长 4,150 × 宽 1,620 × 高 1,510 mm，轴距 2,455 mm，车辆总重 1,335 kg。怠速约 700 rpm。' },
+  { t: '加油 / 油箱', k: '油 汽油 油箱 加油 RON95 RON97 油量 油灯 几升', x: '用 RON95 或以上无铅汽油。油箱 36 升。仪表油灯亮 = 剩不到 6.3 升（上坡、转弯可能更早亮），大约还能开 80–100 公里，尽快加油。建议油量不要低于 1/4。' },
+  { t: '机油', k: '机油 换油 机油格 滤芯 0W-20 5W-30 几升 多久换', x: '机油 API SN 或以上，0W-20 最省油，5W-30 / 10W-30 也可以。1.3 连机油格一起换要 3.5 升（不换格 3.3 升）。一般驾驶每 10,000 公里或 6 个月换；恶劣驾驶（常塞车、32 °C 以上塞车占一半时间、常短途、多灰尘）每 5,000 公里或 3 个月换。机油格换新；放油螺丝 29.5 N·m 换新垫片。' },
+  { t: '保养时间表', k: '保养 服务 维修 时间表 多久 公里 换什么 下次', x: '每 10,000 km / 6 个月：换机油、机油格、放油螺丝垫片；检查轮胎、灯、喇叭、雨刷、煞车踏板、离合、电瓶、冷却液。每 20,000 km：检查皮带、悬挂、转向、煞车片 / 鼓、排气管。每 40,000 km / 24 个月：换空气滤芯、冷却液、煞车油、自排变速箱油（ATF D3-SP）；检查冷却风扇、油管、活性碳罐、车轮定位。火花塞（1.3 铱金）每 100,000 km 换。汽油滤芯每 6 年，燃油蒸发管每 8 年。' },
+  { t: '胎压 / 轮胎', k: '胎压 轮胎 气 psi kPa 175/65R14 对调 磨损 换胎 爆胎', x: '轮胎 175/65R14，轮框 14 × 5J。胎压前后都是 36 psi（250 kPa，2.5 kgf/cm²），轮胎冷的时候量；标签贴在司机门边的 B 柱上。每 10,000 km 对调轮胎（前轮直接移到后面，后轮交叉移到前面），对调后重新打气。胎面磨耗记号露出来就要换。新轮胎头 160 公里慢慢开。四个轮胎要同牌子、同尺寸。' },
+  { t: '电瓶', k: '电瓶 电池 没电 搭电 电压 34B19L 跳线', x: '电瓶型号 34B19L（12 V）。电瓶在引擎室右前方（司机那边）。电瓶水要在 UPPER 和 LOWER 之间，不够加蒸馏水。引擎没开时不要长时间开灯、开音响。正常电压：引擎开着约 13.5–14.5 V，熄火约 12.4–12.7 V，低于 12.2 V 偏弱。搭电尽量避免（可能弄坏警报系统）；非搭不可：先拆弱电瓶负极，负极夹子夹车身铁架。拆电瓶会清掉引擎和变速箱的学习资料、时钟、收音机设定。' },
+  { t: '保险丝盒位置', k: '保险丝 保险丝盒 fuse 哪里 位置', x: '有两个保险丝盒：① 车内主保险丝盒在手套箱后面（乘客那边），要先拆手套箱：钥匙关掉，打开手套箱，往上抬、松开两边卡扣就能拿出来。② 引擎室保险丝 / 继电器盒在电瓶旁边，压卡扣打开盖子。保险丝夹子在盖子里。只能换同样安培的保险丝；换上马上又烧 = 线路有问题，去服务中心。' },
+  { t: '车内保险丝（手套箱后面）', k: '保险丝 点烟器 冷气 中控锁 车门锁 雨刷 喇叭 大灯 雾灯 车窗 车内灯 煞车灯 尾灯 除雾 ACC', x: '1 后挡除雾2 5A；2 左雾灯 7.5A；3 右雾灯 7.5A；4 喷水 15A；5 中控锁 15A；6 右近光 15A；7 ECU-B 10A；8 车门锁 15A；9 POWER B 20A；10 冷气 7.5A；11 ECU IG1 7.5A；12 点火 IG1 5A；13 AM1 5A；14 点烟器 SOCKET 15A；15 BACK UP2 5A；16 前雨刷 25A；17 左近光 15A；18 方向盘锁 20A；19 AM2 7.5A；20 ACC 配件 5A；21 右远光 10A；22 车内灯 DOME 5A；23 左远光 10A；24 煞车灯 10A；25 尾灯 10A；26 喇叭 10A；27 后挡除雾 15A；28 电动车窗 30A；29–31 备用 15A / 10A / 5A。' },
+  { t: '引擎室保险丝（电瓶旁边）', k: '保险丝 风扇 水箱 冷气压缩机 双闪 汽油泵 启动 方向盘助力 ABS 尾箱灯', x: '1 AM2 30A；2 电动助力转向 EPS 50A（1.3）；3 水箱风扇 30A；4 ABS 40A；5 冷气鼓风 40A；6 引擎 EG 10A；7 ECU IG2 5A；8 启动 7.5A；9 IG/BACK 5A；10 冷气压缩机离合 MGC 10A；11 电子油门 ETCS 10A；12 双闪 10A；13 ABS2 30A；14 喷油 EFI 15A；15 后座电源 15A；16 点火总电 IG MAIN 25A；17 尾箱灯 5A；18 BACK UP 15A；19 汽油泵 10A；20 整合继电器。' },
+  { t: '冷气不冷', k: '冷气 不冷 空调 aircond 风扇 不转', x: '先看：① 冷气按钮灯有没有亮、风有没有出来（没风 → 查引擎室 #5 冷气鼓风 40A）。② 有风但不冷 → 查车内 #10 冷气 7.5A、引擎室 #10 冷气压缩机离合 10A、#3 水箱风扇 30A。③ 保险丝都好 → 常见是冷媒不够、压缩机离合器、皮带松、冷凝器脏或风扇坏，要去冷气店检查。皮带每 20,000 km 要检查。' },
+  { t: '警告灯（红色要马上处理）', k: '警告灯 灯亮 仪表 油壶 电池灯 水温 煞车灯 ABS 引擎灯 MIL 气囊 安全带 方向盘', x: '机油壶灯 = 机油压力低，马上熄火，否则引擎会坏。电池灯 = 不充电（多半是皮带松 / 断），关电器、熄火检查皮带。水温灯闪 / 红 = 过热，停车别继续开（冷车是蓝色，正常会熄）。(!) 煞车灯 = 煞车油快到 MIN 或 EBD 故障，别继续开。ABS 灯 = ABS 故障；ABS 和煞车灯一起亮 = 煞车可能不稳，马上停到安全的地方。引擎灯（MIL）= 引擎电脑故障，尽快去服务中心。AT 灯 = 自排电脑故障，别继续开。气囊灯 ON 后 6 秒还亮 = 气囊故障。方向盘! 红 = 助力转向故障，黄 = 电压低或过热。(P) = 手煞车还拉着（车速 > 5 km/h 会响）。安全带灯 = 司机没扣（> 20 km/h 会响）。车门灯 = 有门没关好。钥匙灯 = 智能钥匙不在车内或没电。' },
+  { t: '仪表上的 Eco 灯 / 显示', k: 'eco 绿叶 关掉 ODO TRIP AVG RANGE 油耗 扳手 保养灯 reset', x: 'Eco 绿叶灯：开得省油时亮（低于 15 km/h 或高于 110 km/h 不亮）。关掉方法：停车，按仪表 reset 键切到 ODO 总里程画面，按住 3 秒进入设定，显示 Eco On，再按住 1 秒变 EcoOFF，等 10 秒自动保存。reset 键轮流显示：ODO → TRIP → AVG 平均油耗 km/L → CFC 瞬间油耗 → RANGE 剩余里程 → 保养提醒。按住 1 秒清零 TRIP / AVG。扳手灯：每 10,000 km 亮，在保养画面按住 3 秒清零（显示 cLEAr）。' },
+  { t: '智能钥匙 / 遥控', k: '钥匙 遥控 智能钥匙 没电 电池 CR2032 锁门 开锁 尾箱 找车 紧急', x: '智能钥匙电池 CR2032，约 2 年换（用一字螺丝刀包布撬开）。钥匙在身上：按司机门把按钮锁 / 开（开锁第一下只开司机门，5 秒内再按开全部门）；按尾箱上的按钮开尾箱（钥匙要在 80 cm 内）；按启动钮发动。免钥匙范围约 3 米。遥控：① 锁 ② 开 ③ 按住 1 秒开尾箱 ④ 紧急 / 找车（按住 1 秒喇叭响，按 ①②④ 停，否则 45 秒）。锁门时双闪 1 下、喇叭 1 声；开锁双闪 2 下、喇叭 2 声、车内灯亮 15 秒。开锁后 30 秒没开门会自动锁回。钥匙没电：拉出里面的机械钥匙开门，钥匙贴近启动钮发动。' },
+  { t: '警报器', k: '警报 防盗 喇叭乱响 布防', x: '所有门、尾箱、引擎盖关好，用遥控锁门 → 布防（双闪 1 下）。布防后不用遥控开门 / 引擎盖 → 喇叭响 + 双闪 30 秒、车内灯亮。解除：关好门按遥控锁或开，或开到 ON。原厂警告：不要改装警报 / 中控系统。' },
+  { t: '倒车雷达', k: '倒车 雷达 哔哔 感应器 sensor', x: '挂倒挡 0.8 秒后开始工作。距离：1.3–1.0 m 慢哔，1.0–0.5 m 快哔，0.5 m 以内长鸣（马上停）。传感器要保持干净；太细、太矮、太靠近保险杠中间上方的东西可能侦测不到。' },
+  { t: '冷却液 / 煞车油 / 变速箱油', k: '水箱水 冷却液 coolant 煞车油 刹车油 DOT3 变速箱油 ATF', x: '冷却液：乙二醇防冻液 30%，用蒸馏水稀释；副水箱在 F 和 L 之间；1.3 自排容量 3.1 升；每 40,000 km 换。煞车油：DOT 3（FMVSS116），在 MAX 和 MIN 之间，开封超过 1 年不要用，每 40,000 km 换。自排变速箱油：ATF D3-SP，全量 5.6 升、可换 2.9 升，每 40,000 km 换；在油温 70–90 °C（约开 15 分钟）时看量油尺的 HOT 范围。' },
+  { t: '灯泡', k: '灯泡 大灯 近光 远光 方向灯 倒车灯 车牌灯 车内灯 雾灯 坏了', x: '大灯近光 55 W、远光 60 W；位置灯 5 W；前方向灯 21 W；后方向灯 21 W；侧方向灯 5 W（后视镜 LED 款整组换）；倒车灯 16 W；前雾灯 55 W；车牌灯 5 W；车内灯 5 W；尾灯 / 煞车灯 / 高位煞车灯是 LED（坏了换整组）。大灯、方向灯从引擎室里面换（转 45 度拔出）；雾灯从轮弧内衬（拆 3 个扣）换；后组合灯打开尾箱拆 2 螺栓 2 卡扣。不要用手碰灯泡玻璃。' },
+  { t: '火花塞 / 皮带 / 空气滤芯', k: '火花塞 点火 皮带 空气滤芯 风格', x: '1.3 火花塞 DENSO SC16HR11（铱金），间隙 1.1 mm，扭力 20 N·m，每 100,000 km 换（每 10,000 km 检查）。皮带（发电机、水泵、冷气）每 20,000 km 检查。空气滤芯每 10,000 km 清洁，40,000 km 换；灰尘多每 5,000 km 清。' },
+  { t: '车窗 / 车门 / 引擎盖', k: '车窗 窗口 防夹 儿童锁 引擎盖 开盖 车门 锁', x: '电动窗要 ON 才能动；司机座有车窗锁开关（OFF = 只有司机窗能动）。司机窗按到底自动下，往上拉到底自动上并有防夹。后窗不能全降。后门有儿童锁（LOCK = 只能从外面开）。开引擎盖：拉司机座仪表台下方拉杆，到车头把安全扣往上推，撑杆插进盖子的孔。' },
+  { t: '方向盘 / 煞车检查', k: '方向盘 松 煞车 刹车 踏板 手煞车 软 异响', x: '方向盘自由间隙应 < 10 mm。煞车踏板自由行程 0.5–2.0 mm；用力踩下离地板 ≥ 67 mm。手煞车拉 5–7 格。煞车有尖叫声 = 煞车片可能磨完了。煞车变软、踩到底、车子往一边拉 = 马上检查。' }
+];
+var CarAsk = {
+  norm(x) { return String(x || '').toLowerCase().replace(/\s+/g, ''); },
+  /* 小百科（不用网络）：按关键字找最相关的一段 */
+  local(q) {
+    const t = this.norm(q); if (!t) return null;
+    let best = null;
+    CAR_KB.forEach(sec => {
+      let sc = 0;
+      sec.k.split(' ').forEach(w => { if (w && t.includes(w.toLowerCase())) sc += w.length >= 3 ? 3 : 2; });
+      if (t.includes(this.norm(sec.t).replace(/[\/（）()]/g, ''))) sc += 3;
+      if (sc > 0 && (!best || sc > best.sc)) best = { sec, sc };
+    });
+    return best && best.sec;
+  },
+  /* 长的一段（例如保险丝表）只挑跟问题有关的那几句先读 */
+  snippet(q, sec) {
+    const t = this.norm(q), parts = sec.x.split(/[；。]/).map(x => x.trim()).filter(Boolean);
+    const words = sec.k.split(' ').filter(w => w && t.includes(w.toLowerCase()) && !/保险丝|灯|仪表|哪里|位置/.test(w));
+    const hit = words.length ? parts.filter(x => words.some(w => x.includes(w))) : [];
+    return hit.length && hit.length < parts.length ? hit.join('；') : '';
+  },
+  carWords: /车|引擎|机油|油箱|汽油|胎|轮|电瓶|电池|保险丝|冷气|空调|灯|仪表|煞车|刹车|刹|方向盘|钥匙|遥控|警报|雷达|保养|换油|水箱|冷却|变速箱|火花塞|皮带|滤芯|雨刷|车窗|车门|尾箱|引擎盖|异响|坏了|eco/i,
+  isQuestion(q) { return /[吗呢？?]|怎么|为什么|什么|哪|多少|几|是不是|要不要|可以|如何|怎样|坏了|不冷|不动|没电|亮了/.test(q); },
+  ctx() {
+    const out = [];
+    try {
+      out.push('GPS 累计里程 ' + Math.round(Drives.odo / 1000) + ' 公里（app 开着时才记，不等于仪表 ODO）');
+      out.push('保养状况：' + Service.status());
+      const rl = Service.rangeLeft(); if (rl != null) out.push('加满油后估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里');
+      if (GPSS.fix && GPSS.fix.speed != null) out.push('现在车速 ' + Math.round(GPSS.fix.speed * 3.6) + ' km/h');
+      if (S.volt != null) out.push('电瓶电压 ' + S.volt + ' V'); if (S.temp != null) out.push('车内温度 ' + S.temp + ' °C');
+      if (S.tires) out.push('胎压 psi：' + JSON.stringify(S.tires));
+    } catch (e) {}
+    return out.join('；');
+  },
+  sys() {
+    return '你是车上平板 app「Bezza Dash」里的汽车助手，回答车主关于他自己这台车的问题。用简体中文、口语、简短（最多 5 句，开车时会读出来），先给结论再给步骤。'
+      + '\n车主的车：2017 Perodua Bezza 1.3（1NR-VE）自排、智能钥匙、无 Eco Idle，在马来西亚。'
+      + '\n优先依照下面的车主手册资料回答，引用具体数字（保险丝号码和安培、容量、胎压等）。手册没写的，可以用一般汽车常识回答，但要说「手册没写，一般来说…」。'
+      + '\n涉及安全（煞车、红色警告灯、过热、机油压力）要先叫他停到安全地方。不确定就说不确定，建议去 Perodua 服务中心或修车师傅检查。不要编造手册没有的数字。'
+      + '\n\n【车主手册资料】\n' + CAR_KB.map(s => '## ' + s.t + '\n' + s.x).join('\n')
+      + '\n\n【app 读到的现况】' + this.ctx();
+  },
+  /* 免费 Gemini（填了密钥才用）；没网 / 没密钥 / 额度用完 → 退回小百科 */
+  async ai(q) {
+    const key = (CFG.geminiKey || '').trim(); if (!key) return null;
+    const models = [CFG.geminiModel || 'gemini-flash-latest', 'gemini-2.5-flash'];
+    for (const m of models) {
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent?key=' + encodeURIComponent(key), {
+          method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: this.sys() }] }, contents: [{ role: 'user', parts: [{ text: q }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 600 } }) });
+        clearTimeout(to);
+        if (r.status === 404) continue;                                    // 这个模型名不能用：换下一个
+        if (!r.ok) return { err: r.status === 429 ? '今天的免费额度用完了' : r.status === 400 || r.status === 403 ? 'Gemini 密钥不对' : 'Gemini 出错（' + r.status + '）' };
+        const j = await r.json(), txt = (((j.candidates || [])[0] || {}).content || {}).parts;
+        const out = (txt || []).map(p => p.text || '').join('').trim();
+        if (out) return { text: out.replace(/\*\*/g, '').replace(/^#+\s*/gm, '') };
+      } catch (e) { return { err: navigator.onLine === false ? '没有网络' : 'AI 没回应' }; }
+    }
+    return { err: 'Gemini 模型不可用' };
+  },
+  async ask(q, raw) {
+    Voice.box('正在想…', '「' + (raw || q) + '」', false);
+    const loc = this.local(q);
+    const r = await this.ai(q);
+    if (r && r.text) { this.show(q, r.text, 'AI 回答（参考车主手册）'); sayNow(r.text.replace(/[•*#]/g, '').slice(0, 400)); Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来', false, 3000); return; }
+    if (loc) {
+      const sn = this.snippet(q, loc);
+      this.show(q, (sn ? sn + '\n\n— ' + loc.t + ' 全部 —\n' : '') + loc.x, '车子小百科 · ' + loc.t + (r && r.err ? '（' + r.err + '，用手册回答）' : CFG.geminiKey ? '' : '（没填 Gemini 密钥，用手册回答）'));
+      sayNow(sn ? loc.t + '：' + sn : loc.t + '。' + loc.x.slice(0, 260)); Voice.box('「' + (raw || q) + '」', '找到：' + (sn || loc.t).slice(0, 40), false, 3500); return;
+    }
+    Voice.box('没找到答案', (r && r.err ? r.err + '；' : '') + '手册里没有「' + (raw || q) + '」，换个说法试试', false, 4000);
+  },
+  show(q, text, src) {
+    NavSheet.open('carkb', '问车子');
+    $('nsBody').innerHTML = '<div class="kbq">「' + esc(q) + '」</div><div class="kba">' + esc(text).replace(/\n/g, '<br>') + '</div><div class="kbs">' + esc(src) + '</div>'
+      + '<div class="kbx"><button class="pbtn" data-kball="1">翻小百科</button></div>';
+  },
+  browse(open) {
+    NavSheet.open('carkb', '车子小百科');
+    $('nsBody').innerHTML = '<div class="kbs" style="margin:0 0 1vh">2017 Bezza 1.3 自排 · 从车主手册整理' + (CFG.geminiKey ? ' · 用语音问会先问 AI' : '') + '</div>'
+      + CAR_KB.map((s, i) => '<details class="kbi"' + (open === i ? ' open' : '') + '><summary>' + esc(s.t) + '</summary><div>' + esc(s.x) + '</div></details>').join('');
+  }
+};
+document.addEventListener('click', e => { if (e.target.closest('[data-kball]')) CarAsk.browse(); else if (e.target.id === 'kbOpen') CarAsk.browse(); });
 
 renderApps(); updatePlaces(); syncMusicPkg(); renderMedia(); volInit();
 Trip.renderStats(); applyKeepAwake();
