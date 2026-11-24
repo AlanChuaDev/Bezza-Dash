@@ -5360,7 +5360,16 @@ $('pmLocBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.r
 $('pmNtfBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) { toast('找到「Bezza Dash」，打开开关后返回', 2600); try { b.openNotificationAccess(); } catch (e) {} } });
 $('pmInfo').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openAppDetails) { toast('右上角 ⋮ → 允许受限设置', 3000); try { b.openAppDetails(); } catch (e) {} } });
 $('pmLater').addEventListener('click', () => { Perm.later = true; $('perm').classList.remove('show'); toast('可以在 设置 → 关于 里再打开'); });
-window.onAppResume = () => { GPS.restart(); Perm.render(); renderMedia(); if (Pages.cur === 'hub') Settings.refresh(); };
+/* 诊断：YT 没嵌进左边、变成全屏时，记下原因；回到本 app 时提示一次 */
+window.onEmbedFail = why => {
+  const W = String(why || '');
+  const msg = /^unavailable/.test(W) ? '系统现在不让分屏（' + W.split(':')[1] + '）。Samsung 平板太热、省电模式、或多窗口被关掉时会这样'
+    : W === 'overlay' ? '系统没有把它放进左边的覆盖层，直接全屏了（YT Music 可能已经有自己的全屏窗口：在最近任务里把它划掉再试）'
+    : W === 'split' ? '系统没有把它放进分屏，直接全屏了' : W;
+  store.set('embedFail', { at: Date.now(), msg }); toast('打开 ' + musicApp().name + ' 变成全屏：' + msg, 6000);
+};
+window.onAppResume = () => {
+  const ef = store.get('embedFail', null); if (ef && Date.now() - ef.at < 10 * 60000 && !ef.shown) { ef.shown = true; store.set('embedFail', ef); setTimeout(() => toast('刚才 ' + musicApp().name + ' 变成全屏的原因：' + ef.msg, 7000), 600); } GPS.restart(); Perm.render(); renderMedia(); if (Pages.cur === 'hub') Settings.refresh(); };
 
 function applySpdScale() {
   const v = clamp(+CFG.spdScale || 100, 70, 150);
