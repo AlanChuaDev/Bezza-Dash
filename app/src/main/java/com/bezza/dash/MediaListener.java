@@ -21,6 +21,21 @@ import java.util.regex.Pattern;
 public class MediaListener extends NotificationListenerService {
     static final String[] CHAT_PKGS = {"com.whatsapp", "com.whatsapp.w4b", "com.tencent.mm"};
     static volatile boolean chatOn = true;
+    /** 检查用：通知服务有没有连上、最后看到的一条聊天通知（只放在内存里，给设置页显示） */
+    static volatile boolean connected = false;
+    static volatile String lastSeen = "还没看到 WhatsApp / 微信 的通知";
+    private static void note(String pkg, String why, String text) {
+        String app = pkg.equals("com.tencent.mm") ? "微信" : "WhatsApp";
+        String t = text == null ? "" : text.replace('\n', ' ');
+        if (t.length() > 50) t = t.substring(0, 50) + "…";
+        lastSeen = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + " " + app + "：" + why + (t.isEmpty() ? "" : "（" + t + "）");
+    }
+
+    @Override public void onListenerConnected() { connected = true; }
+    @Override public void onListenerDisconnected() {
+        connected = false;
+        try { requestRebind(new android.content.ComponentName(this, MediaListener.class)); } catch (Throwable ignored) { }   // 更新后断开：请系统重新连上
+    }
 
     private static final Pattern PLACE = Pattern.compile(
             "(https?://\\S*(maps\\.app\\.goo\\.gl|goo\\.gl/maps|google\\.[a-z.]+/maps|maps\\.google|waze\\.com|maps\\.apple|apple\\.co|g\\.co/kgs|amap\\.com|map\\.baidu|surl\\.amap))"
@@ -44,7 +59,8 @@ public class MediaListener extends NotificationListenerService {
             for (String p : CHAT_PKGS) if (p.equals(pkg)) { chat = true; break; }
             if (!chat) return;
             Notification n = sbn.getNotification();
-            if (n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+            if (n == null) return;
+            if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) { note(pkg, "汇总通知，跳过", ""); return; }
             Bundle x = n.extras;
             if (x == null) return;
             String title = s(x.getCharSequence(Notification.EXTRA_TITLE));
@@ -68,12 +84,13 @@ public class MediaListener extends NotificationListenerService {
                 java.util.regex.Matcher g = Pattern.compile("^([^:：\\n]{1,30})[:：]\\s*(.+)$", Pattern.DOTALL).matcher(text);
                 if (g.find() && !g.group(1).startsWith("http")) { from = g.group(1).trim(); text = g.group(2).trim(); }
             }
-            if (text.isEmpty() || text.length() > 3000 || !PLACE.matcher(text).find()) return;
+            if (text.isEmpty()) { note(pkg, "通知里读不到内容（微信要开「通知显示消息详情」）", title); return; }
+            if (text.length() > 3000 || !PLACE.matcher(text).find()) { note(pkg, "不是地点，跳过", text); return; }
             String key = pkg + "|" + from + "|" + text;
             long now = System.currentTimeMillis();
             synchronized (SEEN) {
                 Long t = SEEN.get(key);
-                if (t != null && now - t < 30 * 60_000L) return;
+                if (t != null && now - t < 30 * 60_000L) { note(pkg, "同一条已处理过", text); return; }
                 SEEN.put(key, now);
             }
             JSONObject o = new JSONObject();
@@ -82,7 +99,7 @@ public class MediaListener extends NotificationListenerService {
             o.put("group", !convo.isEmpty() && !convo.equals(from) ? convo : "");
             o.put("text", text);
             o.put("at", now);
-            MainActivity.chatPlace(o.toString());
-        } catch (Throwable ignored) { }
+            note(pkg, MainActivity.chatPlace(o.toString()) ? "✓ 已交给地图弹卡片" : "✓ 认出地点，app 没开着，打开后弹出", text);
+        } catch (Throwable e) { lastSeen = "读通知出错：" + e; }
     }
 }
