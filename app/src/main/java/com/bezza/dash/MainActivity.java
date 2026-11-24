@@ -1456,6 +1456,40 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setBackGuard(boolean on) { BackGuardService.enabled = on; }
 
+        /* ---------- 网络请求（给 Google / Foursquare / HERE 用）：由 APK 发，不受网页的跨网域限制 ----------
+           结果送 window.onHttp(id, status, text)；只允许 https，回应最多读 3MB */
+        @JavascriptInterface
+        public void httpReq(final String id, final String method, final String url, final String headersJson, final String body) {
+            new Thread(() -> {
+                int code = 0; String text = "";
+                try {
+                    if (url == null || !url.startsWith("https://")) throw new java.io.IOException("https only");
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(8000); c.setReadTimeout(12000);
+                    c.setRequestMethod(method == null || method.isEmpty() ? "GET" : method);
+                    c.setRequestProperty("Accept", "application/json");
+                    try {
+                        JSONObject h = new JSONObject(headersJson == null || headersJson.isEmpty() ? "{}" : headersJson);
+                        for (java.util.Iterator<String> it = h.keys(); it.hasNext(); ) { String k = it.next(); c.setRequestProperty(k, h.getString(k)); }
+                    } catch (Exception ignored) { }
+                    if (body != null && !body.isEmpty() && !"GET".equals(c.getRequestMethod())) {
+                        c.setDoOutput(true);
+                        try (java.io.OutputStream os = c.getOutputStream()) { os.write(body.getBytes(StandardCharsets.UTF_8)); }
+                    }
+                    code = c.getResponseCode();
+                    InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    if (in != null) {
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[16384]; int n;
+                        try (InputStream is = in) { while ((n = is.read(buf)) > 0 && bo.size() < 3_000_000) bo.write(buf, 0, n); }
+                        text = new String(bo.toByteArray(), StandardCharsets.UTF_8);
+                    }
+                    c.disconnect();
+                } catch (Throwable t) { text = String.valueOf(t.getMessage()); }
+                final String js = "window.onHttp&&window.onHttp(" + JSONObject.quote(id) + "," + code + "," + JSONObject.quote(text) + ")";
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+            }).start();
+        }
+
         /* ---------- 蓝牙：OBD 插头、胎压传感器 ---------- */
         private CarLink link() { if (car == null) car = new CarLink(MainActivity.this, MainActivity.this::jsCall); return car; }
         /** {"perm":true,"on":true,"hw":true} */
