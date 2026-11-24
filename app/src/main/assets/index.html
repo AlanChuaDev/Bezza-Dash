@@ -301,6 +301,8 @@ body[data-page=map]:not([data-pick]) .mo-cats{display:flex}
 .poi-mk button{position:absolute;left:-1.9vh;top:-1.9vh;width:3.8vh;height:3.8vh;border-radius:50%;background:var(--accent);border:.3vh solid #fff;box-shadow:0 .3vh .9vh rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff}
 .poi-mk svg{width:2vh;height:2vh;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .results .it .dist{float:right;color:var(--dim);font-size:1.35vh;margin-left:1vh}
+.results .it .hidex{float:right;margin:-.6vh -1vh 0 .6vh;width:3.6vh;height:3.6vh;border-radius:50%;color:var(--dim2);font-size:1.6vh;display:flex;align-items:center;justify-content:center}
+.results .it .hidex:active{background:var(--card2);color:var(--bad)}
 .results .it .srct{float:right;clear:right;font-style:normal;font-size:1.15vh;color:var(--dim2);margin-left:1vh;margin-top:.3vh}
 
 body[data-engine=classic] #tiltBtn,body[data-engine=classic] #trafBtn{display:none}
@@ -3039,6 +3041,7 @@ function mergePlaces(lists, here, loose) {
   const w1 = x => (String(x || '').toLowerCase().match(/[a-z0-9\u4e00-\u9fff]+/) || [''])[0];
   for (const L of lists) for (const p of (L || [])) {
     if (!p || !p.ll || !isFinite(p.ll[0]) || !isFinite(p.ll[1])) continue;
+    if (Hidden.has(p)) continue;                                    // 自己藏起来的（那个来源的那一笔）
     const dup = out.find(o => { const d = haversine(o.ll, p.ll); return d < 25 || (d < 250 && norm(o.name) && norm(o.name) === norm(p.name))
       || (loose && d < 150 && w1(o.name) && (w1(o.name) === w1(p.name) || w1(o.info && o.info.brand) === w1(p.name) || w1(p.info && p.info.brand) === w1(o.name))); });
     if (dup) {
@@ -3192,6 +3195,19 @@ const HERE = {
     return ways;
   }
 };
+/* 已经没了的地方：只藏「那个来源的那一笔」，其它来源不受影响；设置里可以还原 */
+const Hidden = {
+  list: store.get('hiddenPl', []),
+  key(p, src) { const i = p.info || {}; const id = src === 'google' ? i.gid : src === 'foursquare' ? i.fsq : src === 'tomtom' ? i.detailId : '';
+    return src + ':' + (id || String(p.name || '').toLowerCase().replace(/\s+/g, '') + '@' + p.ll[0].toFixed(4) + ',' + p.ll[1].toFixed(4)); },
+  has(p) { if (!this.list.length || !p || !p.ll) return false; const src = (p.info && p.info.src) || ''; if (!src) return false; const k = this.key(p, src); return this.list.some(h => h.k === k); },
+  hide(p) {
+    const srcs = (p.info && p.info.srcs && p.info.srcs.length ? p.info.srcs : [p.info && p.info.src]).filter(Boolean);
+    srcs.forEach(src => { const k = this.key(p, src); if (!this.list.some(h => h.k === k)) this.list.push({ k, name: p.name, src, at: Date.now() }); });
+    store.set('hiddenPl', this.list.slice(-300));
+  },
+  restore(k) { this.list = this.list.filter(h => h.k !== k); store.set('hiddenPl', this.list); }
+};
 /* 来源的小标签 */
 const SRC_LBL = { google: 'Google', tomtom: 'TomTom', osm: 'OSM', foursquare: 'Foursquare', here: 'HERE' };
 function srcTags(p) { const s = (p.info && p.info.srcs) || (p.info && p.info.src ? [p.info.src] : []); return s.length ? '<i class="srct">' + s.map(x => SRC_LBL[x] || x).join(' · ') + '</i>' : ''; }
@@ -3338,7 +3354,7 @@ const Nav = {
   showResults(list, pending) {
     this.lastResults = list;
     $('results').classList.add('show');
-    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + (p.d != null ? '<span class="dist">' + fmtDist(p.d) + '</span>' : '') + srcTags(p) + esc(p.name) + '</b><span>' + esc(p.sub || '') + '</span></div>').join('')
+    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + (p.ll ? '<button class="hidex" data-hx="' + i + '" aria-label="已经没了">✕</button>' : '') + (p.d != null ? '<span class="dist">' + fmtDist(p.d) + '</span>' : '') + srcTags(p) + esc(p.name) + '</b><span>' + esc(p.sub || '') + '</span></div>').join('')
       + (pending ? '<div class="msg ld">还在找更多…</div>' : '');
   },
   /* 边打边搜：用 Photon（专门做输入联想的免费服务；Nominatim 条款不允许边打边搜，只在按「搜索」时用） */
@@ -5068,6 +5084,16 @@ $('q').addEventListener('input', () => {
 });
 $('qClr').addEventListener('click', () => { $('q').value = ''; clearTimeout(Nav._sugT); Places.showPanel(); $('q').focus(); });
 $('results').addEventListener('click', e => {
+  const hx = e.target.closest('[data-hx],[data-hn]');
+  if (hx) {                                                        // ✕：这个地方已经没了
+    e.stopPropagation();
+    const near = hx.dataset.hn != null, p = near ? Nearby.list[+hx.dataset.hn] : (Nav.lastResults || [])[+hx.dataset.hx]; if (!p) return;
+    const srcs = ((p.info && p.info.srcs) || [p.info && p.info.src]).filter(Boolean).map(x => SRC_LBL[x] || x).join('、');
+    Ask.show('「' + p.name + '」已经没了？', '以后' + (srcs ? '从 ' + srcs + ' ' : '') + '查到的这一笔不再显示（其它来源不受影响）。设置 → 地图导航 可以还原。', [
+      { t: '不再显示', pri: true, run: () => { Hidden.hide(p); hx.closest('.it').remove(); if (near) Nearby.list = Nearby.list.filter(x => x !== p); toast('已隐藏「' + p.name + '」', 2000); } },
+      { t: '取消' }]);
+    return;
+  }
   const ni = e.target.closest('[data-ni]'); if (ni) { if (+ni.dataset.ni >= 0) Nearby.pick(+ni.dataset.ni); return; }
   if (Places.onClick(e)) return;
   const it = e.target.closest('.it'); if (it) Nav.pick(+it.dataset.i);
@@ -5152,7 +5178,7 @@ const Nearby = {
         }
         return;
       }
-      box.innerHTML = this.list.map((x, i) => '<div class="it" data-ni="' + i + '"><b><span class="dist">' + fmtDist(x.d) + '</span>' + srcTags(x) + esc(x.name) + '</b>' + (x.sub ? '<span>' + esc(x.sub) + '</span>' : '') + '</div>').join('')
+      box.innerHTML = this.list.map((x, i) => '<div class="it" data-ni="' + i + '"><b><button class="hidex" data-hn="' + i + '" aria-label="已经没了">✕</button><span class="dist">' + fmtDist(x.d) + '</span>' + srcTags(x) + esc(x.name) + '</b>' + (x.sub ? '<span>' + esc(x.sub) + '</span>' : '') + '</div>').join('')
         + (pending ? '<div class="msg ld" data-ni="-1">还在找更多…</div>' : '');
       MapView.setPois(this.list.map(x => ({ ll: x.ll, label: x.name })), c.ico, i => this.pick(i));
       if (!fitted) { fitted = true; MapView.fit(this.list.slice(0, 12).map(x => x.ll).concat([center]), 90); }
@@ -6121,6 +6147,7 @@ const Settings = {
       + sl('googleCap', 'Google 每天最多用几次', [['100', '100 次'], ['200', '200 次（建议）'], ['300', '300 次'], ['500', '500 次']])
       + '<div class="sline"><div class="lb">Google 今天已用<small>到了上限当天就不再问 Google，自动用其它来源；另外在 Google Cloud 也设每日上限，双重保险</small></div><span class="badge" id="gUseN">0</span></div>'
       + tx('fsqKey', 'Foursquare 密钥', '餐厅、咖啡馆、店铺很多。foursquare.com/developers → 建 Project → Service API Key', '粘贴 Foursquare Service API Key')
+      + '<div class="sline"><div class="lb">隐藏的地方<small id="hidN">搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原</small></div><button class="pbtn" id="hidList">查看</button></div>'
       + tx('hereKey', 'HERE 密钥', '地址比较准，还有路况事故和限速。platform.here.com → 注册 → Access Manager → 建 App → API Key', '粘贴 HERE API Key')
       + '<p class="note">Google 的条款规定它的资料要显示在 Google 地图上，用在这个 app 里是你自己承担的风险（最坏是密钥被停用）。</p>'
       + '</div>'
@@ -6249,6 +6276,11 @@ const Settings = {
     $('gpsCheck').addEventListener('click', () => this.checkGps());
     $('relayNew').addEventListener('click', () => { if (!confirm('换一个新频道名？手机上也要改成新的。')) return; CFG.relayTopic = newRelayTopic(); saveCfg(); this.refresh(); Relay.connect(); });
     $('chatDbgBtn').addEventListener('click', () => this.chatDbg());
+    $('hidList').addEventListener('click', () => {
+      if (!Hidden.list.length) { toast('还没有隐藏任何地方'); return; }
+      const L = Hidden.list.slice(-8).reverse();
+      Ask.show('隐藏的地方', '按一下就还原（显示最近 8 个）', L.map(h => ({ t: h.name, sub: (SRC_LBL[h.src] || h.src) + ' · 按一下还原', run: () => { Hidden.restore(h.k); toast('已还原「' + h.name + '」'); this.refresh(); } })).concat([{ t: '关闭' }]));
+    });
     $('obdPick').addEventListener('click', () => Obd.pick());
     $('obdBt').addEventListener('click', () => { const b = BRIDGE(); if (b && b.btSettings) b.btSettings(); else toast('只有安装 APK 后才能用'); });
     $('obdRead').addEventListener('click', () => Obd.job('dtc'));
@@ -6300,6 +6332,7 @@ const Settings = {
     const el = $('sub-set'); if (!el.firstChild) return;
     this.chatDbg();
     if (window.Obd) Obd.paint(); if (window.Tpms) Tpms.paint();
+    if ($('hidN')) $('hidN').textContent = Hidden.list.length ? '已隐藏 ' + Hidden.list.length + ' 笔；按「查看」可以还原' : '搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原';
     if ($('gUseN')) $('gUseN').textContent = GG.on() ? GG.use().n + ' / ' + (+CFG.googleCap || 200) : '没填密钥';
     BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
