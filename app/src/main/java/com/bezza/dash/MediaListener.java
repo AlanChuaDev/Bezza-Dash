@@ -60,7 +60,7 @@ public class MediaListener extends NotificationListenerService {
             if (!chat) return;
             Notification n = sbn.getNotification();
             if (n == null) return;
-            if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) { note(pkg, "汇总通知，跳过", ""); return; }
+            boolean summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;   // 有的平板上 WhatsApp 只发汇总通知，消息就在里面：照样读（重复的会被下面挡掉）
             Bundle x = n.extras;
             if (x == null) return;
             String title = s(x.getCharSequence(Notification.EXTRA_TITLE));
@@ -76,6 +76,10 @@ public class MediaListener extends NotificationListenerService {
                     try { Object p = m.get("sender_person"); if (p instanceof android.app.Person) from = s(((android.app.Person) p).getName()); } catch (Throwable ignored) { }
                 }
             }
+            if (text.isEmpty()) {                                                // 汇总通知常用 InboxStyle：一行一条，取最后一行
+                CharSequence[] lines = x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+                if (lines != null && lines.length > 0) text = s(lines[lines.length - 1]);
+            }
             if (text.isEmpty()) text = s(x.getCharSequence(Notification.EXTRA_BIG_TEXT));
             if (text.isEmpty()) text = s(x.getCharSequence(Notification.EXTRA_TEXT));
             if (from.isEmpty()) from = title;
@@ -84,8 +88,9 @@ public class MediaListener extends NotificationListenerService {
                 java.util.regex.Matcher g = Pattern.compile("^([^:：\\n]{1,30})[:：]\\s*(.+)$", Pattern.DOTALL).matcher(text);
                 if (g.find() && !g.group(1).startsWith("http")) { from = g.group(1).trim(); text = g.group(2).trim(); }
             }
+            if (text.isEmpty() && summary) { note(pkg, "汇总通知，里面没有消息内容", title); return; }
             if (text.isEmpty()) { note(pkg, "通知里读不到内容（微信要开「通知显示消息详情」）", title); return; }
-            if (text.length() > 3000 || !PLACE.matcher(text).find()) { note(pkg, "不是地点，跳过", text); return; }
+            if (text.length() > 3000 || !PLACE.matcher(text).find()) { note(pkg, (summary ? "汇总通知：" : "") + "不是地点，跳过", text); return; }
             String key = pkg + "|" + from + "|" + text;
             long now = System.currentTimeMillis();
             synchronized (SEEN) {
