@@ -5334,7 +5334,7 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>音乐</h3>'
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
-      + sw('backGuard', '音乐 app 一全屏就自动返回', 'YT Music 变成全屏时马上替你按「返回」，回到 Bezza Dash（嵌在左边时不动它）。要在系统「无障碍」里打开「Bezza Dash 防全屏」')
+      + sw('backGuard', '音乐 app 一全屏就自动返回', 'YT Music 变成全屏时马上替你按「返回」（嵌在左边时不动它）。同一个无障碍服务也负责打开 Maps、Waze 时自动进入平板分屏。要在系统「无障碍」里打开「Bezza Dash 防全屏」')
       + '<div class="sline"><div class="lb">无障碍服务「Bezza Dash 防全屏」<small id="bgState">—</small></div><div class="row"><button class="pbtn" id="bgGo">去打开</button><button class="pbtn" id="bgInfo">打不开？</button></div></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>快捷应用</h3><small style="display:block;font-size:1.3vh;color:var(--dim);margin:-.4vh 0 1vh">每个 app 后面的按钮切换打开方式：嵌入（在 app 里面）→ 分屏（平板自带分屏，两边并排）→ 全屏</small><div id="appEdit"></div>'
@@ -5717,6 +5717,12 @@ window.onEmbedFail = why => {
     : W === 'overlay' ? '系统没有把它放进左边的覆盖层，直接全屏了（YT Music 可能已经有自己的全屏窗口：在最近任务里把它划掉再试）'
     : W === 'split' ? '系统没有把它放进分屏，直接全屏了' : W;
   store.set('embedFail', { at: Date.now(), msg }); toast('打开 ' + musicApp().name + ' 变成全屏：' + msg, 6000);
+};
+/* 分屏打开的结果：没开无障碍服务时，提示一次怎么让它自动分屏 */
+window.onSplitOpen = how => {
+  if (how !== 'noa11y' || store.get('splitTipDay', '') === new Date().toDateString()) return;
+  store.set('splitTipDay', new Date().toDateString());
+  setTimeout(() => toast('想自动分屏：设置 → 应用音乐 → 打开无障碍「Bezza Dash 防全屏」（或先手动把本 app 放进分屏）', 6000), 800);
 };
 window.onAppResume = () => {
   const ef = store.get('embedFail', null); if (ef && Date.now() - ef.at < 10 * 60000 && !ef.shown) { ef.shown = true; store.set('embedFail', ef); setTimeout(() => toast('刚才 ' + musicApp().name + ' 变成全屏的原因：' + ef.msg, 7000), 600); } GPS.restart(); Perm.render(); renderMedia(); BackGuard.paint(); if (Pages.cur === 'hub') Settings.refresh(); };

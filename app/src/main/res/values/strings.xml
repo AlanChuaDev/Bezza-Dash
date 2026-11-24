@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="back_guard_desc">YT Music 一变成全屏，就自动替你按「返回」，回到 Bezza Dash。嵌在左边时不会动它。只看窗口大小和是哪个 app，不读取画面里的内容。</string>
+    <string name="back_guard_desc">YT Music 一变成全屏，就自动替你按「返回」，回到 Bezza Dash；打开 Maps、Waze 等 app 时，帮你自动进入平板分屏。只看窗口大小和是哪个 app，不读取画面里的内容。</string>
 </resources>
