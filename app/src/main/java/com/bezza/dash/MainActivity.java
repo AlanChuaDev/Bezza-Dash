@@ -417,7 +417,8 @@ public class MainActivity extends Activity {
                     String u = m.group();
                     String host = Uri.parse(u).getHost();
                     if (host != null && (host.contains("goo.gl") || host.contains("google.") || host.equals("g.co") || host.endsWith("share.google") || host.equals("goo.gle") || host.equals("g.page")
-                            || host.endsWith("waze.com") || host.equals("maps.apple.com") || host.equals("maps.apple") || host.equals("apple.co"))) {   // 只跟地图网站的跳转
+                            || host.endsWith("waze.com") || host.equals("maps.apple.com") || host.equals("maps.apple") || host.equals("apple.co")
+                            || host.endsWith("here.com") || host.endsWith("petalmaps.com") || host.equals("osm.org") || host.endsWith("openstreetmap.org") || host.endsWith("bing.com"))) {   // 只跟地图网站的跳转
                         // 电脑版浏览器标识：Google 会直接跳到带坐标的 /maps/place/…@纬度,经度 网址（手机版有时停在「用 app 打开」的中转页）
                         String ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
                         for (int hop = 0; hop < 10 && u != null; hop++) {
