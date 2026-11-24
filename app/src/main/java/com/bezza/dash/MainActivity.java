@@ -388,6 +388,23 @@ public class MainActivity extends Activity {
     }
 
     private static final Pattern URL_RE = Pattern.compile("https?://[^\\s]+");
+    private static final Pattern NEXT_MAP = Pattern.compile(
+            "https?://(?:www\\.)?(?:google\\.[a-z.]+/maps[/?][^\"'<>\\s]*|maps\\.google\\.[a-z.]+/[^\"'<>\\s]*|maps\\.app\\.goo\\.gl/[^\"'<>\\s]*|google\\.[a-z.]+/search\\?[^\"'<>\\s]*)");
+
+    /** 中转页里找下一个地图网址（已经在 /maps/place/ 或带 @坐标 的页面就不用再找） */
+    private static String nextMapUrl(String body, String cur) {
+        if (body == null || body.isEmpty() || cur.contains("/maps/place/") || cur.matches(".*@-?\\d+\\.\\d+,-?\\d+\\.\\d+.*")) return null;
+        String b = body.replace("\\/", "/").replace("\\u0026", "&").replace("\\u003d", "=").replace("\\x26", "&").replace("\\x3d", "=").replace("&amp;", "&");
+        Matcher m = NEXT_MAP.matcher(b);
+        String search = null;
+        while (m.find()) {
+            String n = m.group();
+            if (n.equals(cur) || n.contains("/maps/vt") || n.contains("/maps/api/") || n.contains("/maps/preview")) continue;
+            if (n.contains("/search?")) { if (search == null && n.contains("q=")) search = n; continue; }   // 搜索页只有地名，最后才用
+            return n;
+        }
+        return search;
+    }
 
     /** 后台跟随 Google 地图短链接的跳转，收集每一步的地址；最后一页是网页时读前 256KB 给网页端找坐标。 */
     private void resolveShared(final String text) {
@@ -401,8 +418,9 @@ public class MainActivity extends Activity {
                     String host = Uri.parse(u).getHost();
                     if (host != null && (host.contains("goo.gl") || host.contains("google.") || host.equals("g.co") || host.endsWith("share.google") || host.equals("goo.gle") || host.equals("g.page")
                             || host.endsWith("waze.com") || host.equals("maps.apple.com") || host.equals("maps.apple") || host.equals("apple.co"))) {   // 只跟地图网站的跳转
-                        String ua = WebSettings.getDefaultUserAgent(this);
-                        for (int hop = 0; hop < 8 && u != null; hop++) {
+                        // 电脑版浏览器标识：Google 会直接跳到带坐标的 /maps/place/…@纬度,经度 网址（手机版有时停在「用 app 打开」的中转页）
+                        String ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+                        for (int hop = 0; hop < 10 && u != null; hop++) {
                             urls.put(u);
                             HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
                             c.setInstanceFollowRedirects(false);
@@ -427,6 +445,9 @@ public class MainActivity extends Activity {
                                 }
                             }
                             c.disconnect();
+                            // share.google 等中转页：真正的地图网址藏在网页里（meta 跳转 / 脚本），找出来再跟一次
+                            String next = nextMapUrl(body, u);
+                            if (next != null) { u = next; body = ""; continue; }
                             break;
                         }
                     }
