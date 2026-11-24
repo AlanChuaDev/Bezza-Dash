@@ -686,42 +686,69 @@ public class MainActivity extends Activity {
     private volatile String warmState = "还没连接";
     private volatile boolean warmPlay = false;
     private long warmAt = 0;
+    private final java.util.ArrayList<Object[]> warmTries = new java.util.ArrayList<>();
+    private int warmTry = 0;
+    private String warmWhy = "";
+    private boolean warmGaveUp = false;
+    private final Runnable warmTimeout = () -> {
+        if (warmBrowser != null && !warmBrowser.isConnected()) { dropWarm(); warmNext("没有回应"); }
+    };
     private void warmMusic() {
-        if (warmBrowser != null && (warmBrowser.isConnected() || System.currentTimeMillis() - warmAt < 15000)) return;
-        warmAt = System.currentTimeMillis();
-        ComponentName svc = null;
+        if (warmBrowser != null) return;                                  // 已经连上或正在连
+        if (warmGaveUp && System.currentTimeMillis() - warmAt < 60000) return;  // 刚试过全部方法都不行，一分钟内不再试
+        warmAt = System.currentTimeMillis(); warmGaveUp = false; warmTries.clear(); warmTry = 0; warmWhy = "";
         try {
             List<ResolveInfo> l = getPackageManager().queryIntentServices(new Intent("android.media.browse.MediaBrowserService").setPackage(musicPkg), 0);
-            if (l != null && !l.isEmpty()) svc = new ComponentName(l.get(0).serviceInfo.packageName, l.get(0).serviceInfo.name);
+            if (l != null) for (ResolveInfo r : l) {
+                ComponentName cn = new ComponentName(r.serviceInfo.packageName, r.serviceInfo.name);
+                Bundle recent = new Bundle(); recent.putBoolean(android.service.media.MediaBrowserService.BrowserRoot.EXTRA_RECENT, true);
+                warmTries.add(new Object[]{ cn, recent });                // 跟系统「继续播放」卡片一样的问法，很多音乐 app 会放行
+                warmTries.add(new Object[]{ cn, null });                  // 普通问法（车机 / Android Auto）
+            }
         } catch (Exception ignored) { }
-        if (svc == null) { warmState = "这个音乐 app 没有开放后台播放服务（或没安装）"; warmPlay = false; return; }
-        dropWarm();
+        if (warmTries.isEmpty()) { warmState = "这个音乐 app 没有开放后台播放服务（或没安装）"; warmPlay = false; warmGaveUp = true; return; }
+        warmNext(null);
+    }
+    private void warmNext(String why) {
+        ui.removeCallbacks(warmTimeout);
+        if (why != null) warmWhy = why;
+        if (warmTry >= warmTries.size()) {
+            warmState = "连不上（" + warmWhy + "，试了 " + warmTries.size() + " 种方法）"; warmPlay = false; warmGaveUp = true; warmAt = System.currentTimeMillis();
+            return;
+        }
+        final int n = ++warmTry;
+        Object[] t = warmTries.get(n - 1);
+        final ComponentName svc = (ComponentName) t[0];
         final android.media.browse.MediaBrowser[] ref = new android.media.browse.MediaBrowser[1];
         ref[0] = new android.media.browse.MediaBrowser(this, svc, new android.media.browse.MediaBrowser.ConnectionCallback() {
             @Override public void onConnected() {
                 if (warmBrowser != ref[0]) return;
+                ui.removeCallbacks(warmTimeout);
                 try {
                     warmCtl = new MediaController(MainActivity.this, ref[0].getSessionToken());
-                    warmState = "已在后台准备好 ✓";
+                    warmState = "已在后台准备好 ✓（方法 " + n + "）";
                     if (controller == null) { controller = warmCtl; controller.registerCallback(controllerCallback); pushMedia(); }
                     if (warmPlay) { warmPlay = false; warmCtl.getTransportControls().play(); }
-                } catch (Exception e) { warmState = "连接出错：" + e.getMessage(); warmPlay = false; }
+                } catch (Exception e) { dropWarm(); warmNext("出错：" + e.getMessage()); }
             }
             @Override public void onConnectionFailed() {
                 if (warmBrowser != ref[0]) return;
-                warmState = "被音乐 app 拒绝了（它不让别的 app 连）"; warmCtl = null; warmPlay = false;
+                warmBrowser = null; warmCtl = null;
+                warmNext("被拒绝");
             }
             @Override public void onConnectionSuspended() {
                 if (warmBrowser != ref[0]) return;
-                warmState = "连接断了，下次回到本 app 会再连";
                 if (controller != null && controller == warmCtl) { try { controller.unregisterCallback(controllerCallback); } catch (Exception ignored) { } controller = null; pushMedia(); }
-                warmCtl = null; warmBrowser = null;
+                warmCtl = null; warmBrowser = null; warmState = "连接断了，下次回到本 app 会再连";
             }
-        }, null);
+        }, (Bundle) t[1]);
         warmBrowser = ref[0];
-        try { warmBrowser.connect(); warmState = "连接中…"; } catch (Exception e) { warmState = "连接出错：" + e.getMessage(); warmBrowser = null; warmPlay = false; }
+        warmState = "连接中…（方法 " + n + "/" + warmTries.size() + "）";
+        try { warmBrowser.connect(); ui.postDelayed(warmTimeout, 6000); }   // 6 秒没回应就换下一种方法
+        catch (Exception e) { warmBrowser = null; warmNext("出错：" + e.getMessage()); }
     }
     private void dropWarm() {
+        ui.removeCallbacks(warmTimeout);
         android.media.browse.MediaBrowser b = warmBrowser; warmBrowser = null;
         if (controller != null && controller == warmCtl) { try { controller.unregisterCallback(controllerCallback); } catch (Exception ignored) { } controller = null; }
         warmCtl = null;
@@ -1546,7 +1573,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 String p = (pkg == null || pkg.trim().isEmpty()) ? DEFAULT_MUSIC_PKG : pkg.trim();
                 BackGuardService.musicPkg = p;
-                if (!p.equals(musicPkg)) { musicPkg = p; dropWarm(); reattachMedia(); warmMusic(); }
+                if (!p.equals(musicPkg)) { musicPkg = p; dropWarm(); warmGaveUp = false; reattachMedia(); warmMusic(); }
             });
         }
 
