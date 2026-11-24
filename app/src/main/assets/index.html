@@ -6141,15 +6141,10 @@ const Settings = {
       + '<div class="sline"><div class="lb">住宅 / 公司<small>输入地址或在地图上放大头针；导航卡上长按也能改</small></div><div class="row"><button class="pbtn" id="setHome">设置住宅</button><button class="pbtn" id="setWork">设置公司</button><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
       + '<p class="note">Google 地图的瓦片和导航不能直接放进自己的 app（服务条款不允许）。想用 Google 地图，把它加到「快捷应用」，一点就切过去。</p>'
       + '</div>'
-      + '<div class="cardx card" data-tab="map"><h3>更多地图资料（Google / Foursquare / HERE）</h3>'
-      + '<p class="note" style="margin-top:0">填了密钥的才会用：搜索、附近、地点照片、评分、营业时间都会几个来源一起查，重复的合并，旁边标出来源。没填就照旧。</p>'
-      + tx('googleKey', 'Google 密钥', '搜索最准，还有评分、营业时间、照片、快到目的地的 Google 街景。console.cloud.google.com → 启用「Places API (New)」和「Street View Static API」→ 凭据 → 建 API 密钥', '粘贴 Google API Key')
-      + sl('googleCap', 'Google 每天最多用几次', [['100', '100 次'], ['200', '200 次（建议）'], ['300', '300 次'], ['500', '500 次']])
-      + '<div class="sline"><div class="lb">Google 今天已用<small>到了上限当天就不再问 Google，自动用其它来源；另外在 Google Cloud 也设每日上限，双重保险</small></div><span class="badge" id="gUseN">0</span></div>'
+      + '<div class="cardx card" data-tab="map"><h3>更多地图资料（Foursquare）</h3>'
+      + '<p class="note" style="margin-top:0">填了密钥才会用：搜索和附近会和 TomTom、OpenStreetMap 一起查，重复的合并，旁边标出来源。没填就照旧。</p>'
       + tx('fsqKey', 'Foursquare 密钥', '餐厅、咖啡馆、店铺很多。foursquare.com/developers → 建 Project → Service API Key', '粘贴 Foursquare Service API Key')
       + '<div class="sline"><div class="lb">隐藏的地方<small id="hidN">搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原</small></div><button class="pbtn" id="hidList">查看</button></div>'
-      + tx('hereKey', 'HERE 密钥', '地址比较准，还有路况事故和限速。platform.here.com → 注册 → Access Manager → 建 App → API Key', '粘贴 HERE API Key')
-      + '<p class="note">Google 的条款规定它的资料要显示在 Google 地图上，用在这个 app 里是你自己承担的风险（最坏是密钥被停用）。</p>'
       + '</div>'
       + '<div class="cardx card" data-tab="snd"><h3>提示声</h3>'
       + snd('overBeep', '超速提示', '超过限速 5 km/h 时（每 30 秒最多一次）', ['over'])
@@ -6333,7 +6328,6 @@ const Settings = {
     this.chatDbg();
     if (window.Obd) Obd.paint(); if (window.Tpms) Tpms.paint();
     if ($('hidN')) $('hidN').textContent = Hidden.list.length ? '已隐藏 ' + Hidden.list.length + ' 笔；按「查看」可以还原' : '搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原';
-    if ($('gUseN')) $('gUseN').textContent = GG.on() ? GG.use().n + ' / ' + (+CFG.googleCap || 200) : '没填密钥';
     BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';
