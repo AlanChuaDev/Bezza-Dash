@@ -731,6 +731,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean navSplit = true;
+    /* 系统分屏：FLAG_ACTIVITY_LAUNCH_ADJACENT（Android 12L 起，大屏幕从全屏也能直接分屏） */
+    private void launchAdjacent(String pkg, Intent given) {
+        try {
+            Intent i = given != null ? given : getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) { launchNormal(pkg); return; }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
+            startActivity(i);
+        } catch (Exception e) { launchNormal(pkg); }
+    }
+
     private void launchNormal(String pkg) {
         try {
             Intent i = appIntent(pkg);
@@ -1094,6 +1105,14 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> launchNormal(pkg));
         }
 
+        /** 用平板自带的分屏打开（本 app 留在一边，那个 app 在另一边）；不支持分屏的 app 系统会照样全屏打开 */
+        @JavascriptInterface
+        public void openAppSplit(final String pkg) {
+            runOnUiThread(() -> launchAdjacent(pkg, null));
+        }
+        @JavascriptInterface
+        public void setExternalNavSplit(boolean on) { navSplit = on; }
+
         /** 嵌在左边打开；不支持时自动退回普通打开。返回 true 表示走了嵌入方式。 */
         @JavascriptInterface
         public boolean openAppEmbedded(final String pkg) {
@@ -1198,7 +1217,7 @@ public class MainActivity extends Activity {
                             Uri.parse(String.format(Locale.US, "google.navigation:q=%.6f,%.6f&mode=d", lat, lng)));
                     i.setPackage("com.google.android.apps.maps");
                 }
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (navSplit ? Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT : 0));
                 startActivity(i);
                 return true;
             } catch (Exception e) {
