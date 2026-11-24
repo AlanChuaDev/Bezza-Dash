@@ -123,7 +123,8 @@ body.embedded #embedBar{display:flex}
 body.embedded .splitter::before{background:var(--accent);opacity:.9}
 /* 覆盖层面板框（画在 YT Music 后面）：圆角、阴影、顶部标题栏；YT Music 正好嵌在框里 */
 #ovFrame{display:none;position:fixed;z-index:38;border-radius:0 1.8vh 1.8vh 0;background:#121519;box-shadow:0 1.2vh 4vh rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06);transition:transform .18s cubic-bezier(.2,.8,.2,1);will-change:transform}
-body.overlaid #ovFrame{display:block}
+body.overlaid #ovFrame{display:none}   /* 不要外框：YT 直接盖在地图上，往左划收起（和地图一样） */
+#pg-home.ytdrag .splitter::before{background:var(--accent);opacity:1;height:12vh;margin-top:-6vh}
 #ovHead{position:relative;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
 #ovHead i{display:block;width:7vh;height:.65vh;border-radius:99px;background:rgba(255,255,255,.55)}
 #ovClose{position:absolute;right:.6vh;top:50%;transform:translateY(-50%);width:6vh;height:3.2vh;border-radius:1.2vh;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75)}
@@ -148,6 +149,7 @@ body.overlaid .splitter{pointer-events:none;opacity:.3}
 #pg-home{display:flex;--mw:0;--hw:3.4vh}
 #pg-home .mapslot{flex:0 0 calc(var(--mw)*(100% - var(--hw)));min-width:0;transition:flex-basis .32s cubic-bezier(.2,.8,.2,1),opacity .25s}
 #pg-home.dragging .mapslot,#pg-home.dragging .carpanel{transition:none}
+#pg-home.fixmap #mapEl{right:auto;width:var(--mapw)}   /* 拉动 / 展开收起动画期间地图画布宽度固定，只裁切不重画，才会顺 */
 #pg-home.mapoff .mapslot{border-color:transparent;opacity:0;pointer-events:none}
 #pg-home .carpanel{flex:1 1 0;min-width:0;overflow:hidden;touch-action:pan-y;transition:opacity .25s}
 #pg-home.caroff .carpanel{opacity:0;pointer-events:none}
@@ -343,6 +345,10 @@ body[data-engine=classic] #tiltBtn,body[data-engine=classic] #trafBtn{display:no
 .fpsm.low{color:#ffb020}
 body.tracking #mapEl .glass{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(18,22,28,.94)}
 :root[data-theme=light] body.tracking #mapEl .glass{background:rgba(255,255,255,.96)}
+/* 拉地图 / YT 动画期间：卡片的毛玻璃（每帧都要重新模糊背后）先换成实色，放手后恢复，动画才顺 */
+#pg-home.dragging .glass,body.ovanim .glass{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(18,22,28,.92)}
+:root[data-theme=light] #pg-home.dragging .glass,:root[data-theme=light] body.ovanim .glass{background:rgba(255,255,255,.95)}
+#pg-home .mapslot,#pg-home .carpanel{contain:layout paint}   /* 一边变动不牵连另一边重新排版 */
 
 /* 全屏地图控件 */
 .mo-search{left:1.6vh;top:1.6vh;width:min(52vh,52%);display:none;flex-direction:column;border-radius:1.8vh;overflow:hidden}
@@ -466,6 +472,19 @@ body[data-page=map] .mo-lim.on{display:flex}
 .media .tt{min-width:0;flex:1}
 .media .tt b{display:block;font-size:1.8vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .media .tt span{display:block;font-size:1.4vh;color:var(--dim);margin-top:.3vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.media .tt .lyr{display:none;font-size:1.5vh;color:var(--accent);margin-top:.35vh;cursor:pointer;transition:opacity .25s}
+.media.haslyr .tt .lyr{display:block}
+.media .tt .lyr.fade{opacity:.25}
+#lyrPop{position:fixed;left:50%;top:50%;z-index:72;width:min(64vh,92vw);height:min(62vh,80vh);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2.2vh 2.4vh;display:flex;flex-direction:column;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
+#lyrPop.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
+#lyrPop .lh{display:flex;align-items:center;gap:1.2vh}#lyrPop .lh div{flex:1;min-width:0}
+#lyrPop .lh b{display:block;font-size:2vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#lyrPop .lh small{display:block;font-size:1.4vh;color:var(--dim)}
+#lyrPop .lh button{width:4.4vh;height:4.4vh;border-radius:50%;background:var(--card2);border:1px solid var(--edge);display:flex;align-items:center;justify-content:center}
+#lyrPop .lh button svg{width:2.2vh;height:2.2vh}
+#lyrList{flex:1;overflow-y:auto;margin-top:1.4vh;scroll-behavior:smooth;-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);padding:22vh 0}
+#lyrList p{margin:0;padding:.9vh 0;font-size:2vh;line-height:1.35;color:var(--dim);text-align:center;transition:color .25s,transform .25s;cursor:pointer}
+#lyrList p.on{color:var(--txt);font-weight:600;transform:scale(1.06)}
+#lyrList .msg{padding-top:0;text-align:center;color:var(--dim);font-size:1.7vh}
 .media{position:relative;isolation:isolate}
 .media .prog{position:relative;height:.35vh;background:var(--card2);margin:0 1.4vh;border-radius:99px;cursor:pointer;touch-action:none}
 .media .prog::before{content:"";position:absolute;left:-1vh;right:-1vh;top:-1.6vh;bottom:-1.6vh}   /* 手指好按：上下各多 1.6vh 的触摸区 */
@@ -1084,7 +1103,7 @@ body[data-page=map] .navcard{display:none}
               <div class="mpage mp-music">
                 <div class="top2">
                   <div class="art"><svg class="ico" viewBox="0 0 24 24" data-ico="music"></svg><img id="mArt" alt="" draggable="false"></div>
-                  <div class="tt"><b id="mTitle">没有正在播放</b><span id="mArtist">—</span></div>
+                  <div class="tt"><b id="mTitle">没有正在播放</b><span id="mArtist">—</span><span class="lyr" id="mLyr"></span></div>
                 </div>
                 <div class="prog" id="mProgBar"><i id="mProg"></i><b id="mProgT"></b></div>
                 <div class="bt">
@@ -1332,6 +1351,7 @@ body[data-page=map] .navcard{display:none}
 <div id="arrCard" class="glass"><div class="ah"><b id="arrT">快到了</b><span id="arrS"></span><button id="arrX" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div class="ap" id="arrPh"></div></div>
 <div id="sugCard" class="glass"><div class="ic"><svg viewBox="0 0 24 24" id="sugIc"></svg></div><div class="tx"><b id="sugT"></b><span id="sugS"></span></div><button class="pri" id="sugGo">出发</button><button id="sugNo">不用</button></div>
 <div id="askBg"></div>
+<div id="lyrPop" class="glass"><div class="lh"><div><b id="lyrT"></b><small id="lyrA"></small></div><button id="lyrX" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="lyrList"></div></div>
 <div id="askBox" class="glass"><div class="ah"><b id="askT"></b><span id="askS"></span></div><div class="abt" id="askBtns"></div></div>
 <div id="voiceBox" class="glass"><span class="vdot"></span><span class="wave" id="vbWave"><i></i><i></i><i></i><i></i><i></i></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>
 <div id="photoBox"><img id="photoBig" alt=""><span id="photoSrc"></span></div>
@@ -1888,7 +1908,7 @@ let lastMedia = store.get('lastMedia', null);              // 上一首（音乐
 function setMedia(m) {
   m = m || {};
   MEDIA.title = m.title || ''; MEDIA.artist = m.artist || ''; MEDIA.playing = !!m.playing;
-  MEDIA.position = +m.position || 0; MEDIA.duration = +m.duration || 0; MEDIA.has = !!(m.title || m.artist);
+  MEDIA.position = +m.position || 0; MEDIA.duration = +m.duration || 0; MEDIA.has = !!(m.title || m.artist); MEDIA.posAt = Date.now();
   if ('art' in m) MEDIA.art = m.art || '';                 // 封面只在换歌时传
   else if (MEDIA.has && (!MEDIA.art || MEDIA.artFor !== MEDIA.title + '|' + MEDIA.artist)) {
     // 网页重新载入过、或中间丢了封面：主动向 APK 要现在这首歌的封面
@@ -1898,6 +1918,7 @@ function setMedia(m) {
   if (MEDIA.has) MEDIA.artFor = MEDIA.title + '|' + MEDIA.artist;   // 暂停时（没有歌曲资料）不清掉封面，换歌才换
   if (MEDIA.has && (!lastMedia || lastMedia.title !== MEDIA.title || lastMedia.artist !== MEDIA.artist)) { lastMedia = { title: MEDIA.title, artist: MEDIA.artist }; store.set('lastMedia', lastMedia); }
   renderMedia();
+  if (window.Lyrics) Lyrics.onMedia();
 }
 window.setMedia = setMedia;
 function renderMedia() {
@@ -1994,7 +2015,7 @@ $('mProgBar').addEventListener('pointerdown', e => {
 $('mProgBar').addEventListener('pointermove', e => { if (Seek.on) { Seek.frac = Seek.at(e); Seek.show(); } });
 const seekEnd = e => {
   if (!Seek.on) return; Seek.on = false; $('mProgBar').classList.remove('seek');
-  const sec = Seek.frac * MEDIA.duration; MEDIA.position = sec;
+  const sec = Seek.frac * MEDIA.duration; MEDIA.position = sec; MEDIA.posAt = Date.now(); if (window.Lyrics) Lyrics.paint(true);
   const b = BRIDGE(); if (b && b.mediaSeek) { try { b.mediaSeek(sec); } catch (_) {} }
   renderMedia();
 };
@@ -2045,7 +2066,116 @@ function mediaCmd(c) {
   if (c === 'toggle') c = MEDIA.playing ? 'pause' : 'play';
   if (b && b.mediaCommand) { try { b.mediaCommand(c); } catch (e) {} } else toast('需要 APK 桥接才能控制音乐');
 }
-setInterval(() => { if (MEDIA.playing && MEDIA.duration > 0) { MEDIA.position = Math.min(MEDIA.duration, MEDIA.position + 1); renderMedia(); } }, 1000);
+setInterval(() => { if (MEDIA.playing && MEDIA.duration > 0) { MEDIA.position = Math.min(MEDIA.duration, MEDIA.position + 1); MEDIA.posAt = Date.now(); renderMedia(); } }, 1000);
+/* =====================================================================
+   歌词：LRCLIB（免费、开放的歌词库，有时间轴）
+   · 音乐卡歌名下面一直显示现在这一句；点一下展开整页歌词（跟着唱到哪里滚到哪里，点一句跳到那里）
+   · YouTube 的歌名常带「【】《歌詞》官方 MV」之类，先清理再找；找不到就不显示
+   ===================================================================== */
+var Lyrics = {
+  key: '', lines: null, plain: '', cur: -1, busy: false, cache: store.get('lyrCache', {}),
+  now() { return MEDIA.position + (MEDIA.playing && MEDIA.posAt ? (Date.now() - MEDIA.posAt) / 1000 : 0); },
+  clean(t) {
+    return String(t || '').replace(/[（(\[【《「『]?\s*(官方|官方版|完整版|高音質|高音质|動態歌詞|动态歌词|歌詞版|歌词版|歌詞|歌词|字幕|Lyrics?( Video)?|Official( Music)?( Video| MV| Audio)?|MV|HD|4K|Audio|Live|純音樂|纯音乐|Pinyin|拼音)\s*[）)\]】》」』]?/gi, ' ')
+      .replace(/\s*[|｜]\s*.*$/, '').replace(/\s+/g, ' ').trim();
+  },
+  /* 从 YouTube 的标题 / 频道名猜出 [歌名, 歌手] 的几种组合，按顺序试 */
+  guesses() {
+    const T = this.clean(MEDIA.title), A = this.clean(MEDIA.artist).replace(/\s*-\s*Topic$/i, '').replace(/(VEVO|Official|官方频道|官方頻道)$/i, '').trim();
+    const g = [], cjk = x => /[\u3400-\u9fff]/.test(x) ? x.replace(/\s+[A-Za-z][A-Za-z .&']*$/, '').trim() : x;   // 「周杰倫 Jay Chou」→「周杰倫」
+    const add = (t, a) => { t = cjk((t || '').trim()); a = cjk((a || '').trim()); if (t && !g.some(x => x[0] === t && x[1] === a)) g.push([t, a]); };
+    const br = T.match(/[【\[《「]([^】\]》」]+)[】\]》」]/), rest = T.replace(/[【\[《「][^】\]》」]*[】\]》」]/g, ' ').replace(/\s+/g, ' ').trim();
+    const dash = T.split(/\s+[-–—]\s+/);
+    const realArtist = A && !/\d{3,}|lyric|music|channel|音乐|音樂|歌词|歌詞/i.test(MEDIA.artist);
+    if (dash.length >= 2) { add(dash[1], dash[0]); add(dash[0], dash[1]); }
+    if (br) { add(br[1].replace(/\s+[A-Za-z][A-Za-z ]*$/, ''), rest); add(rest, br[1]); }
+    add(T, realArtist ? A : '');
+    return g.slice(0, 4);
+  },
+  onMedia() {
+    if (!MEDIA.has || !MEDIA.title) return;
+    const k = MEDIA.title + '|' + MEDIA.artist;
+    if (k === this.key) return;
+    this.key = k; this.lines = null; this.plain = ''; this.cur = -1; this.paint(true);
+    if (this.cache[k]) { this.set(this.cache[k]); return; }
+    clearTimeout(this.t); this.t = setTimeout(() => this.find(k), 600);          // 切歌很快时不要每首都查
+  },
+  async find(k) {
+    const dur = MEDIA.duration;
+    let best = null;
+    for (const [t, a] of this.guesses()) {
+      if (k !== this.key) return;
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 7000);
+        const r = await fetch('https://lrclib.net/api/search?' + new URLSearchParams(Object.assign({ track_name: t }, a ? { artist_name: a } : {})), { signal: ctl.signal });
+        clearTimeout(to);
+        const arr = await r.json();
+        if (Array.isArray(arr) && arr.length) {
+          const sc = x => (x.syncedLyrics ? 0 : 1000) + (dur > 0 && x.duration ? Math.abs(x.duration - dur) : 30);
+          const pick = arr.filter(x => x.syncedLyrics || x.plainLyrics).sort((x, y) => sc(x) - sc(y))[0];
+          if (pick && (!best || sc(pick) < sc(best))) best = pick;
+          if (best && best.syncedLyrics && (!dur || Math.abs((best.duration || dur) - dur) < 8)) break;   // 够好了，不用再试
+        }
+      } catch (e) {}
+    }
+    if (k !== this.key) return;
+    const d = best ? { s: best.syncedLyrics || '', p: best.plainLyrics || '', n: best.trackName || '', a: best.artistName || '' } : { none: 1 };
+    this.cache[k] = d; const ks = Object.keys(this.cache); if (ks.length > 40) delete this.cache[ks[0]];
+    try { store.set('lyrCache', this.cache); } catch (e) {}
+    this.set(d);
+  },
+  set(d) {
+    this.info = d;
+    this.lines = d.s ? d.s.split(/\n/).map(l => { const m = l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/); return m ? { t: +m[1] * 60 + +m[2], x: m[3] } : null; }).filter(x => x && x.x) : null;
+    this.plain = !this.lines && d.p ? d.p : '';
+    this.cur = -1; this.paint(true); if (this.isOpen()) this.renderList();
+  },
+  idx() { const L = this.lines; if (!L) return -1; const t = this.now() + 0.25; let i = -1; for (let k = 0; k < L.length && L[k].t <= t; k++) i = k; return i; },
+  paint(force) {
+    const el = $('mLyr'), has = !!(this.lines && this.lines.length) && MEDIA.has;
+    $('media').classList.toggle('haslyr', has);
+    if (!has) { el.textContent = ''; return; }
+    const i = this.idx();
+    if (i === this.cur && !force) return;
+    this.cur = i;
+    const txt = i >= 0 ? this.lines[i].x : '♪ ' + this.lines[0].x;
+    el.classList.add('fade'); setTimeout(() => { el.textContent = txt; el.classList.remove('fade'); }, 120);
+    if (this.isOpen()) this.hl();
+  },
+  isOpen() { return $('lyrPop').classList.contains('show'); },
+  open() {
+    if (!MEDIA.has) return;
+    $('lyrT').textContent = (this.info && this.info.n) || MEDIA.title; $('lyrA').textContent = (this.info && this.info.a) || MEDIA.artist;
+    this.renderList(); $('lyrPop').classList.add('show'); $('askBg').classList.add('show');
+    this.cur = -2; this.paint(true);
+  },
+  close() { $('lyrPop').classList.remove('show'); if (!$('askBox').classList.contains('show')) $('askBg').classList.remove('show'); },
+  renderList() {
+    const box = $('lyrList');
+    if (this.lines && this.lines.length) box.innerHTML = this.lines.map((l, i) => '<p data-li="' + i + '">' + esc(l.x) + '</p>').join('');
+    else if (this.plain) box.innerHTML = this.plain.split(/\n/).map(x => '<p>' + esc(x) + '</p>').join('');
+    else box.innerHTML = '<div class="msg">' + (this.info && this.info.none ? '暂无歌词' : '正在找歌词…') + '</div>';
+    this.hl(true);
+  },
+  hl(jump) {
+    const box = $('lyrList'), ps = box.querySelectorAll('p[data-li]'); if (!ps.length) return;
+    ps.forEach(p => p.classList.toggle('on', +p.dataset.li === this.cur));
+    const p = ps[Math.max(0, this.cur)]; if (!p) return;
+    const y = p.offsetTop - box.clientHeight / 2 + p.offsetHeight / 2;
+    if (jump) { box.style.scrollBehavior = 'auto'; box.scrollTop = y; box.style.scrollBehavior = ''; } else if (!this.touching) box.scrollTop = y;
+  }
+};
+$('mLyr').addEventListener('click', e => { e.stopPropagation(); Lyrics.open(); });
+$('lyrX').addEventListener('click', () => Lyrics.close());
+$('askBg').addEventListener('click', () => Lyrics.close());
+$('lyrList').addEventListener('click', e => {                     // 点一句：跳到那里唱
+  const p = e.target.closest('p[data-li]'); if (!p || !Lyrics.lines) return;
+  const t = Lyrics.lines[+p.dataset.li].t, b = BRIDGE();
+  if (b && b.mediaSeek) { try { b.mediaSeek(t); MEDIA.position = t; MEDIA.posAt = Date.now(); Lyrics.paint(true); } catch (err) {} }
+});
+$('lyrList').addEventListener('pointerdown', () => { Lyrics.touching = true; clearTimeout(Lyrics.tt); });
+$('lyrList').addEventListener('pointerup', () => { clearTimeout(Lyrics.tt); Lyrics.tt = setTimeout(() => { Lyrics.touching = false; }, 3000); });
+setInterval(() => { if (MEDIA.playing && Lyrics.lines && !document.hidden) Lyrics.paint(); }, 250);
 
 /* ================= 音量 ================= */
 let volume = store.get('volume', 50), preMute = 0, _volT = null;
@@ -4050,16 +4180,8 @@ const Voice = {
     if (!b.playSong) { this.findFlow(q, raw); return; }
     let r = 'fail'; try { r = b.playSong(q); } catch (e) {}
     if (r === 'session') { this.watchSong(q, raw); return; }
-    // 还没有 YT Music 的播放控制：先把它打开（嵌在左边），最多等 12 秒
-    this.box('正在打开 ' + musicApp().name + '…', '「' + q + '」', false);
-    this.openedFor = q; openApp(Object.assign({}, musicApp(), { embed: true }));
-    let n = 0;
-    this._songW = setInterval(() => {
-      if (this._songQ !== q) { clearInterval(this._songW); return; }
-      let k = 'fail'; try { k = b.playSong(q); } catch (e) {}
-      if (k === 'session') { clearInterval(this._songW); this.watchSong(q, raw); }
-      else if (++n >= 12) { clearInterval(this._songW); this.findFlow(q, raw); }
-    }, 1000);
+    // 还没有 YT Music 的播放控制：马上在后台查歌（不再先开 YT 等它准备好，省 5~12 秒），查到就直接打开这首歌
+    this.findFlow(q, raw);
   },
   watchSong(q, raw) {
     const before = MEDIA.title + '|' + MEDIA.artist;
@@ -4068,7 +4190,7 @@ const Voice = {
       if (this._songQ !== q) return;
       if (MEDIA.has && MEDIA.playing && MEDIA.title + '|' + MEDIA.artist !== before) { this._songQ = null; this.hideAfter(q, before); return; }   // 换歌了 = 成功
       this.findFlow(q, raw);
-    }, 7000);
+    }, 5000);
   },
   findFlow(q, raw) {
     const b = BRIDGE();
@@ -4905,7 +5027,7 @@ const Embed = {
   overlayBounds() {
     const g = this.geom(), H = innerHeight, W = innerWidth, vh = H / 100;
     const dockTop = document.querySelector('.dock').getBoundingClientRect().top, topBot = document.querySelector('.top').getBoundingClientRect().bottom;
-    const head = 3.2 * vh;                                                     // 标题栏（把手、✕），薄一点才能让面板往下盖满
+    const head = 0;                                                            // 不要标题栏了：往左划收起
     // 系统把 YT Music 在「窗口」里上下居中，所以全部换到窗口坐标算：往下盖到底栏上边，上边对称，标题栏紧贴顶栏下面
     const topP = Math.max(g.ph - (dockTop + g.oy) + 0.3 * vh, topBot + g.oy + 0.3 * vh + head);
     const h = clamp(1 - 2 * topP / g.ph, 0.35, 0.98);
@@ -4942,7 +5064,7 @@ const Embed = {
 };
 window.onEmbedState = (on, mode) => {
   on = !!on; if (on === Embed.on) return; Embed.on = on;
-  Perf.quiet(900);                                 // 系统弹出 / 收起动画期间，网页这边先别做重活
+  Perf.quiet(900); document.body.classList.add('ovanim'); clearTimeout(Embed._at); Embed._at = setTimeout(() => document.body.classList.remove('ovanim'), 650);                                 // 系统弹出 / 收起动画期间，网页这边先别做重活
   if (on) Embed.mode = mode === 'overlay' ? 'overlay' : 'split';
   const ovl = on && Embed.mode === 'overlay';
   document.body.classList.toggle('embedded', on && !ovl);       // 分屏：本界面变窄，地图让出去
@@ -5084,21 +5206,34 @@ function placeNavcard() {
 const Split = (function () {
   const pg = $('pg-home'), sp = $('splitter'), cp = $('carPanel');
   const MAX = 0.70;                                                     // 特斯拉式：地图最多占 70%，车区永远留 30%
-  let mw = Math.min(MAX, +store.get('split', 0) || 0), drag = null;
+  let mw = Math.min(MAX, +store.get('split', 0) || 0), drag = null, fixPx = 0, unfixT = 0, raf = 0;
+  /* 地图画布宽度先固定住（只被外框裁切），等动画 / 拉动结束再一次性调整成真正大小：不用每一帧都重画地图 */
+  function fix(px) {
+    px = Math.round(px); if (pg.classList.contains('fixmap') && fixPx >= px) return;
+    fixPx = px; pg.style.setProperty('--mapw', px + 'px'); pg.classList.add('fixmap');
+  }
+  function unfixLater(ms) { clearTimeout(unfixT); unfixT = setTimeout(() => { if (drag && drag.on) return; pg.classList.remove('fixmap'); fixPx = 0; }, ms); }
+  function paint() { raf = 0; pg.style.setProperty('--mw', mw.toFixed(4)); pg.classList.toggle('mapoff', mw < 0.02); placeNavcard(); }
   const clamp = v => Math.max(0, Math.min(MAX, v));
   /* 拖过上限：像橡皮筋一样越拉越紧（最多多出 4%），放手弹回 70% */
   const rubber = v => v <= MAX ? Math.max(0, v) : MAX + 0.04 * (1 - Math.exp(-(v - MAX) / 0.06));
   function apply(v, save) {
-    mw = clamp(v); pg.style.setProperty('--mw', mw);
+    const to = clamp(v);
+    if (Math.abs(to - mw) > 0.01 || pg.classList.contains('fixmap')) { if (to > 0.02) fix(Math.max(to, mw) * usable()); unfixLater(380); }
+    mw = to; pg.style.setProperty('--mw', mw);
     pg.classList.toggle('mapoff', mw < 0.02);
     placeNavcard(); if (window.Peek) Peek.update();
     if (save) store.set('split', +mw.toFixed(3));
-    clearTimeout(apply.t); apply.t = setTimeout(() => { MapView.resize(); Callouts.schedule(); }, 360);   // 车图缩放动画结束后再对一次标注
+    clearTimeout(apply.t); apply.t = setTimeout(() => { MapView.resize(); Callouts.schedule(); }, 420);   // 车图缩放动画结束后再对一次标注
   }
   function usable() { const r = pg.getBoundingClientRect(), h = sp.getBoundingClientRect().width; return Math.max(1, r.width - h); }
   function down(e, fromCar) {
-    if (e.button > 0 || document.body.classList.contains('overlaid')) return;   // YT Music 盖着时不让拖，宽度固定
-    if (fromCar && e.target.closest('button,a,.co,.media,.navcard,.trip,.pvc,input')) return;
+    if (e.button > 0) return;
+    if (fromCar && e.target.id !== 'peekTap' && e.target.closest('button,a,.co,.media,.navcard,.trip,.pvc,input')) return;
+    if (document.body.classList.contains('overlaid')) {          // YT Music 盖着：往左划 = 只收起 YT（最上面那层），地图保持原样
+      drag = { x: e.clientX, y: e.clientY, yt: true, on: false, id: e.pointerId, el: e.currentTarget };
+      return;
+    }
     drag = { x: e.clientX, y: e.clientY, mw, on: !fromCar, car: fromCar, moved: false, id: e.pointerId, el: e.currentTarget, embed: Embed.on && Embed.mode === 'split' };
     if (!fromCar) { try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {} }   // 按住分隔线就锁定手指，拖快了也不会丢
   }
@@ -5117,6 +5252,11 @@ const Split = (function () {
   function move(e) {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (drag.yt) {
+      if (!drag.on) { if (dx < -10 && Math.abs(dx) > Math.abs(dy) * 1.3) { drag.on = true; pg.classList.add('ytdrag'); try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} } else return; }
+      sp.style.transform = 'translateX(' + Math.min(0, dx).toFixed(1) + 'px)';   // 把手跟着手指走
+      e.preventDefault(); return;
+    }
     if (drag.embed) {
       if (!drag.on) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4) { drag.on = true; try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} } else return; }
       embedMove(e, false); e.preventDefault(); return;
@@ -5126,16 +5266,27 @@ const Split = (function () {
       else return;
     }
     drag.moved = drag.moved || Math.abs(e.clientX - drag.x) > 6;
-    pg.classList.add('dragging');
-    const w = usable(), d = e.clientX - drag.x;
-    mw = rubber(drag.mw + d / w); pg.style.setProperty('--mw', mw.toFixed(4));
-    pg.classList.toggle('mapoff', mw < 0.02); placeNavcard();
+    if (!pg.classList.contains('dragging')) {
+      pg.classList.add('dragging'); drag.w = usable();
+      // 收起时左上角那块「偷看」小地图是固定的：一开始拉就换回正常地图，地图才会跟着手指出来
+      if (pg.classList.contains('peek')) { pg.classList.remove('peek'); if (window.Peek) { Peek.on = false; Peek.mode = null; } if (MapView.setInset) MapView.setInset(null); }
+      fix(MAX * drag.w * 1.04);                                     // 画布一次撑到最大，拉动中不再重画
+    }
+    mw = rubber(drag.mw + (e.clientX - drag.x) / drag.w);
+    if (!raf) raf = requestAnimationFrame(paint);                   // 一帧只排版一次
     if (drag.car === false) { try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} }
     e.preventDefault();
   }
   function up(e) {
     if (!drag || (e && e.pointerId !== drag.id)) return;
     const d = drag; drag = null; pg.classList.remove('dragging');
+    if (d.on) Split.dragEnd = Date.now();
+    if (d.yt) {
+      pg.classList.remove('ytdrag'); sp.style.transform = '';
+      if (d.on && e && e.clientX - d.x < -innerWidth * 0.05) Embed.close(false);   // 往左划超过一点就收起 YT
+      return;
+    }
+    if (raf) { cancelAnimationFrame(raf); raf = 0; paint(); }
     if (!d.on) return;
     if (d.embed) { if (d.ok && e) { drag = d; embedMove(e, true); drag = null; } return; }
     if (!d.moved && !d.car) { apply(mw < 0.02 ? 0.55 : 0, true); return; }
@@ -5144,7 +5295,10 @@ const Split = (function () {
   }
   sp.addEventListener('pointerdown', e => down(e, false));
   cp.addEventListener('pointerdown', e => down(e, true));
-  for (const el of [sp, cp]) { el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
+  const pk = $('peekTap');                                           // 左上角小地图上往右拉，也能直接把地图拉出来（跟手）
+  pk.addEventListener('pointerdown', e => down(e, true));
+  pk.addEventListener('click', e => { if (Date.now() - (Split.dragEnd || 0) < 400) e.stopImmediatePropagation(); }, true);
+  for (const el of [sp, cp, pk]) { el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
   apply(mw, false);
   return { set: v => apply(v, true), temp: v => apply(v, false), get: () => mw, MAX };
 })();
@@ -5713,7 +5867,7 @@ var WxPop = {
         + '&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunset&timezone=auto&forecast_days=7';
       const j = await TT.get(url, 12000);
       if (j && j.current && j.daily) {
-        this.data = { j, at: Date.now() };
+        this.data = { j, at: Date.now() }; store.set('wxPop', this.data);
         const c = j.current; Weather.last = { t: c.temperature_2m, code: c.weather_code, day: c.is_day, at: Date.now(), ll: [f.lat, f.lng] }; store.set('wx', Weather.last); Weather.render();
       }
     } catch (e) { if (!this.data) $('wxPop').innerHTML = '<div class="msg">拿不到天气：' + (navigator.onLine === false ? '没有网络' : '服务器没回应，稍后再试') + '</div>'; }
@@ -5725,7 +5879,7 @@ var WxPop = {
     try {
       const j = await TT.get('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=zh-CN,en&lat=' + f.lat.toFixed(3) + '&lon=' + f.lng.toFixed(3), 8000);
       const a = (j && j.address) || {};
-      this.place = a.city || a.town || a.municipality || a.county || a.state || ''; this.placeAt = [f.lat, f.lng];
+      this.place = a.city || a.town || a.municipality || a.county || a.state || ''; this.placeAt = [f.lat, f.lng]; store.set('wxPlace', { p: this.place, ll: this.placeAt });
       if (this.isOpen()) this.render();
     } catch (e) {}
   },
@@ -5769,6 +5923,13 @@ var WxPop = {
       + '<div class="ft"><span>点外面任何地方关闭</span><span>Open-Meteo · ' + fmtClock(new Date(this.data.at)) + ' 更新</span></div>';
   }
 };
+/* 天气弹窗预先准备好：开 app 拿到定位就在后台抓，之后每 20 分钟更新；上次的资料先拿来显示，点下去马上就有 */
+(function () {
+  try { const d = store.get('wxPop', null); if (d && d.j && d.j.daily && Date.now() - d.at < 12 * 3600e3) WxPop.data = d; const pl = store.get('wxPlace', null); if (pl) { WxPop.place = pl.p || ''; WxPop.placeAt = pl.ll; } } catch (e) {}
+  let first = true;
+  GPS.onFix(() => { if (!first) return; first = false; setTimeout(() => { if (!WxPop.data || Date.now() - WxPop.data.at > 15 * 60e3) WxPop.load(); }, 2500); });
+  setInterval(() => { if (!document.hidden && (!WxPop.data || Date.now() - WxPop.data.at > 20 * 60e3)) WxPop.load(); }, 5 * 60e3);
+})();
 $('wx').addEventListener('click', e => { e.stopPropagation(); WxPop.toggle(); });
 $('wxPop').addEventListener('click', e => {
   e.stopPropagation();

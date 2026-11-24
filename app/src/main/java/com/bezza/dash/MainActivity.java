@@ -474,6 +474,88 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private static final String DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    private static final Pattern SONG_TITLE_ID = Pattern.compile("\"text\":\"((?:[^\"\\\\]|\\\\.){1,200})\",\"navigationEndpoint\":\\{\"watchEndpoint\":\\{\"videoId\":\"([\\w-]{11})\"");
+    private static final Pattern ANY_VIDEO_ID = Pattern.compile("\"videoId\":\"([\\w-]{11})\"");
+
+    /** 语音点歌（快）：YouTube Music 网页版自己用的搜索接口，只搜「歌曲」，返回 {影片编号, 歌名}；失败返回 null */
+    private String[] ytmSearch(String q) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL("https://music.youtube.com/youtubei/v1/search?prettyPrint=false").openConnection();
+            c.setConnectTimeout(4000); c.setReadTimeout(5000);
+            c.setRequestMethod("POST"); c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("User-Agent", DESKTOP_UA);
+            c.setRequestProperty("Origin", "https://music.youtube.com");
+            c.setRequestProperty("Referer", "https://music.youtube.com/");
+            JSONObject client = new JSONObject();
+            client.put("clientName", "WEB_REMIX"); client.put("clientVersion", "1.20241111.01.00"); client.put("hl", "zh-CN"); client.put("gl", "MY");
+            JSONObject body = new JSONObject();
+            body.put("context", new JSONObject().put("client", client));
+            body.put("query", q);
+            body.put("params", "EgWKAQIIAWoMEA4QChADEAQQCRAF");          // 只要「歌曲」
+            try (java.io.OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+            if (c.getResponseCode() != 200) { c.disconnect(); return null; }
+            String[] r = readUntilSong(c.getInputStream(), 1500000);
+            c.disconnect();
+            return r;
+        } catch (Throwable t) { return null; }
+    }
+
+    /** 语音点歌（后备）：YouTube 搜索网页，边读边找，找到第一首就停 */
+    private String[] ytWebSearch(String q) {
+        try {
+            String u = "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(q, "UTF-8") + "&sp=EgIQAQ%253D%253D";
+            HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+            c.setConnectTimeout(6000); c.setReadTimeout(8000);
+            c.setRequestProperty("User-Agent", DESKTOP_UA);
+            c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+            c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI");
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            String id = null, title = "";
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[32768]; int n, scanned = 0;
+                while ((n = in.read(buf)) > 0 && bo.size() < 2500000) {
+                    bo.write(buf, 0, n);
+                    if (bo.size() - scanned < 65536) continue;        // 每多读 64KB 找一次
+                    scanned = bo.size();
+                    String html = new String(bo.toByteArray(), StandardCharsets.UTF_8);
+                    Matcher m = Pattern.compile("\"(?:videoRenderer|videoWithContextRenderer|compactVideoRenderer)\":\\{\"videoId\":\"([\\w-]{11})\"").matcher(html);
+                    if (m.find()) {
+                        Matcher tm = Pattern.compile("\"title\":\\{\"runs\":\\[\\{\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(html);
+                        if (tm.find(m.end())) { id = m.group(1); title = tm.group(1); break; }   // 歌名还没读到就再读一点
+                    }
+                }
+            }
+            c.disconnect();
+            if (id == null) {
+                String html = new String(bo.toByteArray(), StandardCharsets.UTF_8);
+                Matcher m = ANY_VIDEO_ID.matcher(html);
+                if (m.find()) id = m.group(1);
+            }
+            return id == null ? null : new String[]{id, title};
+        } catch (Throwable t) { return null; }
+    }
+
+    private static String[] readUntilSong(InputStream in0, int max) throws java.io.IOException {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        try (InputStream in = in0) {
+            byte[] buf = new byte[16384]; int n, scanned = 0;
+            while ((n = in.read(buf)) > 0 && bo.size() < max) {
+                bo.write(buf, 0, n);
+                if (bo.size() - scanned < 32768) continue;
+                scanned = bo.size();
+                Matcher m = SONG_TITLE_ID.matcher(new String(bo.toByteArray(), StandardCharsets.UTF_8));
+                if (m.find()) return new String[]{m.group(2), m.group(1)};
+            }
+        }
+        String all = new String(bo.toByteArray(), StandardCharsets.UTF_8);
+        Matcher m = SONG_TITLE_ID.matcher(all);
+        if (m.find()) return new String[]{m.group(2), m.group(1)};
+        m = ANY_VIDEO_ID.matcher(all);
+        return m.find() ? new String[]{m.group(1), ""} : null;
+    }
+
     // ---------------- 定位权限 ----------------
     private boolean hasLocationPermission() {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -744,7 +826,7 @@ public class MainActivity extends Activity {
             configureDim();
             i.setFlags(0);                                // 和分屏一样，不能带 NEW_TASK
             // 打开动画：YT Music 从下往上滑入，Bezza Dash 不动（系统不接受时会用默认动画）
-            Bundle opts = ActivityOptions.makeCustomAnimation(this, R.anim.bz_slide_up_in, R.anim.bz_hold).toBundle();
+            Bundle opts = ActivityOptions.makeCustomAnimation(this, R.anim.bz_slide_left_in, R.anim.bz_hold).toBundle();
             ActivityEmbeddingOptions.setOverlayCreateParams(opts, this, new OverlayCreateParams(OVERLAY_TAG, overlayAttrs()));
             startActivity(i, opts);
             overlayOn = true;                             // 不等系统回报，先当作已打开（网页马上画面板框和把手）
@@ -816,7 +898,7 @@ public class MainActivity extends Activity {
                 Set<ActivityStack> set = new HashSet<>();
                 set.add(overlayStack);
                 ActivityEmbeddingController.getInstance(this).finishActivityStacks(set);
-                overridePendingTransition(R.anim.bz_hold, R.anim.bz_slide_down_out);
+                overridePendingTransition(R.anim.bz_hold, R.anim.bz_slide_left_out);
                 ui.postDelayed(() -> {                    // 0.8 秒后还没关掉：用旧办法（把本界面拉回最前）
                     if (!overlayOn || taskActivityCount() <= 1) return;
                     try {
@@ -832,7 +914,7 @@ public class MainActivity extends Activity {
         try {
             Intent i = new Intent(this, MainActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            if (wasOverlay) startActivity(i, ActivityOptions.makeCustomAnimation(this, R.anim.bz_hold, R.anim.bz_slide_down_out).toBundle());
+            if (wasOverlay) startActivity(i, ActivityOptions.makeCustomAnimation(this, R.anim.bz_hold, R.anim.bz_slide_left_out).toBundle());
             else startActivity(i);
         } catch (Exception ignored) { }
         // 0.7 秒后还没关掉（个别系统不认这种方式）：直接关掉覆盖层那一叠界面
@@ -1446,30 +1528,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void findSong(final String query) {
             new Thread(() -> {
-                String id = "", title = "";
-                try {
-                    String u = "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(query, "UTF-8") + "&sp=EgIQAQ%253D%253D";   // 只要影片
-                    HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
-                    c.setConnectTimeout(8000); c.setReadTimeout(10000);
-                    // 用电脑版的浏览器标识：平板 WebView 的标识会被转去手机版网页，里面的格式不一样，找不到影片编号
-                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-                    c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
-                    c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI");
-                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                    try (InputStream in = c.getInputStream()) {
-                        byte[] buf = new byte[16384]; int n;
-                        while ((n = in.read(buf)) > 0 && bo.size() < 2500000) bo.write(buf, 0, n);
-                    }
-                    String html = new String(bo.toByteArray(), StandardCharsets.UTF_8);   // 整个读完再转文字（以前一段段转，中文会被切坏）
-                    Matcher m = Pattern.compile("\"(?:videoRenderer|videoWithContextRenderer|compactVideoRenderer)\":\\{\"videoId\":\"([\\w-]{11})\"").matcher(html);
-                    boolean ok = m.find();
-                    if (!ok) { m = Pattern.compile("\"videoId\":\"([\\w-]{11})\"").matcher(html); ok = m.find(); }
-                    if (ok) {
-                        id = m.group(1);
-                        Matcher tm = Pattern.compile("\"title\":\\{\"runs\":\\[\\{\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(html);
-                        if (tm.find(m.end())) title = tm.group(1);
-                    }
-                } catch (Exception ignored) { }
+                String[] r = ytmSearch(query);                     // 快：YouTube Music 搜索接口，回来的资料很小（约 1~3 秒）
+                if (r == null) r = ytWebSearch(query);             // 后备：YouTube 搜索网页，找到第一首就停（不再整页读完）
+                String id = r == null ? "" : r[0], title = r == null ? "" : r[1];
                 try {
                     JSONObject o = new JSONObject(); o.put("q", query); o.put("id", id); o.put("title", title);
                     final String js = "window.onSongFound&&window.onSongFound(" + o + ")";
