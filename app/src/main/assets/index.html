@@ -4975,7 +4975,21 @@ const Share = {
     if (hit || !/[,，]/.test(q)) return hit;
     return this.lookup1(q.split(/[,，]/)[0].trim(), near);              // 「Heryna Homestay, KM20, …」查不到：只用第一段再查
   },
+  /* 查到的名字要和要找的对得上（共用的字 / 词够多），不然宁可不用，免得把附近不相干的地方当成目的地 */
+  same(q, name) {
+    const n = x => String(x || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ').trim();
+    const a = n(q.split(/[,，]/)[0]), b = n(name); if (!a || !b) return false;
+    const cjk = x => (x.match(/[\u4e00-\u9fff]/g) || []);
+    const ca = cjk(a); if (ca.length >= 2) { const cb = new Set(cjk(b)); const hit = ca.filter(c => cb.has(c)).length; return hit >= Math.min(3, Math.ceil(ca.length * 0.5)); }
+    const wa = a.split(' ').filter(w => w.length >= 3 && !/^(jalan|lorong|taman|the|and|sdn|bhd|kedai)$/.test(w)), wb = new Set(b.split(' '));
+    if (!wa.length) return a.replace(/ /g, '') === b.replace(/ /g, '');
+    return wa.filter(w => wb.has(w) || b.includes(w)).length >= Math.min(2, wa.length);
+  },
   async lookup1(q, near) {
+    const hit = await this.lookup0(q, near);
+    return hit && this.same(q, hit.name) ? hit : null;
+  },
+  async lookup0(q, near) {
     const f = GPSS.fix;
     if (FSQ.on()) { try { const r = await FSQ.search(q); if (r[0]) return { name: r[0].name, ll: r[0].ll }; } catch (e) {} }
     if (TT.on()) { try { const r = await TT.search(q, { limit: 1, ms: 8000 }); if (r[0]) return { name: r[0].name, ll: r[0].ll }; } catch (e) {} }   // 有 TomTom 先用它（马来西亚的店名、地址比较准）
@@ -4998,6 +5012,7 @@ const Share = {
   looksShared(q) { return /https?:\/\/|geo:/i.test(q) || /^\s*-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(q) || /\d°\s*\d/.test(q) || /(?:^|\s)[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}(?:\s|$)/i.test(q); },
   receive(p) {
     const r = this.parse(p || {});
+    if (p && (p.urls || []).length) store.set('lastShare', { at: Date.now(), text: String(p.text || '').slice(0, 300), urls: (p.urls || []).slice(0, 8).map(u => String(u).slice(0, 300)), ll: r.ll, name: r.name, query: r.query, body: (p.body || '').length });
     { const fav = ((p && p.text) || '').match(/[?&]favorite=(home|work)/i); if (!r.ll && fav) { const P = fav[1].toLowerCase() === 'home' ? CFG.home : CFG.work; if (P && P.ll) { r.ll = P.ll; r.name = r.name || (fav[1].toLowerCase() === 'home' ? '住宅' : '公司'); } } }
     if (!r.ll && !r.query) { toast('收到的分享里没有找到地点', 2600); return; }
     if (!r.ll) {
@@ -5005,7 +5020,6 @@ const Share = {
       this.lookup(r.query, r.approx).then(hit => {
         if (hit) this.receive({ text: (r.name || hit.name) + '\n' + hit.ll[0] + ',' + hit.ll[1], urls: [] });
         else if (r.area && !this._area) { this._area = 1; this.lookup(r.query + ' ' + r.area).then(h2 => { this._area = 0; if (h2) this.receive({ text: (r.name || h2.name) + '\n' + h2.ll[0] + ',' + h2.ll[1], urls: [] }); else { if (Pages.cur !== 'map') Pages.go('map'); toast('没找到坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); } }); }
-        else if (r.approx) { toast('照地名找不到，用链接里的大概位置（可能不准）', 3500); this.receive({ text: (r.name || r.query) + '\n' + r.approx[0] + ',' + r.approx[1], urls: [] }); }
         else { if (Pages.cur !== 'map') Pages.go('map'); toast('没找到坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); }
       });
       return;
@@ -6155,6 +6169,7 @@ const Settings = {
       + '<div class="cardx card" data-tab="map"><h3>更多地图资料（Foursquare）</h3>'
       + '<p class="note" style="margin-top:0">填了密钥才会用：搜索和附近会和 TomTom、OpenStreetMap 一起查，重复的合并，旁边标出来源。没填就照旧。</p>'
       + tx('fsqKey', 'Foursquare 密钥', '餐厅、咖啡馆、店铺很多。foursquare.com/developers → 建 Project → Service API Key', '粘贴 Foursquare Service API Key')
+      + '<div class="sline"><div class="lb">最近一次分享<small>分享来的地点放错位置时，按「查看」截图给我</small></div><button class="pbtn" id="lastShareBtn">查看</button></div>'
       + '<div class="sline"><div class="lb">隐藏的地方<small id="hidN">搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原</small></div><button class="pbtn" id="hidList">查看</button></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="snd"><h3>提示声</h3>'
@@ -6282,6 +6297,11 @@ const Settings = {
     $('gpsCheck').addEventListener('click', () => this.checkGps());
     $('relayNew').addEventListener('click', () => { if (!confirm('换一个新频道名？手机上也要改成新的。')) return; CFG.relayTopic = newRelayTopic(); saveCfg(); this.refresh(); Relay.connect(); });
     $('chatDbgBtn').addEventListener('click', () => this.chatDbg());
+    $('lastShareBtn').addEventListener('click', () => {
+      const x = store.get('lastShare', null); if (!x) { toast('还没有收到过分享的链接'); return; }
+      Ask.show('最近一次分享（' + new Date(x.at).toLocaleString() + '）', '文字：' + x.text + '\n\n链接：\n' + x.urls.join('\n') + '\n\n结果：' + (x.ll ? x.ll.map(v => (+v).toFixed(5)).join(', ') : '没有坐标，按「' + (x.query || x.name) + '」查') + (x.body ? '\n网页 ' + x.body + ' 字' : ''), [{ t: '知道了', pri: true }]);
+      $('askS').style.whiteSpace = 'pre-line'; $('askS').style.wordBreak = 'break-all';
+    });
     $('hidList').addEventListener('click', () => {
       if (!Hidden.list.length) { toast('还没有隐藏任何地方'); return; }
       const L = Hidden.list.slice(-8).reverse();
