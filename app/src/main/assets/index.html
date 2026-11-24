@@ -5408,6 +5408,7 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>朋友发地点（WhatsApp / 微信）</h3>'
       + sw('chatPlaces', '朋友在 WhatsApp / 微信发地点就弹出路线', '朋友在 Google 地图或 Waze 按「分享」→ WhatsApp / 微信 → 选你。平板要登录同一个 WhatsApp（关联设备）或微信，并给本 app「通知使用权」。只看这两个 app 里带地图链接、坐标或📍位置的消息，不存、不上传')
+      + '<div class="sline"><div class="lb">检查<small id="chatDbg" style="white-space:pre-line">—</small></div><button class="pbtn" id="chatDbgBtn">刷新</button></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>手机分享到平板（ntfy，后备）</h3>'
       + sw('relayOn', '接收手机发来的地点', '手机 Google 地图「分享」→ ntfy → 下面这个频道，平板就会显示路线')
@@ -5482,6 +5483,7 @@ const Settings = {
     $('resetCfg').addEventListener('click', () => { if (confirm('恢复默认设置？行程记录会保留。')) { try { localStorage.removeItem('bezzaDash.v4.settings'); } catch (e) {} location.reload(); } });
     $('gpsCheck').addEventListener('click', () => this.checkGps());
     $('relayNew').addEventListener('click', () => { if (!confirm('换一个新频道名？手机上也要改成新的。')) return; CFG.relayTopic = newRelayTopic(); saveCfg(); this.refresh(); Relay.connect(); });
+    $('chatDbgBtn').addEventListener('click', () => this.chatDbg());
     $('notifBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) b.openNotificationAccess(); else toast('只有安装 APK 后才需要这一步'); });
   },
   apply(k) {
@@ -5517,8 +5519,10 @@ const Settings = {
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
     render();
   },
+  chatDbg() { const b = BRIDGE(), el = $('chatDbg'); if (!el) return; let t = '只有安装 APK 后才能用'; try { if (b && b.chatDebug) t = b.chatDebug(); } catch (e) {} el.textContent = t; },
   refresh() {
     const el = $('sub-set'); if (!el.firstChild) return;
+    this.chatDbg();
     BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';

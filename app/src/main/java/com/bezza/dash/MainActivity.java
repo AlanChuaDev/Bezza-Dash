@@ -258,11 +258,14 @@ public class MainActivity extends Activity {
     private static volatile MainActivity live = null;
     private static volatile String pendingChat = null;
     private static volatile long pendingChatAt = 0;
-    static void chatPlace(final String json) {
+    static boolean chatPlace(final String json) {
         MainActivity a = live;
         if (a != null && a.pageReady && a.web != null) {
             a.runOnUiThread(() -> { if (a.web != null) a.web.evaluateJavascript("window.onChatPlace&&window.onChatPlace(" + JSONObject.quote(json) + ")", null); });
-        } else { pendingChat = json; pendingChatAt = System.currentTimeMillis(); }   // app 没开：等打开后再弹（15 分钟内）
+            return true;
+        }
+        pendingChat = json; pendingChatAt = System.currentTimeMillis();   // app 没开：等打开后再弹（15 分钟内）
+        return false;
     }
     private void flushChat() {
         String j = pendingChat; pendingChat = null;
@@ -1335,6 +1338,14 @@ public class MainActivity extends Activity {
         /** 读 WhatsApp / 微信 里朋友发来的地点（设置里可关） */
         @JavascriptInterface
         public void setChatPlaces(boolean on) { MediaListener.chatOn = on; }
+
+        /** 设置页检查用：通知服务连着没、最后看到的聊天通知 */
+        @JavascriptInterface
+        public String chatDebug() {
+            boolean access = false;
+            try { String f = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners"); access = f != null && f.contains(getPackageName()); } catch (Exception ignored) { }
+            return (access ? (MediaListener.connected ? "通知使用权：已开，已连上" : "通知使用权：已开，但没连上（关掉再打开一次）") : "通知使用权：没开") + "\n" + MediaListener.lastSeen;
+        }
         @JavascriptInterface
         public boolean backGuardOn() {
             if (BackGuardService.running != null) return true;
