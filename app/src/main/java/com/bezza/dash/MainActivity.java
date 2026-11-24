@@ -269,6 +269,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        BackGuardService.hostPkg = getPackageName();
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
 
         tts = new TextToSpeech(this, status -> {
@@ -862,8 +863,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onMultiWindowModeChanged(boolean on, android.content.res.Configuration c) {
+        super.onMultiWindowModeChanged(on, c);
+        BackGuardService.hostMulti = on;
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        BackGuardService.hostMulti = isInMultiWindowMode();
         hideSystemUi();
         web.onResume();
         startMediaWatch();
@@ -943,6 +951,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        try { startService(new Intent(this, ExitWatch.class)); } catch (Exception ignored) { }   // 从最近任务划掉本 app 时顺便暂停音乐
         if (web != null) web.onResume();
         startSplitWatch();
         startOverlayWatch();
@@ -1347,6 +1356,15 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void speakNow(String text) { if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "test"); } }
+
+        /* 马上停掉正在念的话（早安卡按「知道了」、按麦克风时），音乐马上恢复音量 */
+        @JavascriptInterface
+        public void stopSpeak() {
+            runOnUiThread(() -> {
+                try { if (tts != null) tts.stop(); } catch (Exception ignored) { }
+                ui.removeCallbacks(unduck); ui.post(unduck);
+            });
+        }
 
         /* 语音点歌：交给音乐 app 搜索并播放（安卓标准「按名字播放」，Google 助理也是这样叫 YT Music 的）
            · 音乐 app 正在运行：直接用它的播放控制换歌，不跳画面

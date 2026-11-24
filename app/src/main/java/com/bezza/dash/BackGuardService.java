@@ -21,6 +21,9 @@ public class BackGuardService extends AccessibilityService {
     static volatile boolean enabled = true;
     static volatile String last = "还没有拦过";
     static volatile BackGuardService running = null;
+    /** Bezza Dash 自己是不是在系统分屏里（MainActivity 告诉我们）：分屏时 YT「全屏」只占半个屏幕 */
+    static volatile boolean hostMulti = false;
+    static volatile String hostPkg = "com.bezza.dash";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private long lastBack = 0, burstStart = 0;
@@ -57,15 +60,21 @@ public class BackGuardService extends AccessibilityService {
             List<AccessibilityWindowInfo> ws = getWindows();
             if (ws == null) return false;
             Rect r = new Rect();
+            int musicW = 0; boolean hostSeen = false;
             for (AccessibilityWindowInfo w : ws) {
                 if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
                 AccessibilityNodeInfo root = w.getRoot();
                 if (root == null) continue;
                 CharSequence pk = root.getPackageName();
-                if (pk == null || !musicPkg.contentEquals(pk)) continue;
+                if (pk == null) continue;
+                if (hostPkg.contentEquals(pk)) { hostSeen = true; continue; }
+                if (!musicPkg.contentEquals(pk)) continue;
                 w.getBoundsInScreen(r);
-                if (r.width() >= sw * 0.9f) return true;
+                musicW = Math.max(musicW, r.width());
             }
+            if (musicW >= sw * 0.9f) return true;
+            // 系统分屏里：YT 把 Bezza Dash 那一半整个占掉（看不到 Bezza Dash 了）也算全屏
+            if (hostMulti && !hostSeen && musicW >= sw * 0.35f) return true;
         } catch (Throwable ignored) { }
         return false;
     }

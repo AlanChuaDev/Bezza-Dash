@@ -3112,6 +3112,12 @@ function chime(kind) {
     }
   } catch (e) {}
 }
+/* 马上闭嘴：停掉正在念的话（早安卡关掉、按麦克风时） */
+function shutUp() {
+  const b = BRIDGE();
+  try { if (b && b.stopSpeak) b.stopSpeak(); } catch (e) {}
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+}
 /* 试听语音：不管有没有开「语音播报」都念一次 */
 function sayNow(t) {
   const b = BRIDGE();
@@ -3530,8 +3536,12 @@ var Ask = {
     });
     $('askBg').classList.add('show'); $('askBox').classList.add('show');
     clearTimeout(this.t); this.t = setTimeout(() => this.hide(), 20000);    // 开车中没理它：20 秒自己关掉
+    this.onHide = null;
   },
-  hide() { $('askBg').classList.remove('show'); $('askBox').classList.remove('show'); clearTimeout(this.t); }
+  hide() {
+    $('askBg').classList.remove('show'); $('askBox').classList.remove('show'); clearTimeout(this.t);
+    const f = this.onHide; this.onHide = null; if (f) try { f(); } catch (e) {}
+  }
 };
 $('askBg').addEventListener('click', () => Ask.hide());
 
@@ -3879,6 +3889,7 @@ const Voice = {
     if (!b || !b.voiceStart) { toast('语音指令要在平板 APK 里用（浏览器预览不能用）'); return; }
     this.box('正在听…', '说「导航去 …」「回家」「附近油站」「下一首」…', true);
     $('micBtn').classList.add('on');
+    shutUp();
     try { b.voiceStart(); } catch (e) { this.box('语音识别打不开', '', false, 2500); }
   },
   box(t, x, listen, hideMs, btns) {
@@ -6049,7 +6060,7 @@ var Morning = {
     const hi = now.getHours() < 10 ? '早安' : '早上好';
     Ask.show(hi + ' ☀', parts.join('\n'), (goWork ? [{ t: '导航去公司', pri: true, run: () => Nav.preview('公司', CFG.work.ll, CFG.work.sub || '', null) }] : []).concat([{ t: '知道了', pri: !goWork }]));
     $('askS').style.whiteSpace = 'pre-line';
-    if (CFG.morningVoice !== false) sayNow(hi + '。' + said.join('。') + '。');
+    if (CFG.morningVoice !== false) { sayNow(hi + '。' + said.join('。') + '。'); Ask.onHide = shutUp; }   // 按「知道了」/ 点旁边关掉卡片 = 马上停止播报
   }
 };
 GPS.onFix(() => { if (!Morning.first) { Morning.first = 1; setTimeout(() => { try { Morning.check(); } catch (e) {} }, 4000); } });
