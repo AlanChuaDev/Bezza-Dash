@@ -3159,25 +3159,26 @@ const PlaceCard = {
         if (hit) info = Object.assign({}, hit.info, info, { detailId: hit.info.detailId, hours: info.hours || hit.info.hours, phone: info.phone || hit.info.phone });
         if (seq !== this.seq) return; paint([], '', null);
       }
-      // 2) TomTom 照片和评分
-      if (TT.on() && info.detailId) {
-        const d = await TT.details(info.detailId).catch(() => null);
+      // 2) 三个来源一起查，谁先回来谁先放；排列顺序固定：TomTom → Mapillary 街景 → 维基百科 / Wikimedia
+      const got = { tt: null, mp: null, wk: null }, LBL = { tt: 'TomTom', mp: '街景 Mapillary', wk: 'Wikimedia' };
+      let rating = '';
+      const draw = () => {
         if (seq !== this.seq) return;
-        const photos = d && Array.isArray(d.photos) ? d.photos.map(x => TT.photo(x.id)) : [];
-        const rating = d && d.rating && d.rating.value ? (d.rating.value / 2).toFixed(1) + (d.rating.totalRatings ? '（' + d.rating.totalRatings + '）' : '') : '';
-        if (photos.length) { paint(photos, '照片 TomTom', { rating }); return; }
-        if (rating) paint([], '', { rating });
-      }
-      // 3) 维基百科（同名的地标）→ Wikimedia 附近照片
-      const wk = await this.wiki(dest).catch(() => []);
-      if (seq !== this.seq) return;
-      if (wk.length) { paint(wk, '照片 Wikimedia', null); return; }
-      // 4) Mapillary 街景
-      if (CFG.mapillaryToken) {
-        const mp = await this.mapillary(dest.ll).catch(() => []);
-        if (seq !== this.seq) return;
-        if (mp.length) { paint(mp, '街景 Mapillary', null); return; }
-      }
+        const list = [];
+        ['tt', 'mp', 'wk'].forEach(k => (got[k] || []).slice(0, k === 'tt' ? 6 : 4).forEach(u => list.push({ u, k })));
+        const shown = list.slice(0, 10), used = [...new Set(shown.map(x => LBL[x.k]))];
+        this.srcOf = shown.map(x => LBL[x.k]);
+        paint(shown.map(x => x.u), used.length ? '照片 ' + used.join(' · ') : '', rating ? { rating } : null);
+      };
+      const jobs = [];
+      if (TT.on() && info.detailId) jobs.push(TT.details(info.detailId).then(d => {
+        got.tt = d && Array.isArray(d.photos) ? d.photos.map(x => TT.photo(x.id)) : [];
+        rating = d && d.rating && d.rating.value ? (d.rating.value / 2).toFixed(1) + (d.rating.totalRatings ? '（' + d.rating.totalRatings + '）' : '') : '';
+        draw();
+      }).catch(() => {}));
+      if (CFG.mapillaryToken) jobs.push(this.mapillary(dest.ll).then(r => { got.mp = r || []; draw(); }).catch(() => {}));
+      jobs.push(this.wiki(dest).then(r => { got.wk = r || []; draw(); }).catch(() => {}));
+      await Promise.all(jobs);
     } catch (e) {}
   },
   async wiki(dest) {
@@ -3198,7 +3199,7 @@ const PlaceCard = {
 };
 $('rpPh').addEventListener('click', e => {
   const im = e.target.closest('img'); if (!im) return;
-  $('photoBig').src = im.src; $('photoSrc').textContent = $('rpPh').dataset.src || ''; $('photoBox').classList.add('show');
+  $('photoBig').src = im.src; $('photoSrc').textContent = (PlaceCard.srcOf && PlaceCard.srcOf[+im.dataset.pi]) || $('rpPh').dataset.src || ''; $('photoBox').classList.add('show');
 });
 $('photoBox').addEventListener('click', () => $('photoBox').classList.remove('show'));
 
