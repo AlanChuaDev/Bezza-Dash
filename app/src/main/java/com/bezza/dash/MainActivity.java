@@ -1252,6 +1252,7 @@ public class MainActivity extends Activity {
         public void setMusicPackage(final String pkg) {
             runOnUiThread(() -> {
                 String p = (pkg == null || pkg.trim().isEmpty()) ? DEFAULT_MUSIC_PKG : pkg.trim();
+                BackGuardService.musicPkg = p;
                 if (!p.equals(musicPkg)) { musicPkg = p; reattachMedia(); }
             });
         }
@@ -1262,6 +1263,32 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void speak(String text) {
             if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav"); }
+        }
+
+        /* 防全屏（无障碍服务）：开关、状态、去系统设置打开 */
+        @JavascriptInterface
+        public void setBackGuard(boolean on) { BackGuardService.enabled = on; }
+        @JavascriptInterface
+        public boolean backGuardOn() {
+            if (BackGuardService.running != null) return true;
+            try {
+                String list = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                return list != null && list.contains(getPackageName() + "/");
+            } catch (Exception e) { return false; }
+        }
+        @JavascriptInterface
+        public String backGuardInfo() { return BackGuardService.last; }
+        @JavascriptInterface
+        public void openAccessibilitySettings() {
+            runOnUiThread(() -> {
+                try { Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); } catch (Exception ignored) { }
+            });
+        }
+        @JavascriptInterface
+        public void openAppInfo() {                       // 侧载的 app 要先在这里「允许受限制的设置」才能打开无障碍
+            runOnUiThread(() -> {
+                try { Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); } catch (Exception ignored) { }
+            });
         }
 
         /* 音乐卡的「喜欢 / 随机 / 循环」：执行音乐 app 自己的按钮；like=true 时没有按钮就用「评分：喜欢」 */
