@@ -701,7 +701,6 @@ public class MainActivity extends Activity {
             ActivityEmbeddingOptions.setOverlayCreateParams(opts, this, new OverlayCreateParams(OVERLAY_TAG, overlayAttrs()));
             startActivity(i, opts);
             overlayOn = true;                             // 不等系统回报，先当作已打开（网页马上画面板框和把手）
-            ui.postDelayed(() -> { if (overlayStack == null) embedFail("overlay"); }, 2500);   // 2.5 秒系统还没报覆盖层 = 没嵌进去
             updateEmbedActive();
             ui.removeCallbacks(overlayCheck);
             ui.postDelayed(overlayCheck, 1500);           // 等它真正打开后再开始检查有没有被关掉
@@ -726,7 +725,6 @@ public class MainActivity extends Activity {
             ensureEmbedRule(pkg);
             i.setFlags(0);                                // 关键：不要 FLAG_ACTIVITY_NEW_TASK
             startActivity(i);
-            ui.postDelayed(() -> { if (!splitOn) embedFail("split"); }, 2500);
             return true;
         } catch (Throwable t) {
             return false;
