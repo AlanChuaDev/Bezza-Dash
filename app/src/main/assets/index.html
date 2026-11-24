@@ -4903,7 +4903,8 @@ const Share = {
     ll = find(all, tries)                                              // 先看分享文字和跳转地址
       || this.dirDest(all)                                             // Google 路线网址 data=…!1d经!2d纬（最后一组是终点）
       || this.special(raw.concat(all))                                 // Waze 短链接（geohash）、Plus Code、度分秒
-      || (body ? find([body], tries.slice(0, 1)) : null);             // 网页里的 !3d!4d（地点本身的坐标）
+      || (body ? find([body], tries.slice(0, 1)) : null)              // 网页里的 !3d!4d（地点本身的坐标）
+      || this.fromBody(body, all);                                     // Google 地点页：按地点编号在网页里找坐标
     // 不可靠的坐标：地图视野中心 @、sll=、center=、网页里的 lat/lng。Google 常常填的是「请求从哪里来」（平板在吉隆坡 → 一律吉隆坡），
     // 所以有地名时先按地名查，查不到才用它（以前直接用，结果每个地方都跑到吉隆坡市中心）
     const approx = ll ? null : (find(all, [new RegExp('[?&](?:sll|center)=\\s*' + N + '\\s*,\\s*' + N), new RegExp('@' + N + ',' + N)])
@@ -4927,6 +4928,28 @@ const Share = {
     if (!query && !ll) query = name || lines.join(' ');
     if (!ll && approx && !query) ll = approx;                          // 没有地名可查：只好用它
     return { ll, name: name.slice(0, 80), query: query.slice(0, 160), area, approx: ll ? null : approx };
+  },
+  /* Google 地点页（/maps/place/名字/data=…!1s0x…:0x…，网址里没有坐标）：坐标藏在网页内容里
+     1) 预览图的大头针 markers=纬,经   2) 地点编号后面第一个 [null,null,纬,经]   3) 地点页的初始画面中心 */
+  fromBody(body, all) {
+    if (!body) return null;
+    const N = '(-?\\d{1,3}\\.\\d{3,})', here = TT.here();
+    const okp = (a, b) => this.ok(a, b) && (!here || haversine(here, [a, b]) < 2500e3);   // 太离谱的（另一个国家）不要
+    let m = body.match(new RegExp('markers=' + N + '(?:%2C|,)' + N)); if (m && okp(+m[1], +m[2])) return [+m[1], +m[2]];
+    const ft = all.map(s => (s.match(/!1s(0x[0-9a-f]+:0x[0-9a-f]+)/i) || [])[1]).find(Boolean);
+    if (ft) {
+      let i = body.indexOf(ft);
+      while (i >= 0) {
+        m = body.slice(i, i + 30000).match(new RegExp('\\[null,null,' + N + ',' + N + '\\]'));
+        if (m && okp(+m[1], +m[2])) return [+m[1], +m[2]];
+        i = body.indexOf(ft, i + ft.length);
+      }
+    }
+    if (all.some(s => /\/maps\/place\//.test(s))) {
+      m = body.match(/APP_INITIALIZATION_STATE=\[\[\[\s*[\d.]+,\s*(-?\d+\.\d+),\s*(-?\d+\.\d+)\]/);
+      if (m && okp(+m[2], +m[1])) return [+m[2], +m[1]];
+    }
+    return null;
   },
   dirDest(all) {
     for (const s of all) { const ms = [...s.matchAll(/!1d(-?\d{1,3}\.\d+)!2d(-?\d{1,2}\.\d+)/g)]; if (ms.length) { const m = ms[ms.length - 1]; if (this.ok(+m[2], +m[1])) return [+m[2], +m[1]]; } }
@@ -5012,7 +5035,11 @@ const Share = {
   looksShared(q) { return /https?:\/\/|geo:/i.test(q) || /^\s*-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(q) || /\d°\s*\d/.test(q) || /(?:^|\s)[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}(?:\s|$)/i.test(q); },
   receive(p) {
     const r = this.parse(p || {});
-    if (p && (p.urls || []).length) store.set('lastShare', { at: Date.now(), text: String(p.text || '').slice(0, 300), urls: (p.urls || []).slice(0, 8).map(u => String(u).slice(0, 300)), ll: r.ll, name: r.name, query: r.query, body: (p.body || '').length });
+    if (p && (p.urls || []).length) {
+      const b = p.body || '', ft = (p.urls || []).map(s => (this.dec(s).match(/!1s(0x[0-9a-f]+:0x[0-9a-f]+)/i) || [])[1]).find(Boolean), fi = ft ? b.indexOf(ft) : -1, ai = b.indexOf('APP_INITIALIZATION_STATE');
+      const snip = [fi >= 0 ? '编号后：' + b.slice(fi, fi + 220) : (ft ? '网页里找不到地点编号' : ''), ai >= 0 ? '初始：' + b.slice(ai, ai + 90) : ''].filter(Boolean).join('\n');
+      store.set('lastShare', { at: Date.now(), text: String(p.text || '').slice(0, 300), urls: (p.urls || []).slice(0, 8).map(u => String(u).slice(0, 300)), ll: r.ll, name: r.name, query: r.query, body: b.length, snip });
+    }
     { const fav = ((p && p.text) || '').match(/[?&]favorite=(home|work)/i); if (!r.ll && fav) { const P = fav[1].toLowerCase() === 'home' ? CFG.home : CFG.work; if (P && P.ll) { r.ll = P.ll; r.name = r.name || (fav[1].toLowerCase() === 'home' ? '住宅' : '公司'); } } }
     if (!r.ll && !r.query) { toast('收到的分享里没有找到地点', 2600); return; }
     if (!r.ll) {
@@ -6299,7 +6326,7 @@ const Settings = {
     $('chatDbgBtn').addEventListener('click', () => this.chatDbg());
     $('lastShareBtn').addEventListener('click', () => {
       const x = store.get('lastShare', null); if (!x) { toast('还没有收到过分享的链接'); return; }
-      Ask.show('最近一次分享（' + new Date(x.at).toLocaleString() + '）', '文字：' + x.text + '\n\n链接：\n' + x.urls.join('\n') + '\n\n结果：' + (x.ll ? x.ll.map(v => (+v).toFixed(5)).join(', ') : '没有坐标，按「' + (x.query || x.name) + '」查') + (x.body ? '\n网页 ' + x.body + ' 字' : ''), [{ t: '知道了', pri: true }]);
+      Ask.show('最近一次分享（' + new Date(x.at).toLocaleString() + '）', '文字：' + x.text + '\n\n链接：\n' + x.urls.join('\n') + '\n\n结果：' + (x.ll ? x.ll.map(v => (+v).toFixed(5)).join(', ') : '没有坐标，按「' + (x.query || x.name) + '」查') + (x.body ? '\n网页 ' + x.body + ' 字' : '') + (x.snip ? '\n\n' + x.snip : ''), [{ t: '知道了', pri: true }]);
       $('askS').style.whiteSpace = 'pre-line'; $('askS').style.wordBreak = 'break-all';
     });
     $('hidList').addEventListener('click', () => {
