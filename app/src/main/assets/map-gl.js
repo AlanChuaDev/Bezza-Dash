@@ -127,13 +127,16 @@
 
     const st = { follow: true, headingUp: true, me: null, meHdg: 0, hasFix: false, tilt: false, navTilt: false,
       routes: [], sel: 0, onSelect: null, trail: null, dest: null, traffic: { on: false, key: '' }, userMoved: 0 };
+    st.base = env.base ? env.base() : 'ofm'; st.poiDense = env.poiDense ? env.poiDense() : 'more';
     let dayStyle = null, curDark = null, loaded = false, realPending = false;   // loaded = 真正的地图样式已载入（不算开头的空白底图）
 
     const map = new ml.Map({
       container: holder, style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': isDark() ? '#0b1118' : '#e8ecef' } }] },
       center: [101.6869, 3.139], zoom: 14, attributionControl: false, maxPitch: 62, fadeDuration: 120,
       renderWorldCopies: false, dragRotate: true, touchPitch: true, pitchWithRotate: true,
-      localIdeographFontFamily: "'Noto Sans SC','Noto Sans CJK SC','PingFang SC',sans-serif"
+      localIdeographFontFamily: "'Noto Sans SC','Noto Sans CJK SC','PingFang SC',sans-serif",
+      // TomTom 地图：样式里的图块、字体、图示网址都要带密钥
+      transformRequest: url => (/^https:\/\/api\.tomtom\.com\//.test(url) && !/[?&]key=/.test(url) && env.ttKey && env.ttKey()) ? { url: url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(env.ttKey()) } : { url }
     });
     map.touchZoomRotate.enableRotation();
 
@@ -174,13 +177,39 @@
         throw e;
       }
     }
+    /* TomTom 地图样式（用自己的 TomTom 密钥）：店铺资料比 OpenStreetMap 齐全；试几个官方样式网址，拿不到就退回 OpenFreeMap */
+    const ttCache = {};
+    async function loadTomTom(dark) {
+      const k = env.ttKey && env.ttKey(); if (!k) throw new Error('没有 TomTom 密钥');
+      if (ttCache[dark]) return ttCache[dark];
+      const key = encodeURIComponent(k), L = dark ? 'dark' : 'light';
+      const urls = [
+        'https://api.tomtom.com/maps/orbis/assets/styles/0.*/style.json?apiVersion=1&key=' + key + '&map=basic_street-' + L + '&poi=poi_' + L,
+        'https://api.tomtom.com/style/1/style/*?map=2/basic_street-' + L + '&poi=2/poi_' + L + '&key=' + key,
+        'https://api.tomtom.com/style/1/style/*?map=basic_' + (dark ? 'night' : 'main') + '&poi=poi_main&key=' + key
+      ];
+      for (const u of urls) {
+        try {
+          const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+          const r = await fetch(u, { signal: ctl.signal }); clearTimeout(to);
+          if (!r.ok) continue;
+          const j = await r.json();
+          if (j && Array.isArray(j.layers) && j.sources) { ttCache[dark] = j; return j; }
+        } catch (e) {}
+      }
+      throw new Error('TomTom 地图样式拿不到');
+    }
     async function applyTheme(force) {
       const dark = !!isDark();
-      if (!force && dark === curDark && loaded) return;
+      if (!force && dark === curDark && loaded && st.baseApplied === st.base) return;
       curDark = dark;
       try {
+        if (st.base === 'tomtom') {
+          try { const t = await loadTomTom(dark); realPending = true; st.baseApplied = 'tomtom'; map.setStyle(t, { diff: false }); return; }
+          catch (e) { st.base = 'ofm'; if (env.onBaseFail) env.onBaseFail(e.message); }        // 拿不到：退回 OpenFreeMap，跟你说一声
+        }
         const d = await loadDay();
-        realPending = true;
+        realPending = true; st.baseApplied = 'ofm';
         map.setStyle(teslaStyle(d, dark), { diff: false });
       } catch (e) {
         if (loaded) return;
@@ -193,6 +222,49 @@
     /* ----- 每次换样式后，把我们自己的图层（路线、轨迹、路况、3D 建筑）加回去 ----- */
     const empty = { type: 'FeatureCollection', features: [] };
     function firstSymbol() { const l = (map.getStyle().layers || []).find(x => x.type === 'symbol'); return l && l.id; }
+    /* ---------- 店铺分类小图示：画在 canvas 上（彩色圆底 + 白色线条图） ---------- */
+    const POI_CAT = [
+      ['food', '#e8894a', ['restaurant', 'fast_food', 'food_court', 'bar', 'beer', 'pub', 'ice_cream', 'bakery'], 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 2-3 5s1 4 3 4v9'],
+      ['cafe', '#b07a4f', ['cafe'], 'M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16'],
+      ['shop', '#5b8def', ['shop', 'grocery', 'clothing_store', 'convenience', 'supermarket', 'mall', 'department_store', 'hardware', 'furniture', 'electronics', 'mobile_phone', 'jewelry', 'optician', 'florist', 'books', 'gift', 'shoes', 'car', 'car_repair', 'bicycle', 'laundry', 'hairdresser', 'beauty'], 'M3 4h2l2.4 11h11l2-8H6.2M9 19h.01M17 19h.01'],
+      ['fuel', '#e5484d', ['fuel', 'charging_station'], 'M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M6 8h6M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3'],
+      ['health', '#d6497c', ['hospital', 'doctors', 'pharmacy', 'dentist', 'clinic', 'veterinary'], 'M12 6v12M6 12h12'],
+      ['hotel', '#9b6be0', ['lodging', 'hotel', 'motel', 'hostel', 'guest_house'], 'M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6M7 11h.01'],
+      ['bank', '#3fa37a', ['bank', 'atm', 'money_transfer'], 'M4 10h16M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18M12 4l8 4H4z'],
+      ['school', '#b38b3e', ['school', 'college', 'university', 'library', 'kindergarten'], 'M3 9l9-5 9 5-9 5zM7 11v5c3 2 7 2 10 0v-5'],
+      ['worship', '#8a8f98', ['place_of_worship'], 'M12 3v6M9 6h6M6 21V12l6-3 6 3v9'],
+      ['parking', '#4a90c8', ['parking'], 'M9 17V7h4a3 3 0 0 1 0 6H9'],
+      ['park', '#4f9d5d', ['park', 'garden', 'playground', 'sports_centre', 'stadium', 'swimming_pool', 'pitch'], 'M12 3l5 8H7zM12 11v10M8 16l4-4 4 4'],
+      ['other', '#7d8691', [], 'M12 12h.01']
+    ];
+    function ensurePoiIcons() {
+      const S = 48;
+      POI_CAT.forEach(([k, col, , d]) => {
+        const id = 'bz-pi-' + k; if (map.hasImage(id)) return;
+        const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+        g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.lineWidth = 2.5; g.strokeStyle = curDark ? '#16181c' : '#ffffff'; g.stroke();
+        g.save(); g.translate(S / 2 - 14.4, S / 2 - 14.4); g.scale(1.2, 1.2); g.strokeStyle = '#fff'; g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round';
+        try { g.stroke(new Path2D(d)); } catch (e) {} g.restore();
+        map.addImage(id, g.getImageData(0, 0, S, S), { pixelRatio: 2 });
+      });
+    }
+    function poiIcon() {
+      const m = ['match', ['get', 'class']];
+      POI_CAT.forEach(([k, , cls]) => { if (cls.length) { m.push(cls, 'bz-pi-' + k); } });
+      m.push('bz-pi-other'); return m;
+    }
+    /* 显示多少：越放大越多；开车（st.poiDrive）时只留油站、停车场、餐厅、咖啡、医院 */
+    function poiFilter() {
+      const r = ['to-number', ['get', 'rank'], 99], named = ['has', 'name'];
+      const dense = st.poiDense || 'more';
+      const lim = dense === 'less' ? [6, 12, 25] : dense === 'mid' ? [10, 25, 60] : [15, 40, 999];
+      const byZoom = ['step', ['zoom'], ['<=', r, lim[0]], 16, ['<=', r, lim[1]], 17, ['<=', r, lim[2]]];
+      const f = ['all', named, byZoom];
+      if (st.poiDrive) f.push(['match', ['get', 'class'], ['fuel', 'charging_station', 'parking', 'restaurant', 'fast_food', 'cafe', 'hospital', 'pharmacy', 'toilets'], true, false]);
+      return f;
+    }
+    function applyPoiFilter() { if (map.getLayer && map.getLayer('bz-poi')) map.setFilter('bz-poi', poiFilter()); }
+
     function addOverlays() {
       const before = firstSymbol();
       const src = (map.getStyle().sources || {}).openmaptiles ? 'openmaptiles' : null;
@@ -201,17 +273,16 @@
           paint: { 'fill-extrusion-color': curDark ? '#272d35' : '#d6dbe2', 'fill-extrusion-opacity': 0.75,
             'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] } }, before);
       }
-      // 店名 / 地点名：底图本身不带，自己从地图数据里的 poi 层画出来（放大到街道级才显示，小圆点颜色分类型）
+      // 店名 / 地点名：底图本身不带，自己从地图数据里的 poi 层画出来，带分类小图示
+      // 越放大显示越多：14 级起只有大地方，16 级起一般的店，17 级以上全部；开车时只留油站、停车场、餐厅这些
       if (src && !map.getLayer('bz-poi')) {
-        const P = curDark ? { t: '#9aa3ad', h: '#16181c' } : { t: '#5b6470', h: '#eef0f2' };
-        const dot = ['match', ['get', 'class'], ['restaurant', 'fast_food', 'cafe', 'bar', 'beer', 'ice_cream', 'bakery'], '#e8894a', ['shop', 'grocery', 'clothing_store', 'convenience', 'supermarket', 'mall', 'department_store'], '#5b8def',
-          ['fuel'], '#e5484d', ['hospital', 'doctors', 'pharmacy', 'dentist'], '#d6497c', ['lodging', 'hotel'], '#9b6be0', ['bank', 'atm'], '#3fa37a', ['school', 'college', 'university', 'library'], '#b38b3e', ['place_of_worship'], '#8a8f98', ['parking'], '#4a90c8', '#7d8691'];
-        const flt = ['all', ['has', 'name'], ['<=', ['to-number', ['get', 'rank'], 99], 40]];
-        map.addLayer({ id: 'bz-poi-dot', type: 'circle', source: src, 'source-layer': 'poi', minzoom: 15.5, filter: flt,
-          paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15.5, 2.2, 18, 3.6], 'circle-color': dot, 'circle-stroke-width': 1, 'circle-stroke-color': P.h, 'circle-opacity': 0.9 } }, before);
-        map.addLayer({ id: 'bz-poi', type: 'symbol', source: src, 'source-layer': 'poi', minzoom: 15.5, filter: flt,
-          layout: { 'text-field': ['coalesce', ['get', 'name'], ['get', 'name_en']], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15.5, 10.5, 18, 12.5],
-            'text-anchor': 'top', 'text-offset': [0, 0.45], 'text-max-width': 8, 'symbol-sort-key': ['to-number', ['get', 'rank'], 99], 'text-padding': 4 },
+        const P = curDark ? { t: '#a9b1ba', h: '#16181c' } : { t: '#4f5864', h: '#eef0f2' };
+        ensurePoiIcons();
+        map.addLayer({ id: 'bz-poi', type: 'symbol', source: src, 'source-layer': 'poi', minzoom: 14, filter: poiFilter(),
+          layout: { 'icon-image': poiIcon(), 'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.55, 18, 0.8], 'icon-allow-overlap': false,
+            'text-field': ['step', ['zoom'], ['case', ['<=', ['to-number', ['get', 'rank'], 99], 8], ['coalesce', ['get', 'name'], ['get', 'name_en']], ''], 15.5, ['coalesce', ['get', 'name'], ['get', 'name_en']]],
+            'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10, 18, 12.5],
+            'text-anchor': 'top', 'text-offset': [0, 0.75], 'text-max-width': 8, 'text-optional': true, 'symbol-sort-key': ['to-number', ['get', 'rank'], 99], 'text-padding': 3 },
           paint: { 'text-color': P.t, 'text-halo-color': P.h, 'text-halo-width': 1.3 } }, before);
       }
       if (!map.getSource('bz-route')) map.addSource('bz-route', { type: 'geojson', data: empty });
@@ -254,7 +325,7 @@
     /* 点地图上的店名 / 小圆点 → 交给主程序（没导航 = 预览；导航中 = 问要不要加进行程） */
     map.on('click', e => {
       if (!st.onPoi || !map.getLayer('bz-poi')) return;
-      const p = e.point, fs = map.queryRenderedFeatures([[p.x - 14, p.y - 14], [p.x + 14, p.y + 14]], { layers: ['bz-poi', 'bz-poi-dot'] });
+      const p = e.point, fs = map.queryRenderedFeatures([[p.x - 14, p.y - 14], [p.x + 14, p.y + 14]], { layers: ['bz-poi'] });
       const f = fs && fs.find(x => x.properties && (x.properties.name || x.properties.name_en)); if (!f) return;
       const c = f.geometry && f.geometry.coordinates; if (!c || !isFinite(c[0])) return;
       st.onPoi({ name: f.properties.name || f.properties.name_en, ll: [c[1], c[0]], cls: f.properties.class || '', sub: f.properties.subclass || '' });
@@ -604,6 +675,10 @@
         });
       },
       setInset(o) { st.inset = o || null; kick(); },             // 主页左上角渐变小地图：车放在清楚的那块（右、下是淡出区）
+      /* 地图上的店名：dense = less / mid / more；drive = 开车中（只留油站、停车场、餐厅这些） */
+      setPoiMode(o) { o = o || {}; let ch = false; if (o.dense && o.dense !== st.poiDense) { st.poiDense = o.dense; ch = true; } if ('drive' in o && !!o.drive !== !!st.poiDrive) { st.poiDrive = !!o.drive; ch = true; } if (ch) applyPoiFilter(); },
+      /* 底图：ofm = OpenFreeMap（免费）/ tomtom = TomTom（用自己的密钥） */
+      setBase(b) { b = b === 'tomtom' ? 'tomtom' : 'ofm'; if (b === st.base && st.baseApplied === b) return; st.base = b; applyTheme(true); },
       setRadar(url) { st.radar = url || null; applyRadar(); },
       setTraffic(on, key) {
         if (key !== st.traffic.key) { tMode = null; dropTraffic(); }               // 换了密钥：重新探测

@@ -1452,7 +1452,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
@@ -2755,6 +2755,8 @@ if (CFG.mapEngine !== 'classic' && window.makeGLMap) {
       autoZoom: () => CFG.autoZoom !== false, followDrive: () => CFG.followDrive !== false, fpsMode: () => CFG.mapFps || 'auto',
       onFps: n => { if (CFG.showFps) { const e = $('fpsM'); if (!onFpsT || Date.now() - onFpsT > 500) { onFpsT = Date.now(); e.textContent = n + ' 帧/秒'; e.classList.toggle('low', n < 40); } } },
       onTracking: on => document.body.classList.toggle('tracking', on),
+      ttKey: () => CFG.tomtomKey || '', base: () => (CFG.mapBase === 'tomtom' && CFG.tomtomKey) ? 'tomtom' : 'ofm', poiDense: () => CFG.poiDense || 'more',
+      onBaseFail: msg => toast('TomTom 地图载入不了（' + msg + '），先用 OpenFreeMap', 4000),
       onFail: e => { if (MapView && MapView.engine === 'gl') useClassicMap(navigator.onLine === false ? '没有网络' : '地图服务器连不上'); } });
   } catch (e) { MapView = null; }
 }
@@ -3673,6 +3675,7 @@ const Nav = {
   }
 };
 GPS.onFix(f => {
+  if (MapView.setPoiMode) { const v = f.speed != null ? f.speed * 3.6 : 0, d = MapView._poiDrv; const drv = CFG.poiDrive !== false && (d ? v > 12 : v > 20); if (drv !== d) { MapView._poiDrv = drv; MapView.setPoiMode({ drive: drv }); } }   // 有一点缓冲，不会在 20 km/h 附近一直切换
   MapView.setMe([f.lat, f.lng], f.heading, f.speed != null ? f.speed * 3.6 : null);
   Nav.update();
   try { SpeedLimit.onFix(f); Cams.onFix(f); } catch (e) {}
@@ -6172,6 +6175,9 @@ const Settings = {
       + sl('mapFps', '地图流畅度', [['auto', '自动（卡了自动降到 30 帧）'], ['60', '60 帧'], ['30', '30 帧（省电、少发热）']])
       + sw('showFps', '显示帧数', '在地图右下角显示每秒多少帧，开车时看看顺不顺')
       + sw('navTilt', '导航时 3D 视角', '开始导航后地图自动倾斜，车在下方，前方看得更远（只对 3D 地图有效）')
+      + sl('mapBase', '地图底图', [['ofm', 'OpenFreeMap（免费，OpenStreetMap 资料）'], ['tomtom', 'TomTom（用你的 TomTom 密钥，店铺比较齐全）']])
+      + sl('poiDense', '地图上的店名', [['less', '少（只有大地方）'], ['mid', '中'], ['more', '多（放大后全部显示）']])
+      + sw('poiDrive', '开车时只显示重要的店', '车速超过 20 km/h 时，地图上只留油站、停车场、餐厅、咖啡、医院，停下来再全部显示（只对 OpenFreeMap 底图有效）')
       + sl('mapProvider', '旧地图样式', [['osm', 'OpenStreetMap（夜间自动变深色）'], ['custom', '自定义瓦片地址']])
       + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
       + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
@@ -6373,6 +6379,8 @@ const Settings = {
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
     else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
+    else if (k === 'mapBase') { if (CFG.mapBase === 'tomtom' && !CFG.tomtomKey) { toast('要先在上面填 TomTom 密钥', 3000); CFG.mapBase = 'ofm'; } saveCfg(); if (MapView.setBase) MapView.setBase(CFG.mapBase); }
+    else if (k === 'poiDense' || k === 'poiDrive') { saveCfg(); if (MapView.setPoiMode) MapView.setPoiMode({ dense: CFG.poiDense, drive: CFG.poiDrive !== false && (currentSpeed().v || 0) > 20 }); }
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
     else if (k === 'relayOn' || k === 'relayServer' || k === 'relayTopic') { if (k === 'relayTopic') CFG.relayTopic = String(CFG.relayTopic || '').trim().replace(/[^-_A-Za-z0-9]/g, '') || newRelayTopic(); saveCfg(); Relay.connect(); }
