@@ -701,6 +701,7 @@ public class MainActivity extends Activity {
             ActivityEmbeddingOptions.setOverlayCreateParams(opts, this, new OverlayCreateParams(OVERLAY_TAG, overlayAttrs()));
             startActivity(i, opts);
             overlayOn = true;                             // 不等系统回报，先当作已打开（网页马上画面板框和把手）
+            ui.postDelayed(() -> { if (overlayStack == null) embedFail("overlay"); }, 2500);   // 2.5 秒系统还没报覆盖层 = 没嵌进去
             updateEmbedActive();
             ui.removeCallbacks(overlayCheck);
             ui.postDelayed(overlayCheck, 1500);           // 等它真正打开后再开始检查有没有被关掉
@@ -725,6 +726,7 @@ public class MainActivity extends Activity {
             ensureEmbedRule(pkg);
             i.setFlags(0);                                // 关键：不要 FLAG_ACTIVITY_NEW_TASK
             startActivity(i);
+            ui.postDelayed(() -> { if (!splitOn) embedFail("split"); }, 2500);
             return true;
         } catch (Throwable t) {
             return false;
@@ -807,6 +809,16 @@ public class MainActivity extends Activity {
     private void stopSplitWatch() {
         try { if (splitAdapter != null && splitListener != null) splitAdapter.removeSplitListener(splitListener); } catch (Throwable ignored) { }
         splitListener = null;
+    }
+
+    /* 诊断：嵌入没成功（变成全屏）时告诉网页原因，回到本 app 时提示 */
+    private void embedFail(String why) {
+        if (web == null) return;
+        final String js = "window.onEmbedFail&&window.onEmbedFail(" + JSONObject.quote(why) + ")";
+        runOnUiThread(() -> web.evaluateJavascript(js, null));
+    }
+    private String splitStatus() {
+        try { return String.valueOf(SplitController.getInstance(this).getSplitSupportStatus()); } catch (Throwable t) { return "err"; }
     }
 
     private void pushEmbedState() {
@@ -1088,6 +1100,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean openAppEmbedded(final String pkg) {
             if (!embeddingAvailable() || getPackageManager().getLaunchIntentForPackage(pkg) == null) {
+                if (!embeddingAvailable()) embedFail("unavailable:" + splitStatus());
                 runOnUiThread(() -> launchNormal(pkg));
                 return false;
             }
@@ -1104,7 +1117,7 @@ public class MainActivity extends Activity {
                 }
                 launchUri = uri; boolean ok = embeddingAvailable() && launchOverlay(pkg);
                 if (!ok) { launchUri = uri; ok = embeddingAvailable() && launchEmbedded(pkg); }
-                if (!ok) { launchUri = uri; launchNormal(pkg); }
+                if (!ok) { embedFail("unavailable:" + splitStatus()); launchUri = uri; launchNormal(pkg); }
             });
             return embeddingAvailable();
         }
