@@ -1281,7 +1281,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showFuel: true, showInc: true, embedGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, showFuel: true, showInc: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -1894,18 +1894,7 @@ function quickPlay() {
   }, 2500);
 }
 /* 告诉 APK 音乐卡只连这个应用 */
-function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} if (b && b.setEmbedGuard) try { b.setEmbedGuard(CFG.embedGuard !== false); } catch (e) {} }
-/* 防跳出：权限状态 + 拉回来之后，左边没有音乐 app 了就重新嵌回去 */
-var Guard = {
-  perm() { const b = BRIDGE(); try { return !b || !b.canDrawOverlays || !!b.canDrawOverlays(); } catch (e) { return true; } },
-  paint() { const el = $('guardPerm'); if (!el) return; const ok = this.perm(); el.textContent = ok ? '已开启 ✓' : '还没开：防跳出要这个权限才能把本 app 拉回前面'; $('guardPermGo').style.display = ok ? 'none' : '';
-    const b = BRIDGE(); try { if (b && b.guardInfo && $('guardLog')) $('guardLog').textContent = b.guardInfo() || '—'; } catch (e) {} }
-};
-window.onGuardReturn = embedOn => {
-  if (CFG.embedGuard === false) return;
-  toast(musicApp().name + ' 想跳成全屏，已收回左边', 2200);
-  if (!embedOn && !(Embed.on && Embed.pkg === musicApp().pkg)) openApp(Object.assign({}, musicApp(), { embed: true }));
-};
+function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} }
 /* 没授权「读取正在播放」时，点音乐卡文字直接去授权页 */
 /* 点音乐卡（歌名 / 封面）：打开 YT Music（覆盖层从地图下面弹上来）；还没授权「读取正在播放」时先弹权限引导 */
 function onMediaCardTap() {
@@ -4970,8 +4959,6 @@ document.addEventListener('click', e => {
   else if (e.target.id === 'updCheck') Update.check(true);
   else if (e.target.id === 'myCamList') MyCams.manage();
   else if (e.target.id === 'scList') Shortcuts.manage();
-  else if (e.target.id === 'guardLogR') Guard.paint();
-  else if (e.target.id === 'guardPermGo') { const b = BRIDGE(); if (b && b.openOverlaySettings) b.openOverlaySettings(); }
   else if (e.target.id === 'vcTry') Voice.start();
   else if (e.target.closest('[data-play]')) { const k = e.target.closest('[data-play]').dataset.play; if (k === 'voice') sayNow('前方 300 米左转，进入 Jalan Loke Yew'); else chime(k); }
   else if (e.target.id === 'dlockPass') { DriveLock.passUntil = Date.now() + 300000; DriveLock.check(0); toast('已解锁 5 分钟'); }
@@ -5111,9 +5098,6 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>音乐</h3>'
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
-      + sw('embedGuard', '不让音乐 app 跳成全屏', '它自己跳成全屏（打开链接、点它的通知…）时，马上收回左边的分屏；你自己按 Home 不会拦')
-      + '<div class="sline"><div class="lb">「显示在其他应用上层」权限<small id="guardPerm">防跳出要这个权限才能把本 app 拉回前面</small></div><div class="row"><button class="pbtn" id="guardPermGo">去开启</button></div></div>'
-      + '<div class="sline"><div class="lb">防跳出记录<small id="guardLog">—</small></div><div class="row"><button class="pbtn" id="guardLogR">刷新</button></div></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>快捷应用</h3><div id="appEdit"></div>'
       + '<div class="row"><button class="pbtn" id="appAdd">添加空白</button></div>'
@@ -5193,13 +5177,12 @@ const Settings = {
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
     else if (k === 'relayOn' || k === 'relayServer' || k === 'relayTopic') { if (k === 'relayTopic') CFG.relayTopic = String(CFG.relayTopic || '').trim().replace(/[^-_A-Za-z0-9]/g, '') || newRelayTopic(); saveCfg(); Relay.connect(); }
-    else if (k === 'musicPkg' || k === 'embedGuard') { syncMusicPkg(); renderMedia(); if (k === 'embedGuard' && CFG.embedGuard !== false && !Guard.perm()) toast('还要开「显示在其他应用上层」权限，点下面的「去开启」', 3500); }
+    else if (k === 'musicPkg') { syncMusicPkg(); renderMedia(); }
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
     render();
   },
   refresh() {
     const el = $('sub-set'); if (!el.firstChild) return;
-    Guard.paint();
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
     el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', (CFG[g.dataset.seg] || '') === b.dataset.v)));
     el.querySelectorAll('.themetime').forEach(r => r.style.display = CFG.theme === 'time' ? '' : 'none');
@@ -5377,7 +5360,7 @@ $('pmLocBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.r
 $('pmNtfBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) { toast('找到「Bezza Dash」，打开开关后返回', 2600); try { b.openNotificationAccess(); } catch (e) {} } });
 $('pmInfo').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openAppDetails) { toast('右上角 ⋮ → 允许受限设置', 3000); try { b.openAppDetails(); } catch (e) {} } });
 $('pmLater').addEventListener('click', () => { Perm.later = true; $('perm').classList.remove('show'); toast('可以在 设置 → 关于 里再打开'); });
-window.onAppResume = () => { GPS.restart(); Perm.render(); renderMedia(); Guard.paint(); if (Pages.cur === 'hub') Settings.refresh(); };
+window.onAppResume = () => { GPS.restart(); Perm.render(); renderMedia(); if (Pages.cur === 'hub') Settings.refresh(); };
 
 function applySpdScale() {
   const v = clamp(+CFG.spdScale || 100, 70, 150);
