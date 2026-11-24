@@ -1898,8 +1898,7 @@ function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { 
 /* 防跳出：权限状态 + 拉回来之后，左边没有音乐 app 了就重新嵌回去 */
 var Guard = {
   perm() { const b = BRIDGE(); try { return !b || !b.canDrawOverlays || !!b.canDrawOverlays(); } catch (e) { return true; } },
-  paint() { const el = $('guardPerm'); if (!el) return; const ok = this.perm(); el.textContent = ok ? '已开启 ✓' : '还没开：防跳出要这个权限才能把本 app 拉回前面'; $('guardPermGo').style.display = ok ? 'none' : '';
-    const b = BRIDGE(); try { if (b && b.guardInfo && $('guardLog')) $('guardLog').textContent = b.guardInfo() || '—'; } catch (e) {} }
+  paint() { const el = $('guardPerm'); if (!el) return; const ok = this.perm(); el.textContent = ok ? '已开启 ✓' : '还没开：防跳出要这个权限才能把本 app 拉回前面'; $('guardPermGo').style.display = ok ? 'none' : ''; }
 };
 window.onGuardReturn = embedOn => {
   if (CFG.embedGuard === false) return;
@@ -4970,7 +4969,6 @@ document.addEventListener('click', e => {
   else if (e.target.id === 'updCheck') Update.check(true);
   else if (e.target.id === 'myCamList') MyCams.manage();
   else if (e.target.id === 'scList') Shortcuts.manage();
-  else if (e.target.id === 'guardLogR') Guard.paint();
   else if (e.target.id === 'guardPermGo') { const b = BRIDGE(); if (b && b.openOverlaySettings) b.openOverlaySettings(); }
   else if (e.target.id === 'vcTry') Voice.start();
   else if (e.target.closest('[data-play]')) { const k = e.target.closest('[data-play]').dataset.play; if (k === 'voice') sayNow('前方 300 米左转，进入 Jalan Loke Yew'); else chime(k); }
@@ -5113,7 +5111,6 @@ const Settings = {
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
       + sw('embedGuard', '不让音乐 app 跳成全屏', '它自己跳成全屏（打开链接、点它的通知…）时，马上收回左边的分屏；你自己按 Home 不会拦')
       + '<div class="sline"><div class="lb">「显示在其他应用上层」权限<small id="guardPerm">防跳出要这个权限才能把本 app 拉回前面</small></div><div class="row"><button class="pbtn" id="guardPermGo">去开启</button></div></div>'
-      + '<div class="sline"><div class="lb">防跳出记录<small id="guardLog">—</small></div><div class="row"><button class="pbtn" id="guardLogR">刷新</button></div></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="apps"><h3>快捷应用</h3><div id="appEdit"></div>'
       + '<div class="row"><button class="pbtn" id="appAdd">添加空白</button></div>'

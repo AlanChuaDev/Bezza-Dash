@@ -225,11 +225,9 @@ public class MainActivity extends Activity {
        · 你自己按 Home / 最近任务（系统会先叫 onUserLeaveHint）、或本界面故意用普通方式打开别的 app → 不拉回
        · 要「显示在其他应用上层」权限：Android 不让后台的 app 自己跳回前面，有这个权限才可以 */
     private boolean embedGuard = true;
-    private long userLeaveAt = 0, allowLeaveUntil = 0, lastMusicLaunch = 0, guardWinStart = 0, lastEmbedOff = 0;
+    private long userLeaveAt = 0, allowLeaveUntil = 0, lastMusicLaunch = 0, guardWinStart = 0;
     private int guardCount = 0;
     private boolean guardReturning = false;
-    private String guardLast = "还没有跳出过";              // 诊断：上一次跳出时防跳出做了什么（设置里看得到）
-    private View guardPixel = null;                       // Android 15+：要有一个看得见的悬浮窗，系统才让后台的 app 回到前面
 
     // 覆盖层有没有关掉（包括在 YT Music 里按返回）：数一下本任务里还有几个界面。只剩自己 = 已关闭。
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -255,7 +253,7 @@ public class MainActivity extends Activity {
 
     private void updateEmbedActive() {
         boolean on = overlayOn || splitOn;
-        if (on != embedActive) { if (!on) lastEmbedOff = System.currentTimeMillis(); embedActive = on; pushEmbedState(); }
+        if (on != embedActive) { embedActive = on; pushEmbedState(); }
     }
     private boolean calculatorOn = false;               // 已装上动态比例计算器（宽度可以跟着分隔线实时变）
     private boolean liveResizeOk = true;                 // 系统是否支持「立刻重新计算比例」
@@ -853,9 +851,8 @@ public class MainActivity extends Activity {
         pushMedia();
         // 从系统设置页回来：让网页重新检查权限（权限引导页会自动更新 / 关闭）
         if (pageReady) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
-        hideGuardPixel();
         if (guardReturning) {                             // 防跳出拉回来了：左边没有音乐 app 了就重新嵌回去
-            guardReturning = false; guardLast = stamp() + " 已拉回" + (embedActive ? "（左边还在）" : "（左边没了，重新嵌入）");
+            guardReturning = false;
             ui.postDelayed(() -> {
                 if (web != null && pageReady) web.evaluateJavascript("window.onGuardReturn&&window.onGuardReturn(" + (embedActive ? "true" : "false") + ")", null);
             }, 700);
@@ -958,64 +955,26 @@ public class MainActivity extends Activity {
         super.startActivity(intent, options);
     }
 
-    private String guardReason() {                        // 为什么不拉回（null = 要拉回）
-        if (!embedGuard) return "开关关着";
-        if (isFinishing() || isChangingConfigurations()) return "本界面在关闭";
-        try { if (!getSystemService(android.os.PowerManager.class).isInteractive()) return "关屏幕"; } catch (Exception ignored) { }
+    private boolean guardWanted() {
+        if (!embedGuard || isFinishing() || isChangingConfigurations()) return false;
+        try { if (!getSystemService(android.os.PowerManager.class).isInteractive()) return false; } catch (Exception ignored) { }   // 关屏幕不算
         long now = System.currentTimeMillis();
-        if (now - userLeaveAt < 2000) return "系统说是你自己离开（按 Home / 最近任务 / 点通知）";
-        if (now < allowLeaveUntil) return "本 app 自己打开了别的 app";
-        if (!musicWasEmbedded()) return "当时左边没有嵌着音乐 app";
+        if (now - userLeaveAt < 2000 || now < allowLeaveUntil) return false;
+        if (!(embedActive || overlayOn || now - lastMusicLaunch < 20000)) return false;   // 只管音乐 app 嵌着 / 刚打开时
         if (now - guardWinStart > 30000) { guardWinStart = now; guardCount = 0; }
-        if (guardCount >= 3) return "30 秒内已经拉回 3 次";
-        return null;
-    }
-
-    private boolean musicWasEmbedded() {                  // 嵌着、刚关掉（YT 跳出时会把左边那个关掉）、或 20 秒内刚打开过
-        long now = System.currentTimeMillis();
-        return embedActive || overlayOn || now - lastEmbedOff < 5000 || now - lastMusicLaunch < 20000;
-    }
-
-    private String stamp() { return new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()); }
-
-    /* 放一个 1 像素的悬浮窗（几乎透明）：Android 15 起，有「显示在其他应用上层」权限还不够，要真的有悬浮窗在屏幕上才能从后台回到前面 */
-    private void showGuardPixel() {
-        if (guardPixel != null || Build.VERSION.SDK_INT < 26) return;
-        try {
-            View v = new View(getApplicationContext());
-            v.setBackgroundColor(0x02000000);
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                android.graphics.PixelFormat.TRANSLUCENT);
-            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
-            ((WindowManager) getApplicationContext().getSystemService(WINDOW_SERVICE)).addView(v, lp);
-            guardPixel = v;
-        } catch (Throwable t) { guardPixel = null; }
-    }
-    private void hideGuardPixel() {
-        if (guardPixel == null) return;
-        try { ((WindowManager) getApplicationContext().getSystemService(WINDOW_SERVICE)).removeView(guardPixel); } catch (Throwable ignored) { }
-        guardPixel = null;
+        return guardCount < 3;                            // 30 秒内最多拉回 3 次，避免和它来回抢
     }
 
     private void guardReturn() {
-        String why = guardReason();
-        if (why != null) { if (musicWasEmbedded()) guardLast = stamp() + " 没拉回：" + why; return; }
-        boolean perm = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
+        if (!guardWanted()) return;
         guardCount++;
         guardReturning = true;
-        guardLast = stamp() + (perm ? " 正在拉回…" : " 没有「显示在其他应用上层」权限，系统可能不让拉回");
-        if (perm) showGuardPixel();
         ui.postDelayed(() -> {
             try {
                 Intent i = new Intent(this, MainActivity.class);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                 super.startActivity(i, null);
-            } catch (Exception e) { guardReturning = false; guardLast = stamp() + " 拉回失败：" + e.getClass().getSimpleName(); }
-            ui.postDelayed(() -> {                            // 3 秒后还没回来 = 系统拦住了
-                hideGuardPixel();
-                if (guardReturning) { guardReturning = false; guardLast = stamp() + " 系统没让本 app 回到前面" + (perm ? "" : "（没有悬浮窗权限）"); }
-            }, 3000);
+            } catch (Exception e) { guardReturning = false; }
         }, 250);
     }
 
@@ -1355,8 +1314,6 @@ public class MainActivity extends Activity {
         /* 防跳出开关 + 「显示在其他应用上层」权限 */
         @JavascriptInterface
         public void setEmbedGuard(boolean on) { embedGuard = on; }
-        @JavascriptInterface
-        public String guardInfo() { return guardLast; }
         @JavascriptInterface
         public boolean canDrawOverlays() { return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(MainActivity.this); }
         @JavascriptInterface
