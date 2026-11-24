@@ -153,6 +153,7 @@
     destEl.innerHTML = '<svg viewBox="0 0 36 48"><path d="M18 46 C18 46 3 28 3 17 a15 15 0 0 1 30 0 C33 28 18 46 18 46z" fill="#ff4d4f" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="17" r="5.5" fill="#fff"/></svg>';
     const destMk = new ml.Marker({ element: destEl });
     let fuelMks = [], poiMks = [], stopMks = [], incMks = [];
+    const markSets = {};
 
     /* ----- 样式：白天直接用，夜间逐层改深色 ----- */
     const CACHE_KEY = 'bezzaDash.v4.glStyle';
@@ -569,6 +570,17 @@
       },
       setJams(list) { st.jams = list || []; pushJams(); },
       onPoiTap(fn) { st.onPoi = fn || null; },
+      /* 通用的小图标层（收费站、自己记录的路况、我的车…）：key 分开管理，互不影响 */
+      setMarks(key, list, onTap) {
+        (markSets[key] || []).forEach(m => m.remove()); markSets[key] = [];
+        (list || []).forEach((p, i) => {
+          const el = document.createElement('div'); el.className = 'mk mk-' + key + ' gl-poi ' + (p.cls || '');
+          el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg></button>';
+          el.firstChild.setAttribute('aria-label', p.label || '');
+          el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
+          markSets[key].push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
+        });
+      },
       setNextLeg(pts) { st.next = pts || null; pushNext(); },
       /* 途经点（a = 先去，实心旗）/ 下一站（b = 完成后再去，半透明旗） */
       setStops(list, icon) {

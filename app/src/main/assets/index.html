@@ -245,6 +245,43 @@ body[data-page=map]:not([data-pick]) .mo-cats{display:flex}
 .cat.on{background:var(--accent);color:#fff;border-color:transparent}
 .poi-mk{pointer-events:auto}
 .fuel-mk{pointer-events:auto}
+.mk{pointer-events:auto}
+.mk button{position:absolute;left:-1.3vh;top:-1.3vh;width:2.6vh;height:2.6vh;border-radius:50%;background:#6b7480;border:.22vh solid #fff;box-shadow:0 .2vh .6vh rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.mk svg{width:1.5vh;height:1.5vh;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.mk-toll button{background:#2f6fd6;border-radius:.6vh}
+.mk-hz button{background:#ff8a1f}
+.mk-car button{width:3.4vh;height:3.4vh;left:-1.7vh;top:-1.7vh;background:#3e8bff}
+.mk-car svg{width:2vh;height:2vh}
+/* 路牌（马来西亚大道路牌是绿底白字） */
+.turn .sg{display:none;margin-top:.7vh;padding:.45vh 1vh;border-radius:.6vh;background:#0f7a43;color:#fff;font-size:1.5vh;font-weight:500;max-width:36vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:.15vh solid rgba(255,255,255,.7)}
+.turn .sg.show{display:block}
+/* 目的地在左 / 右 */
+.turn .ds{display:none;align-items:center;gap:.8vh;margin-top:.7vh;padding:.45vh 1.1vh;border-radius:99px;background:var(--accent);color:#fff;font-size:1.55vh;font-weight:500;width:max-content}
+.turn .ds.show{display:flex;animation:dsIn .5s ease-out}
+.turn .ds svg{width:2.2vh;height:2.2vh;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.turn .ds.L svg{transform:scaleX(-1)}
+@keyframes dsIn{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:none;opacity:1}}
+.trip .tc-turn .r b.ds{color:var(--accent);margin-left:.6vh;font-size:1.4vh}
+/* 大道上：前方服务区 / 出口 */
+.hwbox{left:1.6vh;top:auto;bottom:11vh;display:none;flex-direction:column;gap:.2vh;padding:1vh 1.4vh;border-radius:1.6vh;min-width:26vh;max-width:36vh}
+.hwbox.show{display:flex}
+.hwbox .h{font-size:1.2vh;color:var(--dim);letter-spacing:.08em;margin-bottom:.3vh}
+.hwbox .it{display:flex;align-items:center;gap:1vh;font-size:1.5vh;padding:.35vh 0}
+.hwbox .it svg{width:2vh;height:2vh;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;color:var(--dim)}
+.hwbox .it span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hwbox .it b{font-weight:500;font-variant-numeric:tabular-nums}
+.hwbox .it.rr svg{color:#3fa37a}.hwbox .it.ex svg{color:#0f7a43}.hwbox .it.fu svg{color:#e5484d}
+/* 快到了：目的地街景 */
+#arrCard{position:fixed;right:2vh;bottom:12vh;z-index:58;width:min(38vh,46vw);border-radius:1.8vh;overflow:hidden;opacity:0;transform:translateY(2vh);pointer-events:none;transition:opacity .3s,transform .35s cubic-bezier(.2,.8,.2,1)}
+#arrCard.show{opacity:1;transform:none;pointer-events:auto}
+#arrCard .ah{display:flex;align-items:center;gap:1vh;padding:.9vh 1vh .9vh 1.4vh}
+#arrCard .ah b{font-size:1.6vh;font-weight:500;white-space:nowrap}
+#arrCard .ah span{flex:1;min-width:0;font-size:1.25vh;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#arrCard .ah button{padding:.4vh;display:flex}
+#arrCard .ah .ico{width:2vh;height:2vh}
+#arrCard .ap{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;aspect-ratio:16/10;background:#111}
+#arrCard .ap::-webkit-scrollbar{display:none}
+#arrCard .ap img{flex:0 0 100%;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;cursor:zoom-in}
 .inc-mk{pointer-events:auto}
 .inc-mk button{position:absolute;left:-1.45vh;top:-1.45vh;width:2.9vh;height:2.9vh;border-radius:.8vh;background:#ff9d2a;border:.22vh solid #fff;box-shadow:0 .2vh .6vh rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
 .inc-mk.r button{background:#e5484d}.inc-mk.g button{background:#6b7480}
@@ -1155,6 +1192,7 @@ body[data-page=map] .navcard{display:none}
             <p class="note" id="tripNote">行程数据来自平板 GPS：车速超过 3 km/h 才计入里程和行驶时长，点太近的抖动点会被忽略。数据保存在平板本地。</p>
           </div>
           <div class="cardx card"><h3>行程记录<small style="font-size:1.3vh;color:var(--dim);font-weight:400;margin-left:1vh">自动记录，停车超过 10 分钟算一趟；不用导航也会记</small></h3>
+            <div class="sline" id="pkLine" style="display:none"><div class="lb">我的车停在<small id="pkT"></small></div><div class="row"><button class="pbtn" id="pkShow">看地图</button><button class="pbtn" id="pkSend">发到手机</button></div></div>
             <div class="dvsum" id="dvSum"></div><div class="chips dvdays" id="dvDays"></div><div class="hist" id="dvList"></div></div>
           <div class="cardx card"><h3>手动行程</h3><div class="hist" id="hist"></div></div>
         </div>
@@ -1248,17 +1286,19 @@ body[data-page=map] .navcard{display:none}
     <button class="glass" id="hdgBtn"><svg class="ico" viewBox="0 0 24 24" data-ico="compass"></svg></button>
     <button class="glass" id="tiltBtn" style="font-size:1.6vh;font-weight:600;letter-spacing:.04em">3D</button>
     <button class="glass" id="camMark" aria-label="标记测速照相"><svg class="ico" viewBox="0 0 24 24" data-ico="camera"></svg></button>
+    <button class="glass" id="hzBtn" aria-label="记录路况"><svg class="ico" viewBox="0 0 24 24" data-ico="warn"></svg></button>
     <button class="glass" id="radarBtn" aria-label="雨云"><svg class="ico" viewBox="0 0 24 24" data-ico="rain"></svg></button>
     <button class="glass" id="trafBtn" aria-label="路况"><svg class="ico" viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="16.5" r="1.4"/></svg></button>
   </div>
   <div class="mo turn glass" id="turn">
     <div class="ar"><svg viewBox="0 0 24 24" id="turnIc"></svg></div>
-    <div><div class="d" id="turnD">--</div><div class="r" id="turnR"></div></div>
+    <div><div class="d" id="turnD">--</div><div class="r" id="turnR"></div><div class="sg" id="turnSign"></div><div class="ds" id="destSide"></div></div>
     <div class="lanes" id="turnLanes"></div>
   </div>
   <div class="mo mo-lim" id="mapLim"><div class="lim show"><b id="mapLimV">--</b></div><div class="camw" id="mapCam"><svg viewBox="0 0 24 24" data-ico="camera"></svg><span id="mapCamT"></span></div></div>
   <div class="mo mo-rain glass" id="rainChip"><svg viewBox="0 0 24 24" data-ico="rain"></svg><span id="rainT"></span></div>
   <div class="mo mo-park glass" id="parkCard"><div class="hd"><b>目的地附近停车场</b><button id="parkX" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div id="parkList"></div></div>
+  <div class="mo hwbox glass" id="hwBox"></div>
   <div class="mo eta glass" id="eta">
     <div><b id="etaT">--:--</b><span id="etaS">--</span><em id="etaStop"></em></div>
     <button id="navEnd">结束</button><button class="more" id="navMore" aria-label="更多"><svg class="ico" viewBox="0 0 24 24" data-ico="more"></svg></button>
@@ -1289,6 +1329,7 @@ body[data-page=map] .navcard{display:none}
 <div id="navMenu" class="glass"></div>
 <!-- 加进行程？（导航中点地图上的店 / 油站）：先确认，再选 A 先去 / B 完成后再去 -->
 <div id="wxPop" class="glass"></div>
+<div id="arrCard" class="glass"><div class="ah"><b id="arrT">快到了</b><span id="arrS"></span><button id="arrX" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div class="ap" id="arrPh"></div></div>
 <div id="sugCard" class="glass"><div class="ic"><svg viewBox="0 0 24 24" id="sugIc"></svg></div><div class="tx"><b id="sugT"></b><span id="sugS"></span></div><button class="pri" id="sugGo">出发</button><button id="sugNo">不用</button></div>
 <div id="askBg"></div>
 <div id="askBox" class="glass"><div class="ah"><b id="askT"></b><span id="askS"></span></div><div class="abt" id="askBtns"></div></div>
@@ -1349,7 +1390,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, geminiKey: '', clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true,
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
@@ -1448,6 +1489,12 @@ const ICONS = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   more: '<circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  toll: '<path d="M3 20V9h18v11M3 9l2-4h14l2 4M8 20v-6h8v6"/><path d="M12 9v3"/>',
+  police: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9.5 12l2 2 3.5-4"/>',
+  pothole: '<ellipse cx="12" cy="15" rx="8" ry="3.5"/><path d="M8 14.5c1-1.5 2.5-1 4-1.8 1.4-.7 2.6.2 4 .8M5 9l2 2M19 9l-2 2M12 5v3"/>',
+  jamico: '<path d="M4 15l1.5-4h7l1.5 4v3H4zM14 13l1.2-3h5.3l1.5 3v3h-4"/><circle cx="6.5" cy="16" r=".8"/><circle cx="11.5" cy="16" r=".8"/>',
+  bump: '<path d="M2 17h5c2-5 8-5 10 0h5"/><path d="M8 13l1-1M12 11.5V10M16 13l-1-1"/>',
+  dside: '<rect x="4" y="5" width="9" height="15" rx="1"/><path d="M7 9h3M7 13h3M17 12h5M19 9.5l3 2.5-3 2.5"/>',
   heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
   shuffle: '<path d="M3 7h3.5c4 0 6 10 10 10H21M3 17h3.5c1.6 0 2.8-1.6 3.9-3.6M13.6 9.6C14.7 8 15.6 7 17 7h4M18 4l3 3-3 3M18 14l3 3-3 3"/>',
   repeat: '<path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"/>',
@@ -2633,7 +2680,7 @@ const Routing = {
     return j.routes.map(rt => {
       const pts = rt.geometry.coordinates.map(c => [c[1], c[0]]), steps = [], tollRoads = [], tollSegs = []; let acc = 0, toll = false, seg = null;
       (rt.legs || []).forEach(leg => leg.steps.forEach(st => {
-        steps.push({ at: acc, maneuver: st.maneuver || {}, name: st.name || st.ref || '' });
+        steps.push({ at: acc, maneuver: st.maneuver || {}, name: st.name || st.ref || '', sign: [st.exits ? '出口 ' + String(st.exits).split(';')[0] : '', st.destinations || ''].filter(Boolean).join(' → ') });
         const g = st.geometry && st.geometry.coordinates || [];
         for (let i = 1; i < g.length; i++) acc += haversine([g[i - 1][1], g[i - 1][0]], [g[i][1], g[i][0]]);
         if ((st.intersections || []).some(x => (x.classes || []).includes('toll'))) {
@@ -2659,14 +2706,16 @@ const Routing = {
       const tollSecs = (rt.sections || []).filter(x => x.sectionType === 'TOLL_ROAD');
       const tollRoads = [];
       ins.forEach(i => { if (tollSecs.some(x => i.pointIndex >= x.startPointIndex && i.pointIndex <= x.endPointIndex)) { const n = (i.roadNumbers && i.roadNumbers[0]) || i.street; if (n && !tollRoads.includes(n)) tollRoads.push(n); } });
-      const steps = ins.map(i => { const m = TT_MANEUVER[i.maneuver] || ['continue', 'straight']; return { at: i.routeOffsetInMeters || 0, maneuver: { type: m[0], modifier: m[1] }, name: i.street || (i.roadNumbers || []).join(' / ') }; });
+      const steps = ins.map(i => { const m = TT_MANEUVER[i.maneuver] || ['continue', 'straight']; return { at: i.routeOffsetInMeters || 0, maneuver: { type: m[0], modifier: m[1] }, name: i.street || (i.roadNumbers || []).join(' / '),
+        sign: [i.exitNumber ? '出口 ' + i.exitNumber : '', i.signpostText || i.towardsRoadName || ''].filter(Boolean).join(' → ') }; });
+      const lastIns = ins[ins.length - 1] || {}, destSide = lastIns.maneuver === 'ARRIVE_LEFT' ? 'L' : lastIns.maneuver === 'ARRIVE_RIGHT' ? 'R' : '';
       const sm = rt.summary || {}, secs = rt.sections || [];
       const tollSegs = tollSecs.map(x => { let len = 0; for (let i = x.startPointIndex + 1; i <= x.endPointIndex && i < pts.length; i++) len += haversine(pts[i - 1], pts[i]);
         return { len, names: ins.filter(i => i.pointIndex >= x.startPointIndex && i.pointIndex <= x.endPointIndex).map(i => (i.roadNumbers && i.roadNumbers[0]) || i.street || '').filter(Boolean) }; });
       const jams = secs.filter(x => x.sectionType === 'TRAFFIC').map(x => ({ a: x.startPointIndex, b: x.endPointIndex, mag: x.magnitudeOfDelay || 0, closed: x.simpleCategory === 'ROAD_CLOSURE', delay: x.delayInSeconds || 0 }));
       const lanes = secs.filter(x => x.sectionType === 'LANES' && Array.isArray(x.lanes) && x.lanes.length > 1).map(x => ({ a: x.startPointIndex, b: x.endPointIndex, lanes: x.lanes.map(l => ({ dirs: l.directions || [], follow: l.follow || null })) }));
       const limits = secs.filter(x => x.sectionType === 'SPEED_LIMIT' && x.maxSpeedLimitInKmh).map(x => ({ a: x.startPointIndex, b: x.endPointIndex, kmh: x.maxSpeedLimitInKmh }));
-      return { pts, distance: sm.lengthInMeters, duration: sm.travelTimeInSeconds, delay: sm.trafficDelayInSeconds || 0, steps, toll: tollSecs.length > 0, tollRoads: tollRoads.slice(0, 3), tollEst: Toll.estimate(tollSegs), src: 'tomtom', jams, lanes, limits };
+      return { pts, distance: sm.lengthInMeters, duration: sm.travelTimeInSeconds, delay: sm.trafficDelayInSeconds || 0, steps, toll: tollSecs.length > 0, tollRoads: tollRoads.slice(0, 3), tollEst: Toll.estimate(tollSegs), src: 'tomtom', jams, lanes, limits, destSide };
     });
   }
 };
@@ -2815,10 +2864,20 @@ const Nav = {
     if (this.state === 'active' && this._prevSplit != null) { Split.temp(this._prevSplit); this._prevSplit = null; }   // 导航结束：地图恢复导航前的样子
     this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = []; MapView.setNavTilt(false);
     if (window.NavMenu) NavMenu.close(); if (GPS.driving()) GPS.drive(false);
-    this.via = null; this.next = null; this.legBusy = false; this.paintStops(); Park.hide(); Rain.clear(); NavSheet.close(); MapView.setPois(null); setTimeout(() => { FuelMap.key = null; FuelMap.lastQ = 0; FuelMap.refresh(true); Incidents.refresh(true); }, 500);
+    this.via = null; this.next = null; this.legBusy = false; this.paintStops(); Park.hide(); try { ArrivePhoto.hide(); Highway.hide(); $('turnSign').classList.remove('show'); $('destSide').className = 'ds'; $('destSide').dataset.s = ''; } catch (e) {} Rain.clear(); NavSheet.close(); MapView.setPois(null); setTimeout(() => { FuelMap.key = null; FuelMap.lastQ = 0; FuelMap.refresh(true); Incidents.refresh(true); }, 500);
     this.jams = []; this.lanes = []; this.limits = []; this.routeLimit = null; this._jamN = -1; this.paintJams(); $('turnLanes').classList.remove('show');
     MapView.setDest(null); MapView.setRoutes([], 0); this.routes = []; $('rpOpts').innerHTML = '';
     if (!quiet) toast('已结束导航');
+  },
+  /* 目的地在路的哪一边：TomTom 直接给；OSRM 看「到达」的方向；都没有就用路线最后一段和目的地的位置算 */
+  destSideOf() {
+    const rt = this.route || {}; if (rt.destSide) return rt.destSide;
+    const last = this.steps[this.steps.length - 1] || {}, mo = (last.maneuver || {}).modifier || '';
+    if (/left/.test(mo)) return 'L'; if (/right/.test(mo)) return 'R';
+    const P = this.pts, d = this.dest && this.dest.ll; if (!P || P.length < 2 || !d) return '';
+    const a = P[P.length - 2], b = P[P.length - 1]; if (haversine(b, d) < 8) return '';
+    const kx = Math.cos(b[0] * D2R), cross = ((b[1] - a[1]) * kx) * (d[0] - b[0]) - (b[0] - a[0]) * ((d[1] - b[1]) * kx);
+    return cross > 0 ? 'L' : 'R';
   },
   /* 途经点（A，实心旗）和下一站（B，半透明旗 + 半透明路线） */
   paintStops() {
@@ -2910,13 +2969,26 @@ const Nav = {
     $('turnD').textContent = fmtDist(distTo); MapView.setNextTurn(distTo);
     const isVia = m.type === 'arrive' && si + 1 < this.steps.length - 1;   // 中途的「到达」= 途经点
     $('turnR').textContent = (isVia ? '到达途经点' : this.text(m.type, m.modifier)) + (next.name ? ' · ' + next.name : '');
+    // 路牌（出口号码 → 往哪里）：3 公里内才显示
+    const sign = next.sign && distTo < 3000 ? next.sign : '';
+    if ($('turnSign').textContent !== sign) { $('turnSign').textContent = sign; $('turnSign').classList.toggle('show', !!sign); }
+    this.curRoad = (this.steps[si] || {}).name || '';
+    // 目的地在左边 / 右边：剩 800 米开始显示图标（关了语音也看得到），400 米说一次
+    const side = remain < 800 && !this.next ? this.destSideOf() : '';
+    if ($('destSide').dataset.s !== side) {
+      $('destSide').dataset.s = side; $('destSide').className = 'ds' + (side ? ' show ' + side : '');
+      $('destSide').innerHTML = side ? '<svg viewBox="0 0 24 24">' + ICONS.dside + '</svg>目的地在' + (side === 'L' ? '左边' : '右边') : '';
+    }
+    if (side && remain < 400 && !this.spoken.side) { this.spoken.side = 1; this.say('目的地在' + (side === 'L' ? '左边' : '右边')); }
+    try { ArrivePhoto.tick(remain, side); Highway.tick(done); } catch (e) {}
     // ETA
     const spd = GPSS.fix.speed != null && GPSS.fix.speed > 3 ? GPSS.fix.speed : null;
     const eta = (this.duration || 0) * (remain / (this.total || 1));
     $('etaT').textContent = fmtClock(new Date(Date.now() + eta * 1000));
     $('etaS').textContent = fmtDist(remain) + ' · ' + fmtDur(eta);
     // 车辆页的行程卡（地图收起时看）：下一个转弯 + 到达时间 + 剩余 + 进度
-    $('tcTurnIc').innerHTML = $('turnIc').innerHTML; $('tcTurnD').textContent = fmtDist(distTo); $('tcTurnR').textContent = $('turnR').textContent;
+    $('tcTurnIc').innerHTML = $('turnIc').innerHTML; $('tcTurnD').textContent = fmtDist(distTo); $('tcTurnR').textContent = sign || $('turnR').textContent;
+    if (side) $('tcTurnR').insertAdjacentHTML('beforeend', '<b class="ds">· 目的地在' + (side === 'L' ? '左边' : '右边') + '</b>');
     $('tcTurn').classList.toggle('soon', distTo < 200 && m.type !== 'depart');
     $('tcEta').textContent = $('etaT').textContent; this.stopText();
     $('tcRem').textContent = fmtDur(eta) + ' · ' + fmtDist(remain);
@@ -3879,6 +3951,8 @@ const Voice = {
       [new RegExp('(途中|路上|顺路|沿路)(加|找|去)?(个|一个|一下)?' + catRe), () => { const k = this.CATS[t.match(new RegExp(catRe))[1]]; if (N.state === 'active') { NavSheet.stop(k); this.hide(); } else this.near(k, raw); }],
       [new RegExp('(附近|最近|周围|找)(的)?' + catRe), () => { const k = this.CATS[t.match(new RegExp(catRe))[1]]; if (N.state === 'active') { NavSheet.stop(k); this.hide(); } else this.near(k, raw); }],
       [/目的地(附近)?(的)?停车/, () => { if (N.dest) { Park.near(N.dest.ll, false); this.hide(); } else D('现在没有目的地'); }],
+      [/记录(一下)?(坑洞|坑|积水|水灾|警察|路障|塞车|施工|车祸|不平|减速墩|bump|危险)/, () => { const m = t.match(/(坑|积水|水灾|警察|路障|塞车|施工|车祸|不平|减速墩|bump|危险)/); const k = { 坑: 'pothole', 积水: 'flood', 水灾: 'flood', 警察: 'police', 路障: 'police', 塞车: 'jam', 施工: 'works', 车祸: 'crash', 不平: 'bump', 减速墩: 'bump', bump: 'bump', 危险: 'other' }[m ? m[1] : '危险']; Hazards.add(k); D('已记录：' + Hazards.type(k)[1]); }],
+      [/(我的)?车(子)?停在哪|找我的车|我停在哪/, () => { Parked.show(); D(Parked.d ? '车停在 ' + Parked.text() : '还没有记录停车位置'); }],
       [/取消途经|不去(那个|这)?(油站|途经)/, () => { if (N.via) { N.via = null; N.paintStops(); N.reroute(true); D('已取消途经点'); } else if (N.next) { N.next = null; N.paintStops(); D('已取消下一站'); } else D('没有途经点'); }],
       // ---- 音乐 ----
       [/^(下一首|下一曲|切歌|换一首|换首歌|跳过)/, () => { mediaCmd('next'); D('下一首'); }],
@@ -5078,6 +5152,9 @@ document.addEventListener('click', e => {
   else if (e.target.id === 'myCamList') MyCams.manage();
   else if (e.target.id === 'scList') Shortcuts.manage();
   else if (e.target.id === 'svcOil') Service.oilDone();
+  else if (e.target.id === 'hzList') Hazards.manage();
+  else if (e.target.id === 'pkShow') Parked.show();
+  else if (e.target.id === 'pkSend') Parked.send();
   else if (e.target.id === 'svcFill') Service.fillDone();
   else if (e.target.id === 'bgGo') { const b = BRIDGE(); if (b && b.openAccessibilitySettings) b.openAccessibilitySettings(); toast('找「已下载的应用」→「Bezza Dash 防全屏」→ 打开', 4000); }
   else if (e.target.id === 'bgInfo') { const b = BRIDGE(); if (b && b.openAppInfo) b.openAppInfo(); toast('自己装的 app 要先解锁：右上角 ⋮ →「允许受限制的设置」，再回去打开无障碍', 6000); }
@@ -5182,6 +5259,12 @@ const Settings = {
       + sl('fatigueH', '疲劳提醒：连续开车多久提醒休息', [['0', '关'], ['1.5', '1.5 小时'], ['2', '2 小时'], ['2.5', '2.5 小时'], ['3', '3 小时'], ['4', '4 小时']])
       + sw('morningCard', '早上出门卡', '早上 5–11 点第一次上车：今天天气、会不会下雨、去公司要多久')
       + sw('morningVoice', '早上出门卡要读出来', '')
+      + sw('arrivePhoto', '快到目的地时显示街景', '剩 300 米弹出目的地前面那段路的照片（和车头同方向拍的），比较好认路口和门口；要填 Mapillary Token')
+      + sl('arrivePhotoM', '街景提前多少米弹出', [['200', '200 米'], ['300', '300 米'], ['500', '500 米']])
+      + sw('showHw', '大道上显示前方 R&R / 油站 / 出口', '导航中开在大道上时，地图左下角列出前面几个，写还有多远')
+      + sw('showTolls', '地图上显示收费站', '蓝色收费站图标（OpenStreetMap）')
+      + '<div class="sline"><div class="lb">我记录的路况<small id="hzN">' + (window.Hazards ? Hazards.label() : '') + '</small></div><div class="row"><button class="pbtn" id="hzList">管理</button></div></div>'
+      + sw('parkNotify', '停车后把位置发到手机', '停超过 10 分钟就记下车子位置；开了「手机转发」（ntfy）会自动发到频道「你的频道名-car」，手机 ntfy app 订阅它就收得到')
       + sw('habitSuggest', '常去地点建议', '按你平常的习惯，主页上问「去公司？约 25 分钟」，点「出发」直接导航')
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>导航</h3>'
@@ -5322,6 +5405,8 @@ const Settings = {
     else if (k === 'spdScale') applySpdScale();
     else if (k === 'dimLevel' || k === 'nightDim' || k === 'brightMode' || k === 'brightBias') Dim.apply(true);
     else if (k === 'showFuel') FuelMap.refresh(true);
+    else if (k === 'showTolls') { Tolls.lastQ = 0; Tolls.at = null; Tolls.paint(); Tolls.refresh(); }
+    else if (k === 'arrivePhotoM') { CFG.arrivePhotoM = +CFG.arrivePhotoM || 300; saveCfg(); }
     else if (k === 'oilSince') { CFG.oilGps = Math.round(Drives.odo - (+CFG.oilSince || 0) * 1000); if (!CFG.oilDate) CFG.oilDate = Drives.dayKey(Date.now()); CFG.oilSince = null; saveCfg(); this.refresh(); }
     else if (k === 'speedVolAmtS') { CFG.speedVolAmt = +CFG.speedVolAmtS || 2; saveCfg(); }
     else if (k === 'fuelType' || k === 'fuelPrice' || k === 'fuelCons') { if (k === 'fuelPrice' && !(CFG.fuelPrice > 0)) { CFG.fuelPrice = null; saveCfg(); } this.refresh(); }
@@ -5340,7 +5425,7 @@ const Settings = {
   },
   refresh() {
     const el = $('sub-set'); if (!el.firstChild) return;
-    BackGuard.paint();
+    BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';
       const rl = Service.rangeLeft(); $('fillState').textContent = rl == null ? '加满时点一下，回家路上油不多会提醒' : '加满后已开 ' + Math.round((Drives.odo - CFG.fillGps) / 1000) + ' 公里，估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里'; }
@@ -5694,14 +5779,15 @@ var Drives = {
     if (v > lim + 5) { if (!this.spd) this.spd = { at: now, ll: [+ll[0].toFixed(5), +ll[1].toFixed(5)], lim, max: v }; else this.spd.max = Math.max(this.spd.max, v); return; }
     if (this.spd && v <= lim + 2) { const s = this.spd; this.spd = null; if (now - s.at >= 4000 && c.speeding.length < 100) c.speeding.push({ ll: s.ll, lim: s.lim, kmh: Math.round(s.max), at: s.at }); }
   },
-  begin(ll, now) { this.cur = { id: 'd' + now, start: now, lastMove: now, startLL: [+ll[0].toFixed(5), +ll[1].toFixed(5)], endLL: null, dist: 0, moveMs: 0, max: 0, pts: [ll], speeding: [] }; store.set('driveCur', this.cur); },
+  begin(ll, now) { try { Parked.clear(); } catch (e) {} this.cur = { id: 'd' + now, start: now, lastMove: now, startLL: [+ll[0].toFixed(5), +ll[1].toFixed(5)], endLL: null, dist: 0, moveMs: 0, max: 0, pts: [ll], speeding: [] }; store.set('driveCur', this.cur); },
   finish() {
     const c = this.cur; this.cur = null; store.set('driveCur', null); store.set('odo', Math.round(this.odo));
     if (!c || c.dist < 300) return;
     c.end = c.lastMove; c.cost = Math.round(FuelPrice.cost(c.dist) * 100) / 100; c.price = FuelPrice.price();
     this.list.push(c); if (this.list.length > 400) this.list.splice(0, this.list.length - 400);
     store.set('drives', this.list);
-    this.name(c);
+    try { Parked.set(c.endLL || c.pts[c.pts.length - 1], this.known(c.endLL)); } catch (e) {}
+    this.name(c).then(() => { try { if (Parked.d && c.endName && !Parked.d.name) { Parked.d.name = c.endName; store.set('parked', Parked.d); Parked.paint(); } } catch (e) {} });
   },
   /* 起点 / 终点名字：先看是不是住宅、公司、收藏，不是就问 OpenStreetMap */
   known(ll) {
@@ -6075,7 +6161,201 @@ var CarAsk = {
 };
 document.addEventListener('click', e => { if (e.target.closest('[data-kball]')) CarAsk.browse(); else if (e.target.id === 'kbOpen') CarAsk.browse(); });
 
+/* =====================================================================
+   快到了：目的地前面那段路的街景（Mapillary），挑和车头同方向拍的，剩 300 米弹出
+   ===================================================================== */
+var ArrivePhoto = {
+  key: null, list: [], shown: false, busy: false,
+  async prep() {
+    if (!CFG.mapillaryToken || CFG.arrivePhoto === false || !Nav.pts || this.busy) return;
+    const P = Nav.pts, C = Nav.cum, end = C[C.length - 1]; this.key = P; this.list = []; this.shown = false; this.busy = true;
+    try {
+      const seg = []; for (let i = 0; i < P.length; i++) if (C[i] >= end - 300) seg.push(i);
+      if (seg.length < 2) seg.unshift(Math.max(0, P.length - 2));
+      let a = 90, b = -90, c = 180, d = -180; seg.forEach(i => { a = Math.min(a, P[i][0]); b = Math.max(b, P[i][0]); c = Math.min(c, P[i][1]); d = Math.max(d, P[i][1]); });
+      const pad = 0.0005, bb = [c - pad, a - pad, d + pad, b + pad].map(x => x.toFixed(6)).join(',');
+      const j = await TT.get('https://graph.mapillary.com/images?access_token=' + encodeURIComponent(CFG.mapillaryToken) + '&fields=id,thumb_1024_url,compass_angle,computed_compass_angle,captured_at,geometry,computed_geometry&limit=80&bbox=' + bb, 10000);
+      if (Nav.pts !== P) return;
+      const segHdg = ll => { let bi = seg[0], bd = 1e9; seg.forEach(i => { const dd = haversine(P[i], ll); if (dd < bd) { bd = dd; bi = i; } }); const k = Math.min(bi, P.length - 2); return bearing(P[k], P[k + 1]); };
+      const out = [];
+      (j.data || []).forEach(x => {
+        const g = (x.computed_geometry || x.geometry || {}).coordinates; if (!g || !x.thumb_1024_url) return;
+        const ll = [g[1], g[0]], r = alongRoute(ll); if (r[1] > 25 || r[0] < end - 320) return;
+        const ang = x.computed_compass_angle != null ? x.computed_compass_angle : x.compass_angle;
+        if (ang == null || angDiff(ang, segHdg(ll)) > 45) return;                    // 要和车头同方向拍的
+        out.push({ u: x.thumb_1024_url, left: end - r[0], at: x.captured_at });
+      });
+      out.sort((p, q) => Math.abs(p.left - 70) - Math.abs(q.left - 70));
+      const seen = []; this.list = out.filter(o => { if (seen.some(s => Math.abs(s - o.left) < 15)) return false; seen.push(o.left); return true; }).slice(0, 4).sort((p, q) => q.left - p.left);
+    } catch (e) {} finally { this.busy = false; }
+  },
+  tick(remain, side) {
+    if (CFG.arrivePhoto === false || !CFG.mapillaryToken || Nav.next) return;
+    if (remain < 3000 && this.key !== Nav.pts && !this.busy) this.prep();
+    if (!this.shown && this.list.length && remain <= (+CFG.arrivePhotoM || 300) && remain > 20) this.show(side);
+  },
+  show(side) {
+    this.shown = true;
+    const yr = this.list.map(x => x.at ? new Date(x.at).getFullYear() : 0).filter(Boolean);
+    $('arrT').textContent = side ? '快到了 · 目的地在' + (side === 'L' ? '左边' : '右边') : '快到了';
+    $('arrS').textContent = '街景 Mapillary' + (yr.length ? ' · ' + Math.min(...yr) + (Math.max(...yr) !== Math.min(...yr) ? '–' + Math.max(...yr) : '') + ' 年拍' : '') + (this.list.length > 1 ? ' · 左右滑' : '');
+    $('arrPh').innerHTML = this.list.map(x => '<img src="' + esc(x.u) + '" alt="" draggable="false" onerror="this.remove()">').join('');
+    $('arrCard').classList.add('show');
+  },
+  hide() { $('arrCard').classList.remove('show'); this.shown = !!this.list.length; }
+};
+$('arrX').addEventListener('click', () => ArrivePhoto.hide());
+$('arrPh').addEventListener('click', e => { const im = e.target.closest('img'); if (!im) return; $('photoBig').src = im.src; $('photoSrc').textContent = '街景 Mapillary'; $('photoBox').classList.add('show'); });
+
+/* =====================================================================
+   大道上：前方的 R&R / 服务区、油站、出口（OpenStreetMap，按整条剩下的路线查一次）
+   + 收费站位置（地图上的蓝色图标；导航时沿路线，平时身边 20 公里）
+   ===================================================================== */
+var Highway = {
+  key: null, items: [], busy: false, lastQ: 0, _r: 0,
+  ROAD: /^E\s?\d|lebuhraya|expressway|highway|\bPLUS\b|\bNSE\b|\bLDP\b|DUKE|SPRINT|\bMEX\b|KESAS|\bNPE\b|SKVE|\bGCE\b|LATAR|GUTHRIE|ELITE|\bLPT\b|Karak|SUKE|DASH|AKLEH|MRR2|BESRAYA|SMART/i,
+  onHighway() { const v = GPSS.fix && GPSS.fix.speed != null ? GPSS.fix.speed * 3.6 : 0; return this.ROAD.test(Nav.curRoad || '') || (SpeedLimit.cur || 0) >= 90 || v > 85; },
+  async load() {
+    const P = Nav.pts, C = Nav.cum; if (!P || this.busy) return;
+    this.busy = true; this.key = P; this.lastQ = Date.now();
+    try {
+      const done = Nav.done || 0, out = []; let nx = done;
+      for (let i = 0; i < P.length && out.length < 160; i++) if (C[i] >= nx && C[i] < done + 200000) { out.push(P[i]); nx = C[i] + 1500; }
+      if (out.length < 2) return;
+      const ps = out.map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(',');
+      const els = await overpassQ('(node(around:250,' + ps + ')["highway"="motorway_junction"];nwr(around:400,' + ps + ')["highway"~"^(services|rest_area)$"];node(around:150,' + ps + ')["barrier"="toll_booth"];);out center 500;', 30000);
+      if (Nav.pts !== P) return;
+      const items = [], tolls = [];
+      els.forEach(e => {
+        const t = e.tags || {}, ll = [e.lat != null ? e.lat : e.center && e.center.lat, e.lon != null ? e.lon : e.center && e.center.lon]; if (!isFinite(ll[0])) return;
+        const r = alongRoute(ll); if (r[1] > 450) return;
+        if (t.barrier === 'toll_booth') { tolls.push({ ll, name: t.name || '收费站' }); return; }
+        if (t.highway === 'motorway_junction') { if (r[1] > 120) return; items.push({ k: 'ex', s: r[0], name: '出口' + (t.ref ? ' ' + t.ref : '') + (t.exit_to || t.name ? ' · ' + (t.exit_to || t.name) : '') }); return; }
+        items.push({ k: 'rr', s: r[0], name: t.name || (t.highway === 'rest_area' ? 'R&R 休息区' : '服务区') });
+      });
+      items.sort((a, b) => a.s - b.s);
+      this.items = items.filter((x, i) => !items.slice(0, i).some(y => y.k === x.k && Math.abs(y.s - x.s) < 600));
+      Tolls.route = tolls; Tolls.paint();
+    } catch (e) { this.lastQ = Date.now() - 50000; } finally { this.busy = false; }
+  },
+  tick(done) {
+    if (Nav.pts && this.key !== Nav.pts && !this.busy && Date.now() - this.lastQ > 60000) this.load();
+    if (Date.now() - this._r < 2000) return; this._r = Date.now();
+    const show = CFG.showHw !== false && this.onHighway();
+    const fuel = (FuelMap.list || []).map(x => ({ k: 'fu', s: x.ahead != null ? x.ahead + done : alongRoute(x.ll)[0], name: x.name, off: x.off }));
+    const list = show ? this.items.concat(fuel.filter(x => x.off == null || x.off < 300)).map(x => Object.assign({}, x, { a: x.s - done })).filter(x => x.a > 150 && x.a < 80000).sort((a, b) => a.a - b.a) : [];
+    const top = []; ['rr', 'fu', 'ex'].forEach(k => { const f = list.find(x => x.k === k); if (f) top.push(f); });
+    list.forEach(x => { if (top.length < 4 && !top.includes(x)) top.push(x); }); top.sort((a, b) => a.a - b.a);
+    if (!top.length) { this.hide(); return; }
+    const ic = { rr: Fatigue.CAT.ico, fu: CATS.find(c => c.k === 'fuel').ico, ex: ICONS.up };
+    $('hwBox').innerHTML = '<div class="h">前方</div>' + top.map(x => '<div class="it ' + x.k + '"><svg viewBox="0 0 24 24">' + ic[x.k] + '</svg><span>' + esc(x.name) + '</span><b>' + fmtDist(x.a) + '</b></div>').join('');
+    $('hwBox').classList.add('show');
+  },
+  hide() { $('hwBox').classList.remove('show'); }
+};
+var Tolls = {
+  near: [], route: [], at: null, lastQ: 0, busy: false,
+  async refresh() {
+    if (CFG.showTolls === false) { this.paint(); return; }
+    const f = GPSS.fix; if (!f || this.busy) return;
+    const here = [f.lat, f.lng];
+    if (this.at && haversine(here, this.at) < 8000 && Date.now() - this.lastQ < 3600e3) return;
+    if (Date.now() - this.lastQ < 60000) return;
+    this.busy = true; this.lastQ = Date.now(); this.at = here;
+    try { const els = await overpassQ('node(around:20000,' + f.lat.toFixed(4) + ',' + f.lng.toFixed(4) + ')["barrier"="toll_booth"];out 200;', 20000); this.near = els.filter(e => isFinite(e.lat)).map(e => ({ ll: [e.lat, e.lon], name: (e.tags && e.tags.name) || '收费站' })); this.paint(); }
+    catch (e) {} finally { this.busy = false; }
+  },
+  paint() {
+    if (!MapView.setMarks) return;
+    const all = CFG.showTolls === false ? [] : this.near.concat(this.route.filter(r => !this.near.some(n => haversine(n.ll, r.ll) < 80))).slice(0, 120);
+    this.list = all;
+    MapView.setMarks('toll', all.map(t => ({ ll: t.ll, icon: ICONS.toll, label: t.name })), i => toast('收费站：' + (this.list[i] || {}).name, 2500));
+  }
+};
+GPS.onFix(() => { try { Tolls.refresh(); } catch (e) {} });
+
+/* =====================================================================
+   自己记录路况：地图右边的 ⚠ 按钮 → 选类型（坑洞、积水、警察路障…）→ 记在平板；以后经过前 300 米提醒
+   ===================================================================== */
+var Hazards = {
+  list: store.get('hazards', []), warned: {},
+  TYPES: [['pothole', '坑洞', 'pothole'], ['flood', '积水 / 水灾', 'drop'], ['police', '警察路障', 'police'], ['jam', '常塞车', 'jamico'], ['works', '施工', 'cone'], ['crash', '常有车祸', 'crash'], ['bump', '路面不平 / 减速墩', 'bump'], ['other', '其它危险', 'warn']],
+  type(k) { return this.TYPES.find(t => t[0] === k) || this.TYPES[this.TYPES.length - 1]; },
+  open() {
+    const f = GPSS.fix; if (!f) { toast('还没有定位，不能记录'); return; }
+    const ll = [+f.lat.toFixed(6), +f.lng.toFixed(6)], hdg = (f.speed || 0) > 3 && f.heading != null ? Math.round(f.heading) : null;
+    Ask.show('记录路况', '记在你现在的位置' + (hdg != null ? '（只提醒同方向）' : '') + '，只存在这台平板', this.TYPES.map(t => ({ t: t[1], row: true, run: () => this.add(t[0], ll, hdg) })).concat([{ t: '取消' }]));
+  },
+  add(k, ll, hdg) {
+    if (!ll) { const f = GPSS.fix; if (!f) { toast('还没有定位'); return; } ll = [+f.lat.toFixed(6), +f.lng.toFixed(6)]; hdg = (f.speed || 0) > 3 && f.heading != null ? Math.round(f.heading) : null; }
+    const h = { id: 'h' + Date.now(), k, ll, hdg, at: Date.now() };
+    this.list.push(h); if (this.list.length > 300) this.list.shift(); this.save(); this.warned[h.id] = Date.now();
+    toast('已记录：' + this.type(k)[1] + '（设置 → 地图导航 → 我记录的路况 可以删）', 3000);
+  },
+  save() { store.set('hazards', this.list); this.paint(); if ($('hzN')) $('hzN').textContent = this.label(); },
+  label() { return this.list.length ? '记录了 ' + this.list.length + ' 个' : '开车时点地图右边的 ⚠ 按钮记录（坑洞、积水、警察路障…）'; },
+  paint() { if (MapView.setMarks) MapView.setMarks('hz', this.list.map(h => ({ ll: h.ll, icon: ICONS[this.type(h.k)[2]] || ICONS.warn, label: this.type(h.k)[1] })), i => this.tap(this.list[i])); },
+  tap(h) {
+    if (!h) return;
+    Ask.show(this.type(h.k)[1], '记录于 ' + new Date(h.at).toLocaleDateString('zh-CN') + ' ' + fmtClock(new Date(h.at)) + (h.hdg != null ? ' · 只提醒同方向' : ''), [{ t: '删除', row: true, run: () => { this.list = this.list.filter(x => x.id !== h.id); this.save(); toast('已删除'); } }, { t: '知道了', pri: true, row: true }]);
+  },
+  onFix(f) {
+    if (!this.list.length || (f.speed || 0) * 3.6 < 15 || f.heading == null) return;
+    const here = [f.lat, f.lng], now = Date.now();
+    for (const h of this.list) {
+      if (Math.abs(h.ll[0] - here[0]) > 0.004 || Math.abs(h.ll[1] - here[1]) > 0.004) continue;
+      const d = haversine(here, h.ll); if (d > 300 || d < 25) continue;
+      if (h.hdg != null && angDiff(h.hdg, f.heading) > 50) continue;
+      if (angDiff(bearing(here, h.ll), f.heading) > 30) continue;
+      if (this.warned[h.id] && now - this.warned[h.id] < 5 * 60e3) continue;
+      this.warned[h.id] = now;
+      const msg = '前方 ' + fmtDist(Math.round(d / 10) * 10) + '：' + this.type(h.k)[1];
+      toast(msg, 3500); if (CFG.camSound !== false) chime('cam1'); Nav.say(msg.replace('：', ''));
+      break;
+    }
+  },
+  manage() {
+    NavSheet.open('hz', '我记录的路况'); const here = TT.here();
+    $('nsBody').innerHTML = this.list.length ? this.list.slice().reverse().map(h => '<div class="it"><div class="ar"><svg viewBox="0 0 24 24">' + (ICONS[this.type(h.k)[2]] || ICONS.warn) + '</svg></div><div class="tx"><b>' + this.type(h.k)[1] + '</b><span>' + new Date(h.at).toLocaleDateString('zh-CN') + (here ? ' · 离你 ' + fmtDist(haversine(here, h.ll)) : '') + '</span></div><button class="pbtn" data-hzgo="' + h.id + '">看</button><button class="pbtn dng" data-hzdel="' + h.id + '">删除</button></div>').join('')
+      : '<div class="msg">还没有记录。开车经过坑洞、积水、警察路障时，点地图右边的 ⚠ 按钮选类型就记下来了；也可以说「记录坑洞」。</div>';
+  }
+};
+$('hzBtn').addEventListener('click', () => Hazards.open());
+GPS.onFix(f => { try { Hazards.onFix(f); } catch (e) {} });
+$('nsBody').addEventListener('click', e => {
+  const d = e.target.closest('[data-hzdel]'); if (d) { Hazards.list = Hazards.list.filter(x => x.id !== d.dataset.hzdel); Hazards.save(); Hazards.manage(); return; }
+  const g = e.target.closest('[data-hzgo]'); if (g) { const h = Hazards.list.find(x => x.id === g.dataset.hzgo); if (h) { NavSheet.close(); Pages.go('map'); setTimeout(() => MapView.fit([h.ll]), 400); } }
+});
+
+/* =====================================================================
+   我的车停在哪：停车超过 10 分钟（自动行程结束）就记下位置，地图上蓝色车子图标；可以发到手机（ntfy）
+   ===================================================================== */
+var Parked = {
+  d: store.get('parked', null),
+  set(ll, name) { if (!ll) return; this.d = { ll, at: Date.now(), name: name || '' }; store.set('parked', this.d); this.paint(); if (CFG.parkNotify && CFG.relayOn && CFG.relayTopic) this.send(true); },
+  clear() { if (!this.d) return; this.d = null; store.set('parked', null); this.paint(); },
+  text() { const d = this.d; return d ? (d.name ? d.name + ' · ' : '') + fmtClock(new Date(d.at)) + ' 停的' : ''; },
+  paint() {
+    if (MapView.setMarks) MapView.setMarks('car', this.d ? [{ ll: this.d.ll, icon: ICONS.car, label: '我的车' }] : [], () => this.tap());
+    if ($('pkLine')) { $('pkLine').style.display = this.d ? '' : 'none'; if (this.d) $('pkT').textContent = this.text(); }
+  },
+  tap() { if (!this.d) return; Ask.show('我的车停在这里', this.text(), [{ t: '发到手机', row: true, run: () => this.send() }, { t: '知道了', pri: true, row: true }]); },
+  show() { if (!this.d) { toast('还没有记录停车位置'); return; } Pages.go('map'); setTimeout(() => { MapView.fit([this.d.ll]); this.tap(); }, 400); },
+  topic() { return CFG.relayTopic ? CFG.relayTopic + '-car' : ''; },
+  async send(quiet) {
+    if (!this.d) return;
+    if (!CFG.relayTopic) { if (!quiet) toast('要先在设置 → 车辆 开「手机转发」（ntfy）'); return; }
+    const ll = this.d.ll, url = 'https://maps.google.com/?q=' + ll[0].toFixed(6) + ',' + ll[1].toFixed(6);
+    try {
+      const base = (CFG.relayServer || 'https://ntfy.sh').replace(/\/+$/, '');
+      await fetch(base + '/' + encodeURIComponent(this.topic()) + '?title=' + encodeURIComponent('我的车停在这里') + '&click=' + encodeURIComponent(url) + '&tags=car', { method: 'POST', body: this.text() + '\n' + url });
+      if (!quiet) toast('已发到手机（ntfy 频道 ' + this.topic() + '）', 3000);
+    } catch (e) { if (!quiet) toast('发送失败，检查网络'); }
+  }
+};
+
 renderApps(); updatePlaces(); syncMusicPkg(); renderMedia(); volInit();
+setTimeout(() => { try { Hazards.paint(); Parked.paint(); Tolls.paint(); } catch (e) {} }, 1500);
 Trip.renderStats(); applyKeepAwake();
 const _firstTap = () => { applyKeepAwake(); removeEventListener('pointerdown', _firstTap); }; addEventListener('pointerdown', _firstTap);
 applyMode(); boot();
