@@ -3839,11 +3839,41 @@ const Voice = {
   /* 语音点歌
      · YT Music 正在运行：先叫它「按名字播放」（不跳画面），3.5 秒后看歌有没有换
      · 没换 / 没在运行：在我们 app 里弹出 YT Music（嵌入面板），直接打开这首歌的搜索结果，点第一首就播 */
+  /* 语音点歌（按顺序试，尽量不跳出画面）：
+     1. YT Music 有在播 / 暂停着：直接叫它「搜这首来播」（和 Android Auto 语音点歌一样，不开任何画面）
+     2. YT Music 还没开：先在左边打开它，等它准备好再叫它播
+     3. 7 秒后歌名没变 = 它没接受 → 退回旧办法：后台查影片编号，用「播放」链接打开 */
   song(q, raw) {
     q = q.trim(); if (!q) { mediaCmd('toggle'); this.done(raw, '播放音乐'); return; }
     const b = BRIDGE();
-    if (!b || !b.findSong) { if (b && b.openAppEmbeddedUri) this.searchPage(q, raw); else this.done(raw, '点歌要在平板 APK 里用'); return; }
-    // 先在后台查到第一首的影片编号，再让 YT Music 直接打开「播放」链接 → 自动开始放，不用点
+    if (!b || (!b.playSong && !b.findSong)) { this.done(raw, '点歌要在平板 APK 里用'); return; }
+    this._songQ = q; clearTimeout(this._songT); clearInterval(this._songW);
+    if (!b.playSong) { this.findFlow(q, raw); return; }
+    let r = 'fail'; try { r = b.playSong(q); } catch (e) {}
+    if (r === 'session') { this.watchSong(q, raw); return; }
+    // 还没有 YT Music 的播放控制：先把它打开（嵌在左边），最多等 12 秒
+    this.box('正在打开 ' + musicApp().name + '…', '「' + q + '」', false);
+    openApp(Object.assign({}, musicApp(), { embed: true }));
+    let n = 0;
+    this._songW = setInterval(() => {
+      if (this._songQ !== q) { clearInterval(this._songW); return; }
+      let k = 'fail'; try { k = b.playSong(q); } catch (e) {}
+      if (k === 'session') { clearInterval(this._songW); this.watchSong(q, raw); }
+      else if (++n >= 12) { clearInterval(this._songW); this.findFlow(q, raw); }
+    }, 1000);
+  },
+  watchSong(q, raw) {
+    const before = MEDIA.title + '|' + MEDIA.artist;
+    this.box('正在播放', '「' + q + '」', false, 3500);
+    this._songT = setTimeout(() => {
+      if (this._songQ !== q) return;
+      if (MEDIA.has && MEDIA.playing && MEDIA.title + '|' + MEDIA.artist !== before) { this._songQ = null; return; }   // 换歌了 = 成功
+      this.findFlow(q, raw);
+    }, 7000);
+  },
+  findFlow(q, raw) {
+    const b = BRIDGE();
+    if (!b || !b.findSong) { this.searchPage(q, raw); return; }
     this.box('正在找「' + q + '」', '', false);
     this._songQ = q; clearTimeout(this._songT);
     try { b.findSong(q); } catch (e) { this.searchPage(q, raw); return; }
