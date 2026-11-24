@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- YT Music 打开：和地图一样从左边滑出来 -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/decelerate_cubic"
+    android:duration="280">
+    <translate android:fromXDelta="-100%" android:toXDelta="0" />
+    <alpha android:fromAlpha="0.7" android:toAlpha="1.0" />
+</set>
