@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 语音指令：按麦克风按钮时才会听 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 防跳出：YT Music 自己跳成全屏时，把本界面拉回前面（后台的 app 要这个权限才能回到前面） -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Android 11+：要先声明才能看见并打开其他应用（Waze、YouTube Music 等） -->
     <queries>
