@@ -831,9 +831,45 @@ public class MainActivity extends Activity {
         } catch (Exception e) { pushMedia(); }
     }
 
+    private Bitmap lastArtBm = null;
+    private volatile String artUriTried = "";
+    private String artData(Bitmap bm) {
+        try {
+            int w = bm.getWidth(), h = bm.getHeight(), side = 240;
+            float k = Math.min(1f, side / (float) Math.max(w, h));
+            Bitmap sm = k < 1f ? Bitmap.createScaledBitmap(bm, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), true) : bm;
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            sm.compress(Bitmap.CompressFormat.JPEG, 84, bo);
+            return "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) { return ""; }
+    }
+    /** 封面只有网址（content:// 或 https://）：后台下载，下好了还是同一首歌才送给网页 */
+    private void loadArtUri(final String key, final String uri) {
+        new Thread(() -> {
+            try {
+                Bitmap bm;
+                if (uri.startsWith("http")) {
+                    HttpURLConnection c = (HttpURLConnection) new URL(uri).openConnection();
+                    c.setConnectTimeout(6000); c.setReadTimeout(8000);
+                    try (InputStream in = c.getInputStream()) { bm = android.graphics.BitmapFactory.decodeStream(in); }
+                } else {
+                    try (InputStream in = getContentResolver().openInputStream(Uri.parse(uri))) { bm = android.graphics.BitmapFactory.decodeStream(in); }
+                }
+                if (bm == null) return;
+                final String art = artData(bm);
+                if (art.isEmpty()) return;
+                runOnUiThread(() -> {
+                    if (!key.equals(lastArtKey) || !lastArtData.isEmpty() || web == null) return;
+                    lastArtData = art;
+                    web.evaluateJavascript("window.setMediaArt&&window.setMediaArt(" + JSONObject.quote(key) + "," + JSONObject.quote(art) + ")", null);
+                });
+            } catch (Throwable ignored) { }
+        }).start();
+    }
+
     private void pushMedia() {
         if (web == null) return;
-        if (controller == null) lastArtKey = null;
+        if (controller == null) { lastArtKey = null; lastArtBm = null; }
         try {
             JSONObject o = new JSONObject();
             if (controller != null) {
@@ -846,31 +882,37 @@ public class MainActivity extends Activity {
                     o.put("title", title == null ? "" : title);
                     o.put("artist", artist == null ? "" : artist);
                     o.put("duration", m.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000);
-                    // 专辑封面：换歌才传一次（缩到 200 像素的 JPEG，几 KB）
+                    // 专辑封面（缩到 240 像素的 JPEG）：
+                    // · 音乐 app 常常先给歌名、过一下才给封面 → 同一首歌后来才来的封面也要送
+                    // · 中途来的资料没附封面 → 不清掉（以前就是这样一下有一下没有）
+                    // · 只有网址没有图 → 在后台下载
                     String key = (title == null ? "" : title) + "|" + (artist == null ? "" : artist);
-                    if (!key.equals(lastArtKey)) {
-                        lastArtKey = key;
-                        String art = "";
-                        try {
-                            Bitmap bm = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-                            if (bm == null) bm = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
-                            if (bm == null) bm = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-                            if (bm != null) {
-                                int w = bm.getWidth(), h = bm.getHeight(), side = 200;
-                                float k = Math.min(1f, side / (float) Math.max(w, h));
-                                Bitmap sm = k < 1f ? Bitmap.createScaledBitmap(bm, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), true) : bm;
-                                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                                sm.compress(Bitmap.CompressFormat.JPEG, 82, bo);
-                                art = "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
-                            }
-                        } catch (Exception ignored) { }
-                        lastArtData = art;
-                        o.put("art", art);
+                    boolean newSong = !key.equals(lastArtKey);
+                    Bitmap bm = null;
+                    try {
+                        bm = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                        if (bm == null) bm = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                        if (bm == null) bm = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                    } catch (Exception ignored) { }
+                    if (newSong) { lastArtKey = key; lastArtBm = null; lastArtData = ""; o.put("art", ""); }
+                    if (bm != null && bm != lastArtBm) {
+                        lastArtBm = bm;
+                        String art = artData(bm);
+                        if (!art.isEmpty() && !art.equals(lastArtData)) { lastArtData = art; o.put("art", art); }
+                    } else if (bm == null && lastArtData.isEmpty()) {
+                        String uri = m.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI);
+                        if (uri == null || uri.isEmpty()) uri = m.getString(MediaMetadata.METADATA_KEY_ART_URI);
+                        if (uri == null || uri.isEmpty()) uri = m.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI);
+                        if (uri != null && !uri.isEmpty() && !(key + uri).equals(artUriTried)) { artUriTried = key + uri; loadArtUri(key, uri); }
                     }
                 }
                 if (st != null) {
                     o.put("playing", st.getState() == PlaybackState.STATE_PLAYING);
-                    o.put("position", st.getPosition() / 1000);
+                    // 现在的播放位置：PlaybackState 记的是「上次更新时」的位置，要加上之后过去的时间（毫秒精度，歌词才对得上拍子）
+                    long pos = st.getPosition();
+                    if (st.getState() == PlaybackState.STATE_PLAYING && st.getLastPositionUpdateTime() > 0)
+                        pos += (long) ((android.os.SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime()) * (st.getPlaybackSpeed() > 0 ? st.getPlaybackSpeed() : 1f));
+                    o.put("position", Math.max(0, pos) / 1000.0);
                     // 音乐 app 自己提供的按钮（YT Music 给 Android Auto 用的：喜欢 / 随机 / 循环 …）
                     try {
                         JSONArray acts = new JSONArray();
