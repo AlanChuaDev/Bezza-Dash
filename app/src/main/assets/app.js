@@ -3831,6 +3831,10 @@ const Share = {
     const ca = cjk(a); if (ca.length >= 2) { const cb = new Set(cjk(b)); const hit = ca.filter(c => cb.has(c)).length; return hit >= Math.min(3, Math.ceil(ca.length * 0.5)); }
     const wa = a.split(' ').filter(w => w.length >= 3 && !/^(jalan|lorong|taman|the|and|sdn|bhd|kedai)$/.test(w)), wb = new Set(b.split(' '));
     if (!wa.length) return a.replace(/ /g, '') === b.replace(/ /g, '');
+    // 品牌词（去掉 cafe / coffee / restaurant 这类通用词后的第一个词）必须对得上，不然「Boom Town Cafe」会对到「BB Town Cafe」
+    const GEN = /^(cafe|coffee|restaurant|restoran|kopitiam|bistro|bar|shop|store|mall|hotel|food|bakery|kitchen|house|resort|homestay|stall|warung)$/;
+    const brand = wa.find(w => !GEN.test(w));
+    if (brand && !(wb.has(brand) || b.includes(brand))) return false;
     return wa.filter(w => wb.has(w) || b.includes(w)).length >= Math.min(2, wa.length);
   },
   async lookup1(q, near) {
@@ -3866,12 +3870,12 @@ const Share = {
   looksShared(q) { return /https?:\/\/|geo:/i.test(q) || /^\s*-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(q) || /\d°\s*\d/.test(q) || /(?:^|\s)[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}(?:\s|$)/i.test(q); },
   receive(p) {
     p = p || {};
-    if (!p.webTried && !p.found) this._steps = [];
+    if (!p.webTried && !p.found) { this._steps = this._keep || []; this._keep = null; }
     const r = this.parse(p);
     if (p && (p.urls || []).length) {
       const b = p.body || '', ft = (p.urls || []).map(s => (this.dec(s).match(/!1s(0x[0-9a-f]+:0x[0-9a-f]+)/i) || [])[1]).find(Boolean), fi = ft ? b.indexOf(ft) : -1, ai = b.indexOf('APP_INITIALIZATION_STATE');
       const snip = [fi >= 0 ? '编号后：' + b.slice(fi, fi + 220) : (ft ? '网页里找不到地点编号' : ''), ai >= 0 ? '初始：' + b.slice(ai, ai + 90) : ''].filter(Boolean).join('\n');
-      store.set('lastShare', { at: Date.now(), text: String(p.text || '').slice(0, 300), urls: (p.urls || []).slice(0, 8).map(u => String(u).slice(0, 300)), ll: r.ll, name: r.name, query: r.query, body: b.length, snip });
+      store.set('lastShare', { at: Date.now(), text: String(p.text || '').slice(0, 300), urls: (p.urls || []).slice(0, 8).map(u => String(u).slice(0, 300)), ll: r.ll, name: r.name, query: r.query, body: b.length, snip, steps: (this._steps || []).slice() });
     }
     { const fav = ((p && p.text) || '').match(/[?&]favorite=(home|work)/i); if (!r.ll && fav) { const P = fav[1].toLowerCase() === 'home' ? CFG.home : CFG.work; if (P && P.ll) { r.ll = P.ll; r.name = r.name || (fav[1].toLowerCase() === 'home' ? '住宅' : '公司'); } } }
     // Google 的链接（google.com/maps、share.google、maps.app.goo.gl…）：先让 APK 开个看不见的浏览器把 Google 地图跑完，拿地点本身的坐标（最多 20 秒）；跑不出来才用下面原来的找坐标和按地名查
@@ -3883,6 +3887,29 @@ const Share = {
     const gq = gurl || (!r.ll && r.query && this.looksAddr(r.query) ? 'https://www.google.com/maps/search/' + encodeURIComponent(r.query) : '');
     // 网址里已经有地点本身的坐标（!3d!4d、/place/纬度,经度、q=纬度,经度）就不用等隐形窗口
     const reliable = all.some(s => { const d = this.dec(s); return /!3d-?\d+\.\d+!4d-?\d+\.\d+/.test(d) || /\/maps\/place\/-?\d+\.\d+,-?\d+\.\d+/.test(d) || /[?&](?:q|query|destination|daddr)=-?\d+\.\d+(?:,|%2C)-?\d+\.\d+/i.test(d); });
+    // 搜索页（share.google 跳过去的是 Google 网页搜索，不是地图页）：弹出小浏览器，请你点一下地图 / 路线，
+    // APK 拦住那个跳转（不让它去开 Google 地图 app），把地图链接交回来，走原来的流程
+    const searchU = all.slice().reverse().find(u => /^https:\/\/(www\.)?google\.[a-z.]+\/search\?/.test(u));
+    const gIsMap = !!gurl && /^https:\/\/(www\.)?google\.[a-z.]+\/maps\//.test(gurl);
+    if (!p.browsed && !reliable && !gIsMap && CFG.findGweb !== false && b && b.openShareBrowser && (searchU || (gurl && /share\.google/i.test(gurl)))) {
+      const id = 'b' + Date.now(), bu = searchU || gurl;
+      const hasNm = !!String(p.text || '').replace(/https?:\/\/\S+/g, '').trim();
+      let nm = hasNm ? String(p.text || '').replace(/https?:\/\/\S+/g, '').trim() : '';
+      if (!nm && searchU) { try { nm = decodeURIComponent((searchU.match(/[?&]q=([^&]+)/) || [])[1] || '').replace(/\+/g, ' ').trim(); } catch (e) { nm = ''; } }
+      this.step('小浏览器：打开搜索页，等你点地图或路线');
+      toast('请在页面里点地图或「路线」', 3000);
+      window.onShareBrowser = (rid, url, seen) => {
+        if (rid !== id) return; window.onShareBrowser = null;
+        (seen || []).slice(-6).forEach(s => this.step('小浏览器：看到 ' + String(s).slice(0, 140)));
+        if (url) {
+          this.step('小浏览器：拿到 ' + String(url).slice(0, 140));
+          this._keep = (this._steps || []).slice();
+          try { b.resolveShared((nm ? nm + '\n' : '') + url); return; } catch (e) { this._keep = null; this.step('小浏览器：交回失败 ' + e.message); }
+        } else this.step('小浏览器：没点就关了，改用地名查');
+        this.receive(Object.assign({}, p, { text: hasNm ? p.text : (nm ? nm + '\n' + (p.text || '') : p.text), webTried: true, browsed: true, zh: zh0 }));
+      };
+      try { b.openShareBrowser(id, bu); return; } catch (e) { window.onShareBrowser = null; this.step('小浏览器：打不开 ' + e.message); }
+    }
     if (gq && !p.webTried && !reliable) {
       if (CFG.findGweb === false) this.step('Google 网页：设置里没勾，跳过');
       else if (!b || !b.resolveMapsWeb) this.step('Google 网页：要在平板 APK 里才能用');
