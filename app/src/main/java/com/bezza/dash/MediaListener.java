@@ -118,10 +118,12 @@ public class MediaListener extends NotificationListenerService {
             String convo = s(x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
             String from = "", text = "";
             boolean mine = false;
+            long msgTime = 0;                                                   // 这条消息发出的时间：同样的内容再发一次，时间不同，就当成新的
             // 新版通知（MessagingStyle）：拿最后一条，也就是刚收到的那条
             Parcelable[] ms = x.getParcelableArray(Notification.EXTRA_MESSAGES);
             if (ms != null && ms.length > 0 && ms[ms.length - 1] instanceof Bundle) {
                 Bundle m = (Bundle) ms[ms.length - 1];
+                msgTime = m.getLong("time", 0);
                 text = s(m.getCharSequence("text"));
                 from = s(m.getCharSequence("sender"));
                 if (from.isEmpty()) {
@@ -170,11 +172,13 @@ public class MediaListener extends NotificationListenerService {
                 }
                 note(pkg, (summary ? "汇总通知：" : "") + "不是地点，跳过", text); return;
             }
-            String key = pkg + "|" + from + "|" + text;
+            // 去重：WhatsApp 每来一条新消息会把整串再通知一次。有消息时间就按时间认（朋友再发一次同样的地点照样弹）；
+            // 没有时间（汇总通知）就只挡 3 分钟内的重复
+            String key = pkg + "|" + from + "|" + text + (msgTime > 0 ? "|" + msgTime : "");
             long now = System.currentTimeMillis();
             synchronized (SEEN) {
                 Long t = SEEN.get(key);
-                if (t != null && now - t < 30 * 60_000L) { note(pkg, "同一条已处理过", text); return; }
+                if (t != null && now - t < (msgTime > 0 ? 30 * 60_000L : 3 * 60_000L)) { note(pkg, "同一条已处理过", text); return; }
                 SEEN.put(key, now);
             }
             JSONObject o = new JSONObject();
