@@ -3969,6 +3969,7 @@ var Chat = {
       const g = text.match(/^([^:：\n]{1,40})[:：]\s*([\s\S]+)$/); if (g && !/^https?$/i.test(g[1].trim())) { who = g[1].trim(); text = g[2].trim(); }
     }
     who = who || '朋友';
+    if (ChatBox.take(Object.assign({}, m, { from: who, text, place: true }))) return;   // 聊天框开着 / 连续来很多条：放进聊天框
     const isAddr = !/https?:\/\/|geo:/i.test(text) && Share.looksAddr(text);
     const head = '📍 ' + who + (m.group ? '（' + m.group + '）' : '') + ' 在 ' + app + ' 发来' + (isAddr ? '地址' : '地点');
     // 只有「📍 位置」没有链接：WhatsApp / 微信 自己的定位，通知里没有坐标；有店名就用店名搜
@@ -5220,6 +5221,7 @@ var ChatMsg = {
     if (CFG.msgCards === false || !o || !o.text) return;
     if (o.group && CFG.msgGroups !== true) return;
     if (/^\d+\s*(条新消息|new messages?)/i.test(o.text)) return;
+    if (ChatBox.take(o)) return;                                       // 连续来很多条：改用聊天框一起看
     this.q.push(o); if (this.q.length > 5) this.q.shift();
     if (!this.cur) this.next();
   },
@@ -5304,7 +5306,93 @@ var ChatMsg = {
   }
 };
 window.onChatMsg = j => { try { ChatMsg.onMsg(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) {} };
-window.onSpeakDone = id => { if (id === 'msg') setTimeout(() => ChatMsg.afterRead(), 300); };
+window.onSpeakDone = id => { if (id !== 'msg') return; if (ChatBox.reading) setTimeout(() => ChatBox.readNext(), 250); else setTimeout(() => ChatMsg.afterRead(), 300); };
+
+/* =====================================================================
+   聊天框：30 秒内连续来 3 条或以上（同一个人或好几个人），不再一张张弹卡片，改成一个像 WhatsApp 的对话框，全部消息一起看
+   · 新消息直接加在下面   · 全部念出来（可以停） / 语音回复（回最后那个人） / 打开 WhatsApp / 关闭
+   · 最后一条进来后 20 秒没人碰就自己关
+   ===================================================================== */
+var ChatBox = {
+  recent: [], msgs: [], open: false, reading: false, ri: 0,
+  N: 3, WIN: 30000, IDLE: 20000,
+  take(o) {
+    const now = Date.now();
+    if (o.id && this.recent.some(x => x.o.id === o.id)) return this.open;
+    this.recent = this.recent.filter(x => now - x.t < this.WIN).concat([{ o, t: now }]);
+    if (this.open) { this.add(o); return true; }
+    if (this.recent.length < this.N) return false;
+    // 第 3 条来了：之前那两条（卡片在弹 / 在排队）一起搬进聊天框
+    this.msgs = []; this.recent.forEach(x => this.msgs.push(x.o));
+    ChatMsg.q = [];
+    if (ChatMsg.cur && ChatMsg.stage === 'ask') { ChatMsg._keep = true; Ask.hide(); ChatMsg.cur = null; ChatMsg.stage = ''; }
+    this.show(); return true;
+  },
+  APP: { 'com.whatsapp': 'WhatsApp', 'com.whatsapp.w4b': 'WhatsApp', 'com.tencent.mm': '微信' },
+  last() { return this.msgs[this.msgs.length - 1] || null; },
+  lastReply() { for (let i = this.msgs.length - 1; i >= 0; i--) if (this.msgs[i].reply && !this.msgs[i].place) return this.msgs[i]; return null; },
+  show() {
+    this.open = true; this.render();
+    $('chatBox').classList.add('show');
+    try { chime('turn'); } catch (e) {}
+    this.idle();
+  },
+  close() {
+    this.open = false; this.stopRead(); clearTimeout(this._it);
+    $('chatBox').classList.remove('show'); this.msgs = []; this.recent = [];
+  },
+  idle() { clearTimeout(this._it); this._it = setTimeout(() => { if (!this.reading && !ChatMsg.cur) this.close(); else this.idle(); }, this.IDLE); },
+  add(o) { this.msgs.push(o); if (this.msgs.length > 60) this.msgs.shift(); this.render(); this.idle(); try { chime('turn'); } catch (e) {} },
+  render() {
+    const L = this.msgs, o = this.last();
+    $('cbT').textContent = (o ? (this.APP[o.app] || 'WhatsApp') : '') + ' · ' + L.length + ' 条新消息';
+    const who = new Set(L.map(m => m.from || '有人'));
+    $('cbList').innerHTML = L.map((m, i) => {
+      const vl = ChatMsg.voiceLen(m.text || ''), t = new Date(m.at || Date.now());
+      const body = m.place ? '<span class="cbpl">📍 ' + esc(String(m.text).slice(0, 140)) + '</span><button class="pbtn pri" data-cbgo="' + i + '">看路线</button>'
+        : vl != null ? '<span class="cbv">🎤 语音' + (vl ? ' ' + vl : '') + '</span><button class="pbtn" data-cbopen="' + i + '">打开听</button>'
+        : '<span>' + esc(String(m.text)) + '</span>';
+      return '<div class="cbm' + (this.reading && this.ri - 1 === i ? ' rd' : '') + '"><div class="cbh"><b>' + esc(m.from || '有人') + (m.group ? '（' + esc(m.group) + '）' : '') + '</b><i>' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + '</i></div><div class="cbb">' + body + '</div></div>';
+    }).join('');
+    $('cbList').scrollTop = 1e6;
+    $('cbRead').textContent = this.reading ? '停止念' : '全部念出来';
+    $('cbReply').style.display = this.lastReply() ? '' : 'none';
+    $('cbReply').textContent = '语音回复' + (who.size > 1 && this.lastReply() ? ' ' + (this.lastReply().from || '') : '');
+    $('cbOpen').textContent = '打开 ' + ((o && this.APP[o.app]) || 'WhatsApp');
+  },
+  /* 全部念出来：一条一条念，念完一条接下一条 */
+  read() {
+    if (this.reading) { this.stopRead(); this.render(); return; }
+    this.reading = true; this.ri = 0; this.readNext();
+  },
+  readNext() {
+    if (!this.reading) return;
+    while (this.ri < this.msgs.length && (this.msgs[this.ri].place || ChatMsg.voiceLen(this.msgs[this.ri].text || '') != null)) this.ri++;   // 地点、语音跳过
+    if (this.ri >= this.msgs.length) { this.reading = false; this.render(); this.idle(); return; }
+    const m = this.msgs[this.ri++], prev = this.ri >= 2 ? this.msgs[this.ri - 2] : null;
+    const txt = (prev && prev.from === m.from ? '' : (m.from || '有人') + '说：') + m.text;
+    this.render();
+    const b = BRIDGE();
+    if (b && b.speakMsg) { try { b.speakMsg(txt); } catch (e) { this.reading = false; } }
+    else { sayNow(txt); clearTimeout(this._rt); this._rt = setTimeout(() => this.readNext(), Math.min(20000, 1200 + txt.length * 260)); }
+  },
+  stopRead() { if (!this.reading) return; this.reading = false; clearTimeout(this._rt); shutUp(); },
+  reply() {
+    const o = this.lastReply(); if (!o) return;
+    this.stopRead(); this.render();
+    ChatMsg.cur = o; ChatMsg.dictate();
+  }
+};
+$('cbClose').addEventListener('click', () => ChatBox.close());
+$('cbRead').addEventListener('click', () => ChatBox.read());
+$('cbReply').addEventListener('click', () => ChatBox.reply());
+$('cbOpen').addEventListener('click', () => { const o = ChatBox.lastReply() || ChatBox.last(); ChatBox.close(); if (o) openChat(o); });
+$('chatBox').addEventListener('pointerdown', () => ChatBox.idle());
+$('cbList').addEventListener('click', e => {
+  const g = e.target.closest('[data-cbgo]'), op = e.target.closest('[data-cbopen]');
+  if (g) { const m = ChatBox.msgs[+g.dataset.cbgo]; ChatBox.close(); if (m) Share.fromText(m.text); }
+  else if (op) { const m = ChatBox.msgs[+op.dataset.cbopen]; ChatBox.close(); if (m) openChat(m); }
+});
 
 /* =====================================================================
    设置备份 / 还原：存成「下载/BezzaDash」里的文件（含密钥，只在平板上，不上传）

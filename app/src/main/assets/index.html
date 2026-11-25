@@ -593,6 +593,24 @@ body[data-page=map] .mo-lim.on{display:flex}
 body.tracking .micbtn::before{animation-play-state:paused}
 #askBg{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s}
 #askBg.show{opacity:1;pointer-events:auto}
+/* 聊天框：连续来很多条消息时一起看（在卡片下面一层，语音回复的确认卡会盖在上面） */
+#chatBox{position:fixed;left:50%;top:50%;z-index:70;width:min(92vh,92vw);height:min(76vh,86vh);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2vh 2.2vh;display:flex;flex-direction:column;transition:opacity .2s,transform .2s}
+#chatBox.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
+#chatBox .cbtop{display:flex;align-items:center;gap:1.2vh}
+#chatBox .cbtop b{flex:1;font-size:2.3vh;font-weight:600}
+#chatBox .cbtop button{width:4.6vh;height:4.6vh;border-radius:50%;background:var(--card2);border:1px solid var(--edge);display:flex;align-items:center;justify-content:center}
+#chatBox .cbtop button svg{width:2.2vh;height:2.2vh}
+#cbList{flex:1;overflow-y:auto;margin:1.4vh 0;display:flex;flex-direction:column;gap:1.2vh;padding-right:.4vh}
+#cbList .cbm{align-self:flex-start;max-width:88%;background:var(--card2);border:1px solid var(--edge);border-radius:.6vh 1.8vh 1.8vh 1.8vh;padding:1.2vh 1.6vh}
+#cbList .cbm.rd{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+#cbList .cbh{display:flex;gap:1.2vh;align-items:baseline;margin-bottom:.5vh}
+#cbList .cbh b{font-size:1.6vh;color:var(--accent);font-weight:600}
+#cbList .cbh i{font-style:normal;font-size:1.3vh;color:var(--dim)}
+#cbList .cbb{font-size:2.6vh;line-height:1.4;word-break:break-word;display:flex;flex-wrap:wrap;align-items:center;gap:1.2vh}
+#cbList .cbb .pbtn{font-size:1.6vh}
+#chatBox .cbbt{display:grid;grid-template-columns:repeat(3,1fr);gap:1vh}
+#chatBox .cbbt button{padding:1.6vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:1.9vh}
+#chatBox .cbbt button.pri{background:var(--accent);color:#fff;border-color:transparent}
 #askBox{position:fixed;left:50%;top:50%;z-index:71;width:min(56vh,92vw);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2.4vh 2.4vh 2vh;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
 #askBox.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
 #askBox .ah b{display:block;font-size:2.2vh;font-weight:500;line-height:1.3}
@@ -1479,6 +1497,7 @@ body[data-page=map] .navcard{display:none}
 <div id="sugCard" class="glass"><div class="ic"><svg viewBox="0 0 24 24" id="sugIc"></svg></div><div class="tx"><b id="sugT"></b><span id="sugS"></span></div><button class="pri" id="sugGo">出发</button><button id="sugNo">不用</button></div>
 <div id="askBg"></div>
 <div id="lyrPop" class="glass"><div class="lh"><div><b id="lyrT"></b><small id="lyrA"></small></div><div class="lyroff" id="lyrOff"><button id="lyrSlow" aria-label="歌词慢一点">−0.5</button><span id="lyrOffV">对拍</span><button id="lyrFast" aria-label="歌词快一点">+0.5</button></div><button id="lyrKtvBtn" aria-label="KTV 模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><button id="lyrSync" aria-label="歌词对拍"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></button><button id="lyrX" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="lyrList"></div><div id="lyrKtv"><p class="k0"></p><p class="k1"></p></div></div>
+<div id="chatBox" class="glass"><div class="cbtop"><b id="cbT">消息</b><button id="cbClose" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cbList"></div><div class="cbbt"><button id="cbRead" class="pri">全部念出来</button><button id="cbReply">语音回复</button><button id="cbOpen">打开 WhatsApp</button></div></div>
 <div id="askBox" class="glass"><div class="ah"><b id="askT"></b><span id="askS"></span></div><div class="abt" id="askBtns"></div></div>
 <div id="voiceBox" class="glass"><span class="vdot"></span><span class="wave" id="vbWave"><i></i><i></i><i></i><i></i><i></i></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>
 <div id="photoBox"><img id="photoBig" alt=""><span id="photoSrc"></span></div>
