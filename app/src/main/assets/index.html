@@ -247,6 +247,8 @@ body[data-nav=on] .eta{display:flex}
 .eta span{font-size:1.4vh;color:var(--dim)}
 .eta button,.rp button{padding:1.2vh 2vh;border-radius:1.2vh;background:var(--card2);font-size:1.7vh;border:1px solid var(--edge)}
 .eta button.pri,.rp button.pri{background:var(--accent);color:#fff;border-color:transparent}
+.rp .rp-act{flex-basis:100%;display:flex;gap:1.4vh;align-items:center}
+.rp #rpCancel{background:#e5484d;color:#fff;border-color:transparent}
 .ropt em.sc{background:rgba(155,107,224,.22);color:#b48cf0}
 
 /* 设置住宅 / 公司：地图中央的大头针 + 底部确认条 */
@@ -1421,7 +1423,7 @@ body[data-page=map] .navcard{display:none}
   </div>
   <div class="mo rp glass" id="rp">
     <div class="tt"><b id="rpName">--</b><span id="rpSum">--</span></div>
-    <button id="rpFav" aria-label="收藏"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button><button id="rpCancel">取消</button><button id="rpWaze">Waze</button><button id="rpGmap">Google</button><button class="pri" id="rpGo">开始导航</button>
+    <button id="rpFav" aria-label="收藏"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button><button id="rpWaze">Waze</button><button id="rpGmap">Google</button><div class="rp-act"><button class="pri" id="rpGo">开始导航</button><button id="rpCancel">取消</button></div>
     <div class="rpopts" id="rpOpts"></div>
     <div class="rpinfo" id="rpInfo"><div class="ph" id="rpPh"></div><div class="dt" id="rpDt"></div></div>
   </div>
