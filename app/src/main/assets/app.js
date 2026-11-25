@@ -4671,16 +4671,29 @@ var Update = {
   my() { const b = BRIDGE(); try { return b && b.appVersionCode ? +b.appVersionCode() : 0; } catch (e) { return 0; } },
   async check(manual) {
     if (this.busy) return; this.busy = true; if (manual) { this.err = ''; this.renderInfo('正在检查…'); }
+    let why = '';
     try {
-      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
-      const r = await fetch('https://api.github.com/repos/' + this.REPO + '/releases/latest', { signal: ctl.signal, headers: { Accept: 'application/vnd.github+json' } }); clearTimeout(to);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const j = await r.json(), m = String(j.tag_name || '').match(/(\d+)/), a = (j.assets || []).find(x => /\.apk$/i.test(x.name));
-      this.info = m && a ? { n: +m[1], url: a.browser_download_url, size: a.size, at: j.published_at, notes: String(j.body || '').slice(0, 800) } : null;
+      // ① GitHub API（资料最齐）。手机热点的网络很多人共用同一个 IP，GitHub 每个 IP 每小时只给 60 次，常常被限流（HTTP 403）
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+        const r = await fetch('https://api.github.com/repos/' + this.REPO + '/releases/latest', { signal: ctl.signal, headers: { Accept: 'application/vnd.github+json' } }); clearTimeout(to);
+        if (!r.ok) throw new Error(r.status === 403 || r.status === 429 ? 'GitHub 限流（这个网络查太多次）' : 'HTTP ' + r.status);
+        const j = await r.json(), m = String(j.tag_name || '').match(/(\d+)/), a = (j.assets || []).find(x => /\.apk$/i.test(x.name));
+        this.info = m && a ? { n: +m[1], url: a.browser_download_url, size: a.size, at: j.published_at, notes: String(j.body || '').slice(0, 800) } : null;
+      } catch (e1) {
+        why = e1.name === 'AbortError' ? 'GitHub 太久没回应' : (e1.message || 'API 失败');
+        // ② 备用：发布页的 RSS（不算 API 次数），APK 用固定的下载网址
+        const r2 = await xfetch('https://github.com/' + this.REPO + '/releases.atom', { ms: 15000, headers: { Accept: 'application/atom+xml,text/xml,*/*' } });
+        if (!r2.ok) throw new Error(why + '；备用也失败 HTTP ' + r2.status);
+        const xml = r2.text(), m2 = xml.match(/releases\/tag\/build-(\d+)/), d = xml.match(/<updated>([^<]+)<\/updated>/);
+        if (!m2) throw new Error(why + '；备用读不到版本');
+        this.info = { n: +m2[1], url: 'https://github.com/' + this.REPO + '/releases/download/build-' + m2[1] + '/BezzaDash.apk', size: 0, at: d ? d[1] : '', notes: '' };
+      }
       const my = this.my();
       this.avail = !!(this.info && my > 2 && this.info.n > my);
+      this.err = '';
       store.set('updChecked', Date.now());
-    } catch (e) { this.err = navigator.onLine === false ? '没有网络' : '连不上 GitHub'; }
+    } catch (e) { this.err = navigator.onLine === false ? '没有网络' : '连不上 GitHub（' + (e.message || why || '网络错误') + '）'; }
     finally { this.busy = false; }
     $('updPill').style.display = this.avail ? '' : 'none';
     this.renderInfo();
