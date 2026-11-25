@@ -602,6 +602,14 @@ body.tracking .micbtn::before{animation-play-state:paused}
 #askBox button{padding:1.5vh 1.8vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:1.8vh;text-align:left;display:flex;align-items:center;gap:1.4vh}
 #askBox .row button{justify-content:center;text-align:center}
 #askBox button.pri{background:var(--accent);color:#fff;border-color:transparent}
+/* 倒计时按钮：浅蓝底，深蓝色从左边慢慢填满，填满就自动按下 */
+#askBox button.cd{position:relative;overflow:hidden;background:rgba(47,128,237,.38);color:#fff;border-color:transparent}
+#askBox button.cd::before{content:'';position:absolute;inset:0;background:var(--accent);transform-origin:left center;transform:scaleX(0);animation:cdFill var(--cd,5000ms) linear forwards}
+#askBox button.cd>*{position:relative;z-index:1}
+@keyframes cdFill{to{transform:scaleX(1)}}
+/* 确认要发送的话：大字，开车也看得清 */
+#askBox.big{width:min(96vh,94vw)}
+#askBox.big .ah span{font-size:4.4vh;line-height:1.35;color:var(--txt);font-weight:600;margin-top:1.6vh;word-break:break-word}
 #askBox button .k{width:3.6vh;height:3.6vh;border-radius:1vh;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;flex:none}
 #askBox button .k.b{background:transparent;border:2px solid var(--accent);color:var(--accent)}
 #askBox button i{display:block;font-style:normal;font-size:1.4vh;color:var(--dim);margin-top:.3vh}
