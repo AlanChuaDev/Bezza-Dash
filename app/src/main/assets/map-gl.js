@@ -133,6 +133,7 @@
     const map = new ml.Map({
       container: holder, style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': isDark() ? '#0b1118' : '#e8ecef' } }] },
       center: [101.6869, 3.139], zoom: 14, attributionControl: false, maxPitch: 62, fadeDuration: 120,
+      maxTileCacheSize: 160,                                   // 内存里最多留 160 块图块，开很久也不会越吃越多（离线缓存在平板存储里，不占内存）
       renderWorldCopies: false, dragRotate: true, touchPitch: true, pitchWithRotate: true,
       localIdeographFontFamily: "'Noto Sans SC','Noto Sans CJK SC','PingFang SC',sans-serif",
       // TomTom 地图：样式里的图块、字体、图示网址都要带密钥
@@ -676,6 +677,37 @@
       },
       setInset(o) { st.inset = o || null; kick(); },             // 主页左上角渐变小地图：车放在清楚的那块（右、下是淡出区）
       /* 地图上的店名：dense = less / mid / more；drive = 开车中（只留油站、停车场、餐厅这些） */
+      /* 过热时降低地图清晰度（r = 每个 CSS 像素画几个点；不给 = 恢复原本的） */
+      setPixelRatio(r) { try { map.setPixelRatio(r || window.devicePixelRatio || 1); } catch (e) {} },
+      /* 路线沿途要用到的底图图块网址（给离线缓存先抓）：pts = [[lat,lng],…]，只算矢量底图，不含路况 */
+      tileUrls(pts, zmin, zmax) {
+        const out = new Set(), tmpl = [];
+        try {
+          const srcs = map.getStyle().sources || {};
+          for (const id in srcs) {
+            const s0 = map.getSource(id);
+            if (!s0 || s0.type !== 'vector' || !s0.tiles || !s0.tiles.length || /traffic|incident/i.test(id + s0.tiles[0])) continue;
+            tmpl.push({ t: s0.tiles[0], max: s0.maxzoom || 14 });
+          }
+        } catch (e) { return []; }
+        const key = env.ttKey && env.ttKey();
+        const tx = (lng, z) => Math.floor((lng + 180) / 360 * (1 << z));
+        const ty = (lat, z) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * (1 << z)); };
+        for (const T of tmpl) for (let z = zmin; z <= Math.min(zmax, T.max); z++) {
+          let last = '';
+          for (const p of pts) {
+            const x = tx(p[1], z), y = ty(p[0], z), k = x + '/' + y; if (k === last) continue; last = k;
+            const rad = z >= 13 ? 1 : 0;                                   // 近的缩放：左右各多一块，转弯处不会缺
+            for (let dx = -rad; dx <= rad; dx++) for (let dy = -rad; dy <= rad; dy++) {
+              let u = T.t.replace('{z}', z).replace('{x}', x + dx).replace('{y}', y + dy);
+              if (/^https:\/\/api\.tomtom\.com\//.test(u) && key && !/[?&]key=/.test(u)) u += (u.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key);
+              out.add(u);
+              if (out.size >= 3000) return [...out];
+            }
+          }
+        }
+        return [...out];
+      },
       setPoiMode(o) { o = o || {}; let ch = false; if (o.dense && o.dense !== st.poiDense) { st.poiDense = o.dense; ch = true; } if ('drive' in o && !!o.drive !== !!st.poiDrive) { st.poiDrive = !!o.drive; ch = true; } if (ch) applyPoiFilter(); },
       /* 底图：ofm = OpenFreeMap（免费）/ tomtom = TomTom（用自己的密钥） */
       setBase(b) { b = b === 'tomtom' ? 'tomtom' : 'ofm'; if (b === st.base && st.baseApplied === b) return; st.base = b; applyTheme(true); },

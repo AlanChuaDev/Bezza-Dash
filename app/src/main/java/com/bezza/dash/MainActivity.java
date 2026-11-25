@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.io.File;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -271,6 +272,65 @@ public class MainActivity extends Activity {
     private static volatile MainActivity live = null;
     private static volatile String pendingChat = null;
     private static volatile long pendingChatAt = 0;
+    /* ---- 聊天消息卡片：WhatsApp / 微信 收到消息（不是地点）交给网页弹卡片，先问要不要念 ---- */
+    static boolean chatMsg(final String json) {
+        MainActivity a = live;
+        if (a != null && a.pageReady && a.web != null) {
+            a.runOnUiThread(() -> { if (a.web != null) a.web.evaluateJavascript("window.onChatMsg&&window.onChatMsg(" + JSONObject.quote(json) + ")", null); });
+            return true;
+        }
+        return false;                                                    // app 没开着：不弹，也不存
+    }
+
+    /* ---- 地图离线缓存 ---- */
+    TileCache tiles;
+    volatile boolean tileCacheOn = true;
+
+    /* ---- 错误记录：app 当掉时把原因写进文件，下次打开在设置「错误记录」里看得到 ---- */
+    private File crashFile() { return new File(getFilesDir(), "errors.txt"); }
+    private void installCrashLog() {
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((th, ex) -> {
+            try { logJavaError("当掉 [" + th.getName() + "]", ex); } catch (Throwable ignored) { }
+            if (prev != null) prev.uncaughtException(th, ex);
+        });
+    }
+    void logJavaError(String where, Throwable ex) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            sb.append(new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(new java.util.Date())).append(" ").append(where).append("：").append(ex).append('\n');
+            StackTraceElement[] st = ex.getStackTrace();
+            for (int i = 0; i < Math.min(8, st.length); i++) sb.append("    at ").append(st[i]).append('\n');
+            File f = crashFile();
+            if (f.length() > 64 * 1024) {                                // 太大：只留后半段
+                byte[] all = java.nio.file.Files.readAllBytes(f.toPath());
+                java.nio.file.Files.write(f.toPath(), java.util.Arrays.copyOfRange(all, all.length / 2, all.length));
+            }
+            java.io.FileWriter w = new java.io.FileWriter(f, true);
+            w.write(sb.toString());
+            w.close();
+        } catch (Throwable ignored) { }
+    }
+
+    /* ---- 设置备份：存到「下载」资料夹；还原时让你选文件 ---- */
+    private static final int REQ_BACKUP = 7311;
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_BACKUP) return;
+        String json = null, err = null;
+        if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+            try (InputStream in = getContentResolver().openInputStream(data.getData())) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192]; int n;
+                while (in != null && (n = in.read(buf)) > 0) { bo.write(buf, 0, n); if (bo.size() > 8 * 1024 * 1024) break; }
+                json = bo.toString("UTF-8");
+            } catch (Exception e) { err = e.toString(); }
+        } else err = "没有选文件";
+        final String js = "window.onBackupPicked&&window.onBackupPicked(" + JSONObject.quote(json == null ? "" : json) + "," + JSONObject.quote(err == null ? "" : err) + ")";
+        if (web != null) web.evaluateJavascript(js, null);
+    }
+
     static boolean chatPlace(final String json) {
         MainActivity a = live;
         if (a != null && a.pageReady && a.web != null) {
@@ -306,6 +366,8 @@ public class MainActivity extends Activity {
         BackGuardService.hostPkg = getPackageName();
         live = this;
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        installCrashLog();
+        tiles = new TileCache(this);
 
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
@@ -318,7 +380,10 @@ public class MainActivity extends Activity {
                     // 念的时候把音乐调小，念完 0.4 秒后恢复
                     tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
                         @Override public void onStart(String id) { duckFor(60000); }
-                        @Override public void onDone(String id) { ui.removeCallbacks(unduck); ui.postDelayed(unduck, 400); }
+                        @Override public void onDone(String id) {
+                            ui.removeCallbacks(unduck); ui.postDelayed(unduck, 400);
+                            if ("msg".equals(id)) ui.post(() -> { if (web != null) web.evaluateJavascript("window.onSpeakDone&&window.onSpeakDone('msg')", null); });   // 消息念完：网页接着问要不要回复
+                        }
                         @Override public void onError(String id) { ui.removeCallbacks(unduck); ui.postDelayed(unduck, 200); }
                     });
                 } catch (Exception ignored) { }
@@ -352,6 +417,10 @@ public class MainActivity extends Activity {
                 pushMedia(); pushEmbedState(); pushSystemTheme();
                 if (pendingShareJs != null) { final String js = pendingShareJs; pendingShareJs = null; web.postDelayed(() -> web.evaluateJavascript(js, null), 1500); }
                 flushChat();
+            }
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, android.webkit.WebResourceRequest req) {
+                TileCache t = tiles;                              // 地图图块：先看平板里存的（没网也能用）
+                return t != null && tileCacheOn ? t.intercept(req) : null;
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -1659,6 +1728,72 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setChatPlaces(boolean on) { MediaListener.chatOn = on; }
 
+        @JavascriptInterface
+        public void setChatMsgs(boolean on) { MediaListener.msgOn = on; }
+
+        /** 用通知自带的「回复」按钮回消息 */
+        @JavascriptInterface
+        public boolean chatReply(String id, String text) { return MediaListener.reply(MainActivity.this, id, text); }
+
+        @JavascriptInterface
+        public String tileCacheInfo() {
+            TileCache t = tiles;
+            try {
+                JSONObject o = new JSONObject();
+                o.put("size", t == null ? 0 : t.size()); o.put("limit", t == null ? 0 : t.limit);
+                o.put("hits", t == null ? 0 : t.hits); o.put("misses", t == null ? 0 : t.misses); o.put("offline", t == null ? 0 : t.offline);
+                o.put("prefetch", t == null ? 0 : t.prefetchLeft.get()); o.put("on", tileCacheOn);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+        @JavascriptInterface public void tileCacheSet(boolean on, int limitMb) { tileCacheOn = on; if (tiles != null) tiles.setLimitMb(limitMb); }
+        @JavascriptInterface public void tileCacheClear() { if (tiles != null) tiles.clear(); }
+        @JavascriptInterface
+        public void tilePrefetch(String jsonArr) {
+            try {
+                JSONArray a = new JSONArray(jsonArr);
+                String[] u = new String[Math.min(a.length(), 4000)];
+                for (int i = 0; i < u.length; i++) u[i] = a.getString(i);
+                if (tiles != null && tileCacheOn) tiles.prefetch(u);
+            } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface
+        public String javaErrors() {
+            try { File f = crashFile(); return f.exists() ? new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8) : ""; } catch (Exception e) { return ""; }
+        }
+        @JavascriptInterface public void clearJavaErrors() { try { //noinspection ResultOfMethodCallIgnored
+            crashFile().delete(); } catch (Exception ignored) { } }
+
+        /** 备份存到「下载」资料夹，回传文件名；失败回传「错误：…」 */
+        @JavascriptInterface
+        public String saveBackup(String json) {
+            String name = "BezzaDash-备份-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new java.util.Date()) + ".json";
+            if (Build.VERSION.SDK_INT < 29) return "错误：要 Android 10 以上";
+            try {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/BezzaDash");
+                Uri u = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (u == null) return "错误：系统不让建文件";
+                try (java.io.OutputStream o = getContentResolver().openOutputStream(u)) { if (o == null) return "错误：打不开文件"; o.write(json.getBytes(StandardCharsets.UTF_8)); }
+                return "下载/BezzaDash/" + name;
+            } catch (Exception e) { return "错误：" + e.getMessage(); }
+        }
+        @JavascriptInterface
+        public void pickBackup() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "application/octet-stream"});
+                    startActivityForResult(i, REQ_BACKUP);
+                } catch (Exception e) { if (web != null) web.evaluateJavascript("window.onBackupPicked&&window.onBackupPicked('', " + JSONObject.quote(e.toString()) + ")", null); }
+            });
+        }
+
         /** 设置页检查用：通知服务连着没、最后看到的聊天通知 */
         @JavascriptInterface
         public String chatDebug() {
@@ -1710,6 +1845,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void voiceStop() { runOnUiThread(() -> { try { if (recog != null) recog.stopListening(); } catch (Exception ignored) { } }); }
+
+        @JavascriptInterface
+        public void speakMsg(String text) { if (ttsReady && text != null) { duckFor(30000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "msg"); } }
 
         @JavascriptInterface
         public void speakNow(String text) { if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "test"); } }

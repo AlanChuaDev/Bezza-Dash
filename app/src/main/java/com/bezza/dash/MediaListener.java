@@ -21,6 +21,35 @@ import java.util.regex.Pattern;
 public class MediaListener extends NotificationListenerService {
     static final String[] CHAT_PKGS = {"com.whatsapp", "com.whatsapp.w4b", "com.tencent.mm"};
     static volatile boolean chatOn = true;
+    static volatile boolean msgOn = false;
+    /** 可以回复的消息：id → 通知自带的「回复」按钮（只放内存，最多 30 个） */
+    private static final Map<String, Notification.Action> REPLY = new LinkedHashMap<String, Notification.Action>(32, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Notification.Action> e) { return size() > 30; }
+    };
+    private static Notification.Action findReply(Notification n) {
+        java.util.List<Notification.Action> acts = new java.util.ArrayList<>();
+        if (n.actions != null) acts.addAll(java.util.Arrays.asList(n.actions));
+        try { acts.addAll(new Notification.WearableExtender(n).getActions()); } catch (Throwable ignored) { }
+        for (Notification.Action a : acts) {
+            android.app.RemoteInput[] ri = a.getRemoteInputs();
+            if (ri != null) for (android.app.RemoteInput r : ri) if (r.getAllowFreeFormInput()) return a;
+        }
+        return null;
+    }
+    static boolean reply(android.content.Context ctx, String id, String text) {
+        Notification.Action a;
+        synchronized (REPLY) { a = REPLY.get(id); }
+        if (a == null || text == null || text.trim().isEmpty()) return false;
+        try {
+            android.app.RemoteInput[] ri = a.getRemoteInputs();
+            android.content.Intent in = new android.content.Intent();
+            Bundle b = new Bundle();
+            for (android.app.RemoteInput r : ri) b.putCharSequence(r.getResultKey(), text);
+            android.app.RemoteInput.addResultsToIntent(ri, in, b);
+            a.actionIntent.send(ctx, 0, in);
+            return true;
+        } catch (Throwable e) { return false; }
+    }
     /** 检查用：通知服务有没有连上、最后看到的一条聊天通知（只放在内存里，给设置页显示） */
     static volatile boolean connected = false;
     static volatile String lastSeen = "还没看到 WhatsApp / 微信 的通知";
@@ -53,7 +82,7 @@ public class MediaListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         try {
-            if (!chatOn || sbn == null) return;
+            if ((!chatOn && !msgOn) || sbn == null) return;
             String pkg = sbn.getPackageName();
             boolean chat = false;
             for (String p : CHAT_PKGS) if (p.equals(pkg)) { chat = true; break; }
@@ -66,6 +95,7 @@ public class MediaListener extends NotificationListenerService {
             String title = s(x.getCharSequence(Notification.EXTRA_TITLE));
             String convo = s(x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
             String from = "", text = "";
+            boolean mine = false;
             // 新版通知（MessagingStyle）：拿最后一条，也就是刚收到的那条
             Parcelable[] ms = x.getParcelableArray(Notification.EXTRA_MESSAGES);
             if (ms != null && ms.length > 0 && ms[ms.length - 1] instanceof Bundle) {
@@ -75,6 +105,7 @@ public class MediaListener extends NotificationListenerService {
                 if (from.isEmpty()) {
                     try { Object p = m.get("sender_person"); if (p instanceof android.app.Person) from = s(((android.app.Person) p).getName()); } catch (Throwable ignored) { }
                 }
+                if (from.isEmpty()) mine = true;                                 // 没有发送人 = 自己发出去的
             }
             if (text.isEmpty()) {                                                // 汇总通知常用 InboxStyle：一行一条，取最后一行
                 CharSequence[] lines = x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
@@ -90,7 +121,28 @@ public class MediaListener extends NotificationListenerService {
             }
             if (text.isEmpty() && summary) { note(pkg, "汇总通知，里面没有消息内容", title); return; }
             if (text.isEmpty()) { note(pkg, "通知里读不到内容（微信要开「通知显示消息详情」）", title); return; }
-            if (text.length() > 3000 || !PLACE.matcher(text).find()) { note(pkg, (summary ? "汇总通知：" : "") + "不是地点，跳过", text); return; }
+            if (text.length() > 3000 || !PLACE.matcher(text).find() || !chatOn) {
+                if (msgOn && !mine && text.length() <= 3000) {      // 普通消息：交给网页弹「要念吗？」卡片
+                    String mk = "m|" + pkg + "|" + text;            // 汇总通知和单条通知会重复：只按内容去重
+                    long now0 = System.currentTimeMillis();
+                    synchronized (SEEN) {
+                        Long t0 = SEEN.get(mk);
+                        if (t0 != null && now0 - t0 < 30 * 60_000L) return;
+                        SEEN.put(mk, now0);
+                    }
+                    String id = Long.toString(now0, 36) + Integer.toString((int) (Math.random() * 1000), 36);
+                    Notification.Action ra = findReply(n);
+                    if (ra != null) synchronized (REPLY) { REPLY.put(id, ra); }
+                    JSONObject o = new JSONObject();
+                    o.put("id", id); o.put("app", pkg); o.put("from", from);
+                    o.put("group", !convo.isEmpty() && !convo.equals(from) ? convo : "");
+                    o.put("text", text); o.put("reply", ra != null); o.put("at", now0);
+                    MainActivity.chatMsg(o.toString());
+                    note(pkg, "普通消息，交给消息卡片", "");
+                    return;
+                }
+                note(pkg, (summary ? "汇总通知：" : "") + "不是地点，跳过", text); return;
+            }
             String key = pkg + "|" + from + "|" + text;
             long now = System.currentTimeMillis();
             synchronized (SEEN) {
