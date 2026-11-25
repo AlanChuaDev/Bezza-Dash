@@ -596,6 +596,12 @@ body.tracking .micbtn::before{animation-play-state:paused}
 /* 聊天框：连续来很多条消息时一起看（在卡片下面一层，语音回复的确认卡会盖在上面） */
 #chatBox{position:fixed;left:50%;top:50%;z-index:70;width:min(92vh,92vw);height:min(76vh,86vh);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2vh 2.2vh;display:flex;flex-direction:column;transition:opacity .2s,transform .2s}
 #chatBox.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
+/* 导航中：贴在右边 30% 那块（车子模型的位置），上下留给顶栏和底栏 */
+#chatBox.side{left:auto;right:1.2vw;top:8.5vh;bottom:10.5vh;height:auto;width:calc(30vw - 2.4vw);transform:translateX(3vh)}
+#chatBox.side.show{transform:none}
+#chatBox.side .cbbt{grid-template-columns:1fr 1fr}
+#chatBox.side .cbbt #cbRead{grid-column:1 / -1}
+#chatBox.side #cbList .cbm{max-width:100%}
 #chatBox .cbtop{display:flex;align-items:center;gap:1.2vh}
 #chatBox .cbtop b{flex:1;font-size:2.3vh;font-weight:600}
 #chatBox .cbtop button{width:4.6vh;height:4.6vh;border-radius:50%;background:var(--card2);border:1px solid var(--edge);display:flex;align-items:center;justify-content:center}
@@ -609,7 +615,7 @@ body.tracking .micbtn::before{animation-play-state:paused}
 #cbList .cbb{font-size:2.6vh;line-height:1.4;word-break:break-word;display:flex;flex-wrap:wrap;align-items:center;gap:1.2vh}
 #cbList .cbb .pbtn{font-size:1.6vh}
 #chatBox .cbbt{display:grid;grid-template-columns:repeat(3,1fr);gap:1vh}
-#chatBox .cbbt button{padding:1.6vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:1.9vh}
+#chatBox .cbbt button{padding:1.6vh;text-align:center;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:1.9vh}
 #chatBox .cbbt button.pri{background:var(--accent);color:#fff;border-color:transparent}
 #askBox{position:fixed;left:50%;top:50%;z-index:71;width:min(56vh,92vw);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2.4vh 2.4vh 2vh;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
 #askBox.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
