@@ -541,6 +541,20 @@ body[data-page=map] .mo-lim.on{display:flex}
 #lyrList{flex:1;overflow-y:auto;margin-top:1.4vh;scroll-behavior:smooth;-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);padding:22vh 0}
 #lyrList p{margin:0;padding:.9vh 0;font-size:2vh;line-height:1.35;color:var(--dim);text-align:center;transition:color .25s,transform .25s;cursor:pointer}
 #lyrList p.on{color:var(--txt);font-weight:600;transform:scale(1.06)}
+/* KTV 模式：透明背景、屏幕下方两行，正在唱的那行跟着时间由左到右变色，下一句在另一行等着 */
+#lyrKtv{display:none}
+#lyrPop.ktv{top:auto;bottom:13vh;height:auto;width:min(150vh,94vw);transform:translate(-50%,2vh);background:transparent!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#lyrPop.ktv.show{transform:translate(-50%,0)}
+#lyrPop.ktv #lyrList{display:none}
+#lyrPop.ktv .lh{justify-content:flex-end}
+#lyrPop.ktv .lh>div:first-child{opacity:0;pointer-events:none}
+#lyrPop.ktv #lyrKtvBtn{color:var(--accent)}
+#lyrPop.ktv #lyrKtv{display:flex;flex-direction:column;gap:2.4vh;padding:1.6vh 2vh 1vh;cursor:pointer}
+#lyrKtv p{margin:0;max-width:88%;width:fit-content;align-self:flex-start;font-size:5.2vh;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;
+  filter:drop-shadow(0 0 .25vh rgba(0,0,0,.95)) drop-shadow(0 .3vh .6vh rgba(0,0,0,.6));transition:opacity .3s}
+#lyrKtv p.k1{align-self:flex-end;text-align:right}
+#lyrKtv p.on{background:linear-gradient(90deg,#4fb3ff 0,#4fb3ff var(--p,0%),#fff var(--p,0%),#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+#lyrKtv p.wait{opacity:.75}
 #lyrList .msg{padding-top:0;text-align:center;color:var(--dim);font-size:1.7vh}
 .media{position:relative;isolation:isolate}
 .media .prog{position:relative;height:.35vh;background:var(--card2);margin:0 1.4vh;border-radius:99px;cursor:pointer;touch-action:none}
@@ -1456,7 +1470,7 @@ body[data-page=map] .navcard{display:none}
 <div id="arrCard" class="glass"><div class="ah"><b id="arrT">快到了</b><span id="arrS"></span><button id="arrX" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div class="ap" id="arrPh"></div></div>
 <div id="sugCard" class="glass"><div class="ic"><svg viewBox="0 0 24 24" id="sugIc"></svg></div><div class="tx"><b id="sugT"></b><span id="sugS"></span></div><button class="pri" id="sugGo">出发</button><button id="sugNo">不用</button></div>
 <div id="askBg"></div>
-<div id="lyrPop" class="glass"><div class="lh"><div><b id="lyrT"></b><small id="lyrA"></small></div><div class="lyroff" id="lyrOff"><button id="lyrSlow" aria-label="歌词慢一点">−0.5</button><span id="lyrOffV">对拍</span><button id="lyrFast" aria-label="歌词快一点">+0.5</button></div><button id="lyrSync" aria-label="歌词对拍"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></button><button id="lyrX" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="lyrList"></div></div>
+<div id="lyrPop" class="glass"><div class="lh"><div><b id="lyrT"></b><small id="lyrA"></small></div><div class="lyroff" id="lyrOff"><button id="lyrSlow" aria-label="歌词慢一点">−0.5</button><span id="lyrOffV">对拍</span><button id="lyrFast" aria-label="歌词快一点">+0.5</button></div><button id="lyrKtvBtn" aria-label="KTV 模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><button id="lyrSync" aria-label="歌词对拍"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></button><button id="lyrX" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="lyrList"></div><div id="lyrKtv"><p class="k0"></p><p class="k1"></p></div></div>
 <div id="askBox" class="glass"><div class="ah"><b id="askT"></b><span id="askS"></span></div><div class="abt" id="askBtns"></div></div>
 <div id="voiceBox" class="glass"><span class="vdot"></span><span class="wave" id="vbWave"><i></i><i></i><i></i><i></i><i></i></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>
 <div id="photoBox"><img id="photoBig" alt=""><span id="photoSrc"></span></div>

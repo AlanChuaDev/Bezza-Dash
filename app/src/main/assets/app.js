@@ -1070,11 +1070,42 @@ var Lyrics = {
     el.classList.add('fade'); setTimeout(() => { el.textContent = txt; el.classList.remove('fade'); }, 120);
     if (this.isOpen()) this.hl();
   },
+  /* KTV 模式：两行交替（第 1 句在上左、第 2 句在下右…），唱到的字一点一点变蓝 */
+  ktvOn() { return this.isOpen() && $('lyrPop').classList.contains('ktv'); },
+  setKtv(on) {
+    $('lyrPop').classList.toggle('ktv', on); store.set('lyrKtv', on);
+    if (this.isOpen()) $('askBg').classList.toggle('show', !on || $('askBox').classList.contains('show'));   // KTV：不盖暗色底，后面的地图照样看得到
+    this.ktvKey = null; if (on) this.ktvLoop();
+  },
+  ktvLoop() {
+    cancelAnimationFrame(this._kr);
+    const step = () => { if (!this.ktvOn()) return; this.ktvPaint(); this._kr = requestAnimationFrame(step); };
+    this._kr = requestAnimationFrame(step);
+  },
+  ktvPaint() {
+    const P = $('lyrKtv').children, L = this.lines;
+    if (!L || !L.length) {
+      const msg = this.plain ? '这首歌只有没时间轴的歌词' : (this.info && this.info.none ? '暂无歌词' : '正在找歌词…');
+      if (this.ktvKey !== msg) { this.ktvKey = msg; P[0].textContent = msg; P[1].textContent = ''; P[0].className = 'k0 wait'; P[1].className = 'k1'; }
+      return;
+    }
+    const t = this.now(), i = this.idx(), cur = Math.max(0, i), nx = cur + 1;
+    const a = cur % 2, b = 1 - a, key = this.key + '#' + cur;
+    if (this.ktvKey !== key) {
+      this.ktvKey = key;
+      P[a].textContent = L[cur].x; P[b].textContent = L[nx] ? L[nx].x : '';
+      P[a].className = 'k' + a + ' on'; P[b].className = 'k' + b + ' wait';
+    }
+    const t0 = L[cur].t, t1 = L[nx] ? L[nx].t : t0 + 5, dur = Math.max(0.6, Math.min(t1 - t0, 12) * 0.92);   // 句尾留一点空档
+    const p = i < 0 ? 0 : Math.max(0, Math.min(1, (t - t0) / dur));
+    P[a].style.setProperty('--p', (p * 100).toFixed(1) + '%');
+  },
   isOpen() { return $('lyrPop').classList.contains('show'); },
   open() {
     if (!MEDIA.has) return;
     $('lyrT').textContent = (this.info && this.info.n) || MEDIA.title; $('lyrA').textContent = (this.info && this.info.a) || MEDIA.artist;
     this.renderList(); this.showOff(); $('lyrPop').classList.add('show'); $('askBg').classList.add('show');
+    this.setKtv(!!store.get('lyrKtv', false));
     this.cur = -2; this.paint(true);
   },
   close() { $('lyrPop').classList.remove('show'); if (!$('askBox').classList.contains('show')) $('askBg').classList.remove('show'); },
@@ -1095,7 +1126,9 @@ var Lyrics = {
 };
 $('mLyr').addEventListener('click', e => { e.stopPropagation(); Lyrics.open(); });
 $('lyrX').addEventListener('click', () => Lyrics.close());
-$('lyrSync').addEventListener('click', () => $('lyrPop').classList.toggle('sync'));   // 右上角小按钮：打开 / 收起「歌词快慢」
+$('lyrSync').addEventListener('click', () => $('lyrPop').classList.toggle('sync'));
+$('lyrKtvBtn').addEventListener('click', () => Lyrics.setKtv(!$('lyrPop').classList.contains('ktv')));   // 右上角话筒：KTV 模式 ↔ 整页歌词
+$('lyrKtv').addEventListener('click', () => Lyrics.setKtv(false));   // 右上角小按钮：打开 / 收起「歌词快慢」
 $('lyrSlow').addEventListener('click', () => Lyrics.nudge(-0.5));   // 歌词跑太快：往后拉
 $('lyrFast').addEventListener('click', () => Lyrics.nudge(0.5));    // 歌词跑太慢：往前推
 $('askBg').addEventListener('click', () => Lyrics.close());
