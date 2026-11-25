@@ -1703,6 +1703,29 @@ const TT = {
   async details(id) { const j = await this.get(this.B + 'poiDetails.json?' + this.k() + '&id=' + encodeURIComponent(id), 9000); return j && j.result || null; },
   photo(id) { return this.B + 'poiPhoto?' + this.k() + '&id=' + encodeURIComponent(id) + '&width=640&height=400'; }
 };
+/* 搜索结果按「和你打的字有多像」排：名字 / 地址里对上的词越多越前面；差不多像的，TomTom 先、再按远近
+   （以前照各家后台的排序 + 远近，一模一样的地址反而排在后面） */
+function rankPlaces(q, list) {
+  const norm = x => (window.CnName ? CnName.t2s(String(x || '')) : String(x || '')).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ').trim();
+  const nq = norm(q), first = norm(String(q || '').split(/[,，]/)[0]);
+  const words = nq.split(' ').filter(w => w.length >= 2 && !/^(the|and|of|di|ke|dan|malaysia)$/.test(w));
+  const cjk = (nq.match(/[\u4e00-\u9fff]/g) || []);
+  const score = p => {
+    const n = norm(p.name), all = n + ' ' + norm(p.sub);
+    let s = 0;
+    if (words.length) s += words.filter(w => all.includes(w)).length / words.length;
+    if (cjk.length >= 2) s += cjk.filter(c => all.includes(c)).length / cjk.length;
+    if (n && (n === nq || n === first)) s += 1.2;                         // 名字一模一样
+    else if (n && first && (n.startsWith(first) || first.startsWith(n))) s += 0.5;
+    else if (n && nq.includes(n) && n.length >= 4) s += 0.3;
+    if (p.zh) s += 0.6;
+    return s;
+  };
+  const SP = { tomtom: 0, google: 0, learn: 0, here: 1, osm: 2, foursquare: 3 };
+  const sp = p => Math.min(...((p.info && p.info.srcs) || [p.info && p.info.src]).map(x => SP[x] != null ? SP[x] : 4));
+  return list.map(p => ({ p, s: Math.round(score(p) * 4) / 4, k: sp(p), d: p.d != null ? p.d : 1e9 }))
+    .sort((a, b) => b.s - a.s || a.k - b.k || a.d - b.d).map(x => x.p);
+}
 /* 多个来源的结果合并：同名且很近（或几乎同一点）算同一个地方，资料互相补；按离你远近排 */
 function mergePlaces(lists, here, loose) {
   const out = [], norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
@@ -2007,8 +2030,7 @@ const Nav = {
     const keys = Object.keys(src).filter(k => src[k]);
     const render = final => {
       if (seq !== this._sseq) return;
-      const list0 = this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm'].map(k => parts[k] || []));
-      const list = list0.filter(p => p.zh).concat(list0.filter(p => !p.zh && p.cn), list0.filter(p => !p.zh && !p.cn));   // 中文名对上的排最前面
+      const list = rankPlaces(q, this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm'].map(k => parts[k] || [])));   // 最像你打的字的排最前面
       if (list.length) this.showResults(list.slice(0, 16), !final && keys.some(k => !parts[k]));
       else if (final) box.innerHTML = '<div class="msg">' + (navigator.onLine === false ? '没有网络，检查手机热点' : '找不到「' + esc(q) + '」，试试换个写法或加上城市名') + '</div>';
     };
@@ -2069,7 +2091,7 @@ const Nav = {
       // Google 的联想没有坐标（选了才查）：同名的已经在别的来源有了，就只加上 Google 标签
       const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
       const gOnly = gs.filter(g => { const o = merged.find(m => norm(m.name) === norm(g.name)); if (o) { o.info.srcs = [...new Set(['google'].concat(o.info.srcs || []))]; return false; } return true; });
-      const all = gOnly.concat(merged).slice(0, 12);
+      const all = gOnly.concat(rankPlaces(q, merged)).slice(0, 12);
       if (all.length) this.showResults(all);
       else { $('results').classList.add('show'); $('results').innerHTML = '<div class="msg">没有联想结果，按「搜索」再找一次</div>'; }
     } catch (e) { /* 联想失败不打扰，按「搜索」照样能用 */ }
@@ -3818,8 +3840,10 @@ const Share = {
   async lookup0(q, near) {
     const f = GPSS.fix;
     // 设置 → 地图 →「找位置的方法」打勾的才用
-    if (FSQ.on() && CFG.findFsq !== false) { try { const r = await FSQ.search(q); if (r[0] && this.same(q, r[0].name)) return { name: r[0].name, ll: r[0].ll, src: 'Foursquare' }; } catch (e) {} }
-    if (TT.on() && CFG.findTt !== false) { try { const r = await TT.search(q, { limit: 1, ms: 8000 }); if (r[0] && this.same(q, r[0].name)) return { name: r[0].name, ll: r[0].ll, src: 'TomTom' }; } catch (e) {} }
+    // TomTom 比 Foursquare 准（马来西亚的地址、店名），先问它；每个来源拿前几个，挑最像的那个
+    const best = (arr, src) => { const r = rankPlaces(q, (arr || []).filter(x => this.same(q, x.name) || this.same(q, x.sub || '')))[0]; return r ? { name: r.name, ll: r.ll, src } : null; };
+    if (TT.on() && CFG.findTt !== false) { try { const h = best(await TT.search(q, { limit: 5, ms: 8000 }), 'TomTom'); if (h) return h; } catch (e) {} }
+    if (FSQ.on() && CFG.findFsq !== false) { try { const h = best(await FSQ.search(q), 'Foursquare'); if (h) return h; } catch (e) {} }
     if (CFG.findOsm === false) return null;
     const tries = [
       () => NOMINATIM + '?format=jsonv2&limit=1&accept-language=zh-CN,en&q=' + encodeURIComponent(q) + (f ? '&viewbox=' + [f.lng - 1.5, f.lat + 1.5, f.lng + 1.5, f.lat - 1.5].join(',') : ''),
@@ -3837,6 +3861,8 @@ const Share = {
     }
     return null;
   },
+  /* 看起来像地址：马来西亚邮编 + 地名、或「Jalan / Lorong / Taman …,」、或结尾是 Malaysia */
+  looksAddr(t) { t = String(t || ''); return /\b\d{5}\s+[A-Za-z]{3,}/.test(t) || /\b(Jalan|Jln|Lorong|Lrg|Persiaran|Lingkaran|Lebuhraya|Taman|Tmn|Bandar)\s+[^,\n]{2,40},\s*\S/i.test(t) || /,\s*(Malaysia|马来西亚)\s*$/i.test(t); },
   looksShared(q) { return /https?:\/\/|geo:/i.test(q) || /^\s*-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(q) || /\d°\s*\d/.test(q) || /(?:^|\s)[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}(?:\s|$)/i.test(q); },
   receive(p) {
     p = p || {};
@@ -3854,12 +3880,14 @@ const Share = {
     const isG = u => /^https?:\/\/([a-z0-9-]+\.)*(google\.[a-z.]+\/maps|goo\.gl|share\.google|g\.co|goo\.gle|g\.page)/i.test(u);
     const gurl = all.slice().reverse().find(u => /^https:\/\/(www\.)?google\.[a-z.]+\/maps\//.test(u)) || all.find(isG);
     const b = BRIDGE(), zh0 = p.zh || (CnName.has(r.name) ? r.name : CnName.has(r.query) ? r.query : '');
-    if (!r.ll && gurl && !p.webTried) {
+    // 朋友直接打地址（「Lingkaran SV, Sunway Velocity, 55100 Kuala Lumpur」）：拿去 Google 地图搜，同样等它给坐标
+    const gq = gurl || (!r.ll && r.query && this.looksAddr(r.query) ? 'https://www.google.com/maps/search/' + encodeURIComponent(r.query) : '');
+    if (!r.ll && gq && !p.webTried) {
       if (CFG.findGweb === false) this.step('Google 网页：设置里没勾，跳过');
       else if (!b || !b.resolveMapsWeb) this.step('Google 网页：要在平板 APK 里才能用');
       else {
         const id = 'm' + Date.now(), t0 = Date.now(), sec = () => Math.round((Date.now() - t0) / 1000);
-        this.step('Google 网页：开始跑 ' + gurl.slice(0, 70));
+        this.step('Google 网页：开始跑 ' + gq.slice(0, 80));
         clearInterval(this._gT); toast('正在向 Google 地图确认位置…', 1500);
         this._gT = setInterval(() => toast('正在向 Google 地图确认位置… ' + sec() + ' 秒', 1300), 1000);
         window.onMapsResolved = (rid, url) => {
@@ -3867,7 +3895,7 @@ const Share = {
           this.step('Google 网页：' + (url ? sec() + ' 秒拿到坐标' : sec() + ' 秒没拿到坐标，改用地名查'));
           this.receive(Object.assign({}, p, { webTried: true, zh: zh0, urls: url ? (p.urls || []).concat([url]) : p.urls }));
         };
-        try { b.resolveMapsWeb(id, gurl); return; } catch (e) { clearInterval(this._gT); this.step('Google 网页：打不开 ' + e.message); }
+        try { b.resolveMapsWeb(id, gq); return; } catch (e) { clearInterval(this._gT); this.step('Google 网页：打不开 ' + e.message); }
       }
     }
     if (!r.ll) {
@@ -3941,7 +3969,9 @@ var Chat = {
       const g = text.match(/^([^:：\n]{1,40})[:：]\s*([\s\S]+)$/); if (g && !/^https?$/i.test(g[1].trim())) { who = g[1].trim(); text = g[2].trim(); }
     }
     who = who || '朋友';
-    const head = '📍 ' + who + (m.group ? '（' + m.group + '）' : '') + ' 在 ' + app + ' 发来地点';
+    if (ChatBox.take(Object.assign({}, m, { from: who, text, place: true }))) return;   // 聊天框开着 / 连续来很多条：放进聊天框
+    const isAddr = !/https?:\/\/|geo:/i.test(text) && Share.looksAddr(text);
+    const head = '📍 ' + who + (m.group ? '（' + m.group + '）' : '') + ' 在 ' + app + ' 发来' + (isAddr ? '地址' : '地点');
     // 只有「📍 位置」没有链接：WhatsApp / 微信 自己的定位，通知里没有坐标；有店名就用店名搜
     const pin = /^(?:📍|\[位置]|\[Location])/i.test(text) && !/https?:\/\//i.test(text);
     const name = pin ? text.replace(/^(?:📍|\[位置]|\[Location])\s*/i, '').replace(/^(?:位置|Location|Live location|实时位置|共享实时位置|当前位置|Current location)$/i, '').trim() : '';
@@ -5191,6 +5221,7 @@ var ChatMsg = {
     if (CFG.msgCards === false || !o || !o.text) return;
     if (o.group && CFG.msgGroups !== true) return;
     if (/^\d+\s*(条新消息|new messages?)/i.test(o.text)) return;
+    if (ChatBox.take(o)) return;                                       // 连续来很多条：改用聊天框一起看
     this.q.push(o); if (this.q.length > 5) this.q.shift();
     if (!this.cur) this.next();
   },
@@ -5275,7 +5306,93 @@ var ChatMsg = {
   }
 };
 window.onChatMsg = j => { try { ChatMsg.onMsg(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) {} };
-window.onSpeakDone = id => { if (id === 'msg') setTimeout(() => ChatMsg.afterRead(), 300); };
+window.onSpeakDone = id => { if (id !== 'msg') return; if (ChatBox.reading) setTimeout(() => ChatBox.readNext(), 250); else setTimeout(() => ChatMsg.afterRead(), 300); };
+
+/* =====================================================================
+   聊天框：30 秒内连续来 3 条或以上（同一个人或好几个人），不再一张张弹卡片，改成一个像 WhatsApp 的对话框，全部消息一起看
+   · 新消息直接加在下面   · 全部念出来（可以停） / 语音回复（回最后那个人） / 打开 WhatsApp / 关闭
+   · 最后一条进来后 20 秒没人碰就自己关
+   ===================================================================== */
+var ChatBox = {
+  recent: [], msgs: [], open: false, reading: false, ri: 0,
+  N: 3, WIN: 30000, IDLE: 20000,
+  take(o) {
+    const now = Date.now();
+    if (o.id && this.recent.some(x => x.o.id === o.id)) return this.open;
+    this.recent = this.recent.filter(x => now - x.t < this.WIN).concat([{ o, t: now }]);
+    if (this.open) { this.add(o); return true; }
+    if (this.recent.length < this.N) return false;
+    // 第 3 条来了：之前那两条（卡片在弹 / 在排队）一起搬进聊天框
+    this.msgs = []; this.recent.forEach(x => this.msgs.push(x.o));
+    ChatMsg.q = [];
+    if (ChatMsg.cur && ChatMsg.stage === 'ask') { ChatMsg._keep = true; Ask.hide(); ChatMsg.cur = null; ChatMsg.stage = ''; }
+    this.show(); return true;
+  },
+  APP: { 'com.whatsapp': 'WhatsApp', 'com.whatsapp.w4b': 'WhatsApp', 'com.tencent.mm': '微信' },
+  last() { return this.msgs[this.msgs.length - 1] || null; },
+  lastReply() { for (let i = this.msgs.length - 1; i >= 0; i--) if (this.msgs[i].reply && !this.msgs[i].place) return this.msgs[i]; return null; },
+  show() {
+    this.open = true; this.render();
+    $('chatBox').classList.add('show');
+    try { chime('turn'); } catch (e) {}
+    this.idle();
+  },
+  close() {
+    this.open = false; this.stopRead(); clearTimeout(this._it);
+    $('chatBox').classList.remove('show'); this.msgs = []; this.recent = [];
+  },
+  idle() { clearTimeout(this._it); this._it = setTimeout(() => { if (!this.reading && !ChatMsg.cur) this.close(); else this.idle(); }, this.IDLE); },
+  add(o) { this.msgs.push(o); if (this.msgs.length > 60) this.msgs.shift(); this.render(); this.idle(); try { chime('turn'); } catch (e) {} },
+  render() {
+    const L = this.msgs, o = this.last();
+    $('cbT').textContent = (o ? (this.APP[o.app] || 'WhatsApp') : '') + ' · ' + L.length + ' 条新消息';
+    const who = new Set(L.map(m => m.from || '有人'));
+    $('cbList').innerHTML = L.map((m, i) => {
+      const vl = ChatMsg.voiceLen(m.text || ''), t = new Date(m.at || Date.now());
+      const body = m.place ? '<span class="cbpl">📍 ' + esc(String(m.text).slice(0, 140)) + '</span><button class="pbtn pri" data-cbgo="' + i + '">看路线</button>'
+        : vl != null ? '<span class="cbv">🎤 语音' + (vl ? ' ' + vl : '') + '</span><button class="pbtn" data-cbopen="' + i + '">打开听</button>'
+        : '<span>' + esc(String(m.text)) + '</span>';
+      return '<div class="cbm' + (this.reading && this.ri - 1 === i ? ' rd' : '') + '"><div class="cbh"><b>' + esc(m.from || '有人') + (m.group ? '（' + esc(m.group) + '）' : '') + '</b><i>' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + '</i></div><div class="cbb">' + body + '</div></div>';
+    }).join('');
+    $('cbList').scrollTop = 1e6;
+    $('cbRead').textContent = this.reading ? '停止念' : '全部念出来';
+    $('cbReply').style.display = this.lastReply() ? '' : 'none';
+    $('cbReply').textContent = '语音回复' + (who.size > 1 && this.lastReply() ? ' ' + (this.lastReply().from || '') : '');
+    $('cbOpen').textContent = '打开 ' + ((o && this.APP[o.app]) || 'WhatsApp');
+  },
+  /* 全部念出来：一条一条念，念完一条接下一条 */
+  read() {
+    if (this.reading) { this.stopRead(); this.render(); return; }
+    this.reading = true; this.ri = 0; this.readNext();
+  },
+  readNext() {
+    if (!this.reading) return;
+    while (this.ri < this.msgs.length && (this.msgs[this.ri].place || ChatMsg.voiceLen(this.msgs[this.ri].text || '') != null)) this.ri++;   // 地点、语音跳过
+    if (this.ri >= this.msgs.length) { this.reading = false; this.render(); this.idle(); return; }
+    const m = this.msgs[this.ri++], prev = this.ri >= 2 ? this.msgs[this.ri - 2] : null;
+    const txt = (prev && prev.from === m.from ? '' : (m.from || '有人') + '说：') + m.text;
+    this.render();
+    const b = BRIDGE();
+    if (b && b.speakMsg) { try { b.speakMsg(txt); } catch (e) { this.reading = false; } }
+    else { sayNow(txt); clearTimeout(this._rt); this._rt = setTimeout(() => this.readNext(), Math.min(20000, 1200 + txt.length * 260)); }
+  },
+  stopRead() { if (!this.reading) return; this.reading = false; clearTimeout(this._rt); shutUp(); },
+  reply() {
+    const o = this.lastReply(); if (!o) return;
+    this.stopRead(); this.render();
+    ChatMsg.cur = o; ChatMsg.dictate();
+  }
+};
+$('cbClose').addEventListener('click', () => ChatBox.close());
+$('cbRead').addEventListener('click', () => ChatBox.read());
+$('cbReply').addEventListener('click', () => ChatBox.reply());
+$('cbOpen').addEventListener('click', () => { const o = ChatBox.lastReply() || ChatBox.last(); ChatBox.close(); if (o) openChat(o); });
+$('chatBox').addEventListener('pointerdown', () => ChatBox.idle());
+$('cbList').addEventListener('click', e => {
+  const g = e.target.closest('[data-cbgo]'), op = e.target.closest('[data-cbopen]');
+  if (g) { const m = ChatBox.msgs[+g.dataset.cbgo]; ChatBox.close(); if (m) Share.fromText(m.text); }
+  else if (op) { const m = ChatBox.msgs[+op.dataset.cbopen]; ChatBox.close(); if (m) openChat(m); }
+});
 
 /* =====================================================================
    设置备份 / 还原：存成「下载/BezzaDash」里的文件（含密钥，只在平板上，不上传）
@@ -5421,10 +5538,10 @@ const Settings = {
       + '<div class="sline"><div class="lb">隐藏的地方<small id="hidN">搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原</small></div><button class="pbtn" id="hidList">查看</button></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>找位置的方法（朋友发地点）</h3>'
-      + '<p class="note" style="margin-top:0">勾了的才用。照下面的顺序：Google 网页拿到坐标就直接出路线；拿不到才按地名去后面几个查；都找不到就打开搜索让你自己选。「最近一次分享」里看得到每一步。</p>'
+      + '<p class="note" style="margin-top:0">勾了的才用。照下面的顺序：Google 网页拿到坐标就直接出路线；拿不到才按地名去后面几个查（朋友直接打地址也一样，先拿去 Google 地图搜）；都找不到就打开搜索让你自己选。「最近一次分享」里看得到每一步。</p>'
       + sw('findGweb', '① Google 地图网页（最准）', '在后台把朋友发的 Google 链接跑一遍，等它给出地点坐标，最多 20 秒')
-      + sw('findFsq', '② Foursquare 按地名查', '要在上面填 Foursquare 密钥')
-      + sw('findTt', '③ TomTom 按地名查', '要填 TomTom 密钥')
+      + sw('findTt', '② TomTom 按地名查（比较准）', '要填 TomTom 密钥')
+      + sw('findFsq', '③ Foursquare 按地名查', '要在上面填 Foursquare 密钥')
       + sw('findOsm', '④ OpenStreetMap 按地名查', '免费，不用密钥')
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>中文地名</h3>'
