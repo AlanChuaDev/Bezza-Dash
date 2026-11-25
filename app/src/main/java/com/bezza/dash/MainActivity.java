@@ -732,6 +732,124 @@ public class MainActivity extends Activity {
         if (id != null && web != null) web.evaluateJavascript("window.onMapsResolved&&window.onMapsResolved(" + JSONObject.quote(id) + "," + JSONObject.quote(url == null ? "" : url) + ")", null);
     }
 
+    /* ---------- 小浏览器：share.google 这类链接停在 Google 搜索页（不是地图页）。弹出一个全屏的小浏览器打开它，
+       你点页面里的地图 / 路线，app 拦住那个跳转（不让它去开 Google 地图 app），把地图链接交回网页端走原来的流程 ---------- */
+    private android.widget.LinearLayout shareBrowserBox;
+    private WebView shareBrowser;
+    private String shareBrowserId;
+    private final java.util.ArrayList<String> sbSeen = new java.util.ArrayList<>();
+
+    /** intent://maps.google.com/maps?...#Intent;scheme=https;...;end 还原成普通网址（或 geo: / google.navigation:） */
+    private static String intentToUrl(String u) {
+        try {
+            int i = u.indexOf("#Intent;");
+            String main = i >= 0 ? u.substring(0, i) : u;
+            String params = i >= 0 ? u.substring(i + 8) : "";
+            String rest = main.length() > 7 ? main.substring(7) : "";
+            Matcher sm = Pattern.compile("(?:^|;)scheme=([^;]+)").matcher(params);
+            String scheme = sm.find() ? sm.group(1) : "";
+            if (rest.startsWith("//") && (scheme.equals("http") || scheme.equals("https"))) return scheme + ":" + rest;
+            if (scheme.equals("geo") || scheme.startsWith("google.navigation")) return scheme + ":" + (rest.startsWith("//") ? rest.substring(2) : rest);
+            Matcher fm = Pattern.compile("S\\.browser_fallback_url=([^;]+)").matcher(params);
+            if (fm.find()) return Uri.decode(fm.group(1));
+        } catch (Exception ignored) { }
+        return null;
+    }
+    /** 是地图相关的跳转就返回整理好的网址（交给网页端），不是返回 null */
+    private static String sbMapUrl(String u) {
+        if (u == null) return null;
+        String l = u.toLowerCase(Locale.ROOT);
+        if (l.startsWith("geo:") || l.startsWith("google.navigation:")) return u;
+        if (l.startsWith("intent:")) { String h = intentToUrl(u); return h == null ? null : sbMapUrl(h); }
+        if (!(l.startsWith("http://") || l.startsWith("https://"))) return null;
+        Uri p = Uri.parse(u);
+        String host = p.getHost() == null ? "" : p.getHost().toLowerCase(Locale.ROOT);
+        String path = p.getPath() == null ? "" : p.getPath();
+        if (host.equals("maps.app.goo.gl") || (host.equals("goo.gl") && path.startsWith("/maps"))) return u;
+        if (host.matches("(www\\.|maps\\.)?google\\.[a-z.]+") && (host.startsWith("maps.") || path.startsWith("/maps"))) {
+            if (host.startsWith("maps.")) { String q = p.getEncodedQuery(); return "https://www.google.com" + (path.isEmpty() || path.equals("/") ? "/maps" : path) + (q == null ? "" : "?" + q); }
+            return u;
+        }
+        return null;
+    }
+    /** 小浏览器里每个要打开的网址都过这里：地图相关的拦下来交回去；别的协议（intent: market: …）一律不放行，免得跳去别的 app；返回 true = 不要加载 */
+    private boolean sbHandle(String u) {
+        if (u == null || shareBrowser == null) return false;
+        if (sbSeen.isEmpty() || !sbSeen.get(sbSeen.size() - 1).equals(u)) { sbSeen.add(u); if (sbSeen.size() > 30) sbSeen.remove(0); }
+        final String m = sbMapUrl(u);
+        if (m != null) { ui.post(() -> finishShareBrowser(m)); return true; }
+        String l = u.toLowerCase(Locale.ROOT);
+        return !(l.startsWith("http://") || l.startsWith("https://") || l.startsWith("about:") || l.startsWith("data:") || l.startsWith("blob:") || l.startsWith("javascript:"));
+    }
+    private void openShareBrowser(final String id, final String url) {
+        if (shareBrowser != null) finishShareBrowser(null);
+        final float dp = getResources().getDisplayMetrics().density;
+        final android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setBackgroundColor(0xFF10131A);
+        box.setClickable(true);
+        android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
+        bar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(0xFF1B2030);
+        int pad = (int) (12 * dp);
+        bar.setPadding(pad * 2, pad, pad * 2, pad);
+        android.widget.TextView tv = new android.widget.TextView(this);
+        tv.setText("请点页面里的地图或「路线」，app 会接过去用");
+        tv.setTextColor(0xFFFFFFFF); tv.setTextSize(17);
+        android.widget.Button close = new android.widget.Button(this);
+        close.setText("关闭");
+        close.setOnClickListener(v -> finishShareBrowser(null));
+        bar.addView(tv, new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(close, new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        final WebView w = new WebView(this);
+        WebSettings st = w.getSettings();
+        st.setJavaScriptEnabled(true); st.setDomStorageEnabled(true); st.setSupportMultipleWindows(true);
+        w.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String u) { return sbHandle(u); }
+            @Override public void doUpdateVisitedHistory(WebView v, String u, boolean reload) { sbHandle(u); }
+        });
+        w.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onCreateWindow(WebView v, boolean isDialog, boolean userGesture, android.os.Message msg) {
+                // 页面里「在新窗口打开」的链接：开一个临时窗口接住，地图链接就拦下，别的在小浏览器里打开
+                final WebView t = new WebView(MainActivity.this);
+                t.setWebViewClient(new WebViewClient() {
+                    @Override public boolean shouldOverrideUrlLoading(WebView x, String s) { if (!sbHandle(s) && s != null) w.loadUrl(s); return true; }
+                    @Override public void onPageStarted(WebView x, String s, Bitmap f) {
+                        if (s == null || s.equals("about:blank")) return;
+                        if (!sbHandle(s)) w.loadUrl(s);
+                        ui.post(() -> { try { x.stopLoading(); x.destroy(); } catch (Exception ignored) { } });
+                    }
+                });
+                ((WebView.WebViewTransport) msg.obj).setWebView(t);
+                msg.sendToTarget();
+                return true;
+            }
+        });
+        box.addView(bar, new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(w, new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        shareBrowserBox = box; shareBrowser = w; shareBrowserId = id; sbSeen.clear();
+        try { addContentView(box, new android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)); }
+        catch (Exception e) { finishShareBrowser(null); return; }
+        w.loadUrl(url);
+    }
+    /** 关掉小浏览器；captured 是拦到的地图网址（没拦到 / 你按了关闭就是 null），结果送 window.onShareBrowser(id, 网址或 "", 看到过的网址们) */
+    private void finishShareBrowser(String captured) {
+        final WebView w = shareBrowser; final android.widget.LinearLayout box = shareBrowserBox; final String id = shareBrowserId;
+        if (w == null) return;
+        shareBrowser = null; shareBrowserBox = null; shareBrowserId = null;
+        JSONArray seen = new JSONArray();
+        for (String s : sbSeen) seen.put(s);
+        sbSeen.clear();
+        try {
+            w.stopLoading();
+            android.view.ViewParent pr = box == null ? null : box.getParent();
+            if (pr instanceof android.view.ViewGroup) ((android.view.ViewGroup) pr).removeView(box);
+            w.destroy();
+        } catch (Exception ignored) { }
+        if (id != null && web != null) web.evaluateJavascript("window.onShareBrowser&&window.onShareBrowser(" + JSONObject.quote(id) + "," + JSONObject.quote(captured == null ? "" : captured) + "," + seen.toString() + ")", null);
+    }
+
     // ---------------- 定位权限 ----------------
     private boolean hasLocationPermission() {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -1401,7 +1519,8 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        // 车机界面：返回键不退出
+        // 车机界面：返回键不退出（小浏览器开着时：能后退就后退，不能就关掉小浏览器）
+        if (shareBrowser != null) { if (shareBrowser.canGoBack()) shareBrowser.goBack(); else finishShareBrowser(null); }
     }
 
     @Override
@@ -1417,6 +1536,7 @@ public class MainActivity extends Activity {
         if (tts != null) { tts.stop(); tts.shutdown(); }
         if (web != null) web.destroy();
         try { ui.removeCallbacks(silenceStop); if (probeSpare != null) { probeSpare.destroy(); probeSpare = null; } } catch (Throwable ignored) { }
+        try { if (shareBrowser != null) { shareBrowser.destroy(); shareBrowser = null; } } catch (Throwable ignored) { }
         super.onDestroy();
     }
 
@@ -1602,6 +1722,21 @@ public class MainActivity extends Activity {
         public void resolveMapsWeb(String id, String url) {
             if (url == null || !url.matches("https://(www\\.)?google\\.[a-z.]+/maps/.*")) { final String js = "window.onMapsResolved&&window.onMapsResolved(" + JSONObject.quote(id) + ",\"\")"; runOnUiThread(() -> web.evaluateJavascript(js, null)); return; }
             MainActivity.this.resolveMapsWeb(id, url);
+        }
+
+        /** 小浏览器：打开 Google 搜索页（share.google 跳过去的），等你点地图 / 路线，拦到的地图链接送 window.onShareBrowser */
+        @JavascriptInterface
+        public void openShareBrowser(final String id, final String url) {
+            runOnUiThread(() -> {
+                boolean ok = false;
+                try {
+                    Uri p = Uri.parse(url == null ? "" : url);
+                    String h = p.getHost() == null ? "" : p.getHost().toLowerCase(Locale.ROOT);
+                    ok = "https".equals(p.getScheme()) && (h.matches("(www\\.)?google\\.[a-z.]+") || h.equals("share.google") || h.equals("goo.gl") || h.endsWith(".goo.gl"));
+                } catch (Exception ignored) { }
+                if (!ok) { if (web != null) web.evaluateJavascript("window.onShareBrowser&&window.onShareBrowser(" + JSONObject.quote(id) + ",\"\",[])", null); return; }
+                MainActivity.this.openShareBrowser(id, url);
+            });
         }
 
         /** 网页搜索框里贴的 Google 地图链接，也走同样的解析。 */
