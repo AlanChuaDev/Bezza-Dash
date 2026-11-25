@@ -2836,6 +2836,7 @@ GPS.onFix(() => { try { Incidents.tick(); if (!Incidents.list.length || Nav.stat
    ===================================================================== */
 var Ask = {
   show(t, sub, btns) {
+    this.stopCd();
     $('askT').textContent = t; $('askS').textContent = sub || ''; $('askS').style.whiteSpace = ''; $('askS').style.display = sub ? '' : 'none';
     const box = $('askBtns'); box.innerHTML = '';
     let row = null;
@@ -2843,14 +2844,19 @@ var Ask = {
       const el = document.createElement('button'); if (b.pri) el.className = 'pri';
       el.innerHTML = (b.k ? '<span class="k' + (b.k === 'B' ? ' b' : '') + '">' + b.k + '</span>' : '') + '<span><em></em>' + (b.sub ? '<i></i>' : '') + '</span>';
       el.querySelector('em').textContent = b.t; if (b.sub) el.querySelector('i').textContent = b.sub;
-      el.addEventListener('click', () => { if (b.keep !== true) this.hide(); if (b.run) b.run(); });
+      el.addEventListener('click', () => { this.stopCd(); if (b.keep !== true) this.hide(); if (b.run) b.run(); });
+      if (b.auto) { el.classList.add('cd'); el.style.setProperty('--cd', b.auto + 'ms'); this._cdBtn = el; }   // 倒计时：按钮变成蓝色进度条，时间到自动按
       if (b.row) { if (!row) { row = document.createElement('div'); row.className = 'row'; box.appendChild(row); } row.appendChild(el); } else { row = null; box.appendChild(el); }
     });
     $('askBg').classList.add('show'); $('askBox').classList.add('show');
     clearTimeout(this.t); this.t = setTimeout(() => this.hide(), 20000);    // 开车中没理它：20 秒自己关掉
     this.onHide = null;
+    const ab = btns.find(b => b.auto);
+    if (ab) { const el = this._cdBtn; this._cdT = setTimeout(() => { if (el && el.isConnected && $('askBox').classList.contains('show')) el.click(); }, ab.auto); }
   },
+  stopCd() { clearTimeout(this._cdT); this._cdT = null; if (this._cdBtn) { this._cdBtn.classList.remove('cd'); this._cdBtn = null; } },
   hide() {
+    this.stopCd(); $('askBox').classList.remove('big');
     $('askBg').classList.remove('show'); $('askBox').classList.remove('show'); clearTimeout(this.t);
     const f = this.onHide; this.onHide = null; if (f) try { f(); } catch (e) {}
   }
@@ -3787,20 +3793,31 @@ var Chat = {
   got(m) {
     if (!m || !m.text || CFG.chatPlaces === false) return;
     if (m.at && Date.now() - m.at > 15 * 60e3) return;
-    const app = this.APPS[m.app] || '聊天', who = String(m.from || '').trim() || '朋友', text = String(m.text).slice(0, 2000);
+    const app = this.APPS[m.app] || '聊天';
+    let who = String(m.from || '').trim(), text = String(m.text).slice(0, 2000);
+    if (!who || /^(whatsapp|whatsapp business|微信|wechat)$/i.test(who)) {                 // 汇总通知：发送人在内容前面「Mother: …」
+      const g = text.match(/^([^:：\n]{1,40})[:：]\s*([\s\S]+)$/); if (g && !/^https?$/i.test(g[1].trim())) { who = g[1].trim(); text = g[2].trim(); }
+    }
+    who = who || '朋友';
     const head = '📍 ' + who + (m.group ? '（' + m.group + '）' : '') + ' 在 ' + app + ' 发来地点';
     // 只有「📍 位置」没有链接：WhatsApp / 微信 自己的定位，通知里没有坐标；有店名就用店名搜
     const pin = /^(?:📍|\[位置]|\[Location])/i.test(text) && !/https?:\/\//i.test(text);
     const name = pin ? text.replace(/^(?:📍|\[位置]|\[Location])\s*/i, '').replace(/^(?:位置|Location|Live location|实时位置|共享实时位置|当前位置|Current location)$/i, '').trim() : '';
-    const open = { t: '打开 ' + app + ' 看', run: () => { const b = BRIDGE(); if (b && b.openApp) try { b.openApp(m.app); } catch (e) {} } };
+    const open = { t: '打开 ' + app + ' 看', run: () => openChat(m) };
     try { chime('turn'); } catch (e) {}
     if (pin && !name) { Ask.show(head, app + ' 自己的定位没有给坐标，要在 ' + app + ' 里看。下次请朋友在 Google 地图 / Waze 按「分享」发给你，就能直接导航。', [open, { t: '知道了' }]); return; }
     Ask.show(head, text.length > 160 ? text.slice(0, 160) + '…' : text, [
-      { t: pin ? '搜索「' + name.slice(0, 24) + '」' : '看路线', pri: true, run: () => Share.fromText(pin ? name : text) },
+      { t: pin ? '搜索「' + name.slice(0, 24) + '」' : '看路线', pri: true, auto: 5000, run: () => Share.fromText(pin ? name : text) },
       open, { t: '不用了' }
     ]);
   }
 };
+/* 打开那个人的对话（通知自带的动作），不行就只打开 WhatsApp / 微信 */
+function openChat(m) {
+  const b = BRIDGE(); let ok = false;
+  try { ok = !!(m && m.id && b && b.chatOpen && b.chatOpen(m.id)); } catch (e) {}
+  if (!ok && b && b.openApp) try { b.openApp(m.app); } catch (e) {}
+}
 window.onChatPlace = j => { try { Chat.got(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) {} };
 window.onSharedPlace = p => { try { Share.receive(typeof p === 'string' ? JSON.parse(p) : p); } catch (e) { toast('分享的地点解析失败'); } };
 GPS.onFix(() => { if (Share.pending && Nav.state === 'idle') { const s = Share.pending; Share.pending = null; Nav.fromShare = true; Nav.preview(s.name, s.ll); } });
@@ -5020,16 +5037,14 @@ setInterval(() => { try { DepRemind.check(); } catch (e) {} }, 30000);
    → 念完问要不要回复（快速回复 / 用说的 / 不用）。卡片出现时语音自动听 30 秒，可以直接说「念」「不用」「回复」
    ===================================================================== */
 var ChatMsg = {
-  q: [], cur: null, until: 0, stage: '', draft: '',
+  q: [], cur: null, stage: '', draft: '',
   settingsHtml(sw, tx) {
-    return sw('msgCards', '收到消息先弹卡片', 'WhatsApp / 微信 收到消息时只弹卡片显示「谁发来消息」，你按「念」才读出来；念完再问要不要回复。要先给本 app「通知使用权」')
-      + sw('msgGroups', '群组消息也弹', '关掉 = 只弹私聊')
-      + sw('msgVoice', '卡片出现时自动听 30 秒', '不用按麦克风，直接说「念」「不用」「回复」「用说的」')
-      + tx('msgQuick', '快速回复', '按「快速回复」或说「回复」时发这句', '我在开车，晚点回');
+    return sw('msgCards', '收到消息先弹卡片', 'WhatsApp / 微信 收到消息时只弹卡片显示「谁发来消息」，按「念出来」才读；念完问要不要回复。每一步 5 秒没操作自动选蓝色那个。要先给本 app「通知使用权」')
+      + sw('msgGroups', '群组消息也弹', '关掉 = 只弹私聊');
   },
   APP: { 'com.whatsapp': 'WhatsApp', 'com.whatsapp.w4b': 'WhatsApp', 'com.tencent.mm': '微信' },
+  CD: 5000,
   sync() { const b = BRIDGE(); if (b && b.setChatMsgs) try { b.setChatMsgs(CFG.msgCards !== false); } catch (e) {} },
-  quick() { return (CFG.msgQuick || '').trim() || '我在开车，晚点回'; },
   onMsg(o) {
     if (CFG.msgCards === false || !o || !o.text) return;
     if (o.group && CFG.msgGroups !== true) return;
@@ -5038,84 +5053,83 @@ var ChatMsg = {
     if (!this.cur) this.next();
   },
   next() {
-    this.stopListen();
-    const o = this.q.shift(); this.cur = o || null; if (!o) return;
-    if ($('askBox').classList.contains('show')) { this.q.unshift(o); this.cur = null; clearTimeout(this.waitT); this.waitT = setTimeout(() => { if (!this.cur) this.next(); }, 5000); return; }   // 别的卡片在：等它关掉
+    const o = this.q.shift(); this.cur = o || null; this.stage = ''; if (!o) return;
+    if ($('askBox').classList.contains('show')) { this.q.unshift(o); this.cur = null; clearTimeout(this.waitT); this.waitT = setTimeout(() => { if (!this.cur) this.next(); }, 4000); return; }   // 别的卡片在：等它关掉
     this.ask1();
   },
+  app(o) { return this.APP[o.app] || 'WhatsApp'; },
   who(o) { return (o.from || '有人') + (o.group ? '（' + o.group + '）' : ''); },
-  show(t, sub, btns) {
-    Ask.show(t, sub, btns);
-    Ask.onHide = () => { if (this._keep) { this._keep = false; return; } this.stopListen(); this.stage = ''; setTimeout(() => { this.cur = null; this.next(); }, 600); };
+  more() { return this.q.length ? '后面还有 ' + this.q.length + ' 条' : ''; },
+  /* 语音消息：通知里只有「🎤 语音消息 (0:12)」，拿不到声音 */
+  voiceLen(t) {
+    if (!/🎤|🎙|语音消息|語音訊息|语音通话|\[语音]|\[語音]|voice message|audio/i.test(t)) return null;
+    const m = t.match(/(\d{1,2}:\d{2})/); return m ? m[1] : '';
   },
+  show(t, sub, btns, opt) {
+    Ask.show(t, sub, btns);
+    $('askBox').classList.toggle('big', !!(opt && opt.big));
+    if (opt && opt.stay) clearTimeout(Ask.t);                      // 念的时候 / 在听的时候：卡片不要自己关
+    Ask.onHide = () => { if (this._keep) { this._keep = false; return; } this.end(); };
+  },
+  swap(t, sub, btns, opt) { this._keep = true; Ask.hide(); this.show(t, sub, btns, opt); },
+  end() { this.stopListen(); this.stage = ''; setTimeout(() => { this.cur = null; this.next(); }, 600); },
   ask1() {
-    const o = this.cur; this.stage = 'read';
-    this.show((this.APP[o.app] || '消息') + ' · ' + this.who(o) + ' 发来消息', this.listening() ? '🎙 可以直接说「念」或「不用」' : '', [
-      { t: '念出来', pri: true, keep: true, run: () => this.read() }, { t: '不用' }]);
-    this.listen();
+    const o = this.cur, vl = this.voiceLen(o.text); this.stage = 'ask';
+    try { chime('turn'); } catch (e) {}
+    if (vl != null) {
+      this.show(this.who(o) + ' 发来一条语音' + (vl ? '（' + vl + '）' : ''), '语音只能在 ' + this.app(o) + ' 里听' + (this.more() ? ' · ' + this.more() : ''), [
+        { t: '打开 ' + this.app(o) + ' 听', run: () => openChat(o) }, { t: '不用', pri: true, auto: this.CD }]);
+      return;
+    }
+    this.show(this.app(o) + ' · ' + this.who(o) + ' 发来消息', this.more(), [
+      { t: '念出来', keep: true, run: () => this.read() }, { t: '不用', pri: true, auto: this.CD }]);
   },
   read() {
     const o = this.cur; if (!o) return;
-    this.stopListen(); this.stage = 'reading';
+    this.stage = 'reading';
     const b = BRIDGE(), txt = this.who(o) + '说：' + o.text;
-    this._keep = true; Ask.hide();
-    this.show('正在念 · ' + this.who(o), o.text.length > 120 ? o.text.slice(0, 120) + '…' : o.text, [{ t: '停', run: () => shutUp() }]);
+    this.swap('正在念 · ' + this.who(o), o.text.length > 160 ? o.text.slice(0, 160) + '…' : o.text, [{ t: '取消念', keep: true, run: () => { shutUp(); this.afterRead(); } }], { stay: true });
     if (b && b.speakMsg) { try { b.speakMsg(txt); } catch (e) { this.afterRead(); } }
-    else { sayNow(txt); setTimeout(() => this.afterRead(), Math.min(20000, 1500 + txt.length * 260)); }
+    else { sayNow(txt); clearTimeout(this._rt); this._rt = setTimeout(() => this.afterRead(), Math.min(30000, 1500 + txt.length * 260)); }
   },
   afterRead() {
     const o = this.cur; if (!o || this.stage !== 'reading') return;
-    this.stage = 'reply';
-    this._keep = true; Ask.hide();
-    if (!o.reply) { this.show('要回复吗？', '这条消息不能在这里直接回复，要用手机回', [{ t: '知道了', pri: true }]); return; }
-    this.show('要回复 ' + (o.from || '') + ' 吗？', (this.listening(true) ? '🎙 可以说「回复」「用说的」或「不用」\n' : '') + '快速回复：「' + this.quick() + '」', [
-      { t: '快速回复', pri: true, run: () => this.send(this.quick()) }, { t: '用说的', keep: true, run: () => this.dictate() }, { t: '不用' }]);
-    $('askS').style.whiteSpace = 'pre-line';
-    this.listen();
+    clearTimeout(this._rt); this.stage = 'reply';
+    const btns = [];
+    if (o.reply) btns.push({ t: '语音回复', keep: true, run: () => this.dictate() });
+    btns.push({ t: '打开 ' + this.app(o) + ' 回复', run: () => openChat(o) });
+    btns.push({ t: '不回复', pri: true, auto: this.CD });
+    this.swap('要回复 ' + (o.from || '') + ' 吗？', this.more(), btns);
   },
   dictate() {
+    const o = this.cur; if (!o) return;
     this.stage = 'dictate'; this.draft = '';
-    this._keep = true; Ask.hide();
-    this.show('说你要回的话…', '说完会让你确认再发送', [{ t: '取消' }]);
-    this.listen(true);
+    this.swap('请说你要回 ' + (o.from || '') + ' 的话…', '说完会让你确认再发送', [{ t: '取消' }], { stay: true });
+    this.listen();
   },
   confirmSend(text) {
     this.stage = 'confirm'; this.draft = text;
-    this._keep = true; Ask.hide();
-    this.show('要发送吗？', '「' + text + '」', [{ t: '发送', pri: true, run: () => this.send(text) }, { t: '重说', keep: true, run: () => this.dictate() }, { t: '取消' }]);
-    this.listen();
+    this.swap('要发给 ' + ((this.cur && this.cur.from) || '') + ' 吗？', '「' + text + '」', [
+      { t: '重说', keep: true, run: () => this.dictate() }, { t: '发送', pri: true, auto: this.CD, run: () => this.send(text) }], { big: true });
   },
   send(text) {
     const o = this.cur, b = BRIDGE(); let ok = false;
     try { ok = !!(o && b && b.chatReply && b.chatReply(o.id, text)); } catch (e) {}
-    toast(ok ? '已回复 ' + (o.from || '') + '：' + text : '回复失败（可能通知已经被清掉了）', 3000);
+    toast(ok ? '已回复 ' + (o.from || '') + '：' + text : '回复失败（可能通知已经被清掉了），用「打开 ' + this.app(o || {}) + ' 回复」', 3500);
   },
-  /* ---- 语音：卡片在的时候一直听（最多 30 秒），听到就照做 ---- */
-  listening(force) { return (CFG.msgVoice !== false || force) && !!(BRIDGE() && BRIDGE().voiceStart); },
-  listen(force) {
-    if (!this.listening(force)) return;
-    this.until = Date.now() + 30000;
-    Voice.hook = (t, alts) => this.heard(t, alts);
+  /* ---- 只有「语音回复」这一步才听 ---- */
+  listen() {
+    const b = BRIDGE(); if (!b || !b.voiceStart) { toast('语音要在平板 APK 里才能用'); return; }
+    this.until = Date.now() + 20000;
+    clearTimeout(this._lt); this._lt = setTimeout(() => { if (this.stage === 'dictate') { this.stopListen(); toast('没听到，先不回复', 2500); Ask.hide(); } }, 21000);
+    Voice.hook = t => this.heard(t);
     this.rec();
   },
-  rec() { if (!Voice.hook || Date.now() > this.until) { this.stopListen(); return; } try { BRIDGE().voiceStart(); } catch (e) {} },
+  rec() { if (!Voice.hook || Date.now() > this.until || this.stage !== 'dictate') { this.stopListen(); return; } shutUp(); try { BRIDGE().voiceStart(); } catch (e) {} },
   stopListen() { if (!Voice.hook) return; Voice.hook = null; this.until = 0; const b = BRIDGE(); try { if (b && b.voiceStop) b.voiceStop(); } catch (e) {} },
-  heard(t, alts) {
-    const all = [t].concat(alts || []).map(x => Voice.norm(x)).join('|'), has = re => re.test(all);
-    if (this.stage === 'dictate') { if (t && t.trim()) { this.stopListen(); this.confirmSend(t.trim()); } else this.rec(); return; }
-    if (this.stage === 'read') {
-      if (has(/念|读|听|说吧|好的?|是的?|可以/)) { this.read(); return; }
-      if (has(/不用|不要|算了|跳过|取消|不念/)) { this.stopListen(); Ask.hide(); return; }
-    } else if (this.stage === 'reply') {
-      if (has(/用说的|我要说|我来说|语音回|说话/)) { this.dictate(); return; }
-      if (has(/快速回复|回复|回他|回她|好的?/)) { this.stopListen(); Ask.hide(); this.send(this.quick()); return; }
-      if (has(/不用|不要|算了|取消|不回/)) { this.stopListen(); Ask.hide(); return; }
-    } else if (this.stage === 'confirm') {
-      if (has(/发送|发出|发吧|确定|好的?|可以/)) { this.stopListen(); Ask.hide(); this.send(this.draft); return; }
-      if (has(/重说|再说|重新/)) { this.dictate(); return; }
-      if (has(/取消|不要|不用|算了/)) { this.stopListen(); Ask.hide(); return; }
-    }
-    this.rec();                                                              // 听不懂：继续听（30 秒内）
+  heard(t) {
+    if (this.stage !== 'dictate') { this.stopListen(); return; }
+    if (t && t.trim()) { clearTimeout(this._lt); this.stopListen(); this.confirmSend(t.trim()); } else this.rec();   // 没听到：继续听（20 秒内）
   }
 };
 window.onChatMsg = j => { try { ChatMsg.onMsg(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) {} };

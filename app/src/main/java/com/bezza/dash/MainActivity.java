@@ -1777,6 +1777,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean chatReply(String id, String text) { return MediaListener.reply(MainActivity.this, id, text); }
 
+        /** 打开那条消息的对话（通知自带的点击动作）；打不开就回 false，网页改成只打开 app */
+        @JavascriptInterface
+        public boolean chatOpen(String id) { return MediaListener.open(MainActivity.this, id); }
+
         @JavascriptInterface
         public String tileCacheInfo() {
             TileCache t = tiles;

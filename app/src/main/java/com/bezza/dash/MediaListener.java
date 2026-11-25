@@ -36,6 +36,28 @@ public class MediaListener extends NotificationListenerService {
         }
         return null;
     }
+    /** 点「打开 WhatsApp」：用通知自带的点击动作，直接打开那个人的对话（只放内存，最多 30 个） */
+    private static final Map<String, android.app.PendingIntent> OPEN = new LinkedHashMap<String, android.app.PendingIntent>(32, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, android.app.PendingIntent> e) { return size() > 30; }
+    };
+    static boolean open(android.content.Context ctx, String id) {
+        android.app.PendingIntent pi;
+        synchronized (OPEN) { pi = OPEN.get(id); }
+        if (pi == null) return false;
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                android.app.ActivityOptions ao = android.app.ActivityOptions.makeBasic();
+                ao.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                pi.send(ctx, 0, null, null, null, null, ao.toBundle());
+            } else pi.send();
+            return true;
+        } catch (Throwable e) { return false; }
+    }
+    private static String newId(Notification n) {
+        String id = Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1000), 36);
+        if (n.contentIntent != null) synchronized (OPEN) { OPEN.put(id, n.contentIntent); }
+        return id;
+    }
     static boolean reply(android.content.Context ctx, String id, String text) {
         Notification.Action a;
         synchronized (REPLY) { a = REPLY.get(id); }
@@ -114,6 +136,11 @@ public class MediaListener extends NotificationListenerService {
             if (text.isEmpty()) text = s(x.getCharSequence(Notification.EXTRA_BIG_TEXT));
             if (text.isEmpty()) text = s(x.getCharSequence(Notification.EXTRA_TEXT));
             if (from.isEmpty()) from = title;
+            // 汇总通知：标题是 app 名字（「WhatsApp」），内容是「Mother: …」→ 发送人从内容取
+            if (pkg.startsWith("com.whatsapp") && (summary || from.isEmpty() || from.equalsIgnoreCase("WhatsApp") || from.equalsIgnoreCase("WhatsApp Business") || from.matches("^\\d+\\s*(new messages?|条新消息).*"))) {
+                java.util.regex.Matcher g = Pattern.compile("^([^:：\\n]{1,40})[:：]\\s*(.+)$", Pattern.DOTALL).matcher(text);
+                if (g.find() && !g.group(1).trim().toLowerCase().startsWith("http")) { from = g.group(1).trim(); text = g.group(2).trim(); }
+            }
             text = text.replaceFirst("^\\[\\d+条]\\s*", "");                 // 微信：「[2条]小明: …」
             if (pkg.equals("com.tencent.mm")) {                                  // 微信群：「小明: …」
                 java.util.regex.Matcher g = Pattern.compile("^([^:：\\n]{1,30})[:：]\\s*(.+)$", Pattern.DOTALL).matcher(text);
@@ -130,7 +157,7 @@ public class MediaListener extends NotificationListenerService {
                         if (t0 != null && now0 - t0 < 30 * 60_000L) return;
                         SEEN.put(mk, now0);
                     }
-                    String id = Long.toString(now0, 36) + Integer.toString((int) (Math.random() * 1000), 36);
+                    String id = newId(n);
                     Notification.Action ra = findReply(n);
                     if (ra != null) synchronized (REPLY) { REPLY.put(id, ra); }
                     JSONObject o = new JSONObject();
@@ -151,6 +178,7 @@ public class MediaListener extends NotificationListenerService {
                 SEEN.put(key, now);
             }
             JSONObject o = new JSONObject();
+            o.put("id", newId(n));
             o.put("app", pkg);
             o.put("from", from);
             o.put("group", !convo.isEmpty() && !convo.equals(from) ? convo : "");
