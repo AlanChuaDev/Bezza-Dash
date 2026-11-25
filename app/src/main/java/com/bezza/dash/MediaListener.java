@@ -91,7 +91,9 @@ public class MediaListener extends NotificationListenerService {
     private static final Pattern PLACE = Pattern.compile(
             "(https?://\\S*(share\\.google|goo\\.gle|g\\.page|maps\\.app\\.goo\\.gl|goo\\.gl/maps|google\\.[a-z.]+/maps|maps\\.google|waze\\.com|maps\\.apple|apple\\.co|g\\.co/kgs|amap\\.com|map\\.baidu|surl\\.amap|here\\.com|petalmaps|openstreetmap\\.org|osm\\.org|bing\\.com/maps))|google\\.navigation:|waze://"
             + "|geo:-?\\d|-?\\d{1,2}\\.\\d{4,}\\s*,\\s*-?\\d{1,3}\\.\\d{4,}|\\d°\\s*\\d"
-            + "|📍|\\[位置]|\\[Location]|[23456789CFGHJMPQRVWX]{4,8}\\+[23456789CFGHJMPQRVWX]{2,3}",
+            + "|📍|\\[位置]|\\[Location]|[23456789CFGHJMPQRVWX]{4,8}\\+[23456789CFGHJMPQRVWX]{2,3}"
+            // 直接打地址：马来西亚邮编 + 地名（55100 Kuala Lumpur）、或「Jalan / Lorong / Taman … ,」这种
+            + "|\\b\\d{5}\\s+[A-Za-z]{3,}|\\b(Jalan|Jln|Lorong|Lrg|Persiaran|Lingkaran|Lebuhraya|Taman|Tmn|Bandar)\\s+[^,\\n]{2,40},\\s*\\S",
             Pattern.CASE_INSENSITIVE);
 
     /** 同一条消息 WhatsApp 会重复发好几次通知（来新消息时整串再发一次）：30 分钟内只处理一次 */
@@ -152,12 +154,15 @@ public class MediaListener extends NotificationListenerService {
             if (text.isEmpty()) { note(pkg, "通知里读不到内容（微信要开「通知显示消息详情」）", title); return; }
             if (text.length() > 3000 || !PLACE.matcher(text).find() || !chatOn) {
                 if (msgOn && !mine && text.length() <= 3000) {      // 普通消息：交给网页弹「要念吗？」卡片
-                    String mk = "m|" + pkg + "|" + text;            // 汇总通知和单条通知会重复：只按内容去重
+                    // 去重：同一条消息的重复通知（汇总 + 单条、来新消息时整串再发）挡掉；朋友真的再发一次同样的话要照样弹
+                    // · 有消息时间：按时间认（30 分钟内同一条才挡）  · 同样的内容 1 分钟内也挡（汇总和单条同时到）
+                    String mk = "m|" + pkg + "|" + text, mt = msgTime > 0 ? mk + "|" + msgTime : null;
                     long now0 = System.currentTimeMillis();
                     synchronized (SEEN) {
-                        Long t0 = SEEN.get(mk);
-                        if (t0 != null && now0 - t0 < 30 * 60_000L) return;
-                        SEEN.put(mk, now0);
+                        Long t0 = SEEN.get(mk), t1 = mt != null ? SEEN.get(mt) : null;
+                        if (t1 != null && now0 - t1 < 30 * 60_000L) return;
+                        if (t0 != null && now0 - t0 < 60_000L) return;
+                        SEEN.put(mk, now0); if (mt != null) SEEN.put(mt, now0);
                     }
                     String id = newId(n);
                     Notification.Action ra = findReply(n);
@@ -173,12 +178,12 @@ public class MediaListener extends NotificationListenerService {
                 note(pkg, (summary ? "汇总通知：" : "") + "不是地点，跳过", text); return;
             }
             // 去重：WhatsApp 每来一条新消息会把整串再通知一次。有消息时间就按时间认（朋友再发一次同样的地点照样弹）；
-            // 没有时间（汇总通知）就只挡 3 分钟内的重复
+            // 没有时间（汇总通知）就只挡 1 分钟内的重复
             String key = pkg + "|" + from + "|" + text + (msgTime > 0 ? "|" + msgTime : "");
             long now = System.currentTimeMillis();
             synchronized (SEEN) {
                 Long t = SEEN.get(key);
-                if (t != null && now - t < (msgTime > 0 ? 30 * 60_000L : 3 * 60_000L)) { note(pkg, "同一条已处理过", text); return; }
+                if (t != null && now - t < (msgTime > 0 ? 30 * 60_000L : 60_000L)) { note(pkg, "同一条已处理过", text); return; }
                 SEEN.put(key, now);
             }
             JSONObject o = new JSONObject();
