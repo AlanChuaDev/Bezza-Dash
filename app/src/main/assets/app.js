@@ -3874,15 +3874,16 @@ const Share = {
       store.set('lastShare', { at: Date.now(), text: String(p.text || '').slice(0, 300), urls: (p.urls || []).slice(0, 8).map(u => String(u).slice(0, 300)), ll: r.ll, name: r.name, query: r.query, body: b.length, snip });
     }
     { const fav = ((p && p.text) || '').match(/[?&]favorite=(home|work)/i); if (!r.ll && fav) { const P = fav[1].toLowerCase() === 'home' ? CFG.home : CFG.work; if (P && P.ll) { r.ll = P.ll; r.name = r.name || (fav[1].toLowerCase() === 'home' ? '住宅' : '公司'); } } }
-    if (!r.ll && !r.query) { toast('收到的分享里没有找到地点', 2600); return; }
-    // Google 的链接（google.com/maps、share.google、maps.app.goo.gl…）没有坐标：先让 APK 开个看不见的浏览器把 Google 地图跑完，拿地点本身的坐标（最多 20 秒）
+    // Google 的链接（google.com/maps、share.google、maps.app.goo.gl…）：先让 APK 开个看不见的浏览器把 Google 地图跑完，拿地点本身的坐标（最多 20 秒）；跑不出来才用下面原来的找坐标和按地名查
     const all = (p.urls || []).concat(String(p.text || '').match(/https?:\/\/\S+/g) || []);
     const isG = u => /^https?:\/\/([a-z0-9-]+\.)*(google\.[a-z.]+\/maps|goo\.gl|share\.google|g\.co|goo\.gle|g\.page)/i.test(u);
     const gurl = all.slice().reverse().find(u => /^https:\/\/(www\.)?google\.[a-z.]+\/maps\//.test(u)) || all.find(isG);
     const b = BRIDGE(), zh0 = p.zh || (CnName.has(r.name) ? r.name : CnName.has(r.query) ? r.query : '');
     // 朋友直接打地址（「Lingkaran SV, Sunway Velocity, 55100 Kuala Lumpur」）：拿去 Google 地图搜，同样等它给坐标
     const gq = gurl || (!r.ll && r.query && this.looksAddr(r.query) ? 'https://www.google.com/maps/search/' + encodeURIComponent(r.query) : '');
-    if (!r.ll && gq && !p.webTried) {
+    // 网址里已经有地点本身的坐标（!3d!4d、/place/纬度,经度、q=纬度,经度）就不用等隐形窗口
+    const reliable = all.some(s => { const d = this.dec(s); return /!3d-?\d+\.\d+!4d-?\d+\.\d+/.test(d) || /\/maps\/place\/-?\d+\.\d+,-?\d+\.\d+/.test(d) || /[?&](?:q|query|destination|daddr)=-?\d+\.\d+(?:,|%2C)-?\d+\.\d+/i.test(d); });
+    if (gq && !p.webTried && !reliable) {
       if (CFG.findGweb === false) this.step('Google 网页：设置里没勾，跳过');
       else if (!b || !b.resolveMapsWeb) this.step('Google 网页：要在平板 APK 里才能用');
       else {
@@ -3898,6 +3899,7 @@ const Share = {
         try { b.resolveMapsWeb(id, gq); return; } catch (e) { clearInterval(this._gT); this.step('Google 网页：打不开 ' + e.message); }
       }
     }
+    if (!r.ll && !r.query) { toast('收到的分享里没有找到地点', 2600); return; }
     if (!r.ll) {
       // 链接里没有坐标（Google 短链接常这样）：先在后台按地名查一下，查到就照样在主页显示，查不到才去地图页搜索
       this.lookup(r.query, r.approx).then(hit => {
