@@ -62,7 +62,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '42', tileCache: true, tileCacheMb: '500', depOn: true, depList: [], msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '42', tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
@@ -1877,7 +1877,7 @@ const Hidden = {
   restore(k) { this.list = this.list.filter(h => h.k !== k); store.set('hiddenPl', this.list); }
 };
 /* 来源的小标签 */
-const SRC_LBL = { google: 'Google', tomtom: 'TomTom', osm: 'OSM', foursquare: 'Foursquare', here: 'HERE' };
+const SRC_LBL = { learn: '学过的', google: 'Google', tomtom: 'TomTom', osm: 'OSM', foursquare: 'Foursquare', here: 'HERE' };
 function srcTags(p) { const s = (p.info && p.info.srcs) || (p.info && p.info.src ? [p.info.src] : []); return s.length ? '<i class="srct">' + s.map(x => SRC_LBL[x] || x).join(' · ') + '</i>' : ''; }
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
 const PHOTON = 'https://photon.komoot.io/api/';
@@ -1992,10 +1992,23 @@ const Nav = {
     // 五个来源一起查（填了密钥的才查）：谁先回来先显示，重复的合并；Google 的排最前面，其它按距离
     const seq = this._sseq = (this._sseq || 0) + 1, parts = {};
     const src = { g: GG.on() && GG.can() ? () => GG.text(q) : null, tt: TT.on() ? () => TT.search(q, { limit: 10 }) : null, h: HERE.on() ? () => HERE.search(q) : null, f: FSQ.on() ? () => FSQ.search(q) : null, osm: () => this.osmSearch(q) };
+    this._lastQ = q;
+    // 中文：先换成英文名（学过的 / 对照表 / Gemini）再查，这些结果排最前面，显示「中文（英文）」
+    if (CnName.has(q)) src.cn = async () => {
+      const out = [], L = CnName.learned(q);
+      if (L && L.ll) out.push({ name: L.en, zh: q, ll: L.ll, sub: '你之前选过', cn: 1, info: { src: 'learn' } });
+      const cands = (await CnName.expand(q)).slice(0, 3);
+      for (const c of cands) {
+        const rs = await Promise.all([TT.on() ? TT.search(c.en, { limit: 6 }).catch(() => []) : [], FSQ.on() ? FSQ.search(c.en).catch(() => []) : [], this.osmSearch(c.en).catch(() => [])]);
+        [].concat(...rs).forEach(p => { p.cn = 1; if (c.whole && Share.same(c.en, p.name)) p.zh = q; out.push(p); });
+      }
+      return out;
+    };
     const keys = Object.keys(src).filter(k => src[k]);
     const render = final => {
       if (seq !== this._sseq) return;
-      const list = this.combine(['g', 'tt', 'h', 'f', 'osm'].map(k => parts[k] || []));
+      const list0 = this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm'].map(k => parts[k] || []));
+      const list = list0.filter(p => p.zh).concat(list0.filter(p => !p.zh && p.cn), list0.filter(p => !p.zh && !p.cn));   // 中文名对上的排最前面
       if (list.length) this.showResults(list.slice(0, 16), !final && keys.some(k => !parts[k]));
       else if (final) box.innerHTML = '<div class="msg">' + (navigator.onLine === false ? '没有网络，检查手机热点' : '找不到「' + esc(q) + '」，试试换个写法或加上城市名') + '</div>';
     };
@@ -2022,7 +2035,7 @@ const Nav = {
   showResults(list, pending) {
     this.lastResults = list;
     $('results').classList.add('show');
-    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + (p.ll ? '<button class="hidex" data-hx="' + i + '" aria-label="已经没了">✕</button>' : '') + (p.d != null ? '<span class="dist">' + fmtDist(p.d) + '</span>' : '') + srcTags(p) + esc(p.name) + '</b><span>' + esc(p.sub || '') + '</span></div>').join('')
+    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + (p.ll ? '<button class="hidex" data-hx="' + i + '" aria-label="已经没了">✕</button>' : '') + (p.d != null ? '<span class="dist">' + fmtDist(p.d) + '</span>' : '') + srcTags(p) + esc(p.zh ? CnName.label(p.zh, p.name) : p.name) + '</b><span>' + esc(p.sub || '') + '</span></div>').join('')
       + (pending ? '<div class="msg ld">还在找更多…</div>' : '');
   },
   /* 边打边搜：用 Photon（专门做输入联想的免费服务；Nominatim 条款不允许边打边搜，只在按「搜索」时用） */
@@ -2070,7 +2083,8 @@ const Nav = {
     }
     if (PlacePick.kind) { PlacePick.jump(p.name, p.ll); return; }
     $('results').classList.remove('show'); $('q').blur();
-    this.preview(p.name, p.ll, p.sub, p.info);
+    if (CnName.has(this._lastQ) && !CnName.has(p.name) && p.ll && (p.zh || p.cn)) CnName.learn(this._lastQ, p.name, p.ll);   // 中文搜过、选了这个：记住，下次一打就有
+    this.preview(p.zh ? CnName.label(p.zh, p.name) : p.name, p.ll, p.sub, p.info);
   },
 
   /* ---------- 路线 ---------- */
@@ -3558,6 +3572,103 @@ $('nsBody').addEventListener('click', e => {
    · 这里从中找出坐标和名称 → 显示路线预览，点「开始导航」用内置导航
    · 找不到坐标但有地名时，交给地图搜索
    ===================================================================== */
+/* =====================================================================
+   中文地名 → 地图资料库认得的英文 / 马来文名
+   TomTom、Foursquare、OpenStreetMap 里的马来西亚地点几乎只有英文 / 马来文名，「双威伟乐城」要先变成「Sunway Velocity Mall」才查得到
+   三层：① 学过的（你选过的、朋友发过的，存在平板里，没网也行） ② 内置常用地名对照表 ③ 问 Gemini（填了密钥才用）
+   ===================================================================== */
+var CnName = {
+  /* 整个名字就是一个地点（商场、地标）：查到的结果会显示「中文（英文）」 */
+  PLACES: {
+    '双威伟乐城': 'Sunway Velocity Mall', '伟乐城': 'Sunway Velocity Mall', '双威金字塔': 'Sunway Pyramid', '双威金字塔购物中心': 'Sunway Pyramid', '双威泻湖': 'Sunway Lagoon', '双威大学': 'Sunway University',
+    '谷中城': 'Mid Valley Megamall', '花园广场': 'The Gardens Mall', '金河广场': 'Sungei Wang Plaza', '柏威年': 'Pavilion Kuala Lumpur', '柏威年广场': 'Pavilion Kuala Lumpur',
+    '时代广场': 'Berjaya Times Square', '成功时代广场': 'Berjaya Times Square', '乐天广场': 'Lot 10', '一乌达马': '1 Utama', '万达镇': 'Bandar Utama', '梳邦帝国': 'Empire Subang',
+    'ioi城市广场': 'IOI City Mall', 'ioi广场': 'IOI Mall Puchong', '吉隆坡城中城': 'Suria KLCC', '城中城': 'Suria KLCC', '阳光广场': 'Suria KLCC',
+    '双峰塔': 'Petronas Twin Towers', '双子塔': 'Petronas Twin Towers', '国油双峰塔': 'Petronas Twin Towers', '吉隆坡塔': 'KL Tower', '吉隆坡中央车站': 'KL Sentral', '中央车站': 'KL Sentral',
+    '吉隆坡国际机场': 'KLIA', '国际机场': 'KLIA', '第二国际机场': 'KLIA2', '梳邦机场': 'Sultan Abdul Aziz Shah Airport',
+    '黑风洞': 'Batu Caves', '独立广场': 'Dataran Merdeka', '国家清真寺': 'Masjid Negara', '国家皇宫': 'Istana Negara', '国家博物馆': 'Muzium Negara', '国家体育场': 'Stadium Nasional Bukit Jalil',
+    '中央艺术坊': 'Central Market Kuala Lumpur', '茨厂街': 'Petaling Street', '阿罗街': 'Jalan Alor', '天后宫': 'Thean Hou Temple', '仙四师爷庙': 'Sin Sze Si Ya Temple',
+    '云顶': 'Genting Highlands', '云顶高原': 'Genting Highlands', '云顶名胜世界': 'Resorts World Genting', '云顶奥特莱斯': 'Genting Highlands Premium Outlets', '金马仑': 'Cameron Highlands', '金马伦': 'Cameron Highlands',
+    '福隆港': "Fraser's Hill", '波德申': 'Port Dickson', '布城': 'Putrajaya', '赛城': 'Cyberjaya', '乐高乐园': 'Legoland Malaysia',
+    '马六甲红屋': 'Stadthuys', '鸡场街': 'Jonker Street', '升旗山': 'Penang Hill', '极乐寺': 'Kek Lok Si Temple', '槟城大桥': 'Penang Bridge', '第二大桥': 'Sultan Abdul Halim Muadzam Shah Bridge',
+    '宜家': 'IKEA', '宜家家居': 'IKEA'
+  },
+  /* 地区、连锁店、常用词：出现在句子里就换掉（「蕉赖 麦当劳」→「Cheras McDonald's」） */
+  WORDS: {
+    '吉隆坡': 'Kuala Lumpur', '八打灵再也': 'Petaling Jaya', '八打灵': 'Petaling Jaya', '梳邦再也': 'Subang Jaya', '梳邦': 'Subang', '莎阿南': 'Shah Alam', '沙亚南': 'Shah Alam',
+    '巴生港口': 'Port Klang', '巴生': 'Klang', '蕉赖': 'Cheras', '甲洞': 'Kepong', '增江': 'Jinjang', '泗岩沫': 'Segambut', '旧巴生路': 'Old Klang Road', '冼都': 'Sentul', '文良港': 'Setapak',
+    '半山芭': 'Pudu', '富都': 'Pudu', '武吉免登': 'Bukit Bintang', '秋杰': 'Chow Kit', '孟沙': 'Bangsar', '满家乐': 'Mont Kiara', '大城堡': 'Sri Petaling', '武吉加里尔': 'Bukit Jalil', '敦拉萨': 'Tun Razak',
+    '安邦': 'Ampang', '士拉央': 'Selayang', '加影': 'Kajang', '士毛月': 'Semenyih', '沙登': 'Serdang', '史里肯邦安': 'Seri Kembangan', '蒲种': 'Puchong', '万宜': 'Bangi', '双溪毛糯': 'Sungai Buloh',
+    '万挠': 'Rawang', '瓜拉雪兰莪': 'Kuala Selangor', '适耕庄': 'Sekinchan', '吉胆岛': 'Pulau Ketam', '雪兰莪': 'Selangor', '芙蓉': 'Seremban', '森美兰': 'Negeri Sembilan', '淡边': 'Tampin',
+    '马六甲': 'Melaka', '新山': 'Johor Bahru', '柔佛': 'Johor', '古来': 'Kulai', '士乃': 'Senai', '麻坡': 'Muar', '峇株巴辖': 'Batu Pahat', '居銮': 'Kluang', '居峦': 'Kluang', '哥打丁宜': 'Kota Tinggi',
+    '昔加末': 'Segamat', '丰盛港': 'Mersing', '金马士': 'Gemas', '槟城': 'Penang', '乔治市': 'George Town', '北海': 'Butterworth', '大山脚': 'Bukit Mertajam', '怡保': 'Ipoh', '太平': 'Taiping',
+    '金宝': 'Kampar', '红土坎': 'Lumut', '安顺': 'Teluk Intan', '霹雳': 'Perak', '亚罗士打': 'Alor Setar', '双溪大年': 'Sungai Petani', '吉打': 'Kedah', '玻璃市': 'Perlis', '关丹': 'Kuantan',
+    '文冬': 'Bentong', '彭亨': 'Pahang', '瓜拉登嘉楼': 'Kuala Terengganu', '哥打巴鲁': 'Kota Bharu', '亚庇': 'Kota Kinabalu', '山打根': 'Sandakan', '斗湖': 'Tawau', '古晋': 'Kuching', '诗巫': 'Sibu', '美里': 'Miri', '民都鲁': 'Bintulu',
+    '麦当劳': "McDonald's", '肯德基': 'KFC', '星巴克': 'Starbucks', '必胜客': 'Pizza Hut', '汉堡王': 'Burger King', '达美乐': "Domino's", '赛百味': 'Subway', '旧街场': 'OldTown White Coffee',
+    '永旺': 'AEON', '永旺商场': 'AEON Mall', '巨人': 'Giant', '莲花': "Lotus's", '屈臣氏': 'Watsons', '国油': 'Petronas', '壳牌': 'Shell', '加德士': 'Caltex', '优衣库': 'Uniqlo', '大众书局': 'Popular Bookstore',
+    '机场': 'Airport', '火车站': 'Railway Station', '巴士站': 'Bus Terminal', '捷运站': 'MRT Station', '轻快铁站': 'LRT Station', '医院': 'Hospital', '诊所': 'Clinic', '警察局': 'Police Station', '学校': 'School',
+    '大学': 'University', '商场': 'Mall', '购物中心': 'Shopping Centre', '广场': 'Plaza', '夜市': 'Night Market', '巴刹': 'Pasar', '公园': 'Park', '酒店': 'Hotel', '油站': 'Petrol Station', '加油站': 'Petrol Station', '停车场': 'Parking'
+  },
+  has(q) { return /[一-鿿]/.test(String(q || '')); },
+  /* 繁体 → 简体（地名常用字） */
+  T: '雙双偉伟樂乐場场廣广園园華华國国門门閣阁檳槟島岛臺台灣湾龍龙興兴東东寶宝豐丰號号際际機机車车蘭兰鄉乡馬马來来亞亚寧宁銀银葉叶劉刘陳陈黃黄麥麦勞劳當当書书飯饭館馆醫医診诊學学區区鎮镇縣县線线鐵铁輕轻運运會会廳厅莊庄鳳凤蘇苏錦锦紅红綠绿灣湾橋桥灘滩廟庙爾尔斯斯萊莱羅罗邊边達达頓顿擺摆賴赖曼曼盧卢濱滨塢坞霹霹靂雳檳槟蔴麻蓮莲鶴鹤藝艺術术產产業业貿贸廠厂務务夢梦麗丽體体電电視视廣广場场',
+  t2s(q) { let s = String(q || ''); if (!this._tm) { this._tm = {}; for (let i = 0; i + 1 < this.T.length; i += 2) this._tm[this.T[i]] = this.T[i + 1]; } return s.replace(/[\u4e00-\u9fff]/g, c => this._tm[c] || c); },
+  norm(q) { return this.t2s(String(q || '').toLowerCase()).replace(/[\s，,。·・]+/g, ''); },
+  learnt: store.get('cnLearn', {}), aiCache: store.get('cnAI', {}),
+  learn(zh, en, ll) {
+    const k = this.norm(zh); if (!k || !en || this.has(en)) return;
+    this.learnt[k] = { en, ll: ll || null, at: Date.now() };
+    const ks = Object.keys(this.learnt); if (ks.length > 300) delete this.learnt[ks.sort((a, b) => this.learnt[a].at - this.learnt[b].at)[0]];
+    store.set('cnLearn', this.learnt);
+  },
+  learned(zh) { return this.learnt[this.norm(zh)] || null; },
+  /* 不用网络的部分：学过的 + 对照表 */
+  local(q) {
+    const out = [], k = this.norm(q), add = (en, whole, src) => { if (en && !out.some(x => x.en.toLowerCase() === en.toLowerCase())) out.push({ en, whole, src, zh: q }); };
+    const L = this.learned(q); if (L) add(L.en, true, '学过的');
+    if (CFG.cnDict !== false) {
+      for (const z in this.PLACES) if (this.norm(z) === k) add(this.PLACES[z], true, '对照表');
+      let s = this.t2s(q); const keys = Object.keys(this.PLACES).concat(Object.keys(this.WORDS)).sort((a, b) => b.length - a.length);
+      for (const z of keys) if (s.includes(z)) s = s.split(z).join(' ' + (this.PLACES[z] || this.WORDS[z]) + ' ');
+      s = s.replace(/\s+/g, ' ').trim();
+      if (s && s !== this.t2s(q) && !this.has(s)) add(s, false, '对照表');
+    }
+    return out;
+  },
+  /* 问 Gemini：这个中文名在地图上最可能叫什么（最多 3 个） */
+  async ai(q) {
+    const key = (CFG.geminiKey || '').trim(); if (!key || CFG.cnAI === false) return [];
+    const k = this.norm(q); if (this.aiCache[k]) return this.aiCache[k];
+    const f = GPSS.fix, where = f ? '（用户现在大约在 ' + f.lat.toFixed(2) + ', ' + f.lng.toFixed(2) + ' 附近）' : '';
+    const prompt = '用户在马来西亚' + where + '用中文搜索地点：「' + q + '」。\n请写出这个地点在 Google 地图 / OpenStreetMap 上最可能的英文或马来文名字，最多 3 个，最像的放第一个，每行一个，只写名字，不要编号、不要解释。'
+      + '\n如果是「连锁店 + 地区」，写成「品牌 地区」（例如 McDonald\'s Cheras）。不知道就只回 ?';
+    for (const m of [CFG.geminiModel || 'gemini-flash-latest', 'gemini-2.5-flash']) {
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 7000);
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent?key=' + encodeURIComponent(key), {
+          method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: 80 } }) });
+        clearTimeout(to);
+        if (r.status === 404) continue;
+        if (!r.ok) return [];
+        const j = await r.json(), t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('\n');
+        const names = t.split(/\n/).map(x => x.replace(/^[\s\-*\d.、)）]+/, '').replace(/["“”]/g, '').trim()).filter(x => x && x !== '?' && !this.has(x) && x.length <= 80).slice(0, 3);
+        this.aiCache[k] = names; const ks = Object.keys(this.aiCache); if (ks.length > 200) delete this.aiCache[ks[0]];
+        store.set('cnAI', this.aiCache);
+        return names;
+      } catch (e) { return []; }
+    }
+    return [];
+  },
+  /* 全部候选：学过的、对照表先（马上有），再加 Gemini 的 */
+  async expand(q) {
+    const out = this.local(q);
+    if (!out.some(x => x.whole)) for (const en of await this.ai(q)) if (!out.some(x => x.en.toLowerCase() === en.toLowerCase())) out.push({ en, whole: true, src: 'Gemini', zh: q });
+    return out.slice(0, 4);
+  },
+  label(zh, en) { return zh && en && this.has(zh) && !this.has(en) && this.norm(zh) !== this.norm(en) ? zh + '（' + en + '）' : (zh || en); }
+};
+
 const Share = {
   pending: null,
   ok(lat, lng) { return isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0); },
@@ -3671,11 +3782,24 @@ const Share = {
     if (ref[1] + res / 2 < c[1]) c[1] -= res; else if (ref[1] - res / 2 > c[1]) c[1] += res;
     return c;
   },
+  /* 「最近一次分享」里记下每一步（截图给我就知道卡在哪） */
+  step(t) {
+    this._steps = (this._steps || []).concat([new Date().toTimeString().slice(0, 8) + ' ' + t]).slice(-14);
+    const x = store.get('lastShare', null); if (x) { x.steps = this._steps; store.set('lastShare', x); }
+  },
   async lookup(q, near) {
     if (!q) return null;
-    const hit = await this.lookup1(q, near);
-    if (hit || !/[,，]/.test(q)) return hit;
-    return this.lookup1(q.split(/[,，]/)[0].trim(), near);              // 「Heryna Homestay, KM20, …」查不到：只用第一段再查
+    const L = CnName.has(q) && CnName.learned(q);
+    if (L && L.ll) { this.step('学过的：「' + q + '」= ' + L.en); return { name: L.en, ll: L.ll, src: '学过的', en: L.en }; }
+    const tries = [{ en: q }];
+    if (CnName.has(q)) { const c = await CnName.expand(q); c.forEach(x => tries.push(x)); this.step('中文名「' + q + '」→ ' + (c.length ? c.map(x => x.en + '（' + x.src + '）').join('、') : '没有对应的英文名')); }
+    for (const t of tries) {
+      let hit = await this.lookup1(t.en, near);
+      if (!hit && /[,，]/.test(t.en)) hit = await this.lookup1(t.en.split(/[,，]/)[0].trim(), near);   // 「Heryna Homestay, KM20, …」查不到：只用第一段再查
+      this.step('按地名「' + t.en + '」查：' + (hit ? hit.src + ' 找到 ' + hit.name : '都没找到'));
+      if (hit) { if (t.en !== q) hit.en = hit.name; return hit; }
+    }
+    return null;
   },
   /* 查到的名字要和要找的对得上（共用的字 / 词够多），不然宁可不用，免得把附近不相干的地方当成目的地 */
   same(q, name) {
@@ -3693,8 +3817,10 @@ const Share = {
   },
   async lookup0(q, near) {
     const f = GPSS.fix;
-    if (FSQ.on()) { try { const r = await FSQ.search(q); if (r[0]) return { name: r[0].name, ll: r[0].ll }; } catch (e) {} }
-    if (TT.on()) { try { const r = await TT.search(q, { limit: 1, ms: 8000 }); if (r[0]) return { name: r[0].name, ll: r[0].ll }; } catch (e) {} }   // 有 TomTom 先用它（马来西亚的店名、地址比较准）
+    // 设置 → 地图 →「找位置的方法」打勾的才用
+    if (FSQ.on() && CFG.findFsq !== false) { try { const r = await FSQ.search(q); if (r[0] && this.same(q, r[0].name)) return { name: r[0].name, ll: r[0].ll, src: 'Foursquare' }; } catch (e) {} }
+    if (TT.on() && CFG.findTt !== false) { try { const r = await TT.search(q, { limit: 1, ms: 8000 }); if (r[0] && this.same(q, r[0].name)) return { name: r[0].name, ll: r[0].ll, src: 'TomTom' }; } catch (e) {} }
+    if (CFG.findOsm === false) return null;
     const tries = [
       () => NOMINATIM + '?format=jsonv2&limit=1&accept-language=zh-CN,en&q=' + encodeURIComponent(q) + (f ? '&viewbox=' + [f.lng - 1.5, f.lat + 1.5, f.lng + 1.5, f.lat - 1.5].join(',') : ''),
       () => PHOTON + '?limit=1&q=' + encodeURIComponent(q) + (f ? '&lat=' + f.lat.toFixed(3) + '&lon=' + f.lng.toFixed(3) : '')
@@ -3704,16 +3830,18 @@ const Share = {
         const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 9000);
         const r = await fetch(t(), { signal: ctl.signal, headers: { Accept: 'application/json' } }); clearTimeout(to);
         const j = await r.json();
-        if (Array.isArray(j) && j[0]) return { name: (j[0].name || j[0].display_name || q).split(',')[0], ll: [+j[0].lat, +j[0].lon] };
+        if (Array.isArray(j) && j[0]) return { name: (j[0].name || j[0].display_name || q).split(',')[0], ll: [+j[0].lat, +j[0].lon], src: 'OpenStreetMap' };
         const ft = j && j.features && j.features[0];
-        if (ft && ft.geometry) return { name: (ft.properties || {}).name || q, ll: [ft.geometry.coordinates[1], ft.geometry.coordinates[0]] };
+        if (ft && ft.geometry) return { name: (ft.properties || {}).name || q, ll: [ft.geometry.coordinates[1], ft.geometry.coordinates[0]], src: 'OpenStreetMap' };
       } catch (e) {}
     }
     return null;
   },
   looksShared(q) { return /https?:\/\/|geo:/i.test(q) || /^\s*-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(q) || /\d°\s*\d/.test(q) || /(?:^|\s)[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}(?:\s|$)/i.test(q); },
   receive(p) {
-    const r = this.parse(p || {});
+    p = p || {};
+    if (!p.webTried && !p.found) this._steps = [];
+    const r = this.parse(p);
     if (p && (p.urls || []).length) {
       const b = p.body || '', ft = (p.urls || []).map(s => (this.dec(s).match(/!1s(0x[0-9a-f]+:0x[0-9a-f]+)/i) || [])[1]).find(Boolean), fi = ft ? b.indexOf(ft) : -1, ai = b.indexOf('APP_INITIALIZATION_STATE');
       const snip = [fi >= 0 ? '编号后：' + b.slice(fi, fi + 220) : (ft ? '网页里找不到地点编号' : ''), ai >= 0 ? '初始：' + b.slice(ai, ai + 90) : ''].filter(Boolean).join('\n');
@@ -3721,19 +3849,31 @@ const Share = {
     }
     { const fav = ((p && p.text) || '').match(/[?&]favorite=(home|work)/i); if (!r.ll && fav) { const P = fav[1].toLowerCase() === 'home' ? CFG.home : CFG.work; if (P && P.ll) { r.ll = P.ll; r.name = r.name || (fav[1].toLowerCase() === 'home' ? '住宅' : '公司'); } } }
     if (!r.ll && !r.query) { toast('收到的分享里没有找到地点', 2600); return; }
-    // Google 地点链接没有坐标：先让 APK 开个看不见的浏览器把 Google 地图跑完，拿地点本身的坐标（3–8 秒）
-    const gurl = (p && p.urls || []).slice().reverse().find(u => /^https:\/\/(www\.)?google\.[a-z.]+\/maps\//.test(u));
-    const b = BRIDGE();
-    if (!r.ll && gurl && !p.webTried && b && b.resolveMapsWeb) {
-      const id = 'm' + Date.now(); toast('正在向 Google 地图确认位置…', 4000);
-      window.onMapsResolved = (rid, url) => { if (rid !== id) return; window.onMapsResolved = null;
-        this.receive(Object.assign({}, p, { webTried: true, urls: url ? (p.urls || []).concat([url]) : p.urls })); };
-      try { b.resolveMapsWeb(id, gurl); return; } catch (e) {}
+    // Google 的链接（google.com/maps、share.google、maps.app.goo.gl…）没有坐标：先让 APK 开个看不见的浏览器把 Google 地图跑完，拿地点本身的坐标（最多 20 秒）
+    const all = (p.urls || []).concat(String(p.text || '').match(/https?:\/\/\S+/g) || []);
+    const isG = u => /^https?:\/\/([a-z0-9-]+\.)*(google\.[a-z.]+\/maps|goo\.gl|share\.google|g\.co|goo\.gle|g\.page)/i.test(u);
+    const gurl = all.slice().reverse().find(u => /^https:\/\/(www\.)?google\.[a-z.]+\/maps\//.test(u)) || all.find(isG);
+    const b = BRIDGE(), zh0 = p.zh || (CnName.has(r.name) ? r.name : CnName.has(r.query) ? r.query : '');
+    if (!r.ll && gurl && !p.webTried) {
+      if (CFG.findGweb === false) this.step('Google 网页：设置里没勾，跳过');
+      else if (!b || !b.resolveMapsWeb) this.step('Google 网页：要在平板 APK 里才能用');
+      else {
+        const id = 'm' + Date.now(), t0 = Date.now(), sec = () => Math.round((Date.now() - t0) / 1000);
+        this.step('Google 网页：开始跑 ' + gurl.slice(0, 70));
+        clearInterval(this._gT); toast('正在向 Google 地图确认位置…', 1500);
+        this._gT = setInterval(() => toast('正在向 Google 地图确认位置… ' + sec() + ' 秒', 1300), 1000);
+        window.onMapsResolved = (rid, url) => {
+          if (rid !== id) return; window.onMapsResolved = null; clearInterval(this._gT);
+          this.step('Google 网页：' + (url ? sec() + ' 秒拿到坐标' : sec() + ' 秒没拿到坐标，改用地名查'));
+          this.receive(Object.assign({}, p, { webTried: true, zh: zh0, urls: url ? (p.urls || []).concat([url]) : p.urls }));
+        };
+        try { b.resolveMapsWeb(id, gurl); return; } catch (e) { clearInterval(this._gT); this.step('Google 网页：打不开 ' + e.message); }
+      }
     }
     if (!r.ll) {
       // 链接里没有坐标（Google 短链接常这样）：先在后台按地名查一下，查到就照样在主页显示，查不到才去地图页搜索
       this.lookup(r.query, r.approx).then(hit => {
-        if (hit) this.receive({ text: (r.name || hit.name) + '\n' + hit.ll[0] + ',' + hit.ll[1], urls: [] });
+        if (hit) this.receive({ text: (zh0 || r.name || hit.name) + '\n' + hit.ll[0] + ',' + hit.ll[1], urls: [], found: true, zh: zh0, en: hit.en || (CnName.has(hit.name) ? '' : hit.name) });
         else if (r.area && !this._area) { this._area = 1; this.lookup(r.query + ' ' + r.area).then(h2 => { this._area = 0; if (h2) this.receive({ text: (r.name || h2.name) + '\n' + h2.ll[0] + ',' + h2.ll[1], urls: [] }); else { if (Pages.cur !== 'map') Pages.go('map'); toast('没找到坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); } }); }
         else { if (Pages.cur !== 'map') Pages.go('map'); toast('没找到坐标，按地名搜索：' + r.query, 2600); $('q').value = r.query; Nav.search(r.query); }
       });
@@ -3742,7 +3882,9 @@ const Share = {
     if (Pages.cur !== 'map') Pages.go('map');                                // 收到地点直接去地图页看路线
     if (Nav.state === 'active') Nav.end(true);
     Nav.fromShare = true;
-    const name = r.name || r.query || '分享的地点';
+    let name = r.name || r.query || '分享的地点';
+    { const zh = p.zh || (CnName.has(name) ? name : ''), en = p.en || (!CnName.has(name) ? name : ''); if (zh && en) { name = CnName.label(zh, en); CnName.learn(zh, en, r.ll); } }   // 「双威伟乐城（Sunway Velocity Mall）」，顺便记住
+    this.step('结果：' + name + ' ' + r.ll.map(v => (+v).toFixed(5)).join(','));
     toast('收到地点：' + name, 2400);
     $('results').classList.remove('show');
     if (GPSS.fix) { this.pending = null; setTimeout(() => Nav.preview(name, r.ll), 400); }
@@ -5278,6 +5420,19 @@ const Settings = {
       + '<div class="sline"><div class="lb">最近一次分享<small>分享来的地点放错位置时，按「查看」截图给我</small></div><button class="pbtn" id="lastShareBtn">查看</button></div>'
       + '<div class="sline"><div class="lb">隐藏的地方<small id="hidN">搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原</small></div><button class="pbtn" id="hidList">查看</button></div>'
       + '</div>'
+      + '<div class="cardx card" data-tab="map"><h3>找位置的方法（朋友发地点）</h3>'
+      + '<p class="note" style="margin-top:0">勾了的才用。照下面的顺序：Google 网页拿到坐标就直接出路线；拿不到才按地名去后面几个查；都找不到就打开搜索让你自己选。「最近一次分享」里看得到每一步。</p>'
+      + sw('findGweb', '① Google 地图网页（最准）', '在后台把朋友发的 Google 链接跑一遍，等它给出地点坐标，最多 20 秒')
+      + sw('findFsq', '② Foursquare 按地名查', '要在上面填 Foursquare 密钥')
+      + sw('findTt', '③ TomTom 按地名查', '要填 TomTom 密钥')
+      + sw('findOsm', '④ OpenStreetMap 按地名查', '免费，不用密钥')
+      + '</div>'
+      + '<div class="cardx card" data-tab="map"><h3>中文地名</h3>'
+      + '<p class="note" style="margin-top:0">地图资料库里马来西亚的地方几乎只有英文 / 马来文名。用中文搜（或朋友发来中文地名）时，先换成英文名再查，结果显示「中文（英文）」；你选过的会记住，下次一打就有、没网也行。</p>'
+      + sw('cnDict', '内置常用地名对照表', '吉隆坡、八打灵、蕉赖、谷中城、双威伟乐城、麦当劳…几百个常用地名和店名')
+      + sw('cnAI', '对照表没有的问 Gemini', '用「问车子」那里填的 Gemini 密钥，问这个中文名在地图上叫什么（会把搜索的字传给 Google Gemini）')
+      + '<div class="sline"><div class="lb">记住的中文地名<small id="cnN">—</small></div><button class="pbtn dng" id="cnClr">清除</button></div>'
+      + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>测速相机</h3>'
       + sw('camAlert', '测速摄像头提醒', '前方有测速照相时在车速下面提醒（OpenStreetMap、JPJ 名单和自己标记的）')
       + '<div class="sline"><div class="lb">自己标记的测速<small id="myCamN">经过测速照相时，点地图右边的相机按钮标记</small></div><div class="row"><button class="pbtn" id="myCamList">管理</button></div></div>'
@@ -5440,6 +5595,7 @@ const Settings = {
       else if (id === 'heatClr') { Heat.log = []; store.set('heatLog', []); Heat.paint(); }
       else if (id === 'tcClear') { if (confirm('清除离线地图？之后要重新上网下载。')) { const br = BRIDGE(); try { br && br.tileCacheClear && br.tileCacheClear(); } catch (_) {} setTimeout(() => OfflineTiles.paint(), 800); toast('已清除离线地图'); } }
       else if (id === 'camDataUpd') CamData.update(true);
+      else if (id === 'cnClr') { if (confirm('清除记住的中文地名？')) { CnName.learnt = {}; CnName.aiCache = {}; store.set('cnLearn', {}); store.set('cnAI', {}); this.refresh(); } }
       else if (id === 'depAdd') { DepRemind.list().push({ time: '08:00', days: 'work', to: 'work' }); saveCfg(); DepRemind.paint(); if (!CFG.work) toast('还没设公司地址：在「导航」卡片设置住宅 / 公司', 3500); }
       else if (b.dataset.depdel != null) { DepRemind.list().splice(+b.dataset.depdel, 1); saveCfg(); DepRemind.paint(); }
       else if (id === 'bakSave') Backup.save();
@@ -5494,6 +5650,7 @@ const Settings = {
     $('lastShareBtn').addEventListener('click', () => {
       const x = store.get('lastShare', null); if (!x) { toast('还没有收到过分享的链接'); return; }
       Ask.show('最近一次分享（' + new Date(x.at).toLocaleString() + '）', '文字：' + x.text + '\n\n链接：\n' + x.urls.join('\n') + '\n\n结果：' + (x.ll ? x.ll.map(v => (+v).toFixed(5)).join(', ') : '没有坐标，按「' + (x.query || x.name) + '」查') + (x.body ? '\n网页 ' + x.body + ' 字' : '') + (x.snip ? '\n\n' + x.snip : ''), [{ t: '知道了', pri: true }]);
+      if (x.steps && x.steps.length) $('askS').textContent += '\n\n步骤：\n' + x.steps.join('\n');
       $('askS').style.whiteSpace = 'pre-line'; $('askS').style.wordBreak = 'break-all';
     });
     $('hidList').addEventListener('click', () => {
@@ -5556,6 +5713,7 @@ const Settings = {
   chatDbg() { const b = BRIDGE(), el = $('chatDbg'); if (!el) return; let t = '只有安装 APK 后才能用'; try { if (b && b.chatDebug) t = b.chatDebug(); } catch (e) {} el.textContent = t; },
   refresh() {
     try { Heat.paint(); OfflineTiles.paint(); CamData.paint(); DepRemind.paint(); ErrLogUI.paint(); } catch (e) {}
+    if ($('cnN')) $('cnN').textContent = Object.keys(CnName.learnt).length ? '已记住 ' + Object.keys(CnName.learnt).length + ' 个' : '还没有';
     const el = $('sub-set'); if (!el.firstChild) return;
     this.chatDbg();
     if (window.Obd) Obd.paint(); if (window.Tpms) Tpms.paint();

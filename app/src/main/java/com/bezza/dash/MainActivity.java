@@ -510,7 +510,7 @@ public class MainActivity extends Activity {
                             c.setConnectTimeout(8000);
                             c.setReadTimeout(8000);
                             c.setRequestProperty("User-Agent", ua);
-                            c.setRequestProperty("Accept-Language", "en-MY,en;q=0.9,ms;q=0.7,zh-CN;q=0.5");   // 拿英文地名：TomTom / Foursquare / OpenStreetMap 都是用英文名查，中文名常常查不到
+                            c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");   // 中文地名（卡片显示用）；查的时候网页会换成英文名
                             int code = c.getResponseCode();
                             String loc = c.getHeaderField("Location");
                             if (code >= 300 && code < 400 && loc != null) {
