@@ -706,25 +706,14 @@ public class MainActivity extends Activity {
                 }
             });
             w.loadUrl(url + (url.contains("?") ? "&" : "?") + "hl=en");          // 英文版：地名是英文，后面查得到
-            // 每半秒看一次网址（有些改网址的方式不会通知），最多 20 秒；
-            // 网址一直没变时，也看网页里分享用的小地图（og:image 的 center=纬度,经度，就是这个地点）
+            // 每 0.2 秒看一次网址（有些改网址的方式不会通知），最多 20 秒；只认地点本身的 !3d!4d 坐标，
+            // 不再读 og:image 小地图的 center（Google 没解析出地点时它只是默认视野，会把人带去平板所在的吉隆坡）
             final Runnable[] poll = new Runnable[1];
-            final long[] lastMeta = { 0 };
             poll[0] = () -> {
                 if (mapsProbe != w) return;
                 String u = w.getUrl();
                 if (u != null && PROBE_OK.matcher(u).find()) { finishProbe(id, u); return; }
                 if (System.currentTimeMillis() - start > 20000) { finishProbe(id, ""); return; }
-                if (System.currentTimeMillis() - start > 2000 && System.currentTimeMillis() - lastMeta[0] > 800 && url.contains("/maps/place/")) {   // 只有「地点」网页的小地图中心才是那个地点
-                    lastMeta[0] = System.currentTimeMillis();
-                    try {
-                        w.evaluateJavascript("(function(){var m=document.querySelector('meta[property=\"og:image\"],meta[itemprop=\"image\"]');return m?m.content:''})()", v -> {
-                            if (mapsProbe != w || v == null) return;
-                            java.util.regex.Matcher mm = Pattern.compile("center=(-?\\d{1,2}\\.\\d{3,})(?:%2C|,)(-?\\d{1,3}\\.\\d{3,})").matcher(v);
-                            if (mm.find()) finishProbe(id, "https://www.google.com/maps/place/!3d" + mm.group(1) + "!4d" + mm.group(2));
-                        });
-                    } catch (Exception ignored) { }
-                }
                 ui.postDelayed(poll[0], 200);
             };
             ui.postDelayed(poll[0], 300);
