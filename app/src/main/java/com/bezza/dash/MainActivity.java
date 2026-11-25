@@ -140,6 +140,20 @@ public class MainActivity extends Activity {
     private boolean voiceWant = false;
     private static final int REQ_MIC = 77;
     private void voiceJs(String json) { final String js = "window.onVoice&&window.onVoice(" + json + ")"; runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); }); }
+    // 开车噪音大：系统一直以为你还在说话。识别出的文字超过这么久没有变化，就主动叫它结束
+    private static final long VOICE_SILENCE_MS = 1500;
+    private String lastPartial = "";
+    private final Runnable silenceStop = () -> { try { if (recog != null) recog.stopListening(); } catch (Exception ignored) { } };
+    private void watchSilence(Bundle b) {
+        try {
+            java.util.ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+            String t = (r == null || r.isEmpty() || r.get(0) == null) ? "" : r.get(0).trim();
+            if (t.isEmpty() || t.equals(lastPartial)) return;       // 没文字、或文字没变：不重新计时
+            lastPartial = t;
+            ui.removeCallbacks(silenceStop);
+            ui.postDelayed(silenceStop, VOICE_SILENCE_MS);
+        } catch (Exception ignored) { }
+    }
     private void voiceStart() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             voiceWant = true; requestPermissions(new String[]{ Manifest.permission.RECORD_AUDIO }, REQ_MIC); return;
@@ -156,13 +170,14 @@ public class MainActivity extends Activity {
                         voiceJs("{\"rms\":" + Math.round(db * 10) / 10f + "}");
                     }
                     @Override public void onBufferReceived(byte[] buf) { }
-                    @Override public void onEndOfSpeech() { voiceJs("{\"state\":\"end\"}"); }
-                    @Override public void onError(int err) { voiceJs("{\"error\":" + err + "}"); }
-                    @Override public void onResults(Bundle b) { sendTexts(b, true); }
-                    @Override public void onPartialResults(Bundle b) { sendTexts(b, false); }
+                    @Override public void onEndOfSpeech() { ui.removeCallbacks(silenceStop); voiceJs("{\"state\":\"end\"}"); }
+                    @Override public void onError(int err) { ui.removeCallbacks(silenceStop); voiceJs("{\"error\":" + err + "}"); }
+                    @Override public void onResults(Bundle b) { ui.removeCallbacks(silenceStop); sendTexts(b, true); }
+                    @Override public void onPartialResults(Bundle b) { sendTexts(b, false); watchSilence(b); }
                     @Override public void onEvent(int type, Bundle b) { }
                 });
             }
+            lastPartial = ""; ui.removeCallbacks(silenceStop);
             Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
@@ -442,6 +457,7 @@ public class MainActivity extends Activity {
         else { try { GeolocationPermissions.getInstance().clearAll(); } catch (Exception ignored) { } }
         web.loadUrl("file:///android_asset/index.html");
         handleShareIntent(getIntent());
+        ui.postDelayed(this::prewarmProbe, 4000);      // 启动稳定后，提前建好找坐标用的隐形窗口
     }
 
     @Override
@@ -641,19 +657,45 @@ public class MainActivity extends Activity {
     /* ---------- Google 地点链接：网址和网页里都没有坐标时，开一个看不见的浏览器窗口把 Google 地图跑完，
        等它把网址改成带坐标的样子（…!3d纬度!4d经度 或 /@纬度,经度），结果送 window.onMapsResolved(id, 网址或 "") ---------- */
     private WebView mapsProbe;
+    private WebView probeSpare;      // 提前建好、空闲着的隐形窗口（用的时候直接拿，省掉创建时间）
+    // 拦掉对找坐标没用的东西：字体、图片、地图瓦片（不碰脚本，脚本拦了 Google 不会改网址）
+    private static boolean probeJunk(String u) {
+        if (u == null) return false;
+        String l = u.toLowerCase(Locale.ROOT);
+        if (l.contains("fonts.gstatic.com") || l.contains("fonts.googleapis.com") || l.contains("streetviewpixels") || l.contains("/maps/vt")) return true;
+        int q = l.indexOf('?'); if (q >= 0) l = l.substring(0, q);
+        return l.endsWith(".png") || l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".gif") || l.endsWith(".webp") || l.endsWith(".svg") || l.endsWith(".ico") || l.endsWith(".woff") || l.endsWith(".woff2") || l.endsWith(".ttf");
+    }
+    private WebView makeProbeView() {
+        WebView w = new WebView(this);
+        WebSettings st = w.getSettings();
+        st.setJavaScriptEnabled(true); st.setDomStorageEnabled(true); st.setBlockNetworkImage(true);
+        st.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+        w.setAlpha(0f); w.setTranslationX(-20000f);
+        try { addContentView(w, new android.view.ViewGroup.LayoutParams(900, 700)); } catch (Exception ignored) { }
+        return w;
+    }
+    private void prewarmProbe() {
+        runOnUiThread(() -> {
+            if (probeSpare != null || mapsProbe != null) return;
+            try { probeSpare = makeProbeView(); probeSpare.loadUrl("about:blank"); } catch (Throwable ignored) { probeSpare = null; }
+        });
+    }
     private static final Pattern PROBE_OK = Pattern.compile("!3d-?\\d+\\.\\d+!4d-?\\d+\\.\\d+");   // 只认地点本身的大头针坐标（视野中心 @ 可能是「平板在哪里」）
     private void resolveMapsWeb(final String id, final String url) {
         runOnUiThread(() -> {
             finishProbe(null, null);
             final long start = System.currentTimeMillis();
             final String[] seen = { "" };
-            WebView w = new WebView(this);
+            WebView w = probeSpare != null ? probeSpare : makeProbeView();
+            probeSpare = null;
             mapsProbe = w;
-            WebSettings st = w.getSettings();
-            st.setJavaScriptEnabled(true); st.setDomStorageEnabled(true); st.setBlockNetworkImage(true);
-            st.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-            w.setAlpha(0f); w.setTranslationX(-20000f);
             w.setWebViewClient(new WebViewClient() {
+                @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, android.webkit.WebResourceRequest req) {
+                    if (req != null && req.getUrl() != null && probeJunk(req.getUrl().toString()))
+                        return new android.webkit.WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
+                    return super.shouldInterceptRequest(v, req);
+                }
                 @Override public void doUpdateVisitedHistory(WebView v, String u, boolean reload) { check(u); }
                 @Override public void onPageFinished(WebView v, String u) { check(u); }
                 @Override public boolean shouldOverrideUrlLoading(WebView v, String u) { return u != null && !u.startsWith("http"); }   // 不让它跳去开 Google 地图 app
@@ -663,17 +705,18 @@ public class MainActivity extends Activity {
                     if (PROBE_OK.matcher(u).find()) finishProbe(id, u);
                 }
             });
-            try { addContentView(w, new android.view.ViewGroup.LayoutParams(900, 700)); } catch (Exception ignored) { }
             w.loadUrl(url + (url.contains("?") ? "&" : "?") + "hl=en");          // 英文版：地名是英文，后面查得到
             // 每半秒看一次网址（有些改网址的方式不会通知），最多 20 秒；
             // 网址一直没变时，也看网页里分享用的小地图（og:image 的 center=纬度,经度，就是这个地点）
             final Runnable[] poll = new Runnable[1];
+            final long[] lastMeta = { 0 };
             poll[0] = () -> {
                 if (mapsProbe != w) return;
                 String u = w.getUrl();
                 if (u != null && PROBE_OK.matcher(u).find()) { finishProbe(id, u); return; }
                 if (System.currentTimeMillis() - start > 20000) { finishProbe(id, ""); return; }
-                if (System.currentTimeMillis() - start > 3000 && url.contains("/maps/place/")) {   // 只有「地点」网页的小地图中心才是那个地点
+                if (System.currentTimeMillis() - start > 2000 && System.currentTimeMillis() - lastMeta[0] > 800 && url.contains("/maps/place/")) {   // 只有「地点」网页的小地图中心才是那个地点
+                    lastMeta[0] = System.currentTimeMillis();
                     try {
                         w.evaluateJavascript("(function(){var m=document.querySelector('meta[property=\"og:image\"],meta[itemprop=\"image\"]');return m?m.content:''})()", v -> {
                             if (mapsProbe != w || v == null) return;
@@ -682,15 +725,20 @@ public class MainActivity extends Activity {
                         });
                     } catch (Exception ignored) { }
                 }
-                ui.postDelayed(poll[0], 500);
+                ui.postDelayed(poll[0], 200);
             };
-            ui.postDelayed(poll[0], 1500);
+            ui.postDelayed(poll[0], 300);
         });
     }
     private void finishProbe(String id, String url) {
         WebView w = mapsProbe; mapsProbe = null;
         if (w != null) {
-            try { w.stopLoading(); android.view.ViewParent pr = w.getParent(); if (pr instanceof android.view.ViewGroup) ((android.view.ViewGroup) pr).removeView(w); w.destroy(); } catch (Exception ignored) { }
+            try {
+                w.stopLoading();
+                w.setWebViewClient(new WebViewClient());
+                if (probeSpare == null) { w.loadUrl("about:blank"); w.clearHistory(); probeSpare = w; }      // 留着下次用
+                else { android.view.ViewParent pr = w.getParent(); if (pr instanceof android.view.ViewGroup) ((android.view.ViewGroup) pr).removeView(w); w.destroy(); }
+            } catch (Exception ignored) { }
         }
         if (id != null && web != null) web.evaluateJavascript("window.onMapsResolved&&window.onMapsResolved(" + JSONObject.quote(id) + "," + JSONObject.quote(url == null ? "" : url) + ")", null);
     }
@@ -1379,6 +1427,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
         if (tts != null) { tts.stop(); tts.shutdown(); }
         if (web != null) web.destroy();
+        try { ui.removeCallbacks(silenceStop); if (probeSpare != null) { probeSpare.destroy(); probeSpare = null; } } catch (Throwable ignored) { }
         super.onDestroy();
     }
 
