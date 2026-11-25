@@ -580,6 +580,8 @@ function setMedia(m) {
   if (window.Lyrics) Lyrics.onMedia();
 }
 window.setMedia = setMedia;
+/* 封面晚一点才下载好（音乐 app 只给网址时） */
+window.setMediaArt = (key, art) => { if (MEDIA.has && key === MEDIA.title + '|' + MEDIA.artist && art) { MEDIA.art = art; MEDIA.artFor = key; renderMedia(); } };
 function renderMedia() {
   $('media').classList.toggle('idle', !MEDIA.has);
   const nb = BRIDGE(); let idle = '需要安装 APK 才能读取播放状态', ok = true;
@@ -981,7 +983,9 @@ function mediaCmd(c) {
   if (c === 'toggle') c = MEDIA.playing ? 'pause' : 'play';
   if (b && b.mediaCommand) { try { b.mediaCommand(c); } catch (e) {} } else toast('需要 APK 桥接才能控制音乐');
 }
-setInterval(() => { if (MEDIA.playing && MEDIA.duration > 0) { MEDIA.position = Math.min(MEDIA.duration, MEDIA.position + 1); MEDIA.posAt = Date.now(); renderMedia(); } }, 1000);
+setInterval(() => {                                               // 进度条：按真正过去的时间算（以前每秒 +1 会慢慢落后，歌词就对不上）
+  if (MEDIA.playing && MEDIA.duration > 0) { const n = Date.now(); MEDIA.position = Math.min(MEDIA.duration, MEDIA.position + (n - MEDIA.posAt) / 1000); MEDIA.posAt = n; renderMedia(); }
+}, 1000);
 /* =====================================================================
    歌词：LRCLIB（免费、开放的歌词库，有时间轴）
    · 音乐卡歌名下面一直显示现在这一句；点一下展开整页歌词（跟着唱到哪里滚到哪里，点一句跳到那里）
@@ -989,7 +993,16 @@ setInterval(() => { if (MEDIA.playing && MEDIA.duration > 0) { MEDIA.position = 
    ===================================================================== */
 var Lyrics = {
   key: '', lines: null, plain: '', cur: -1, busy: false, cache: store.get('lyrCache', {}),
-  now() { return MEDIA.position + (MEDIA.playing && MEDIA.posAt ? (Date.now() - MEDIA.posAt) / 1000 : 0); },
+  off: store.get('lyrOff', {}),                                     // 每首歌自己调过的快慢（秒）
+  now() { return MEDIA.position + (MEDIA.playing && MEDIA.posAt ? (Date.now() - MEDIA.posAt) / 1000 : 0) + (this.off[this.key] || 0); },
+  nudge(d) {
+    if (!this.key) return;
+    const v = Math.round(((this.off[this.key] || 0) + d) * 10) / 10;
+    if (Math.abs(v) < 0.05) delete this.off[this.key]; else this.off[this.key] = v;
+    const ks = Object.keys(this.off); if (ks.length > 80) delete this.off[ks[0]];
+    store.set('lyrOff', this.off); this.showOff(); this.paint(true);
+  },
+  showOff() { const v = this.off[this.key] || 0, el = $('lyrOffV'); if (el) el.textContent = v ? (v > 0 ? '提早 ' : '延后 ') + Math.abs(v).toFixed(1) + ' 秒' : '对拍'; const b = $('lyrSync'); if (b) b.classList.toggle('adj', !!v); },
   clean(t) {
     return String(t || '').replace(/[（(\[【《「『]?\s*(官方|官方版|完整版|高音質|高音质|動態歌詞|动态歌词|歌詞版|歌词版|歌詞|歌词|字幕|Lyrics?( Video)?|Official( Music)?( Video| MV| Audio)?|MV|HD|4K|Audio|Live|純音樂|纯音乐|Pinyin|拼音)\s*[）)\]】》」』]?/gi, ' ')
       .replace(/\s*[|｜]\s*.*$/, '').replace(/\s+/g, ' ').trim();
@@ -1057,11 +1070,42 @@ var Lyrics = {
     el.classList.add('fade'); setTimeout(() => { el.textContent = txt; el.classList.remove('fade'); }, 120);
     if (this.isOpen()) this.hl();
   },
+  /* KTV 模式：两行交替（第 1 句在上左、第 2 句在下右…），唱到的字一点一点变蓝 */
+  ktvOn() { return this.isOpen() && $('lyrPop').classList.contains('ktv'); },
+  setKtv(on) {
+    $('lyrPop').classList.toggle('ktv', on); store.set('lyrKtv', on);
+    if (this.isOpen()) $('askBg').classList.toggle('show', !on || $('askBox').classList.contains('show'));   // KTV：不盖暗色底，后面的地图照样看得到
+    this.ktvKey = null; if (on) this.ktvLoop();
+  },
+  ktvLoop() {
+    cancelAnimationFrame(this._kr);
+    const step = () => { if (!this.ktvOn()) return; this.ktvPaint(); this._kr = requestAnimationFrame(step); };
+    this._kr = requestAnimationFrame(step);
+  },
+  ktvPaint() {
+    const P = $('lyrKtv').children, L = this.lines;
+    if (!L || !L.length) {
+      const msg = this.plain ? '这首歌只有没时间轴的歌词' : (this.info && this.info.none ? '暂无歌词' : '正在找歌词…');
+      if (this.ktvKey !== msg) { this.ktvKey = msg; P[0].textContent = msg; P[1].textContent = ''; P[0].className = 'k0 wait'; P[1].className = 'k1'; }
+      return;
+    }
+    const t = this.now(), i = this.idx(), cur = Math.max(0, i), nx = cur + 1;
+    const a = cur % 2, b = 1 - a, key = this.key + '#' + cur;
+    if (this.ktvKey !== key) {
+      this.ktvKey = key;
+      P[a].textContent = L[cur].x; P[b].textContent = L[nx] ? L[nx].x : '';
+      P[a].className = 'k' + a + ' on'; P[b].className = 'k' + b + ' wait';
+    }
+    const t0 = L[cur].t, t1 = L[nx] ? L[nx].t : t0 + 5, dur = Math.max(0.6, Math.min(t1 - t0, 12) * 0.92);   // 句尾留一点空档
+    const p = i < 0 ? 0 : Math.max(0, Math.min(1, (t - t0) / dur));
+    P[a].style.setProperty('--p', (p * 100).toFixed(1) + '%');
+  },
   isOpen() { return $('lyrPop').classList.contains('show'); },
   open() {
     if (!MEDIA.has) return;
     $('lyrT').textContent = (this.info && this.info.n) || MEDIA.title; $('lyrA').textContent = (this.info && this.info.a) || MEDIA.artist;
-    this.renderList(); $('lyrPop').classList.add('show'); $('askBg').classList.add('show');
+    this.renderList(); this.showOff(); $('lyrPop').classList.add('show'); $('askBg').classList.add('show');
+    this.setKtv(!!store.get('lyrKtv', false));
     this.cur = -2; this.paint(true);
   },
   close() { $('lyrPop').classList.remove('show'); if (!$('askBox').classList.contains('show')) $('askBg').classList.remove('show'); },
@@ -1082,6 +1126,11 @@ var Lyrics = {
 };
 $('mLyr').addEventListener('click', e => { e.stopPropagation(); Lyrics.open(); });
 $('lyrX').addEventListener('click', () => Lyrics.close());
+$('lyrSync').addEventListener('click', () => $('lyrPop').classList.toggle('sync'));
+$('lyrKtvBtn').addEventListener('click', () => Lyrics.setKtv(!$('lyrPop').classList.contains('ktv')));   // 右上角话筒：KTV 模式 ↔ 整页歌词
+$('lyrKtv').addEventListener('click', () => Lyrics.setKtv(false));   // 右上角小按钮：打开 / 收起「歌词快慢」
+$('lyrSlow').addEventListener('click', () => Lyrics.nudge(-0.5));   // 歌词跑太快：往后拉
+$('lyrFast').addEventListener('click', () => Lyrics.nudge(0.5));    // 歌词跑太慢：往前推
 $('askBg').addEventListener('click', () => Lyrics.close());
 $('lyrList').addEventListener('click', e => {                     // 点一句：跳到那里唱
   const p = e.target.closest('p[data-li]'); if (!p || !Lyrics.lines) return;
