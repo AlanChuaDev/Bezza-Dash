@@ -5332,7 +5332,13 @@ var ChatBox = {
   last() { return this.msgs[this.msgs.length - 1] || null; },
   lastReply() { for (let i = this.msgs.length - 1; i >= 0; i--) if (this.msgs[i].reply && !this.msgs[i].place) return this.msgs[i]; return null; },
   show() {
-    this.open = true; this.render();
+    this.open = true;
+    // 导航中：地图拉到 70%，聊天框贴在右边（盖住车子那块），不挡路线；不在导航就照原来放中间
+    const side = Nav.state === 'active' && document.body.dataset.page !== 'map';
+    $('chatBox').classList.toggle('side', side);
+    this._prevSplit = null;
+    if (side && !document.body.classList.contains('embedded') && Split.get() < Split.MAX) { this._prevSplit = Split.get(); Split.temp(Split.MAX); }
+    this.render();
     $('chatBox').classList.add('show');
     try { chime('turn'); } catch (e) {}
     this.idle();
@@ -5340,6 +5346,7 @@ var ChatBox = {
   close() {
     this.open = false; this.stopRead(); clearTimeout(this._it);
     $('chatBox').classList.remove('show'); this.msgs = []; this.recent = [];
+    if (this._prevSplit != null && Nav.state === 'active') { const v = this._prevSplit; this._prevSplit = null; setTimeout(() => Split.temp(v), 250); }   // 关掉后地图回到原来的宽度
   },
   idle() { clearTimeout(this._it); this._it = setTimeout(() => { if (!this.reading && !ChatMsg.cur) this.close(); else this.idle(); }, this.IDLE); },
   add(o) { this.msgs.push(o); if (this.msgs.length > 60) this.msgs.shift(); this.render(); this.idle(); try { chime('turn'); } catch (e) {} },
