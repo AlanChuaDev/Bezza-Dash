@@ -510,7 +510,7 @@ public class MainActivity extends Activity {
                             c.setConnectTimeout(8000);
                             c.setReadTimeout(8000);
                             c.setRequestProperty("User-Agent", ua);
-                            c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+                            c.setRequestProperty("Accept-Language", "en-MY,en;q=0.9,ms;q=0.7,zh-CN;q=0.5");   // 拿英文地名：TomTom / Foursquare / OpenStreetMap 都是用英文名查，中文名常常查不到
                             int code = c.getResponseCode();
                             String loc = c.getHeaderField("Location");
                             if (code >= 300 && code < 400 && loc != null) {
@@ -664,14 +664,24 @@ public class MainActivity extends Activity {
                 }
             });
             try { addContentView(w, new android.view.ViewGroup.LayoutParams(900, 700)); } catch (Exception ignored) { }
-            w.loadUrl(url);
-            // 每半秒看一次网址（有些改网址的方式不会通知），最多 12 秒
+            w.loadUrl(url + (url.contains("?") ? "&" : "?") + "hl=en");          // 英文版：地名是英文，后面查得到
+            // 每半秒看一次网址（有些改网址的方式不会通知），最多 20 秒；
+            // 网址一直没变时，也看网页里分享用的小地图（og:image 的 center=纬度,经度，就是这个地点）
             final Runnable[] poll = new Runnable[1];
             poll[0] = () -> {
                 if (mapsProbe != w) return;
                 String u = w.getUrl();
                 if (u != null && PROBE_OK.matcher(u).find()) { finishProbe(id, u); return; }
-                if (System.currentTimeMillis() - start > 12000) { finishProbe(id, ""); return; }
+                if (System.currentTimeMillis() - start > 20000) { finishProbe(id, ""); return; }
+                if (System.currentTimeMillis() - start > 3000 && url.contains("/maps/place/")) {   // 只有「地点」网页的小地图中心才是那个地点
+                    try {
+                        w.evaluateJavascript("(function(){var m=document.querySelector('meta[property=\"og:image\"],meta[itemprop=\"image\"]');return m?m.content:''})()", v -> {
+                            if (mapsProbe != w || v == null) return;
+                            java.util.regex.Matcher mm = Pattern.compile("center=(-?\\d{1,2}\\.\\d{3,})(?:%2C|,)(-?\\d{1,3}\\.\\d{3,})").matcher(v);
+                            if (mm.find()) finishProbe(id, "https://www.google.com/maps/place/!3d" + mm.group(1) + "!4d" + mm.group(2));
+                        });
+                    } catch (Exception ignored) { }
+                }
                 ui.postDelayed(poll[0], 500);
             };
             ui.postDelayed(poll[0], 1500);
