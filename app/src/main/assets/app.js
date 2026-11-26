@@ -3702,6 +3702,7 @@ const Share = {
     const N = '(-?\\d{1,3}\\.\\d+)';
     const tries = [
       new RegExp('!3d' + N + '!4d' + N),                                              // 地点本身的坐标（最准）
+      new RegExp('[?&](?:daddr|destination)=[^&#]*@' + N + '\\s*,\\s*' + N),             // Google 路线网址：终点 = 「地址 @纬度,经度」，@ 后面就是终点本身的坐标
       new RegExp('geo:' + N + ',' + N),
       new RegExp('[?&:](?:q|query|ll|daddr|destination|map|cp)=\\s*' + N + '\\s*[,~]\\s*\\+?' + N),   // 也包括 google.navigation:q=、waze://?ll=、HERE map=、Bing cp=纬~经
       new RegExp('[?&](?:m?lat|latitude)=' + N + '&(?:m?lon|lng|longitude)=' + N),               // OpenStreetMap mlat/mlon、华为 Petal 地图等 lat=&lon=
@@ -3886,7 +3887,7 @@ const Share = {
     // 朋友直接打地址（「Lingkaran SV, Sunway Velocity, 55100 Kuala Lumpur」）：拿去 Google 地图搜，同样等它给坐标
     const gq = gurl || (!r.ll && r.query && this.looksAddr(r.query) ? 'https://www.google.com/maps/search/' + encodeURIComponent(r.query) : '');
     // 网址里已经有地点本身的坐标（!3d!4d、/place/纬度,经度、q=纬度,经度）就不用等隐形窗口
-    const reliable = all.some(s => { const d = this.dec(s); return /!3d-?\d+\.\d+!4d-?\d+\.\d+/.test(d) || /\/maps\/place\/-?\d+\.\d+,-?\d+\.\d+/.test(d) || /[?&](?:q|query|destination|daddr)=-?\d+\.\d+(?:,|%2C)-?\d+\.\d+/i.test(d); });
+    const reliable = all.some(s => { const d = this.dec(s); return /!3d-?\d+\.\d+!4d-?\d+\.\d+/.test(d) || /\/maps\/place\/-?\d+\.\d+,-?\d+\.\d+/.test(d) || /[?&](?:q|query|destination|daddr)=-?\d+\.\d+(?:,|%2C)-?\d+\.\d+/i.test(d) || /[?&](?:daddr|destination)=[^&#]*@-?\d+\.\d+,-?\d+\.\d+/i.test(d); });
     // 搜索页（share.google 跳过去的是 Google 网页搜索，不是地图页）：弹出小浏览器，请你点一下地图 / 路线，
     // APK 拦住那个跳转（不让它去开 Google 地图 app），把地图链接交回来，走原来的流程
     const searchU = all.slice().reverse().find(u => /^https:\/\/(www\.)?google\.[a-z.]+\/search\?/.test(u));
