@@ -3289,7 +3289,9 @@ const Voice = {
     if (pre.test(raw.trim())) { const q = raw.trim().replace(pre, ''); if (q) { CarAsk.ask(q, raw); return; } }
     for (const c of cands) if (this.tryCmd(c)) return;
     for (const c of cands) if (this.tryTap(c)) return;
-    if (CarAsk.carWords.test(raw) || CarAsk.isQuestion(raw)) { CarAsk.ask(raw, raw); return; }   // 不是指令、像是在问车子的事 → 问 AI / 查小百科
+    // 不是指令：有 Gemini 密钥就一律问 AI（日常问题也行，车子的问题会参考手册）；没密钥只有像问题的才查小百科
+    if ((CFG.geminiKey || '').trim() && CarAsk.worth(raw)) { CarAsk.ask(raw, raw, cands.slice(1)); return; }
+    if (CarAsk.carWords.test(raw) || CarAsk.isQuestion(raw)) { CarAsk.ask(raw, raw); return; }
     this.box('没听懂', '「' + raw + '」· 说「帮助」看能说什么', false, 3500);
   },
   norm(x) { return String(x || '').toLowerCase().replace(/[，。！？、,.!?\s'"“”]/g, ''); },
@@ -3337,6 +3339,8 @@ const Voice = {
       [/(音量|声音)(调到|调成|设为|开到)(\d{1,3})/, () => { const n = +t.match(/(\d{1,3})/)[1]; setVol(n); D('音量 ' + volume); }],
       [/(音量|声音)(大|调大|调高|高|加大|加)|大声|听不到/, () => { setVol(volume + 15); D('音量 ' + volume); }],
       [/(音量|声音)(小|调小|调低|低|减小|减)|小声|太吵/, () => { setVol(volume - 15); D('音量 ' + volume); }],
+      // ---- 天气（用 app 自己的 Open-Meteo 数据，不用 AI）----
+      [/天气|气温|几度|多少度|热不热|冷不冷|带伞/, () => { this.weather(raw); }],
       // ---- 地图 ----
       [/(打开|显示|看)(一下)?(雨云|雷达|下雨)|哪里下雨|会不会下雨/, () => { Radar.toggle(true); D('打开雨云'); }],
       [/(关闭|关掉|隐藏)(雨云|雷达)/, () => { Radar.toggle(false); D('关闭雨云'); }],
@@ -3386,6 +3390,28 @@ const Voice = {
     return false;
   },
   near(k, raw) { Pages.go('map'); setTimeout(() => { if (Nearby.cat !== k) Nearby.open(k); }, 300); this.done(raw, '找附近的'); },
+  /* 「今天天气如何」：读 app 自己的天气（Open-Meteo，15 分钟内不重查）：现在几度、天气、今天最低最高、下雨概率、几点可能下雨 */
+  async weather(raw) {
+    this.box('「' + raw + '」', '正在查天气…', false);
+    try { if (!WxPop.data || Date.now() - WxPop.data.at > 15 * 60e3) await WxPop.load(); } catch (e) {}
+    const D = WxPop.data && WxPop.data.j, c = D && D.current;
+    if (!c) { this.done(raw, '拿不到天气（没有定位或没有网络）', 3500); this.speak('现在拿不到天气'); return; }
+    const w = WxPop.TXT[c.weather_code] || '', parts = [], said = [], t0 = Math.round(c.temperature_2m);
+    parts.push('现在 ' + t0 + '°' + (w ? ' ' + w : '')); said.push('现在' + t0 + '度' + (w ? '，' + w : ''));
+    if (c.apparent_temperature != null && Math.abs(c.apparent_temperature - c.temperature_2m) >= 2) { const a0 = Math.round(c.apparent_temperature); parts.push('体感 ' + a0 + '°'); said.push('体感' + a0 + '度'); }
+    const d = D.daily;
+    if (d && d.temperature_2m_min) {
+      const lo = Math.round(d.temperature_2m_min[0]), hi = Math.round(d.temperature_2m_max[0]), pm = d.precipitation_probability_max ? d.precipitation_probability_max[0] : null;
+      parts.push('今天 ' + lo + '° – ' + hi + '°'); said.push('今天' + lo + '到' + hi + '度');
+      if (pm != null) { parts.push('下雨概率 ' + pm + '%'); said.push('下雨概率百分之' + pm); }
+    }
+    try {
+      const H = D.hourly, P = (H && H.precipitation_probability) || [], now = (c.time || '').slice(0, 13) + ':00', i0 = Math.max(0, H.time.indexOf(now));
+      const r = P.findIndex((p, i) => i >= i0 && i < i0 + 14 && p >= 60);
+      if (r >= 0) { const hh = +H.time[r].slice(11, 13); parts.push('大约 ' + fmtHour(hh) + ' 可能下雨'); said.push(fmtHour(hh) + '左右可能下雨，记得带伞'); }
+    } catch (e) {}
+    this.speak(said.join('，')); this.done(raw, parts.join(' · '), 7000);
+  },
   openApp(name, raw) {
     const n = this.norm(name); if (!n) return false;
     const alias = { 油管音乐: 'ytmusic', youtubemusic: 'ytmusic', ytmusic: 'ytmusic', 音乐: 'ytmusic', 油管: 'youtube', 谷歌地图: 'google', 地图app: 'google', 电话: '电话' };
@@ -3492,6 +3518,8 @@ const Voice = {
       ['画面', '白天模式 · 夜间模式 · 亮一点 · 暗一点 · 回主页 · 打开设置 · 看行程 · 检查更新'],
       ['app', '打开 YT Music · 打开 Waze · 打开 Spotify（快捷应用里的都可以）'],
       ['车辆（接 ESP32 后）', '锁车 · 开锁 · 开尾箱（会先确认）· 车内灯 · 风扇 · 找车'],
+      ['天气', '今天天气如何 · 现在几度 · 要不要带伞'],
+      ['问 AI', '不是指令的话（车子的问题、日常小事、翻译、算数…）会交给 AI 回答，可以接着追问；说「请问…」也行'],
       ['其他', '屏幕上看得到的按钮，直接说上面的字也会点，例如「停车场」「结束」「开始导航」']
     ];
     $('nsBody').innerHTML = G.map(g => '<div class="it" style="cursor:default"><div class="tx"><b>' + esc(g[0]) + '</b><span style="white-space:normal">' + esc(g[1]) + '</span></div></div>').join('');
@@ -3664,23 +3692,13 @@ var CnName = {
     const f = GPSS.fix, where = f ? '（用户现在大约在 ' + f.lat.toFixed(2) + ', ' + f.lng.toFixed(2) + ' 附近）' : '';
     const prompt = '用户在马来西亚' + where + '用中文搜索地点：「' + q + '」。\n请写出这个地点在 Google 地图 / OpenStreetMap 上最可能的英文或马来文名字，最多 3 个，最像的放第一个，每行一个，只写名字，不要编号、不要解释。'
       + '\n如果是「连锁店 + 地区」，写成「品牌 地区」（例如 McDonald\'s Cheras）。不知道就只回 ?';
-    for (const m of [CFG.geminiModel || 'gemini-flash-latest', 'gemini-2.5-flash']) {
-      try {
-        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 7000);
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent?key=' + encodeURIComponent(key), {
-          method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: 80 } }) });
-        clearTimeout(to);
-        if (r.status === 404) continue;
-        if (!r.ok) return [];
-        const j = await r.json(), t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('\n');
-        const names = t.split(/\n/).map(x => x.replace(/^[\s\-*\d.、)）]+/, '').replace(/["“”]/g, '').trim()).filter(x => x && x !== '?' && !this.has(x) && x.length <= 80).slice(0, 3);
-        this.aiCache[k] = names; const ks = Object.keys(this.aiCache); if (ks.length > 200) delete this.aiCache[ks[0]];
-        store.set('cnAI', this.aiCache);
-        return names;
-      } catch (e) { return []; }
-    }
-    return [];
+    const r = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: 80 } }, { deadline: 9000, timeout: 6000 });
+    if (!r || !r.text) return [];
+    const t = r.text;
+    const names = t.split(/\n/).map(x => x.replace(/^[\s\-*\d.、)）]+/, '').replace(/["“”]/g, '').trim()).filter(x => x && x !== '?' && !this.has(x) && x.length <= 80).slice(0, 3);
+    this.aiCache[k] = names; const ks = Object.keys(this.aiCache); if (ks.length > 200) delete this.aiCache[ks[0]];
+    store.set('cnAI', this.aiCache);
+    return names;
   },
   /* 全部候选：学过的、对照表先（马上有），再加 Gemini 的 */
   async expand(q) {
@@ -6546,15 +6564,58 @@ const CAR_KB = [
   { t: '省油开法', k: '省油 油耗 怎么开 费油 油钱', x: '手册建议：起步和加速平顺，不要猛加速、急煞；尽量保持同样速度；不要开太快；高速时用最高档；平时做好保养；不要载太重；不要让引擎长时间空转；不需要时关冷气。下坡用 3 档引擎煞车也能省煞车片。' },
   { t: '开车注意（涉水、过热、方向盘重）', k: '涉水 水灾 积水 方向盘重 EPS 侧风 熄火 引擎过热', x: '积水比轮框下缘还深就不要过；过水要慢。侧风大、路烂要慢开。电动助力转向（EPS）只在引擎开着时有作用，熄火后方向盘会很重；EPS 有问题去服务中心。不要把脚放在煞车踏板上开车（会过热）。我的车没有 Eco Idle（怠速熄火），停红灯引擎本来就不会熄。' }
 ];
+/* 调 Gemini（问车子、中文地名都用这个）：
+   遇到 503 / 500 这类「Google 那边暂时忙不过来」，先等一下再试一次，还不行就换下一个模型；429（额度）直接换模型；404（模型名不能用）跳过；
+   总共不超过 deadline 毫秒。成功 → { text }；失败 → { err, status }；没填密钥 → null */
+async function gemCall(body, opt) {
+  opt = opt || {};
+  const key = (CFG.geminiKey || '').trim(); if (!key) return null;
+  const models = [CFG.geminiModel, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m, i, a) => m && a.indexOf(m) === i);
+  const t0 = Date.now(), deadline = opt.deadline || 25000, wait = ms => new Promise(r => setTimeout(r, ms));
+  let last = null;
+  for (const m of models) {
+    for (let k = 0; k < (opt.retryMs ? 2 : 1); k++) {
+      const left = deadline - (Date.now() - t0);
+      if (left < 1500) return last || { err: 'AI 没回应' };
+      let r;
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), Math.min(opt.timeout || 20000, left));
+        r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent?key=' + encodeURIComponent(key), {
+          method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        clearTimeout(to);
+      } catch (e) {
+        if (navigator.onLine === false) return { err: '没有网络' };
+        last = { err: 'AI 没回应' }; break;                                  // 超时 / 断线：换下一个模型
+      }
+      if (r.status === 404) break;                                            // 这个模型名不能用：换下一个
+      if (r.status === 429 || r.status >= 500) {
+        last = { err: r.status === 429 ? '今天的免费额度用完了' : 'Gemini 忙不过来（' + r.status + '）', status: r.status };
+        if (r.status !== 429 && k === 0 && opt.retryMs) { await wait(opt.retryMs); continue; }   // 等一下再试一次
+        break;                                                                // 换下一个模型
+      }
+      if (!r.ok) return { err: r.status === 400 || r.status === 403 ? 'Gemini 密钥不对' : 'Gemini 出错（' + r.status + '）', status: r.status };
+      try {
+        const j = await r.json(), parts = (((j.candidates || [])[0] || {}).content || {}).parts;
+        const text = (parts || []).map(x => x.text || '').join('').trim();
+        if (text) return { text };
+      } catch (e) { /* 回来的不是 JSON：当作没回答 */ }
+      last = { err: 'Gemini 没有回答' }; break;
+    }
+  }
+  return last || { err: 'Gemini 模型不可用' };
+}
+
 var CarAsk = {
   norm(x) { return String(x || '').toLowerCase().replace(/\s+/g, ''); },
   /* 小百科（不用网络）：按关键字找最相关的一段 */
   local(q) {
     const t = this.norm(q); if (!t) return null;
+    // 单字关键字（气、油、灯、锁…）光靠它不算：「天气」「油价」都会撞上；句子里要有明确的车词（或 档 / 挡）才算
+    const strong = this.carWords.test(q) || /档|挡/.test(q);
     let best = null;
     CAR_KB.forEach(sec => {
       let sc = 0;
-      sec.k.split(' ').forEach(w => { if (w && t.includes(w.toLowerCase())) sc += w.length >= 3 ? 3 : 2; });
+      sec.k.split(' ').forEach(w => { if (!w || !t.includes(w.toLowerCase())) return; if ([...w].length === 1 && !strong) return; sc += w.length >= 3 ? 3 : 2; });
       if (t.includes(this.norm(sec.t).replace(/[\/（）()]/g, ''))) sc += 3;
       if (sc > 0 && (!best || sc > best.sc)) best = { sec, sc };
     });
@@ -6569,8 +6630,18 @@ var CarAsk = {
   },
   carWords: /车|引擎|机油|油箱|汽油|胎|轮|电瓶|电池|保险丝|冷气|空调|灯|仪表|煞车|刹车|刹|方向盘|钥匙|遥控|警报|雷达|保养|换油|水箱|冷却|变速箱|火花塞|皮带|滤芯|雨刷|车窗|车门|尾箱|引擎盖|异响|坏了|eco/i,
   isQuestion(q) { return /[吗呢？?]|怎么|为什么|什么|哪|多少|几|是不是|要不要|可以|如何|怎样|坏了|不冷|不动|没电|亮了/.test(q); },
+  hist: [],                                                       // 最近几轮问答（10 分钟内），让你可以追问「那它呢」
+  worth(raw) { const x = String(raw || '').replace(/[，。！？、,.!?\s]/g, ''); return x.length >= 2 && !/^(嗯|啊|哦|呃|喂|哈|哎)+$/.test(x); },   // 太短 / 只是语气词的不问 AI
+  driving() { const f = GPSS.fix; return !!(f && f.speed != null && f.speed * 3.6 > 8); },
   ctx() {
-    const out = [];
+    const out = [], d = new Date();
+    try {
+      out.push('平板时间 ' + d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + '日一二三四五六'[d.getDay()] + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
+      const f = GPSS.fix;
+      if (f) { const pl = WxPop.place || ''; out.push('现在位置：' + (pl ? pl + '，' : '') + '纬度 ' + f.lat.toFixed(3) + '、经度 ' + f.lng.toFixed(3)); }
+      if (Nav.state === 'active' && Nav.dest) out.push('正在导航去「' + Nav.dest.name + '」，预计 ' + $('etaT').textContent + ' 到，还有 ' + String($('etaS').textContent).replace('·', '，'));
+      const w = Weather.last; if (w) out.push('室外现在 ' + Math.round(w.t) + '°C' + (WxPop.TXT[w.code] ? '，' + WxPop.TXT[w.code] : ''));
+    } catch (e) {}
     try {
       out.push('GPS 累计里程 ' + Math.round(Drives.odo / 1000) + ' 公里（app 开着时才记，不等于仪表 ODO）');
       out.push('保养状况：' + Service.status());
@@ -6582,47 +6653,46 @@ var CarAsk = {
     return out.join('；');
   },
   sys() {
-    return '你是车上平板 app「Bezza Dash」里的汽车助手，回答车主关于他自己这台车的问题。用简体中文、口语、简短（最多 5 句，开车时会读出来），先给结论再给步骤。'
-      + '\n车主的车：2017 Perodua Bezza 1.3（1NR-VE）自排、智能钥匙、无 Eco Idle，在马来西亚。'
-      + '\n优先依照下面的车主手册资料回答，引用具体数字（保险丝号码和安培、容量、胎压等）。手册没写的，可以用一般汽车常识回答，但要说「手册没写，一般来说…」。'
-      + '\n涉及安全（煞车、红色警告灯、过热、机油压力）要先叫他停到安全地方。不确定就说不确定，建议去 Perodua 服务中心或修车师傅检查。不要编造手册没有的数字。'
+    return '你是车上平板 app「Bezza Dash」里的语音助手。车主一边开车一边用语音跟你说话，你的回答会被读出来。用简体中文、口语，先给结论，不要用表格、星号、井号和编号符号。'
+      + (this.driving() ? '\n现在车正在开，回答最多 3 句，越短越好。' : '\n车现在停着，回答最多 8 句。')
+      + '\n语音识别有时会听错字：句子不通顺时，按最可能的意思理解；实在不确定就简短地问一句。'
+      + '\n你不能上网，不知道实时信息（新闻、股价、店的营业时间、路况）。被问到这类，直接说查不到，并给建议（天气可以说「今天天气」，路况可以打开地图的路况图层），不要乱编。下面【现况】是 app 读到的真实数据，可以直接用。'
+      + '\n\n【如果问的是车主这台车】2017 Perodua Bezza 1.3（1NR-VE）自排、智能钥匙、无 Eco Idle，在马来西亚。优先依照下面的车主手册资料回答，引用具体数字（保险丝号码和安培、容量、胎压等）。手册没写的，可以用一般汽车常识回答，但要说「手册没写，一般来说…」。涉及安全（煞车、红色警告灯、过热、机油压力）要先叫他停到安全地方。不确定就说不确定，建议去 Perodua 服务中心或修车师傅检查。不要编造手册没有的数字。'
+      + '\n【如果问的是别的日常问题】（知识、翻译、算数、生活建议、马来文 / 英文 / 华文等）直接用你的知识回答，不用提手册。'
       + '\n\n【车主手册资料】\n' + CAR_KB.map(s => '## ' + s.t + '\n' + s.x).join('\n')
-      + '\n\n【app 读到的现况】' + this.ctx();
+      + '\n\n【现况】' + this.ctx();
   },
-  /* 免费 Gemini（填了密钥才用）；没网 / 没密钥 / 额度用完 → 退回小百科 */
-  async ai(q) {
-    const key = (CFG.geminiKey || '').trim(); if (!key) return null;
-    const models = [CFG.geminiModel || 'gemini-flash-latest', 'gemini-2.5-flash'];
-    for (const m of models) {
-      try {
-        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent?key=' + encodeURIComponent(key), {
-          method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: this.sys() }] }, contents: [{ role: 'user', parts: [{ text: q }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 600 } }) });
-        clearTimeout(to);
-        if (r.status === 404) continue;                                    // 这个模型名不能用：换下一个
-        if (!r.ok) return { err: r.status === 429 ? '今天的免费额度用完了' : r.status === 400 || r.status === 403 ? 'Gemini 密钥不对' : 'Gemini 出错（' + r.status + '）' };
-        const j = await r.json(), txt = (((j.candidates || [])[0] || {}).content || {}).parts;
-        const out = (txt || []).map(p => p.text || '').join('').trim();
-        if (out) return { text: out.replace(/\*\*/g, '').replace(/^#+\s*/gm, '') };
-      } catch (e) { return { err: navigator.onLine === false ? '没有网络' : 'AI 没回应' }; }
+  /* 免费 Gemini（填了密钥才用）；503 重试、换模型都在 gemCall 里；没网 / 没密钥 / 额度用完 → 退回小百科 */
+  async ai(q, alts) {
+    if (!(CFG.geminiKey || '').trim()) return null;
+    this.hist = this.hist.filter(h => Date.now() - h.at < 10 * 60e3);
+    const alt = (alts || []).filter(x => x && x !== q).slice(0, 2);
+    const contents = [];
+    this.hist.forEach(h => { contents.push({ role: 'user', parts: [{ text: h.q }] }, { role: 'model', parts: [{ text: h.a }] }); });
+    contents.push({ role: 'user', parts: [{ text: alt.length ? q + '\n（语音识别的其他可能：' + alt.join(' / ') + '）' : q }] });
+    const r = await gemCall({ systemInstruction: { parts: [{ text: this.sys() }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 1000 } }, { deadline: 25000, timeout: 20000, retryMs: 1500 });
+    if (r && r.text) {
+      const out = r.text.replace(/\*\*/g, '').replace(/^#+\s*/gm, '');
+      this.hist.push({ q, a: out.slice(0, 600), at: Date.now() }); if (this.hist.length > 4) this.hist.shift();
+      return { text: out };
     }
-    return { err: 'Gemini 模型不可用' };
+    return r;
   },
-  async ask(q, raw) {
+  async ask(q, raw, alts) {
     Voice.box('正在想…', '「' + (raw || q) + '」', false);
+    const carish = this.carWords.test(q) || /档|挡/.test(q);
     const loc = this.local(q);
-    const r = await this.ai(q);
-    if (r && r.text) { this.show(q, r.text, 'AI 回答（参考车主手册）'); sayNow(r.text.replace(/[•*#]/g, '').slice(0, 400)); Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来', false, 3000); return; }
+    const r = await this.ai(q, alts);
+    if (r && r.text) { this.show(q, r.text, carish ? 'AI 回答（参考车主手册）' : 'AI 回答', carish ? '问车子' : '问 AI'); sayNow(r.text.replace(/[•*#]/g, '').slice(0, this.driving() ? 400 : 800)); Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来', false, 3000); return; }
     if (loc) {
       const sn = this.snippet(q, loc);
       this.show(q, (sn ? sn + '\n\n— ' + loc.t + ' 全部 —\n' : '') + loc.x, '车子小百科 · ' + loc.t + (r && r.err ? '（' + r.err + '，用手册回答）' : CFG.geminiKey ? '' : '（没填 Gemini 密钥，用手册回答）'));
       sayNow(sn ? loc.t + '：' + sn : loc.t + '。' + loc.x.slice(0, 260)); Voice.box('「' + (raw || q) + '」', '找到：' + (sn || loc.t).slice(0, 40), false, 3500); return;
     }
-    Voice.box('没找到答案', (r && r.err ? r.err + '；' : '') + '手册里没有「' + (raw || q) + '」，换个说法试试', false, 4000);
+    Voice.box('没找到答案', (r && r.err ? r.err + '；' : '') + (carish || !r ? '手册里没有「' + (raw || q) + '」，换个说法试试' : '稍后再问一次'), false, 4000);
   },
-  show(q, text, src) {
-    NavSheet.open('carkb', '问车子');
+  show(q, text, src, title) {
+    NavSheet.open('carkb', title || '问车子');
     $('nsBody').innerHTML = '<div class="kbq">「' + esc(q) + '」</div><div class="kba">' + esc(text).replace(/\n/g, '<br>') + '</div><div class="kbs">' + esc(src) + '</div>'
       + '<div class="kbx"><button class="pbtn" data-kball="1">翻小百科</button></div>';
   },
