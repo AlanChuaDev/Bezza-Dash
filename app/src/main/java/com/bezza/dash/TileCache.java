@@ -64,11 +64,31 @@ class TileCache {
 
     /** 样式 / 清单这种会改的文件：1 天就算旧；图块、字体：30 天 */
     private static long maxAge(String url) {
+        return isMeta(url) ? 86_400_000L : 30L * 86_400_000L;
+    }
+
+    /** 样式、TileJSON（里面有图块版本号）这类会改的文件 */
+    private static boolean isMeta(String url) {
         String p = Uri.parse(url).getPath();
-        if (p == null) return 86_400_000L;
+        if (p == null) return true;
         String last = p.substring(p.lastIndexOf('/') + 1);
-        boolean meta = p.endsWith(".json") || !last.contains(".");             // 样式、TileJSON（里面有图块版本号）：每天更新
-        return meta ? 86_400_000L : 30L * 86_400_000L;
+        return p.endsWith(".json") || !last.contains(".");
+    }
+
+    /** 图块 / 字体常被用到的话，超过 7 天就在后台悄悄更新一次（顺便把写入时间刷新，清理空间时就不会先删掉常用的） */
+    private static final long REFRESH_AGE = 7L * 86_400_000L;
+    private final java.util.Set<String> refreshing = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+
+    private void refreshBg(final String url, final File f) {
+        final String k = f.getName();
+        if (!refreshing.add(k)) return;
+        fetchPool.execute(() -> {
+            try {
+                Object[] r = fetch(url, null, 5000, 8000);
+                if (r != null && (Integer) r[0] == 200) store(f, (byte[]) r[2]);
+            } catch (Exception ignored) {
+            } finally { refreshing.remove(k); }
+        });
     }
 
     /** 缓存键：去掉密钥参数，换密钥也不用重抓 */
@@ -121,16 +141,27 @@ class TileCache {
             if (!cacheable(url)) return null;
             File f = file(url);
             boolean have = f.exists() && f.length() > 0;
-            if (have && System.currentTimeMillis() - f.lastModified() < maxAge(url)) {
+            long age = have ? System.currentTimeMillis() - f.lastModified() : Long.MAX_VALUE;
+            boolean meta = isMeta(url);
+            if (have && age < maxAge(url)) {
                 hits++;
+                if (!meta && age > REFRESH_AGE) refreshBg(url, f);
+                return resp(mime(url, null), read(new FileInputStream(f)));
+            }
+            // 过期的图块 / 字体：先用旧的马上显示（热点信号差时不用干等），后台再更新
+            if (have && !meta) {
+                hits++;
+                refreshBg(url, f);
                 return resp(mime(url, null), read(new FileInputStream(f)));
             }
             try {
-                Object[] r = fetch(url, req.getRequestHeaders());
+                // 有旧的可以顶替时，网络只等几秒；完全没有才等久一点
+                Object[] r = have ? fetch(url, req.getRequestHeaders(), 3000, 5000) : fetch(url, req.getRequestHeaders(), 7000, 12000);
                 if (r != null) {
                     int code = (Integer) r[0];
                     byte[] data = (byte[]) r[2];
                     if (code == 200) { misses++; store(f, data); return resp(mime(url, (String) r[1]), data); }
+                    if (have && code >= 500) { offline++; return resp(mime(url, null), read(new FileInputStream(f))); }   // 服务器出错：旧的照用
                     Map<String, String> hd = new HashMap<>();
                     hd.put("Access-Control-Allow-Origin", "*");
                     return new WebResourceResponse(mime(url, (String) r[1]), null, code, code == 204 ? "No Content" : "Error", hd, new ByteArrayInputStream(data));
@@ -144,9 +175,13 @@ class TileCache {
     }
 
     private Object[] fetch(String url, Map<String, String> headers) throws Exception {
+        return fetch(url, headers, 7000, 12000);
+    }
+
+    private Object[] fetch(String url, Map<String, String> headers, int connectMs, int readMs) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(7000);
-        c.setReadTimeout(12000);
+        c.setConnectTimeout(connectMs);
+        c.setReadTimeout(readMs);
         if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) {
             String k = e.getKey();
             if (k == null || k.equalsIgnoreCase("Accept-Encoding") || k.equalsIgnoreCase("Range")) continue;
