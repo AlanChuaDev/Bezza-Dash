@@ -419,6 +419,7 @@ body[data-nav=on] .mo-search,body[data-nav=on] .mo-cats{display:none!important} 
 body[data-page=map] .mo-ctl,body[data-page=home] #pg-home:not(.mapoff):not(.peek) .mo-ctl{display:flex}   /* 地图拉多窄都保留右边按钮 */
 .mo-ctl button{width:6vh;height:6vh;border-radius:1.6vh;display:flex;align-items:center;justify-content:center}
 .mo-ctl button.act{color:var(--accent)}
+.mo-ctl button.off{color:var(--dim)}
 .mo-ctl .ico{width:2.8vh;height:2.8vh}
 .rp{left:1.6vh;bottom:1.6vh;display:none;align-items:center;gap:2vh;padding:1.4vh 1.6vh 1.4vh 2.2vh;border-radius:1.8vh}
 body[data-nav=preview] .rp{display:flex}
@@ -1459,6 +1460,7 @@ body[data-page=map] .navcard{display:none}
     <button class="glass" id="hzBtn" aria-label="记录路况"><svg class="ico" viewBox="0 0 24 24" data-ico="warn"></svg></button>
     <button class="glass" id="radarBtn" aria-label="雨云"><svg class="ico" viewBox="0 0 24 24" data-ico="rain"></svg></button>
     <button class="glass" id="trafBtn" aria-label="路况"><svg class="ico" viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="16.5" r="1.4"/></svg></button>
+    <button class="glass" id="sndBtn" aria-label="导航提示"></button>
   </div>
   <div class="mo turn glass" id="turn">
     <div class="ar"><svg viewBox="0 0 24 24" id="turnIc"></svg></div>

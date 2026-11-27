@@ -2217,7 +2217,7 @@ const Nav = {
   /* 到达目的地，还有「下一站」：不结束，接着导航过去 */
   async legNext() {
     const n = this.next; this.next = null;
-    if (CFG.arriveChime !== false) chime('arrive');
+    if (CFG.arriveChime !== false && NavSnd.chimes()) chime('arrive');
     this.say('已到达' + this.dest.name + '，继续前往' + n.name); toast('已到达 ' + this.dest.name + '，继续前往 ' + n.name, 4000);
     this.dest = { name: n.name, ll: n.ll, sub: n.sub || '', info: n.info || null }; MapView.setDest(n.ll);
     this.parkAsked = false; Park.hide(); this.paintStops();
@@ -2289,7 +2289,7 @@ const Nav = {
     if (remain < 1300 && !this.parkAsked) { this.parkAsked = true; Park.near(this.dest.ll, true); }
     if (remain < 30) { try { Shortcuts.arrive(here); } catch (e) {} }
     if (remain < 30 && this.next) { this.legNext(); return; }
-    if (remain < 30) { if (CFG.arriveChime !== false) chime('arrive'); this.say('已到达目的地'); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
+    if (remain < 30) { if (CFG.arriveChime !== false && NavSnd.chimes()) chime('arrive'); this.say('已到达目的地'); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
     // 当前处于哪一步，下一步动作在哪
     let si = 0; for (let i = 0; i < this.stepStart.length; i++) if (this.stepStart[i] <= done + 1) si = i;
     const next = this.steps[si + 1] || this.steps[si];
@@ -2327,8 +2327,8 @@ const Nav = {
     const key = si + '|' + (distTo < 120 ? 'n' : distTo < 400 ? 'm' : 'f');
     if (!this.spoken[key] && m.type !== 'depart') {
       this.spoken[key] = 1;
-      if (distTo < 120) { if (CFG.turnChime !== false && m.type !== 'arrive') chime('turn'); this.say(this.text(m.type, m.modifier) + (next.name ? '，进入 ' + next.name : '')); }
-      else if (distTo < 400) this.say(fmtDist(distTo) + '后' + this.text(m.type, m.modifier));
+      if (distTo < 120) { if (CFG.turnChime !== false && NavSnd.chimes() && m.type !== 'arrive') chime('turn'); this.say(this.text(m.type, m.modifier) + (next.name ? '，进入 ' + next.name : '')); }
+      else if (distTo < 400) { if (NavSnd.mode() === 'chime' && CFG.turnChime !== false) chime('far'); this.say(fmtDist(distTo) + '后' + this.text(m.type, m.modifier)); }
     }
   },
   async reroute(quiet) {
@@ -2420,6 +2420,7 @@ function chime(kind) {
     cam1: [[784, 0, .5, .26], [1047, .2, .6, .26]],
     cam2: [[1397, 0, .25, .32], [1397, .17, .25, .32], [1760, .34, .55, .32]],
     door: [[1047, 0, .4, .26], [784, .22, .55, .26], [1047, .9, .4, .22], [784, 1.12, .55, .22]],
+    far: [[988, 0, .5, .15]],                                   // 提示音模式：离路口约 400 米，比 turn 更轻的一声
     turn: [[1175, 0, .6, .2]],
     arrive: [[1047, 0, .5, .24], [1319, .16, .5, .24], [1568, .32, .8, .26]]
   }[kind] || [[880, 0, .5, .25]];
@@ -4313,7 +4314,39 @@ NavMenu.add(() => Nav.next ? { label: '取消下一站', sub: '到达后再去 '
 NavMenu.add(() => Nav.dest ? { label: '目的地附近停车场', run() { Park.near(Nav.dest.ll, false); } } : null);
 NavMenu.add(() => GPS.driving() ? { sep: true, label: '模拟速度', sub: GPS.mult() + '×', run() { const m = GPS.driveMult(); toast('模拟速度 ' + m + '×'); } } : null);
 NavMenu.add(() => GPS.driving() ? { label: '模拟开错路', sub: '测试重新规划', run() { GPS.wrongTurn(); } } : null);
-NavMenu.add(() => ({ label: '语音提示', sub: CFG.voice ? '开' : '关', run() { CFG.voice = !CFG.voice; saveCfg(); toast(CFG.voice ? '语音提示已开' : '语音提示已关'); } }));
+/* =====================================================================
+   导航提示方式：说话 / 提示音 / 静音（地图右边按钮，点一下换一种）
+   · voice 说话：转弯、到达、重新规划用语音念（原来「语音播报」打开时的样子）
+   · chime 提示音：不说话，离路口 400 米轻轻一声、120 米再一声，到达有提示音（原来「语音播报」关闭时的样子）
+   · mute 静音：转弯、到达的说话和提示音都关掉，只看画面
+   超速、测速照相、车门这些安全提示不受影响（它们在设置 → 提示声里各自开关）
+   ===================================================================== */
+const NavSnd = {
+  ORDER: ['voice', 'chime', 'mute'],
+  mode() { return this.ORDER.includes(CFG.navMode) ? CFG.navMode : (CFG.voice ? 'voice' : 'chime'); },
+  chimes() { return this.mode() !== 'mute'; },
+  set(m, quiet) {
+    CFG.navMode = m; CFG.voice = m === 'voice'; saveCfg(); this.paint();
+    if (quiet) return;
+    toast({ voice: '导航提示：语音播报', chime: '导航提示：提示音', mute: '导航提示：静音' }[m], 2000);
+    if (m === 'voice') sayNow('语音播报'); else if (m === 'chime') chime('turn'); else shutUp();
+  },
+  next() { this.set(this.ORDER[(this.ORDER.indexOf(this.mode()) + 1) % 3]); },
+  ICO: {
+    voice: ICONS.beep,
+    chime: '<path d="M6 17h12l-1.5-2.2V10a4.5 4.5 0 0 0-9 0v4.8z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    mute: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'
+  },
+  paint() {
+    const b = $('sndBtn'); if (!b) return; const m = this.mode();
+    b.innerHTML = '<svg class="ico" viewBox="0 0 24 24">' + this.ICO[m] + '</svg>';
+    b.classList.toggle('act', m === 'voice'); b.classList.toggle('off', m === 'mute');
+    b.setAttribute('aria-label', { voice: '导航提示：语音', chime: '导航提示：提示音', mute: '导航提示：静音' }[m]);
+  }
+};
+NavSnd.paint();
+if ($('sndBtn')) $('sndBtn').addEventListener('click', () => NavSnd.next());
+NavMenu.add(() => ({ label: '导航提示', sub: { voice: '语音播报', chime: '提示音', mute: '静音' }[NavSnd.mode()], run() { NavSnd.next(); } }));
 $('ncSearch').addEventListener('click', () => { Pages.go('map'); setTimeout(() => $('q').focus(), 350); });
 $('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exit(); Pages.go('home'); });
 /* =====================================================================
@@ -5858,6 +5891,7 @@ const Settings = {
     else if (k === 'speedVolAmtS') { CFG.speedVolAmt = +CFG.speedVolAmtS || 2; saveCfg(); }
     else if (k === 'fuelType' || k === 'fuelPrice' || k === 'fuelCons') { if (k === 'fuelPrice' && !(CFG.fuelPrice > 0)) { CFG.fuelPrice = null; saveCfg(); } this.refresh(); }
     else if (k === 'clock12') { tick(); if (Nav.state === 'active') Nav.update(); if (WxPop.isOpen()) WxPop.render(); }
+    else if (k === 'voice') NavSnd.set(CFG.voice ? 'voice' : (NavSnd.mode() === 'mute' ? 'mute' : 'chime'), true);
     else if (k === 'showInc') Incidents.refresh(true);
     else if (k === 'duckMusic') { const b = BRIDGE(); if (b && b.setDuckMusic) try { b.setDuckMusic(CFG.duckMusic !== false); } catch (e) {} }
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
