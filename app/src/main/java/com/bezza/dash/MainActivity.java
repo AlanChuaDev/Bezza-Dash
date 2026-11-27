@@ -397,9 +397,10 @@ public class MainActivity extends Activity {
                         @Override public void onStart(String id) { duckFor(60000); }
                         @Override public void onDone(String id) {
                             ui.removeCallbacks(unduck); ui.postDelayed(unduck, 400);
+                            ui.post(() -> { if (web != null) web.evaluateJavascript("window.onTtsDone&&window.onTtsDone()", null); });   // 每一句念完都告诉网页（顶部光效用）
                             if ("msg".equals(id)) ui.post(() -> { if (web != null) web.evaluateJavascript("window.onSpeakDone&&window.onSpeakDone('msg')", null); });   // 消息念完：网页接着问要不要回复
                         }
-                        @Override public void onError(String id) { ui.removeCallbacks(unduck); ui.postDelayed(unduck, 200); }
+                        @Override public void onError(String id) { ui.removeCallbacks(unduck); ui.postDelayed(unduck, 200); ui.post(() -> { if (web != null) web.evaluateJavascript("window.onTtsDone&&window.onTtsDone()", null); }); }
                     });
                 } catch (Exception ignored) { }
             }
