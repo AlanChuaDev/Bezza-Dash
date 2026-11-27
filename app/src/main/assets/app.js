@@ -62,7 +62,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '42', tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '42', tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
@@ -2217,7 +2217,7 @@ const Nav = {
   /* 到达目的地，还有「下一站」：不结束，接着导航过去 */
   async legNext() {
     const n = this.next; this.next = null;
-    if (CFG.arriveChime !== false && NavSnd.chimes()) chime('arrive');
+    if (CFG.arriveChime !== false) chime('arrive');
     this.say('已到达' + this.dest.name + '，继续前往' + n.name); toast('已到达 ' + this.dest.name + '，继续前往 ' + n.name, 4000);
     this.dest = { name: n.name, ll: n.ll, sub: n.sub || '', info: n.info || null }; MapView.setDest(n.ll);
     this.parkAsked = false; Park.hide(); this.paintStops();
@@ -2289,7 +2289,7 @@ const Nav = {
     if (remain < 1300 && !this.parkAsked) { this.parkAsked = true; Park.near(this.dest.ll, true); }
     if (remain < 30) { try { Shortcuts.arrive(here); } catch (e) {} }
     if (remain < 30 && this.next) { this.legNext(); return; }
-    if (remain < 30) { if (CFG.arriveChime !== false && NavSnd.chimes()) chime('arrive'); this.say('已到达目的地'); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
+    if (remain < 30) { if (CFG.arriveChime !== false) chime('arrive'); this.say('已到达目的地'); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
     // 当前处于哪一步，下一步动作在哪
     let si = 0; for (let i = 0; i < this.stepStart.length; i++) if (this.stepStart[i] <= done + 1) si = i;
     const next = this.steps[si + 1] || this.steps[si];
@@ -2327,8 +2327,8 @@ const Nav = {
     const key = si + '|' + (distTo < 120 ? 'n' : distTo < 400 ? 'm' : 'f');
     if (!this.spoken[key] && m.type !== 'depart') {
       this.spoken[key] = 1;
-      if (distTo < 120) { if (CFG.turnChime !== false && NavSnd.chimes() && m.type !== 'arrive') chime('turn'); this.say(this.text(m.type, m.modifier) + (next.name ? '，进入 ' + next.name : '')); }
-      else if (distTo < 400) { if (NavSnd.mode() === 'chime' && CFG.turnChime !== false) chime('far'); this.say(fmtDist(distTo) + '后' + this.text(m.type, m.modifier)); }
+      if (distTo < 120) { if (CFG.turnChime !== false && m.type !== 'arrive') chime('turn'); this.say(this.text(m.type, m.modifier) + (next.name ? '，进入 ' + next.name : '')); }
+      else if (distTo < 400) this.say(fmtDist(distTo) + '后' + this.text(m.type, m.modifier));
     }
   },
   async reroute(quiet) {
@@ -2420,7 +2420,6 @@ function chime(kind) {
     cam1: [[784, 0, .5, .26], [1047, .2, .6, .26]],
     cam2: [[1397, 0, .25, .32], [1397, .17, .25, .32], [1760, .34, .55, .32]],
     door: [[1047, 0, .4, .26], [784, .22, .55, .26], [1047, .9, .4, .22], [784, 1.12, .55, .22]],
-    far: [[988, 0, .5, .15]],                                   // 提示音模式：离路口约 400 米，比 turn 更轻的一声
     turn: [[1175, 0, .6, .2]],
     arrive: [[1047, 0, .5, .24], [1319, .16, .5, .24], [1568, .32, .8, .26]]
   }[kind] || [[880, 0, .5, .25]];
@@ -3237,6 +3236,60 @@ if (!window.makeGLMap || CFG.mapEngine === 'classic') $('radarBtn').style.displa
    语音指令：点麦克风 → 安卓语音识别（免费）→ 听懂就执行
    「导航去 X」「回家」「去公司」「附近油站」「取消导航」「下一首」「暂停」「音量大一点」「打开雨云」「锁车」(会先确认)
    ===================================================================== */
+/* ---------- AI 顶部光效：听你说话（蓝色呼吸）/ 思考中（颜色在顶边左右摆动，时快时慢）/ 回答中（轻轻跳动） ----------
+   AIGlow.set('listen' | 'think' | 'speak' | '', 最长毫秒)：最长时间一到自动关掉，不会一直亮着 */
+var AIGlow = {
+  st: '', el: null, blob: null, hopT: 0, killT: 0,
+  COLORS: ['#4a6bff', '#8a5cff', '#ff5fa8', '#35d0ff'],
+  EASES: ['cubic-bezier(.2,.8,.2,1)', 'cubic-bezier(.65,0,.35,1)', 'cubic-bezier(.4,0,.2,1)', 'cubic-bezier(.1,.9,.3,1)', 'ease-in-out'],
+  CSS: '#aiGlow{position:fixed;left:0;right:0;top:0;height:120px;z-index:99990;pointer-events:none;opacity:0;transition:opacity .45s ease}'
+    + '#aiGlow.listen,#aiGlow.think,#aiGlow.speak{opacity:1}'
+    + '#aiGlow i,#aiGlow b{position:absolute;top:0;pointer-events:none}'
+    + '#aiGlow i{left:0;right:0;height:72px;background:linear-gradient(90deg,#2f6bff,#8a5cff,#ff5fa8,#35d0ff,#2f6bff) 0 0/100vw 100% repeat-x;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent);transition:height .6s ease}'
+    + '#aiGlow.listen i{background:linear-gradient(90deg,#2f6bff,#35d0ff,#2f6bff);animation:agBr 2.2s ease-in-out infinite}'
+    + '#aiGlow.speak i{background:linear-gradient(90deg,#35d0ff,#8a5cff,#35d0ff);animation:agBr 1s ease-in-out infinite}'
+    + '#aiGlow.think i{height:14px;animation:agDrift 7s linear infinite}'
+    + '#aiGlow b{left:0;width:36%;height:110px;opacity:0;background:#6b7cff;transform-origin:50% 0;will-change:transform;transition:opacity .4s;-webkit-mask-image:radial-gradient(ellipse 50% 100% at 50% 0,#000 0,rgba(0,0,0,.55) 45%,transparent 76%);mask-image:radial-gradient(ellipse 50% 100% at 50% 0,#000 0,rgba(0,0,0,.55) 45%,transparent 76%)}'
+    + '#aiGlow.think b{opacity:1}'
+    + '@keyframes agBr{0%,100%{opacity:.4}50%{opacity:1}}'
+    + '@keyframes agDrift{to{background-position:-100vw 0}}',
+  init() {
+    if (this.el) return;
+    const css = document.createElement('style'); css.textContent = this.CSS; document.head.appendChild(css);
+    const el = document.createElement('div'); el.id = 'aiGlow'; el.innerHTML = '<i></i><b></b>'; document.body.appendChild(el);
+    this.el = el; this.blob = el.querySelector('b');
+  },
+  set(st, maxMs) {
+    if (typeof CFG !== 'undefined' && CFG.aiGlow === false) st = '';
+    this.init();
+    clearTimeout(this.killT);
+    if (st === this.st) { if (st && maxMs) this.killT = setTimeout(() => this.set(''), maxMs); return; }
+    this.st = st;
+    clearTimeout(this.hopT);
+    this.el.className = st || '';
+    if (st) this.killT = setTimeout(() => this.set(''), maxMs || 30000);
+    if (st === 'think') {                          // 一开始就落在顶边随便哪里，不是每次都从左边出来
+      this.blob.style.transition = 'none';
+      this.blob.style.transform = 'translateX(' + Math.round(Math.random() * this.el.offsetWidth * 0.8) + 'px) scale(1,1)';
+      void this.blob.offsetWidth;
+      this.hop();
+    }
+  },
+  /* 摆动：每一次的目标位置、快慢、缓急、宽窄、厚薄、颜色都是随机的；有时没到就改主意，有时到了停一小会儿——所以没有规律 */
+  hop() {
+    if (this.st !== 'think') return;
+    const W = this.el.offsetWidth || window.innerWidth, r = Math.random, bw = W * 0.36;
+    const cx = (r() * 1.1 - 0.05) * W;
+    const sx = 0.7 + r() * 0.7, sy = 0.65 + r() * 0.5;
+    const k = r(), dur = k < 0.22 ? 260 + r() * 220 : k < 0.82 ? 600 + r() * 900 : 1700 + r() * 1700;
+    this.blob.style.transition = 'transform ' + Math.round(dur) + 'ms ' + this.EASES[Math.floor(r() * this.EASES.length)] + ',background-color 1100ms linear,opacity .4s';
+    this.blob.style.backgroundColor = this.COLORS[Math.floor(r() * this.COLORS.length)];
+    this.blob.style.transform = 'translateX(' + Math.round(cx - bw / 2) + 'px) scale(' + sx.toFixed(2) + ',' + sy.toFixed(2) + ')';
+    this.hopT = setTimeout(() => this.hop(), r() < 0.3 ? dur * (0.4 + r() * 0.4) : dur + (r() < 0.25 ? 150 + r() * 600 : 0));
+  },
+  speakDone() { if (this.st === 'speak') this.set(''); }
+};
+
 const Voice = {
   hideT: null, pending: null,
   start() {
@@ -3267,18 +3320,18 @@ const Voice = {
     }
     if (e.error != null) {
       const M = { 7: '没听清，再说一次', 6: '没听到声音', 2: '网络有问题', 1: '网络有问题', 3: '麦克风有问题', 9: '需要允许麦克风', perm: '需要允许麦克风才能用语音', unavailable: '这台平板没有语音识别（请装 Google App 或 Speech Services）', start: '语音识别打不开' };
-      this.box(M[e.error] || '语音识别出错了', '', false, 2600); return;
+      AIGlow.set(''); this.box(M[e.error] || '语音识别出错了', '', false, 2600); return;
     }
     if (e.rms != null) {                                         // 说话音量 → 波形跳动
       const v = Math.max(0, Math.min(1, (e.rms + 2) / 12)), bars = $('vbWave').children;
       for (let i = 0; i < bars.length; i++) bars[i].style.transform = 'scaleY(' + Math.max(0.15, v * (0.55 + 0.45 * Math.sin(Date.now() / 90 + i * 1.3) ** 2)).toFixed(2) + ')';
       return;
     }
-    if (e.state === 'ready') return;
-    if (e.state === 'end') { $('voiceBox').classList.remove('listen'); return; }
+    if (e.state === 'ready') { AIGlow.set('listen', 15000); return; }
+    if (e.state === 'end') { $('voiceBox').classList.remove('listen'); if (AIGlow.st === 'listen') AIGlow.set(''); return; }
     const txt = e.texts && e.texts[0] || '';
     if (!e.final) { if (txt) this.box('正在听…', txt, true); return; }
-    $('micBtn').classList.remove('on');
+    $('micBtn').classList.remove('on'); AIGlow.set('');
     if (!txt) { this.box('没听清，再说一次', '', false, 2600); return; }
     this.run(txt, e.texts || [txt]);
   },
@@ -3394,9 +3447,10 @@ const Voice = {
   /* 「今天天气如何」：读 app 自己的天气（Open-Meteo，15 分钟内不重查）：现在几度、天气、今天最低最高、下雨概率、几点可能下雨 */
   async weather(raw) {
     this.box('「' + raw + '」', '正在查天气…', false);
+    AIGlow.set('think', 15000);
     try { if (!WxPop.data || Date.now() - WxPop.data.at > 15 * 60e3) await WxPop.load(); } catch (e) {}
     const D = WxPop.data && WxPop.data.j, c = D && D.current;
-    if (!c) { this.done(raw, '拿不到天气（没有定位或没有网络）', 3500); this.speak('现在拿不到天气'); return; }
+    if (!c) { AIGlow.set(''); this.done(raw, '拿不到天气（没有定位或没有网络）', 3500); this.speak('现在拿不到天气'); return; }
     const w = WxPop.TXT[c.weather_code] || '', parts = [], said = [], t0 = Math.round(c.temperature_2m);
     parts.push('现在 ' + t0 + '°' + (w ? ' ' + w : '')); said.push('现在' + t0 + '度' + (w ? '，' + w : ''));
     if (c.apparent_temperature != null && Math.abs(c.apparent_temperature - c.temperature_2m) >= 2) { const a0 = Math.round(c.apparent_temperature); parts.push('体感 ' + a0 + '°'); said.push('体感' + a0 + '度'); }
@@ -3411,7 +3465,7 @@ const Voice = {
       const r = P.findIndex((p, i) => i >= i0 && i < i0 + 14 && p >= 60);
       if (r >= 0) { const hh = +H.time[r].slice(11, 13); parts.push('大约 ' + fmtHour(hh) + ' 可能下雨'); said.push(fmtHour(hh) + '左右可能下雨，记得带伞'); }
     } catch (e) {}
-    this.speak(said.join('，')); this.done(raw, parts.join(' · '), 7000);
+    AIGlow.set('speak', 2500 + said.join('，').length * 300); this.speak(said.join('，')); this.done(raw, parts.join(' · '), 7000);
   },
   openApp(name, raw) {
     const n = this.norm(name); if (!n) return false;
@@ -4314,39 +4368,7 @@ NavMenu.add(() => Nav.next ? { label: '取消下一站', sub: '到达后再去 '
 NavMenu.add(() => Nav.dest ? { label: '目的地附近停车场', run() { Park.near(Nav.dest.ll, false); } } : null);
 NavMenu.add(() => GPS.driving() ? { sep: true, label: '模拟速度', sub: GPS.mult() + '×', run() { const m = GPS.driveMult(); toast('模拟速度 ' + m + '×'); } } : null);
 NavMenu.add(() => GPS.driving() ? { label: '模拟开错路', sub: '测试重新规划', run() { GPS.wrongTurn(); } } : null);
-/* =====================================================================
-   导航提示方式：说话 / 提示音 / 静音（地图右边按钮，点一下换一种）
-   · voice 说话：转弯、到达、重新规划用语音念（原来「语音播报」打开时的样子）
-   · chime 提示音：不说话，离路口 400 米轻轻一声、120 米再一声，到达有提示音（原来「语音播报」关闭时的样子）
-   · mute 静音：转弯、到达的说话和提示音都关掉，只看画面
-   超速、测速照相、车门这些安全提示不受影响（它们在设置 → 提示声里各自开关）
-   ===================================================================== */
-const NavSnd = {
-  ORDER: ['voice', 'chime', 'mute'],
-  mode() { return this.ORDER.includes(CFG.navMode) ? CFG.navMode : (CFG.voice ? 'voice' : 'chime'); },
-  chimes() { return this.mode() !== 'mute'; },
-  set(m, quiet) {
-    CFG.navMode = m; CFG.voice = m === 'voice'; saveCfg(); this.paint();
-    if (quiet) return;
-    toast({ voice: '导航提示：语音播报', chime: '导航提示：提示音', mute: '导航提示：静音' }[m], 2000);
-    if (m === 'voice') sayNow('语音播报'); else if (m === 'chime') chime('turn'); else shutUp();
-  },
-  next() { this.set(this.ORDER[(this.ORDER.indexOf(this.mode()) + 1) % 3]); },
-  ICO: {
-    voice: ICONS.beep,
-    chime: '<path d="M6 17h12l-1.5-2.2V10a4.5 4.5 0 0 0-9 0v4.8z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
-    mute: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'
-  },
-  paint() {
-    const b = $('sndBtn'); if (!b) return; const m = this.mode();
-    b.innerHTML = '<svg class="ico" viewBox="0 0 24 24">' + this.ICO[m] + '</svg>';
-    b.classList.toggle('act', m === 'voice'); b.classList.toggle('off', m === 'mute');
-    b.setAttribute('aria-label', { voice: '导航提示：语音', chime: '导航提示：提示音', mute: '导航提示：静音' }[m]);
-  }
-};
-NavSnd.paint();
-if ($('sndBtn')) $('sndBtn').addEventListener('click', () => NavSnd.next());
-NavMenu.add(() => ({ label: '导航提示', sub: { voice: '语音播报', chime: '提示音', mute: '静音' }[NavSnd.mode()], run() { NavSnd.next(); } }));
+NavMenu.add(() => ({ label: '语音提示', sub: CFG.voice ? '开' : '关', run() { CFG.voice = !CFG.voice; saveCfg(); toast(CFG.voice ? '语音提示已开' : '语音提示已关'); } }));
 $('ncSearch').addEventListener('click', () => { Pages.go('map'); setTimeout(() => $('q').focus(), 350); });
 $('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exit(); Pages.go('home'); });
 /* =====================================================================
@@ -5387,6 +5409,7 @@ var ChatMsg = {
   }
 };
 window.onChatMsg = j => { try { ChatMsg.onMsg(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) {} };
+window.onTtsDone = () => { try { AIGlow.speakDone(); } catch (e) {} };
 window.onSpeakDone = id => { if (id !== 'msg') return; if (ChatBox.reading) setTimeout(() => ChatBox.readNext(), 250); else setTimeout(() => ChatMsg.afterRead(), 300); };
 
 /* =====================================================================
@@ -5682,6 +5705,7 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="snd"><h3>语音</h3>'
       + snd('voice', '语音播报', '转弯、测速照相、到达时用说的；点 ▶ 听听音色和音量', ['voice'])
+      + sw('aiGlow', 'AI 顶部光效', '听你说话、AI 思考、回答的时候，屏幕最顶边有彩色光带（思考时左右摆动）')
       + '<div class="sline"><div class="lb">语音指令<small>点底栏左边的麦克风说话：「导航去 Pavilion」「回家」「附近油站」「下一首」「音量大一点」「打开雨云」「取消导航」</small></div><div class="sndr"><button class="pbtn" id="vcTry">试一下</button></div></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="music"><h3>音乐</h3>'
@@ -5891,7 +5915,6 @@ const Settings = {
     else if (k === 'speedVolAmtS') { CFG.speedVolAmt = +CFG.speedVolAmtS || 2; saveCfg(); }
     else if (k === 'fuelType' || k === 'fuelPrice' || k === 'fuelCons') { if (k === 'fuelPrice' && !(CFG.fuelPrice > 0)) { CFG.fuelPrice = null; saveCfg(); } this.refresh(); }
     else if (k === 'clock12') { tick(); if (Nav.state === 'active') Nav.update(); if (WxPop.isOpen()) WxPop.render(); }
-    else if (k === 'voice') NavSnd.set(CFG.voice ? 'voice' : (NavSnd.mode() === 'mute' ? 'mute' : 'chime'), true);
     else if (k === 'showInc') Incidents.refresh(true);
     else if (k === 'duckMusic') { const b = BRIDGE(); if (b && b.setDuckMusic) try { b.setDuckMusic(CFG.duckMusic !== false); } catch (e) {} }
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
@@ -6714,16 +6737,17 @@ var CarAsk = {
   },
   async ask(q, raw, alts) {
     Voice.box('正在想…', '「' + (raw || q) + '」', false);
+    AIGlow.set('think', 30000);
     const carish = this.carWords.test(q) || /档|挡/.test(q);
     const loc = this.local(q);
     const r = await this.ai(q, alts);
-    if (r && r.text) { this.show(q, r.text, carish ? 'AI 回答（参考车主手册）' : 'AI 回答', carish ? '问车子' : '问 AI'); sayNow(r.text.replace(/[•*#]/g, '').slice(0, this.driving() ? 400 : 800)); Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来', false, 3000); return; }
+    if (r && r.text) { this.show(q, r.text, carish ? 'AI 回答（参考车主手册）' : 'AI 回答', carish ? '问车子' : '问 AI'); AIGlow.set('speak', 2500 + Math.min(r.text.length, this.driving() ? 400 : 800) * 300); sayNow(r.text.replace(/[•*#]/g, '').slice(0, this.driving() ? 400 : 800)); Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来', false, 3000); return; }
     if (loc) {
       const sn = this.snippet(q, loc);
       this.show(q, (sn ? sn + '\n\n— ' + loc.t + ' 全部 —\n' : '') + loc.x, '车子小百科 · ' + loc.t + (r && r.err ? '（' + r.err + '，用手册回答）' : CFG.geminiKey ? '' : '（没填 Gemini 密钥，用手册回答）'));
-      sayNow(sn ? loc.t + '：' + sn : loc.t + '。' + loc.x.slice(0, 260)); Voice.box('「' + (raw || q) + '」', '找到：' + (sn || loc.t).slice(0, 40), false, 3500); return;
+      AIGlow.set('speak', 6000); sayNow(sn ? loc.t + '：' + sn : loc.t + '。' + loc.x.slice(0, 260)); Voice.box('「' + (raw || q) + '」', '找到：' + (sn || loc.t).slice(0, 40), false, 3500); return;
     }
-    Voice.box('没找到答案', (r && r.err ? r.err + '；' : '') + (carish || !r ? '手册里没有「' + (raw || q) + '」，换个说法试试' : '稍后再问一次'), false, 4000);
+    AIGlow.set(''); Voice.box('没找到答案', (r && r.err ? r.err + '；' : '') + (carish || !r ? '手册里没有「' + (raw || q) + '」，换个说法试试' : '稍后再问一次'), false, 4000);
   },
   show(q, text, src, title) {
     NavSheet.open('carkb', title || '问车子');
