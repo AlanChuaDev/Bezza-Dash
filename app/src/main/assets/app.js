@@ -3526,7 +3526,7 @@ const Cams = {
    ===================================================================== */
 var Waze = {
   list: [], trip: 0, q1: false, q2: false, busy: false, warned: {}, last: '',
-  URL: 'https://api.openwebninja.com/waze/alerts-and-jams',
+  URL: 'https://api.openwebninja.com/waze/alerts',                      // 文件：GET /alerts，data 是事件列表
   on() { return CFG.wazeOn !== false && !!String(CFG.wazeKey || '').trim(); },
   mon() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); },
   use() { let u = store.get('wzUse', null); if (!u || u.m !== this.mon()) u = { m: this.mon(), n: 0 }; return u; },
@@ -3551,19 +3551,20 @@ var Waze = {
     if (!bb) return null;
     this.busy = true; const trip = this.trip;
     try {
-      const qs = 'bottom_left=' + bb[0].toFixed(5) + ',' + bb[1].toFixed(5) + '&top_right=' + bb[2].toFixed(5) + ',' + bb[3].toFixed(5) + '&max_alerts=300&max_jams=0';
-      // 文件写 Server = api.openwebninja.com/waze；查询路径先试 alerts-and-jams，找不到（404，不算次数）再试 alerts，对的那个记住
-      const urls = [String(CFG.wazeUrl || '').trim(), store.get('wzPath', ''), this.URL, 'https://api.openwebninja.com/waze/alerts'].filter((u, i, a) => u && a.indexOf(u) === i);
+      const qs = 'bottom_left=' + bb[0].toFixed(5) + ',' + bb[1].toFixed(5) + '&top_right=' + bb[2].toFixed(5) + ',' + bb[3].toFixed(5) + '&max_alerts=200';
+      // 文件写 Server = api.openwebninja.com/waze，路径 /alerts（max_alerts 最多 200）；找不到（404，不算次数）再试旧的 alerts-and-jams，对的那个记住
+      const urls = [String(CFG.wazeUrl || '').trim(), store.get('wzPath', ''), this.URL, 'https://api.openwebninja.com/waze/alerts-and-jams'].filter((u, i, a) => u && a.indexOf(u) === i);
       let r;
       for (const u of urls) {
         r = await xfetch(u + '?' + qs, { ms: 15000, headers: { 'x-api-key': String(CFG.wazeKey).trim(), Accept: 'application/json' } });
         if (r.status !== 404) { store.set('wzPath', u); break; }
       }
       if (r.status !== 404) this.count();
-      if (r.status === 401 || r.status === 403) { this.last = '密钥不对或没订阅免费方案'; return { err: this.last }; }
+      const why = (() => { try { const e = r.json(); return String(e.message || (e.error && (e.error.message || e.error)) || '').slice(0, 80); } catch (x) { return ''; } })();
+      if (r.status === 401 || r.status === 403) { this.last = '密钥不对或还没订阅 Waze 免费方案' + (why ? '（' + why + '）' : ''); return { err: this.last }; }
       if (r.status === 429) { this.last = '次数用完了'; store.set('wzUse', { m: this.mon(), n: +CFG.wazeCap || 50 }); return { err: this.last }; }
       if (r.status === 404) { this.last = '网址不对（' + r.status + '）'; return { err: this.last }; }
-      if (!r.ok) { this.last = '出错（' + r.status + '）'; return { err: this.last }; }
+      if (!r.ok) { this.last = '出错（' + r.status + (why ? '：' + why : '') + '）'; return { err: this.last }; }
       const j = r.json(), arr = (j.data && (j.data.alerts || (Array.isArray(j.data) ? j.data : null))) || j.alerts || [];
       const now = Date.now();
       const got = arr.map(a => {
