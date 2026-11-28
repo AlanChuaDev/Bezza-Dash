@@ -1765,6 +1765,12 @@ public class MainActivity extends Activity {
                 o.put("charging", charging);
                 int t = b.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
                 if (t != Integer.MIN_VALUE) o.put("temp", t / 10.0);          // 平板电池温度（°C）
+                // 系统温控等级（三星判断「过热」、要不要降速时看的是这个，比电池温度更准）：0 正常 1 轻微 2 中等 3 严重 4 危急 5 紧急 6 关机
+                try {
+                    android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                    if (pm != null && Build.VERSION.SDK_INT >= 29) o.put("thermal", pm.getCurrentThermalStatus());
+                    if (pm != null && Build.VERSION.SDK_INT >= 30) { float h = pm.getThermalHeadroom(10); if (!Float.isNaN(h)) o.put("headroom", h); }   // 1.0 = 到了系统要降速的地步
+                } catch (Throwable ignored) { }
                 return o.toString();
             } catch (Exception e) {
                 return "{}";

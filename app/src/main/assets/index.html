@@ -618,6 +618,64 @@ body.tracking .micbtn::before{animation-play-state:paused}
 #chatBox .cbbt{display:grid;grid-template-columns:repeat(3,1fr);gap:1vh}
 #chatBox .cbbt button{padding:1.6vh;text-align:center;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:1.9vh}
 #chatBox .cbbt button.pri{background:var(--accent);color:#fff;border-color:transparent}
+/* 到达时间：主页限速牌左边（导航中） */
+.spd .heta{display:none;position:absolute;right:calc(100% + 10.4vh * var(--spdS,1));top:calc(1.2vh * var(--spdS,1));text-align:right;white-space:nowrap;pointer-events:none}
+body[data-nav=on] .spd .heta{display:block}
+.spd .heta.hide{visibility:hidden}
+.heta .ht{font-size:calc(3.5vh * var(--spdS,1));font-weight:300;line-height:1;letter-spacing:.01em}
+.heta .ht small{font-size:calc(1.55vh * var(--spdS,1));font-weight:400;color:var(--dim);margin-right:.5vh}
+.heta .hs{font-size:calc(1.55vh * var(--spdS,1));color:var(--dim);margin-top:calc(.7vh * var(--spdS,1))}
+.heta .hs strong{font-size:calc(2.25vh * var(--spdS,1));font-weight:500;color:var(--txt);margin:0 .3vh 0 .1vh}
+/* 全屏地图左下角：到达卡整体按比例放大 1.5 倍（从左下角长出来，不变形） */
+.mo.eta{transform-origin:left bottom;transform:scale(1.5);gap:1.6vh;padding:1.2vh 1.6vh 1.2vh 2.25vh;border-radius:1.5vh;min-height:9.7vh}
+.mo.eta b{font-size:3.125vh;font-weight:300;line-height:1.05;white-space:nowrap}
+.mo.eta #etaS{display:block;margin-top:.5vh;font-size:1.5vh;white-space:nowrap}
+.mo.eta #etaS strong{font-size:2.19vh;font-weight:500;color:var(--txt);margin:0 .3vh 0 .1vh}
+.mo.eta button{height:4.9vh;padding:0 1.6vh;border-radius:.95vh;font-size:1.7vh}
+.mo.eta button.more{width:5vh;padding:0;justify-content:center}
+/* 所有「结束行程」按钮：红色 */
+.mo.eta #navEnd,.trip .tc-bt #tcEnd,.rp #rpCancel{background:#e0403f;border-color:#e0403f;color:#fff;font-weight:600}
+.mo.eta #navEnd{min-width:7.4vh}
+.pvc .pv-bt #pvCancel{color:#e0403f;font-weight:500}
+/* 路线选项卡：分钟、公里数、收费标签按比例放大 */
+.rpopts .ropt{padding:1.2vh 1.9vh;gap:.4vh;min-width:17vh;border-radius:1.6vh}
+.rpopts .ropt b{font-size:2.5vh}
+.rpopts .ropt span{font-size:1.95vh;color:var(--txt);opacity:.78}
+.rpopts .ropt em{font-size:1.7vh;padding:.25vh 1vh;border-radius:.8vh}
+.rpopts .ropt.avoid b{font-size:2.2vh}
+.rp #rpSum{font-size:2vh;color:var(--txt);opacity:.8}
+.rp #rpName{font-size:2.3vh}
+/* 转弯卡：左右滑看后面的路口（灰色卡）+ 地图上的白色路口标记 */
+#turn{touch-action:none}
+#turn .pk{display:none;font-size:1.5vh;color:#fff;margin-bottom:.3vh;letter-spacing:.05em}
+#turn.peek .pk{display:block}
+body #turn.peek{background:rgba(92,99,108,.97)!important;border-color:rgba(255,255,255,.2)}
+#turn.peek .ar{background:#8d949d}
+#turn.peek .d,#turn.peek .r,#turn.peek .sg{color:#fff}
+.peek-mk span{position:absolute;left:-2.7vh;top:-2.7vh;width:5.4vh;height:5.4vh;border-radius:50%;background:#fff;border:.35vh solid #cfd5dc;box-shadow:0 .3vh 1.2vh rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+.peek-mk svg{width:3.5vh;height:3.5vh;stroke:#1b2330;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+/* 转弯列表：字放大 */
+body #navSheet{width:min(62vh,calc(100vw - 4vh))}
+body #navSheet .it{gap:1.8vh;padding:1.5vh 1.6vh}
+body #navSheet .it .ar{width:5.4vh;height:5.4vh;border-radius:1.3vh}
+body #navSheet .it .ar svg{width:3.6vh;height:3.6vh}
+body #navSheet .it .tx b{font-size:2.2vh}
+body #navSheet .it .tx span{font-size:1.75vh;margin-top:.3vh}
+body #navSheet .it .d{font-size:2.1vh}
+/* 经过收费站核对卡 */
+#tollCk{position:fixed;left:50%;bottom:4vh;z-index:72;width:min(60vh,92vw);transform:translate(-50%,6vh);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2.2vh 2.4vh;text-align:center;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
+#tollCk.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#tollCk small{display:block;font-size:1.7vh;color:var(--dim)}
+#tollCk b{display:block;font-size:6vh;font-weight:600;line-height:1.15;margin:.4vh 0}
+#tollCk span{display:block;font-size:2vh;color:var(--dim)}
+#tollCk .tc2{display:none}
+#tollCk.edit .tc1{display:none}#tollCk.edit .tc2{display:block}
+#tollCk .tcb{display:flex;gap:1.2vh;margin-top:1.8vh}
+#tollCk .tcb button{flex:1;height:7vh;border-radius:1.6vh;font-size:2.6vh;font-weight:500;background:var(--card2);border:1px solid var(--edge)}
+#tollCk .tcb button.pri{background:var(--accent);border-color:var(--accent);color:#06101c}
+#tollCk .tcs{display:flex;gap:1.2vh;margin-top:1.4vh;align-items:center}
+#tollCk .tcs button{width:8vh;height:8vh;border-radius:1.6vh;font-size:4vh;background:var(--card2);border:1px solid var(--edge)}
+#tollCk .tcs input{flex:1;min-width:0;height:8vh;border-radius:1.6vh;font-size:4.2vh;text-align:center;background:var(--card2);border:1px solid var(--edge);color:var(--txt)}
 #askBox{position:fixed;left:50%;top:50%;z-index:71;width:min(56vh,92vw);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2.4vh 2.4vh 2vh;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
 #askBox.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
 #askBox .ah b{display:block;font-size:2.2vh;font-weight:500;line-height:1.3}
@@ -1055,6 +1113,9 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 #sub-set .stabs{flex:1;min-height:0;overflow:auto;flex-direction:column;gap:.4vh;padding:0}
 #sub-set .stabs button{text-align:left;border-radius:1.2vh;padding:1.5vh 1.8vh;font-size:1.75vh;background:transparent;border-color:transparent;color:var(--fg)}
 #sub-set .stabs button.on{background:var(--accent);color:#fff}
+#sub-set .hlog{display:flex;flex-direction:column;gap:.6vh;margin-top:.6vh}
+#sub-set .hlog .hrow{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:1.6vh;font-size:1.5vh;color:var(--fg);padding:.6vh 0;border-bottom:1px solid var(--edge)}
+#sub-set .hlog .hrow.dim{display:block;color:var(--dim)}
 #sub-set .sempty{padding:6vh 0;text-align:center;color:var(--dim);font-size:1.7vh}
 #sub-set .sgrid .lb small:not([id]){display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 #sub-set .sgrid .lb.open small:not([id]){-webkit-line-clamp:unset;display:block}
@@ -1204,6 +1265,7 @@ body[data-page=map] .navcard{display:none}
         <div class="spdrow">
           <div class="alert" id="alert"><svg viewBox="0 0 24 24" data-ico="warn"></svg><span id="alertText"></span></div>
           <div class="spd">
+            <div class="heta" id="hEta"><div class="ht" id="hEtaT"></div><div class="hs" id="hEtaS"></div></div>
             <div class="lim" id="spdLim"><b id="spdLimV">--</b></div>
             <div class="n" id="speed">--</div>
             <div class="u" id="speedSrc">KM/H</div>
@@ -1464,7 +1526,7 @@ body[data-page=map] .navcard{display:none}
   </div>
   <div class="mo turn glass" id="turn">
     <div class="ar"><svg viewBox="0 0 24 24" id="turnIc"></svg></div>
-    <div><div class="d" id="turnD">--</div><div class="r" id="turnR"></div><div class="sg" id="turnSign"></div><div class="ds" id="destSide"></div></div>
+    <div><div class="pk" id="turnPk"></div><div class="d" id="turnD">--</div><div class="r" id="turnR"></div><div class="sg" id="turnSign"></div><div class="ds" id="destSide"></div></div>
     <div class="lanes" id="turnLanes"></div>
   </div>
   <div class="mo mo-lim" id="mapLim"><div class="lim show"><b id="mapLimV">--</b></div><div class="camw" id="mapCam"><svg viewBox="0 0 24 24" data-ico="camera"></svg><span id="mapCamT"></span></div></div>
@@ -1506,6 +1568,7 @@ body[data-page=map] .navcard{display:none}
 <div id="askBg"></div>
 <div id="lyrPop" class="glass"><div class="lh"><div><b id="lyrT"></b><small id="lyrA"></small></div><div class="lyroff" id="lyrOff"><button id="lyrSlow" aria-label="歌词慢一点">−0.5</button><span id="lyrOffV">对拍</span><button id="lyrFast" aria-label="歌词快一点">+0.5</button></div><button id="lyrKtvBtn" aria-label="KTV 模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><button id="lyrSync" aria-label="歌词对拍"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></button><button id="lyrX" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="lyrList"></div><div id="lyrKtv"><p class="k0"></p><p class="k1"></p></div></div>
 <div id="chatBox" class="glass"><div class="cbtop"><b id="cbT">消息</b><button id="cbClose" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cbList"></div><div class="cbbt"><button id="cbRead" class="pri">全部念出来</button><button id="cbReply">语音回复</button><button id="cbOpen">打开 WhatsApp</button></div></div>
+<div id="tollCk" class="glass"><div class="tc1"><small id="tcN"></small><b id="tcP"></b><span>价格准确吗？</span><div class="tcb"><button id="tcNo">不对</button><button id="tcOk" class="pri">对</button></div></div><div class="tc2"><small>这个站实际收多少（RM）？</small><div class="tcs"><button id="tcMinus" aria-label="减少">−</button><input id="tcIn" type="number" inputmode="decimal" step="0.1" min="0"><button id="tcPlus" aria-label="增加">+</button></div><div class="tcb"><button id="tcCancel">取消</button><button id="tcSave" class="pri">保存</button></div></div></div>
 <div id="askBox" class="glass"><div class="ah"><b id="askT"></b><span id="askS"></span></div><div class="abt" id="askBtns"></div></div>
 <div id="voiceBox" class="glass"><span class="vdot"></span><span class="wave" id="vbWave"><i></i><i></i><i></i><i></i><i></i></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>
 <div id="photoBox"><img id="photoBig" alt=""><span id="photoSrc"></span></div>

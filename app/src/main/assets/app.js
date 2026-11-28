@@ -62,7 +62,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '42', tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
@@ -226,6 +226,20 @@ function fmtDur(s) {
 }
 /* 时间：设置里可以选 12 小时制（下午 3:15）或 24 小时制（15:15） */
 function fmtClock(d) { const h = d.getHours(), m = pad2(d.getMinutes()); return CFG.clock12 ? (h < 12 ? '上午' : '下午') + ' ' + (h % 12 || 12) + ':' + m : pad2(h) + ':' + m; }
+/* 把「4.2 公里 · 14 分钟」里的数字包起来，样式里把数字放大、单位缩小（文字内容不变） */
+function numHtml(t) { return esc(t).replace(/(\d+(?:\.\d+)?)/g, '<strong>$1</strong>'); }
+/* 主页：导航中，限速牌左边的到达时间。左边没有地方（地图展开、被提示条挡住）就藏起来 */
+var HEta = {
+  fit() {
+    const e = $('hEta'); if (!e || getComputedStyle(e).display === 'none') return;
+    const r = e.getBoundingClientRect(), p = $('carPanel').getBoundingClientRect(), a = $('alert');
+    let ok = r.width > 0 && p.width > 0 && $('pg-home').classList.contains('on') && r.left >= p.left + 6;
+    if (ok && a && a.classList.contains('show') && a.getBoundingClientRect().right > r.left - 8) ok = false;
+    e.classList.toggle('hide', !ok);
+  }
+};
+window.addEventListener('resize', () => { try { HEta.fit(); } catch (e) {} });
+setInterval(() => { try { HEta.fit(); } catch (e) {} }, 1500);
 function fmtHour(h) { return CFG.clock12 ? (h < 12 ? '上午' : '下午') + (h % 12 || 12) + '点' : h + '点'; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -943,16 +957,15 @@ function quickPlay() {
   try { b.mediaCommand('play'); } catch (e) {}
   toast('正在播放…', 1500);
   clearTimeout(_quickT);
-  // 每 0.3 秒看一次：开始播了就停。后台预热还在连（音乐 app 刚被叫醒）就多等一会儿（最多 7 秒）；
-  // 预热被拒绝 / 不支持就 2.5 秒后照旧打开音乐 app 的页面再按一次播放
+  // 每 0.3 秒看一次：开始播了就停。音乐 app 刚被叫醒就多等一会儿（最多 7 秒），中间再按一次播放；
+  // 还是没播：只提示，不自动弹出音乐 app 的页面（要看页面就点专辑封面）
   const t0 = Date.now();
+  let again = false;
   const tick = () => {
     if (MEDIA.playing) return;
-    let w = ''; try { w = b.musicWarmState ? b.musicWarmState() : ''; } catch (e) {}
-    const waiting = /连接中|准备好/.test(w);
-    if (Date.now() - t0 < (waiting ? 7000 : 2500)) { _quickT = setTimeout(tick, 300); return; }
-    openApp(musicApp());
-    _quickT = setTimeout(() => { if (!MEDIA.playing) { try { b.mediaCommand('play'); } catch (e) {} } }, 3000);
+    if (!again && Date.now() - t0 > 3000) { again = true; try { b.mediaCommand('play'); } catch (e) {} }
+    if (Date.now() - t0 < 7000) { _quickT = setTimeout(tick, 300); return; }
+    toast(musicApp().name + ' 没反应：点专辑封面打开它', 3500);
   };
   _quickT = setTimeout(tick, 300);
 }
@@ -975,7 +988,10 @@ function onMediaCardTap() {
   if (b && !ok && typeof Perm !== 'undefined') { Perm.later = false; Perm.render(); return; }
   openApp(musicApp());
 }
-$('media').querySelector('.tt').addEventListener('click', onMediaCardTap);
+$('media').querySelector('.tt').addEventListener('click', () => {      // 歌名：不打开音乐 app（只有专辑封面才打开）；还没授权时照样弹授权引导
+  const b = BRIDGE(); let ok = true; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {}
+  if (b && !ok && typeof Perm !== 'undefined') { Perm.later = false; Perm.render(); }
+});
 $('media').querySelector('.art').addEventListener('click', onMediaCardTap);
 function mediaCmd(c) {
   const b = BRIDGE();
@@ -1919,19 +1935,81 @@ const TT_MANEUVER = {
   ROUNDABOUT_CROSS: ['roundabout', 'straight'], ROUNDABOUT_RIGHT: ['roundabout', 'right'], ROUNDABOUT_LEFT: ['roundabout', 'left'], ROUNDABOUT_BACK: ['roundabout', 'uturn'],
   TAKE_FERRY: ['continue', 'straight'], FOLLOW: ['continue', 'straight']
 };
-/* 过路费估算（马来西亚没有免费准确的资料，只能估）：
-   城际大道（PLUS 南北大道、ELITE、LPT、Karak…）按每公里约 RM 0.12；市区收费路（DUKE、SPRINT、LDP、NPE…）每段约 RM 2 */
+const TOLL_DATA = [   // [站名, 路号, 小型车价格 RM, 纬度, 经度]  来源：用户提供的收费站文件（2026），经过时弹窗核对
+  ['Penchala','E11',2.10,3.1538,101.6114],['Petaling Jaya (PJS)','E11',2.10,3.0844,101.6152],['Puchong Barat','E11',2.10,3.0185,101.6083],
+  ['Puchong Selatan','E11',2.10,2.9774,101.6228],['Kemuning','E5',2.00,2.9998,101.5312],['Sunway','E5',2.00,3.0592,101.6067],
+  ['Awan Besar','E5',2.00,3.0631,101.6664],['Awan Kecil','E5',2.00,3.0645,101.6742],['Batu','E33',2.50,3.2041,101.6852],
+  ['Ayer Panas','E33',2.50,3.1923,101.7258],['Sentul Pasar','E33',2.50,3.1979,101.6961],['Segambut','E33',2.50,3.1868,101.6534],
+  ['Salak South','E20',2.00,3.0998,101.7032],['Seri Kembangan','E20',2.20,2.9994,101.6788],['Putrajaya','E20',3.50,2.9642,101.6579],
+  ['Pantai','E23',2.50,3.1245,101.6631],['Damansara','E23',2.00,3.1332,101.6295],['Bukit Kiara','E23',3.00,3.1589,101.6462],
+  ['Alam Damai','E19',2.30,3.0695,101.7451],['Bukit Teratai','E19',2.30,3.1128,101.7634],['Ampang (SUKE)','E19',2.30,3.1512,101.7689],
+  ['Denai Alam','E31',2.30,3.1632,101.5194],['RRIM (Kwasa Damansara)','E31',2.30,3.1721,101.5582],['Kota Damansara (DASH)','E31',2.30,3.1654,101.5941],
+  ['Chan Sow Lin','E39',3.50,3.1289,101.7165],['Setiawangsa','E39',3.50,3.1812,101.7412],['Taman Melati','E39',3.50,3.2265,101.7289],
+  ['Mines (Utara & Selatan)','E9',2.00,3.0335,101.7082],['Loke Yew','E9',2.00,3.1241,101.7185],['Pantai Dalam','E10',2.30,3.0992,101.6681],
+  ['PJS 5','E10',2.30,3.0815,101.6382],['PJS 2','E10',1.00,3.0801,101.6245],['Batu 9 (Cheras)','E7',1.30,3.0715,101.7662],
+  ['Batu 11 (Cheras)','E7',1.30,3.0452,101.7731],['Sungai Long (SILK)','E18',1.80,3.0445,101.7921],['Bukit Kajang','E18',1.80,3.0012,101.7892],
+  ['Sungai Ramal','E18',1.80,2.9915,101.7512],['Sungai Balak','E18',1.80,3.0215,101.7589],['Dato\' Keramat (AKLEH)','E12',2.50,3.1642,101.7295],
+  ['SMART Tunnel','E38',3.00,3.1385,101.7212],['Seri Muda (LKSA)','E13',1.70,3.0352,101.5361],['Alam Impian (LKSA)','E13',0.90,3.0182,101.5194],
+  ['Bukit Jelutong (GCE)','E35',1.90,3.1125,101.5582],['Elmina (GCE)','E35',1.90,3.1912,101.5184],['Lagong (GCE)','E35',1.90,3.2712,101.5294],
+  ['Gombak (KLK)','E8',6.00,3.2422,101.7272],['Bentong (KLK)','E8',3.50,3.5042,101.8841],['Jambatan Pulau Pinang (Penang Bridge 1)','E36',7.00,5.3765,100.3951],
+  ['Jambatan Sultan Abdul Halim Muadzam Shah (Penang Bridge 2)','E28',8.50,5.2285,100.4312],['Bangunan Sultan Iskandar (JB Causeway CIQ)','E2',2.90,1.4648,103.7652],['Tanjung Kupang (Second Link CIQ)','E3',6.14,1.3782,103.6124],
+  ['Ijok','E25',2.50,3.3218,101.4182],['Kuang Timur','E25',2.50,3.2681,101.5512],['Kuang Barat','E25',2.50,3.2715,101.5389],
+  ['Kundang Timur','E25',2.50,3.2842,101.5165],['Kundang Barat','E25',2.50,3.2869,101.5042],['Taman Rimba Templer','E25',2.50,3.2985,101.6184],
+  ['Bukit Raja (Sepadu)','E30',1.00,3.0642,101.4712],['Sungai Rasau (Sepadu)','E30',1.00,3.0589,101.4518],['Kapar (Sepadu)','E30',0.60,3.0615,101.4125],
+  ['Bandar Bukit Raja (Sepadu)','E30',1.30,3.0812,101.4385],['Sungai Nyior','E15',1.20,5.4125,100.3712],['Bagan Ajam','E15',1.50,5.4412,100.3821],
+  ['Perai (BORR)','E15',1.60,5.3852,100.3845],['Kubang Semang','E17',1.60,5.4021,100.4612],['Lunas','E17',1.60,5.4245,100.5312],
+  ['Mambau','E29',3.20,2.6712,101.8942],['Lukut','E29',1.30,2.5785,101.8215],['Senai (LINKEDUA)','E3',2.30,1.6185,103.6542],
+  ['Lima Kedai','E3',4.40,1.4812,103.6125],['Perling','E3',2.30,1.4685,103.6712]
+];
+/* 过路费估算
+   · 开放式收费站（市区高速、桥、固定价的站）：路线经过哪个站（离路线 60 米内）就加那个站的价格，价格用 TOLL_DATA，你核对改过的优先
+   · 封闭式长途（PLUS、ELITE、LPT、WCE…）：没有固定价，按路线走在这条路上的公里数乘每公里单价
+   · 认不出的收费路段记「部分不明」 */
 const Toll = {
-  INTER: /\bE\s?(1|2|6|7|8|9|25|26)\b|PLUS|ELITE|LPT|Karak|Utara|Selatan|Pantai Timur/i,
-  estimate(segs) {
-    if (!segs || !segs.length) return null;
-    let rm = 0, unknown = 0;
-    segs.forEach(g => {
+  INTER: /\bE\s?(1|2|6|8|21|22|26|27|32)\b|PLUS|ELITE|LPT|Karak|Utara|Selatan|Pantai Timur|WCE|EKVE|SKVE|LEKAS|SDE/i,
+  RATES: { E1: 0.118, E2: 0.118, E6: 0.118, E8: 0.12, E32: 0.16, E27: 0.25, E26: 0.15, E21: 0.145, E22: 0.165 },
+  rate(names) {
+    for (const n of names) { const m = /\bE\s?(\d+)\b/i.exec(n); if (m && this.RATES['E' + m[1]]) return this.RATES['E' + m[1]]; if (/WCE/i.test(n)) return 0.16; if (/EKVE/i.test(n)) return 0.25; if (/SKVE/i.test(n)) return 0.15; if (/LEKAS/i.test(n)) return 0.145; if (/SDE/i.test(n)) return 0.165; if (/LPT|Pantai Timur/i.test(n)) return 0.12; }
+    return 0.118;
+  },
+  PLAZAS: TOLL_DATA.map(a => ({ id: a[1] + ':' + a[0], name: a[0], ref: a[1], price: a[2], ll: [a[3], a[4]] })),
+  chk: store.get('tollChk', {}),                                  // { 站id: { p: 你改的价格 } }，有记录 = 已核对，不再弹窗
+  price(p) { const c = this.chk[p.id]; return c && c.p != null ? c.p : p.price; },
+  saveChk() { store.set('tollChk', this.chk); },
+  // 路线经过的收费站（离路线 60 米内）
+  plazasOn(P) {
+    if (!P || P.length < 2) return [];
+    let a = 90, b = -90, c = 200, e = -200;
+    for (const p of P) { if (p[0] < a) a = p[0]; if (p[0] > b) b = p[0]; if (p[1] < c) c = p[1]; if (p[1] > e) e = p[1]; }
+    const out = [];
+    for (const z of this.PLAZAS) {
+      if (z.ll[0] < a - 0.002 || z.ll[0] > b + 0.002 || z.ll[1] < c - 0.002 || z.ll[1] > e + 0.002) continue;
+      const kx = Math.cos(z.ll[0] * D2R) * 111320, ky = 110540, px = z.ll[1] * kx, py = z.ll[0] * ky; let bd = 1e9, bi = 0;
+      for (let i = 1; i < P.length; i++) {
+        const ax = P[i - 1][1] * kx, ay = P[i - 1][0] * ky, bx = P[i][1] * kx, by = P[i][0] * ky, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)), dd = Math.hypot(ax + dx * t - px, ay + dy * t - py);
+        if (dd < bd) { bd = dd; bi = i; }
+      }
+      if (bd <= 60) out.push({ z, i: bi });
+    }
+    return out.sort((x, y) => x.i - y.i).map(x => x.z);
+  },
+  estimate(segs, pts) {
+    let rm = 0, unknown = 0, inter = 0, urban = 0;
+    (segs || []).forEach(g => {
       if (g.len < 200) return;
-      const inter = g.names.some(n => this.INTER.test(n)) || (!g.names.length && g.len > 25000);
-      if (inter) rm += g.len / 1000 * 0.12; else if (g.len < 40000) rm += 2; else unknown++;
+      if (g.names.some(n => this.INTER.test(n)) || (!g.names.length && g.len > 25000)) { rm += g.len / 1000 * this.rate(g.names); inter++; } else urban++;
     });
-    return { rm: Math.round(rm * 10) / 10, n: segs.filter(g => g.len >= 200).length, unknown };
+    const pl = this.plazasOn(pts);
+    pl.forEach(z => { rm += this.price(z); });
+    if (urban && !pl.length) unknown += urban;                      // 有收费路段，但表里没有对应的站
+    if (!pl.length && !inter && !unknown) return null;
+    return { rm: Math.round(rm * 10) / 10, n: pl.length + inter, unknown, plazas: pl.map(z => z.name) };
+  },
+  apply(r) {                                                        // 给一条路线算收费（Routing.plan 里每条路线都走这里）
+    r.tollEst = this.estimate(r.tollSegs, r.pts);
+    if (r.tollEst && r.tollEst.plazas.length) { r.toll = true; if (!r.tollRoads.length) r.tollRoads = r.tollEst.plazas.slice(0, 3); }
+    return r;
   },
   text(e) { return !e ? '' : (e.rm > 0 ? '约 RM ' + (e.rm < 10 ? e.rm.toFixed(1) : Math.round(e.rm)) : '') + (e.unknown ? (e.rm > 0 ? '+' : '') + '部分不明' : '') + '（估）'; }
 };
@@ -1943,6 +2021,7 @@ const Routing = {
     if (CFG.tomtomKey) { try { list = await this.tomtom(from, to, opt); } catch (e) { list = []; } }   // TomTom 出错就退回 OSRM
     // opt.via = 途经点 [lat,lng]（途中加一站）
     if (!list.length) list = await this.osrm(from, to, opt);
+    list.forEach(r => Toll.apply(r));                                  // 收费：经过的收费站价格加起来
     if (opt.quiet) list.forEach(r => { r.steps = r.steps.filter((st, i) => i === 0 || i === r.steps.length - 1 || !/^(arrive|depart)$/.test((st.maneuver || {}).type)); });   // 捷径的引导点不报「到达途经点」
     if (opt.avoidToll && list.some(r => !r.toll)) list = list.filter(r => !r.toll);
     return list.sort((a, b) => a.duration - b.duration).slice(0, 3);
@@ -1969,7 +2048,7 @@ const Routing = {
           if (!seg) { seg = { len: 0, names: [] }; tollSegs.push(seg); } seg.len += st.distance || 0; if (n) seg.names.push(n);
         } else if ((st.distance || 0) > 300) seg = null;                // 中间夹着一段不收费的路 = 下一段收费路
       }));
-      return { pts, distance: rt.distance, duration: rt.duration, delay: 0, steps, toll, tollRoads: tollRoads.slice(0, 3), tollEst: Toll.estimate(tollSegs), src: 'osrm' };
+      return { pts, distance: rt.distance, duration: rt.duration, delay: 0, steps, toll, tollRoads: tollRoads.slice(0, 3), tollSegs, tollEst: null, src: 'osrm' };
     });
   },
   async tomtom(from, to, opt) {
@@ -1996,7 +2075,7 @@ const Routing = {
       const jams = secs.filter(x => x.sectionType === 'TRAFFIC').map(x => ({ a: x.startPointIndex, b: x.endPointIndex, mag: x.magnitudeOfDelay || 0, closed: x.simpleCategory === 'ROAD_CLOSURE', delay: x.delayInSeconds || 0 }));
       const lanes = secs.filter(x => x.sectionType === 'LANES' && Array.isArray(x.lanes) && x.lanes.length > 1).map(x => ({ a: x.startPointIndex, b: x.endPointIndex, lanes: x.lanes.map(l => ({ dirs: l.directions || [], follow: l.follow || null })) }));
       const limits = secs.filter(x => x.sectionType === 'SPEED_LIMIT' && x.maxSpeedLimitInKmh).map(x => ({ a: x.startPointIndex, b: x.endPointIndex, kmh: x.maxSpeedLimitInKmh }));
-      return { pts, distance: sm.lengthInMeters, duration: sm.travelTimeInSeconds, delay: sm.trafficDelayInSeconds || 0, steps, toll: tollSecs.length > 0, tollRoads: tollRoads.slice(0, 3), tollEst: Toll.estimate(tollSegs), src: 'tomtom', jams, lanes, limits, destSide };
+      return { pts, distance: sm.lengthInMeters, duration: sm.travelTimeInSeconds, delay: sm.trafficDelayInSeconds || 0, steps, toll: tollSecs.length > 0, tollRoads: tollRoads.slice(0, 3), tollSegs, tollEst: null, src: 'tomtom', jams, lanes, limits, destSide };
     });
   }
 };
@@ -2158,6 +2237,7 @@ const Nav = {
     this.cum = [0];
     for (let i = 1; i < this.pts.length; i++) this.cum.push(this.cum[i - 1] + haversine(this.pts[i - 1], this.pts[i]));
     this.total = this.cum[this.cum.length - 1] || rt.distance;
+    try { TurnPeek.reset(true); } catch (e) {}                          // 新路线：先回到平常的转弯卡
     this.steps = rt.steps.length ? rt.steps : [{ at: 0, maneuver: { type: 'depart' }, name: '' }];
     this.stepStart = this.steps.map(s => s.at);
     this.progress = 0; this.off = 0; this.spoken = {}; this.done = 0;
@@ -2182,6 +2262,7 @@ const Nav = {
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
   end(quiet) {
+    try { TurnPeek.reset(true); } catch (e) {}
     if (this.state === 'active' && this._prevSplit != null) { Split.temp(this._prevSplit); this._prevSplit = null; }   // 导航结束：地图恢复导航前的样子
     this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = []; MapView.setNavTilt(false);
     if (window.NavMenu) NavMenu.close(); if (GPS.driving()) GPS.drive(false);
@@ -2217,7 +2298,7 @@ const Nav = {
   /* 到达目的地，还有「下一站」：不结束，接着导航过去 */
   async legNext() {
     const n = this.next; this.next = null;
-    if (CFG.arriveChime !== false) chime('arrive');
+    if (CFG.arriveChime !== false && NavSnd.chimes()) chime('arrive');
     this.say('已到达' + this.dest.name + '，继续前往' + n.name); toast('已到达 ' + this.dest.name + '，继续前往 ' + n.name, 4000);
     this.dest = { name: n.name, ll: n.ll, sub: n.sub || '', info: n.info || null }; MapView.setDest(n.ll);
     this.parkAsked = false; Park.hide(); this.paintStops();
@@ -2278,8 +2359,15 @@ const Nav = {
     this.paintJams(); this.paintLanes(done);
     const lim = (this.limits || []).find(l => done >= l.from && done < l.to); this.routeLimit = lim ? lim.kmh : null;
     // 偏离路线 → 重新规划
-    this.off = bd > 60 ? this.off + 1 : 0;
-    if (this.off >= 3 && Date.now() - this.lastReroute > 15000) {
+    // 偏离判断：离路线 > 45 米；而且（离得很远 > 120 米 / 车速慢方向不准 / 车头方向和这段路线差 > 45°）才算；连续 2 次定位才重新规划
+    // 车头方向和路线一致（平行的路、定位飘了一下）先不算，真的走错了通常 120 米内方向就会对不上
+    let away = bd > 45;
+    if (away && bd <= 120 && P.length > 1 && GPSS.fix.heading != null && isFinite(GPSS.fix.heading) && GPSS.fix.speed != null && GPSS.fix.speed * 3.6 > 8) {
+      const sj = Math.max(0, Math.min(bi, P.length - 2));
+      if (angDiff(bearing(P[sj], P[sj + 1]), GPSS.fix.heading) <= 45) away = false;
+    }
+    this.off = away ? this.off + 1 : 0;
+    if (this.off >= 2 && Date.now() - this.lastReroute > 15000) {
       this.lastReroute = Date.now(); this.off = 0; toast('偏离路线，重新规划…'); this.reroute(); return;
     }
     if (this.via && haversine(here, this.via.ll) < 60) {          // 到了途经点：继续去终点
@@ -2289,19 +2377,27 @@ const Nav = {
     if (remain < 1300 && !this.parkAsked) { this.parkAsked = true; Park.near(this.dest.ll, true); }
     if (remain < 30) { try { Shortcuts.arrive(here); } catch (e) {} }
     if (remain < 30 && this.next) { this.legNext(); return; }
-    if (remain < 30) { if (CFG.arriveChime !== false) chime('arrive'); this.say('已到达目的地'); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
+    if (remain < 30) { if (CFG.arriveChime !== false && NavSnd.chimes()) chime('arrive'); this.say('已到达目的地'); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
     // 当前处于哪一步，下一步动作在哪
     let si = 0; for (let i = 0; i < this.stepStart.length; i++) if (this.stepStart[i] <= done + 1) si = i;
     const next = this.steps[si + 1] || this.steps[si];
     const distTo = Math.max(0, (this.stepStart[si + 1] != null ? this.stepStart[si + 1] : this.total) - done);
     const m = next.maneuver || {};
-    $('turnIc').innerHTML = this.arrow(m.type, m.modifier);
-    $('turnD').textContent = fmtDist(distTo); MapView.setNextTurn(distTo);
+    this.curStep = si; MapView.setNextTurn(distTo);
     const isVia = m.type === 'arrive' && si + 1 < this.steps.length - 1;   // 中途的「到达」= 途经点
-    $('turnR').textContent = (isVia ? '到达途经点' : this.text(m.type, m.modifier)) + (next.name ? ' · ' + next.name : '');
+    const realR = (isVia ? '到达途经点' : this.text(m.type, m.modifier)) + (next.name ? ' · ' + next.name : '');
     // 路牌（出口号码 → 往哪里）：3 公里内才显示
     const sign = next.sign && distTo < 3000 ? next.sign : '';
-    if ($('turnSign').textContent !== sign) { $('turnSign').textContent = sign; $('turnSign').classList.toggle('show', !!sign); }
+    // 转弯卡：平时显示下一个路口；左滑看后面的路口时显示那个路口（灰色卡），距离还是跟着车实时变
+    const pk = TurnPeek.k > 0 ? TurnPeek.step(si) : null;
+    const cs = pk ? pk.st : next, cm = cs.maneuver || {}, cd = pk ? pk.dist : distTo;
+    const cVia = cm.type === 'arrive' && (pk ? pk.i : si + 1) < this.steps.length - 1;
+    const cSign = cs.sign && cd < 3000 ? cs.sign : '';
+    $('turnIc').innerHTML = this.arrow(cm.type, cm.modifier);
+    $('turnD').textContent = fmtDist(cd);
+    $('turnR').textContent = (cVia ? '到达途经点' : this.text(cm.type, cm.modifier)) + (cs.name ? ' · ' + cs.name : '');
+    $('turn').classList.toggle('peek', !!pk); $('turnPk').textContent = pk ? (TurnPeek.k === 1 ? '下下个路口' : '第 ' + (TurnPeek.k + 1) + ' 个路口') : '';
+    if ($('turnSign').textContent !== (pk ? cSign : sign)) { $('turnSign').textContent = pk ? cSign : sign; $('turnSign').classList.toggle('show', !!(pk ? cSign : sign)); }
     this.curRoad = (this.steps[si] || {}).name || '';
     // 目的地在左边 / 右边：剩 800 米开始显示图标（关了语音也看得到），400 米说一次
     const side = remain < 800 && !this.next ? this.destSideOf() : '';
@@ -2315,9 +2411,10 @@ const Nav = {
     const spd = GPSS.fix.speed != null && GPSS.fix.speed > 3 ? GPSS.fix.speed : null;
     const eta = (this.duration || 0) * (remain / (this.total || 1));
     $('etaT').textContent = fmtClock(new Date(Date.now() + eta * 1000));
-    $('etaS').textContent = fmtDist(remain) + ' · ' + fmtDur(eta);
+    $('etaS').innerHTML = numHtml(fmtDist(remain) + ' · ' + fmtDur(eta));          // 文字不变（语音读的是 textContent），数字单独放大
+    $('hEtaT').innerHTML = esc($('etaT').textContent).replace(/^(上午|下午)\s*/, '<small>$1</small>'); $('hEtaS').innerHTML = numHtml(fmtDist(remain) + ' · ' + fmtDur(eta)); HEta.fit();
     // 车辆页的行程卡（地图收起时看）：下一个转弯 + 到达时间 + 剩余 + 进度
-    $('tcTurnIc').innerHTML = $('turnIc').innerHTML; $('tcTurnD').textContent = fmtDist(distTo); $('tcTurnR').textContent = sign || $('turnR').textContent;
+    $('tcTurnIc').innerHTML = this.arrow(m.type, m.modifier); $('tcTurnD').textContent = fmtDist(distTo); $('tcTurnR').textContent = sign || realR;   // 行程卡永远是真正的下一个路口
     if (side) $('tcTurnR').insertAdjacentHTML('beforeend', '<b class="ds">· 目的地在' + (side === 'L' ? '左边' : '右边') + '</b>');
     $('tcTurn').classList.toggle('soon', distTo < 200 && m.type !== 'depart');
     $('tcEta').textContent = $('etaT').textContent; this.stopText();
@@ -2327,8 +2424,8 @@ const Nav = {
     const key = si + '|' + (distTo < 120 ? 'n' : distTo < 400 ? 'm' : 'f');
     if (!this.spoken[key] && m.type !== 'depart') {
       this.spoken[key] = 1;
-      if (distTo < 120) { if (CFG.turnChime !== false && m.type !== 'arrive') chime('turn'); this.say(this.text(m.type, m.modifier) + (next.name ? '，进入 ' + next.name : '')); }
-      else if (distTo < 400) this.say(fmtDist(distTo) + '后' + this.text(m.type, m.modifier));
+      if (distTo < 120) { if (CFG.turnChime !== false && NavSnd.chimes() && m.type !== 'arrive') chime('turn'); this.say(this.text(m.type, m.modifier) + (next.name ? '，进入 ' + next.name : '')); }
+      else if (distTo < 400) { if (NavSnd.mode() === 'chime' && CFG.turnChime !== false) chime('far'); this.say(fmtDist(distTo) + '后' + this.text(m.type, m.modifier)); }
     }
   },
   async reroute(quiet) {
@@ -2420,6 +2517,7 @@ function chime(kind) {
     cam1: [[784, 0, .5, .26], [1047, .2, .6, .26]],
     cam2: [[1397, 0, .25, .32], [1397, .17, .25, .32], [1760, .34, .55, .32]],
     door: [[1047, 0, .4, .26], [784, .22, .55, .26], [1047, .9, .4, .22], [784, 1.12, .55, .22]],
+    far: [[988, 0, .5, .15]],                                   // 提示音模式：离路口约 400 米，比 turn 更轻的一声
     turn: [[1175, 0, .6, .2]],
     arrive: [[1047, 0, .5, .24], [1319, .16, .5, .24], [1568, .32, .8, .26]]
   }[kind] || [[880, 0, .5, .25]];
@@ -2687,7 +2785,54 @@ $('nsBody').addEventListener('click', e => {
   const pk = e.target.closest('[data-pk2]'); if (pk) { NavSheet.close(); Park.pick(+pk.dataset.pk2); }
 });
 document.addEventListener('pointerdown', e => { if (NavSheet.mode && !e.target.closest('#navSheet,#navMenu,#turn')) NavSheet.close(); }, true);
-$('turn').addEventListener('click', () => { NavSheet.mode === 'steps' ? NavSheet.close() : NavSheet.steps(); });
+$('turn').addEventListener('click', () => { if (TurnPeek.swiped) { TurnPeek.swiped = false; return; } NavSheet.mode === 'steps' ? NavSheet.close() : NavSheet.steps(); });
+/* =====================================================================
+   左上角转弯卡左右滑（和 Google 地图一样）：左滑 = 下一个路口的后一个，再左滑 = 再后一个；右滑回来
+   · 地图马上移到那个路口，白色圆形标记压在蓝色路线上；卡片变灰，一看就知道这不是现在的路口
+   · 9 秒没再滑自己回到现在的路口；点一下卡片仍然打开转弯列表
+   ===================================================================== */
+var TurnPeek = {
+  k: 0, tm: null, swiped: false,
+  step(si) {                                       // 要看的那一步（超过最后一步就停在最后：到达）
+    const max = Math.max(0, Nav.steps.length - 2 - si); if (this.k > max) this.k = max;
+    if (this.k < 1) return null;
+    const i = si + 1 + this.k;
+    return { st: Nav.steps[i], i, dist: Math.max(0, (Nav.stepStart[i] != null ? Nav.stepStart[i] : Nav.total) - (Nav.done || 0)) };
+  },
+  pointAt(s) {                                     // 路线上沿线 s 米的位置 + 开到那里的行驶方向
+    const P = Nav.pts, C = Nav.cum; let j = 0;
+    while (j < P.length - 2 && C[j + 1] < s) j++;
+    const t = Math.max(0, Math.min(1, (s - C[j]) / ((C[j + 1] - C[j]) || 1)));
+    return { ll: [P[j][0] + (P[j + 1][0] - P[j][0]) * t, P[j][1] + (P[j + 1][1] - P[j][1]) * t], brg: bearing(P[j], P[j + 1]) };
+  },
+  go(d) {
+    if (Nav.state !== 'active' || !Nav.steps || Nav.curStep == null) return;
+    const max = Math.max(0, Nav.steps.length - 2 - Nav.curStep), k = Math.max(0, Math.min(max, this.k + d));
+    if (k === this.k) { if (d > 0) toast(max === 0 ? '后面没有路口了' : '已经是最后一个路口', 1500); return; }
+    this.k = k; clearTimeout(this.tm);
+    if (k === 0) { this.reset(); return; }
+    this.tm = setTimeout(() => this.reset(), 9000);
+    try { Nav.update(); } catch (e) {}
+    const p = this.step(Nav.curStep); if (!p) return;
+    const pt = this.pointAt(Nav.stepStart[p.i] != null ? Nav.stepStart[p.i] : Nav.total), m = p.st.maneuver || {};
+    if (MapView.peekTurn) MapView.peekTurn(pt.ll, pt.brg, Nav.arrow(m.type, m.modifier));
+  },
+  reset(quiet) {
+    clearTimeout(this.tm); this.k = 0;
+    if (MapView.clearPeek) MapView.clearPeek();
+    $('turn').classList.remove('peek'); $('turnPk').textContent = '';
+    if (!quiet && Nav.state === 'active') { try { Nav.update(); } catch (e) {} }
+  }
+};
+(function () {
+  const el = $('turn'); let x0 = null, y0 = 0;
+  el.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; });
+  el.addEventListener('pointerup', e => {
+    if (x0 == null) return; const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) { TurnPeek.swiped = true; setTimeout(() => { TurnPeek.swiped = false; }, 400); TurnPeek.go(dx < 0 ? 1 : -1); }
+  });
+  el.addEventListener('pointercancel', () => { x0 = null; });
+})();
 
 /* =====================================================================
    常走捷径：导航时你没照路线走、从别的路切过去，又在原路线更前面接回来，而且没比原路线慢
@@ -3292,11 +3437,19 @@ var AIGlow = {
 
 const Voice = {
   hideT: null, pending: null,
-  start() {
+  /* AI 答完（读完）自动再听几秒，可以直接追问，不用按麦克风；没说话就安静地关掉 */
+  onTtsDone() {
+    const f = this.follow; this.follow = null;
+    if (!f || Date.now() - f.at > 120000 || $('voiceBox').classList.contains('listen') || this.hook) return;
+    if ((window.ChatBox && ChatBox.open) || $('askBox').classList.contains('show')) return;
+    setTimeout(() => { this.followOn = true; this.start('还有问题吗？', '直接说就可以，不用按麦克风'); }, 350);
+  },
+  start(title, hint) {
     const b = BRIDGE();
     if (!b || !b.voiceStart) { toast('语音指令要在平板 APK 里用（浏览器预览不能用）'); return; }
     if (this.hook) ChatMsg.stopListen();
-    this.box('正在听…', '说「导航去 …」「回家」「附近油站」「下一首」…', true);
+    if (!title) { this.follow = null; this.followOn = false; }
+    this.box(title || '正在听…', hint || '说「导航去 …」「回家」「附近油站」「下一首」…', true);
     $('micBtn').classList.add('on');
     shutUp();
     try { b.voiceStart(); } catch (e) { this.box('语音识别打不开', '', false, 2500); }
@@ -3318,6 +3471,8 @@ const Voice = {
       if (e.rms != null || e.state || !e.final) return;
       this.hook(e.texts && e.texts[0] || '', e.texts || []); return;
     }
+    if (this.followOn && (e.error != null || (e.final && !(e.texts && e.texts[0])))) { this.followOn = false; try { AIGlow.set(''); } catch (_) {} this.hide(); return; }   // 追问时没说话：安静关掉
+    if (e.final) this.followOn = false;
     if (e.error != null) {
       const M = { 7: '没听清，再说一次', 6: '没听到声音', 2: '网络有问题', 1: '网络有问题', 3: '麦克风有问题', 9: '需要允许麦克风', perm: '需要允许麦克风才能用语音', unavailable: '这台平板没有语音识别（请装 Google App 或 Speech Services）', start: '语音识别打不开' };
       AIGlow.set(''); this.box(M[e.error] || '语音识别出错了', '', false, 2600); return;
@@ -3342,9 +3497,10 @@ const Voice = {
     const pre = /^(请问|问一下|问问|问车子?|车子|我想问)[，,\s]*/;
     if (pre.test(raw.trim())) { const q = raw.trim().replace(pre, ''); if (q) { CarAsk.ask(q, raw); return; } }
     for (const c of cands) if (this.tryCmd(c)) return;
+    { const la = LocalAns.answer(raw); if (la) { this.box('「' + raw + '」', la, false, 7000); this.speak(la); return; } }   // app 自己有的资料：马上答，不问 AI
     for (const c of cands) if (this.tryTap(c)) return;
     // 不是指令：有 Gemini 密钥就一律问 AI（日常问题也行，车子的问题会参考手册）；没密钥只有像问题的才查小百科
-    if ((CFG.geminiKey || '').trim() && CarAsk.worth(raw)) { CarAsk.ask(raw, raw, cands.slice(1)); return; }
+    if (aiOn() && CarAsk.worth(raw)) { CarAsk.ask(raw, raw, cands.slice(1)); return; }
     if (CarAsk.carWords.test(raw) || CarAsk.isQuestion(raw)) { CarAsk.ask(raw, raw); return; }
     this.box('没听懂', '「' + raw + '」· 说「帮助」看能说什么', false, 3500);
   },
@@ -3363,6 +3519,7 @@ const Voice = {
       // ---- 帮助 / 关闭 ----
       [/^(帮助|你会做什么|你能做什么|能说什么|可以说什么|怎么用)/, () => { this.help(); this.hide(); }],
       [/^(取消|算了|没事|关闭)$/, () => { this.hide(); NavSheet.close(); NavMenu.close(); }],
+      [/^(别说了|停|停止|闭嘴|安静|不要说了|好了|没有了|没问题了|谢谢)$/, () => { shutUp(); this.follow = null; this.hide(); }],
       // ---- 导航 ----
       [/^(取消|结束|停止|退出|关闭)导航/, () => { if (N.state !== 'idle') { N.end(); D('已结束导航'); } else D('现在没有在导航'); }],
       [/(还有)?多久(到|才到|可以到)|几点到|什么时候到|还要多久/, () => { if (N.state !== 'active') { D('现在没有在导航'); return; } const s = $('etaS').textContent, e = $('etaT').textContent; this.speak('预计' + e + '到达，还有' + s.replace('·', '，')); D('预计 ' + e + ' 到 · ' + s, 4000); }],
@@ -3742,7 +3899,7 @@ var CnName = {
   },
   /* 问 Gemini：这个中文名在地图上最可能叫什么（最多 3 个） */
   async ai(q) {
-    const key = (CFG.geminiKey || '').trim(); if (!key || CFG.cnAI === false) return [];
+    if (!aiOn() || CFG.cnAI === false) return [];
     const k = this.norm(q); if (this.aiCache[k]) return this.aiCache[k];
     const f = GPSS.fix, where = f ? '（用户现在大约在 ' + f.lat.toFixed(2) + ', ' + f.lng.toFixed(2) + ' 附近）' : '';
     const prompt = '用户在马来西亚' + where + '用中文搜索地点：「' + q + '」。\n请写出这个地点在 Google 地图 / OpenStreetMap 上最可能的英文或马来文名字，最多 3 个，最像的放第一个，每行一个，只写名字，不要编号、不要解释。'
@@ -4368,7 +4525,39 @@ NavMenu.add(() => Nav.next ? { label: '取消下一站', sub: '到达后再去 '
 NavMenu.add(() => Nav.dest ? { label: '目的地附近停车场', run() { Park.near(Nav.dest.ll, false); } } : null);
 NavMenu.add(() => GPS.driving() ? { sep: true, label: '模拟速度', sub: GPS.mult() + '×', run() { const m = GPS.driveMult(); toast('模拟速度 ' + m + '×'); } } : null);
 NavMenu.add(() => GPS.driving() ? { label: '模拟开错路', sub: '测试重新规划', run() { GPS.wrongTurn(); } } : null);
-NavMenu.add(() => ({ label: '语音提示', sub: CFG.voice ? '开' : '关', run() { CFG.voice = !CFG.voice; saveCfg(); toast(CFG.voice ? '语音提示已开' : '语音提示已关'); } }));
+/* =====================================================================
+   导航提示方式：说话 / 提示音 / 静音（地图右边按钮，点一下换一种）
+   · voice 说话：转弯、到达、重新规划用语音念（原来「语音播报」打开时的样子）
+   · chime 提示音：不说话，离路口 400 米轻轻一声、120 米再一声，到达有提示音（原来「语音播报」关闭时的样子）
+   · mute 静音：转弯、到达的说话和提示音都关掉，只看画面
+   超速、测速照相、车门这些安全提示不受影响（它们在设置 → 提示声里各自开关）
+   ===================================================================== */
+const NavSnd = {
+  ORDER: ['voice', 'chime', 'mute'],
+  mode() { return this.ORDER.includes(CFG.navMode) ? CFG.navMode : (CFG.voice ? 'voice' : 'chime'); },
+  chimes() { return this.mode() !== 'mute'; },
+  set(m, quiet) {
+    CFG.navMode = m; CFG.voice = m === 'voice'; saveCfg(); this.paint();
+    if (quiet) return;
+    toast({ voice: '导航提示：语音播报', chime: '导航提示：提示音', mute: '导航提示：静音' }[m], 2000);
+    if (m === 'voice') sayNow('语音播报'); else if (m === 'chime') chime('turn'); else shutUp();
+  },
+  next() { this.set(this.ORDER[(this.ORDER.indexOf(this.mode()) + 1) % 3]); },
+  ICO: {
+    voice: ICONS.beep,
+    chime: '<path d="M6 17h12l-1.5-2.2V10a4.5 4.5 0 0 0-9 0v4.8z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    mute: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'
+  },
+  paint() {
+    const b = $('sndBtn'); if (!b) return; const m = this.mode();
+    b.innerHTML = '<svg class="ico" viewBox="0 0 24 24">' + this.ICO[m] + '</svg>';
+    b.classList.toggle('act', m === 'voice'); b.classList.toggle('off', m === 'mute');
+    b.setAttribute('aria-label', { voice: '导航提示：语音', chime: '导航提示：提示音', mute: '导航提示：静音' }[m]);
+  }
+};
+NavSnd.paint();
+if ($('sndBtn')) $('sndBtn').addEventListener('click', () => NavSnd.next());
+NavMenu.add(() => ({ label: '导航提示', sub: { voice: '语音播报', chime: '提示音', mute: '静音' }[NavSnd.mode()], run() { NavSnd.next(); } }));
 $('ncSearch').addEventListener('click', () => { Pages.go('map'); setTimeout(() => $('q').focus(), 350); });
 $('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exit(); Pages.go('home'); });
 /* =====================================================================
@@ -5110,25 +5299,36 @@ var BootFx = {
    ===================================================================== */
 var Heat = {
   on: false, since: 0, max: 0, log: store.get('heatLog', []),
-  settingsHtml(sw, sl) {
-    return sw('heatSave', '过热自动省电', '温度到下面的度数：停掉背景动画、地图降到 30 帧、待机工作放慢；降 3°C 后自动恢复。不会调暗屏幕')
+  settingsHtml(sw, sl, nm) {
+    return sw('heatSave', '过热自动省电', '平板到下面的温度：停掉背景动画、地图降到 30 帧、待机工作放慢；降到「恢复」的温度就回到满血。不会调暗屏幕')
       + sw('heatRes', '过热时也降低地图清晰度', '温度高时地图画得稍微粗一点（大约 3/4），显卡负担小很多；降温后马上恢复清晰')
-      + sl('heatAt', '多少度开始省电', [['40', '40°C'], ['42', '42°C（建议）'], ['44', '44°C'], ['46', '46°C']])
+      + sl('heatAt', '多少度开始省电（电池温度）', [['35', '35°C（建议）'], ['36', '36°C'], ['38', '38°C'], ['40', '40°C'], ['42', '42°C'], ['44', '44°C'], ['c', '自定义']])
+      + '<div id="heatAtCRow">' + nm('heatAtC', '自定义：开始省电温度（°C）', '', 0.5) + '</div>'
+      + sl('heatBack', '降到多少度回到满血', [['auto', '比开始温度低 3°C'], ['32', '32°C'], ['33', '33°C'], ['34', '34°C'], ['35', '35°C'], ['36', '36°C'], ['38', '38°C'], ['c', '自定义']])
+      + '<div id="heatBackCRow">' + nm('heatBackC', '自定义：回到满血温度（°C）', '要比开始温度低，不然会自动改成低 1°C', 0.5) + '</div>'
+      + sw('heatThermal', '也看系统温控等级', '安卓自己判断「有点热、要降速」时（三星说平板过烫就是看这个）也开始省电，比只看电池温度早一点反应')
       + '<div class="sline"><div class="lb">现在<small id="heatNow">—</small></div><button class="pbtn" id="heatClr">清除记录</button></div>'
       + '<div class="hlog" id="heatLog"></div>';
   },
-  thr() { return +CFG.heatAt || 42; },
+  thermal: null, headroom: null,
+  TL: ['正常', '轻微', '中等', '严重', '危急', '紧急', '要关机'],
+  thr() { const v = CFG.heatAt === 'c' ? +CFG.heatAtC : +CFG.heatAt; return isFinite(v) && v > 20 ? v : 35; },
+  back() {
+    const t = this.thr(), b = CFG.heatBack === 'c' ? +CFG.heatBackC : CFG.heatBack && CFG.heatBack !== 'auto' ? +CFG.heatBack : t - 3;
+    return isFinite(b) && b < t ? b : t - 1;                            // 恢复温度不比开始低：自动改成低 1°C，免得一直来回切
+  },
+  sysHot() { return CFG.heatThermal !== false && this.thermal != null && this.thermal >= 1; },
   onTemp(t) {
     if (!isFinite(t)) return;
-    if (!this.on && CFG.heatSave !== false && t >= this.thr()) this.enter(t);
-    else if (this.on) { this.max = Math.max(this.max, t); if (t <= this.thr() - 3 || CFG.heatSave === false) this.exit(); }
+    if (!this.on && CFG.heatSave !== false && (t >= this.thr() || this.sysHot())) this.enter(t);
+    else if (this.on) { this.max = Math.max(this.max, t); if ((t <= this.back() && !this.sysHot()) || CFG.heatSave === false) this.exit(); }
     this.paint();
   },
   enter(t) {
     this.on = true; this.since = Date.now(); this.max = t;
     document.body.classList.add('heatsave');
     this.res(true);
-    toast('平板 ' + Math.round(t) + '°C，先省电：背景动画停、地图降到 30 帧' + (CFG.heatRes !== false ? '、清晰度降一点' : ''), 4000);
+    toast((t < this.thr() && this.sysHot() ? '系统说平板有点热（电池 ' + Math.round(t) + '°C）' : '平板 ' + Math.round(t) + '°C') + '，先省电：背景动画停、地图降到 30 帧' + (CFG.heatRes !== false ? '、清晰度降一点' : ''), 4000);
   },
   exit() {
     this.on = false; document.body.classList.remove('heatsave'); this.res(false);
@@ -5142,7 +5342,9 @@ var Heat = {
   paint() {
     const n = $('heatNow'); if (!n) return;
     const t = Battery.temp;
-    n.textContent = (t != null ? '平板 ' + Math.round(t) + '°C · ' : '') + (this.on ? '省电中（' + new Date(this.since).toTimeString().slice(0, 5) + ' 开始，最高 ' + Math.round(this.max) + '°C）' : '正常');
+    const pr = $('heatAtCRow'), pb = $('heatBackCRow'); if (pr) pr.style.display = CFG.heatAt === 'c' ? '' : 'none'; if (pb) pb.style.display = CFG.heatBack === 'c' ? '' : 'none';
+    n.textContent = (t != null ? '电池 ' + Math.round(t) + '°C · ' : '') + (this.thermal != null ? '系统温控：' + (this.TL[this.thermal] || this.thermal) + (this.headroom != null ? '（离降速还有 ' + Math.max(0, Math.round((1 - this.headroom) * 100)) + '%）' : '') + ' · ' : '')
+      + this.thr() + '°C 开始省电、' + this.back() + '°C 恢复 · ' + (this.on ? '省电中（' + new Date(this.since).toTimeString().slice(0, 5) + ' 开始，最高 ' + Math.round(this.max) + '°C）' : '正常');
     const L = $('heatLog'); if (!L) return;
     const cur = this.on ? [{ at: this.since, end: 0, max: this.max }] : [];
     const rows = cur.concat(this.log);
@@ -5409,7 +5611,7 @@ var ChatMsg = {
   }
 };
 window.onChatMsg = j => { try { ChatMsg.onMsg(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) {} };
-window.onTtsDone = () => { try { AIGlow.speakDone(); } catch (e) {} };
+window.onTtsDone = () => { try { AIGlow.speakDone(); } catch (e) {} try { Voice.onTtsDone(); } catch (e) {} };
 window.onSpeakDone = id => { if (id !== 'msg') return; if (ChatBox.reading) setTimeout(() => ChatBox.readNext(), 250); else setTimeout(() => ChatMsg.afterRead(), 300); };
 
 /* =====================================================================
@@ -5618,7 +5820,7 @@ const Settings = {
       + BootFx.settingsHtml()
       + '</div>'
       + '<div class="cardx card" data-tab="disp"><h3>过热省电</h3>'
-      + Heat.settingsHtml(sw, sl)
+      + Heat.settingsHtml(sw, sl, nm)
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>地图</h3>'
       + '<div class="sline"><div class="lb">地图引擎<small>3D 更清楚、能倾斜；有问题可换回旧地图</small></div><div class="seg" data-seg="mapEngine"><button data-v="gl">3D 矢量地图</button><button data-v="classic">旧地图</button></div></div>'
@@ -5792,6 +5994,7 @@ const Settings = {
       + '<div class="cardx card" data-tab="log"><h3>问车子（AI + 小百科）</h3>'
       + '<div class="sline"><div class="lb">车子小百科<small>从车主手册整理：保险丝、警告灯、保养、胎压、机油…不用网络。语音说「请问 冷气不冷怎么办」也会来这里找</small></div><div class="row"><button class="pbtn" id="kbOpen">打开</button></div></div>'
       + tx('geminiKey', 'Google Gemini 免费密钥', '填了就用 AI 回答（参考你的车主手册），没网或额度用完自动改用小百科。到 aistudio.google.com 用 Google 账号免费申请', 'AIza…')
+      + tx('groqKey', 'Groq 密钥（备用 AI）', 'Gemini 额度用完、太忙或出错时自动改问 Groq，你不会感觉到切换。console.groq.com → API Keys → Create', 'gsk_…')
       + '</div>'
       + '<div class="cardx card" data-tab="sys"><h3>软件更新</h3>'
       + '<div class="sline"><div class="lb">软件更新<small id="updInfo">--</small></div><div class="row"><button class="pbtn" id="updCheck">检查更新</button></div></div>'
@@ -5915,13 +6118,14 @@ const Settings = {
     else if (k === 'speedVolAmtS') { CFG.speedVolAmt = +CFG.speedVolAmtS || 2; saveCfg(); }
     else if (k === 'fuelType' || k === 'fuelPrice' || k === 'fuelCons') { if (k === 'fuelPrice' && !(CFG.fuelPrice > 0)) { CFG.fuelPrice = null; saveCfg(); } this.refresh(); }
     else if (k === 'clock12') { tick(); if (Nav.state === 'active') Nav.update(); if (WxPop.isOpen()) WxPop.render(); }
+    else if (k === 'voice') NavSnd.set(CFG.voice ? 'voice' : (NavSnd.mode() === 'mute' ? 'mute' : 'chime'), true);
     else if (k === 'showInc') Incidents.refresh(true);
     else if (k === 'duckMusic') { const b = BRIDGE(); if (b && b.setDuckMusic) try { b.setDuckMusic(CFG.duckMusic !== false); } catch (e) {} }
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
     else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'bootStyle') BootFx.preview(CFG.bootStyle);
-    else if (k === 'heatSave' || k === 'heatRes' || k === 'heatAt') { if (Heat.on) { if (CFG.heatSave === false) Heat.exit(); else Heat.res(true); } if (Battery.temp != null) Heat.onTemp(Battery.temp); }
+    else if (['heatSave', 'heatRes', 'heatAt', 'heatAtC', 'heatBack', 'heatBackC', 'heatThermal'].includes(k)) { if (Heat.on) { if (CFG.heatSave === false) Heat.exit(); else Heat.res(true); } if (Battery.temp != null) Heat.onTemp(Battery.temp); }
     else if (k === 'tileCache' || k === 'tileCacheMb') OfflineTiles.sync();
     else if (k === 'msgCards') ChatMsg.sync();
     else if (k === 'mapBase') { if (CFG.mapBase === 'tomtom' && !CFG.tomtomKey) { toast('要先在上面填 TomTom 密钥', 3000); CFG.mapBase = 'ofm'; } saveCfg(); if (MapView.setBase) MapView.setBase(CFG.mapBase); }
@@ -6203,7 +6407,7 @@ const Battery = {
   /* APK 里直接读系统电量最准；浏览器预览时用 navigator.getBattery() */
   poll() {
     const b = BRIDGE();
-    if (b && b.getBattery) { try { const j = JSON.parse(b.getBattery()); if (j && j.level >= 0) { this.set(j.level, j.charging); if (j.temp != null) this.setTemp(+j.temp); return true; } } catch (e) {} }
+    if (b && b.getBattery) { try { const j = JSON.parse(b.getBattery()); if (j && j.level >= 0) { this.set(j.level, j.charging); if (j.thermal != null) Heat.thermal = +j.thermal; if (j.headroom != null) Heat.headroom = +j.headroom; if (j.temp != null) this.setTemp(+j.temp); return true; } } catch (e) {} }
     return false;
   },
   start() {
@@ -6270,6 +6474,7 @@ if (CFG.showFps) $('fpsM').style.display = '';
 fillIcons(); Nearby.render(); Weather.render(); Battery.start(); Relay.connect(); Obd.start(); Tpms.start();
 MapView.setHeadingUp(CFG.headingUp !== false);
 Theme.apply(); Settings.build(); Settings.refresh();
+if (CFG.heatAt === '42' && !store.get('heatMig35')) { CFG.heatAt = '35'; saveCfg(); } store.set('heatMig35', 1);   // 旧默认 42°C 太晚：改成 35°C（只改一次，之后照你选的）
 OfflineTiles.sync(); ChatMsg.sync(); setTimeout(() => { try { CamData.update(false); } catch (e) {} }, 60000);
 /* =====================================================================
    油价：data.gov.my 每周公布的官方油价（RON95 / RON97 / 柴油）；设置里可以自己填（例如补贴价）
@@ -6624,7 +6829,43 @@ const CAR_KB = [
 /* 调 Gemini（问车子、中文地名都用这个）：
    遇到 503 / 500 这类「Google 那边暂时忙不过来」，先等一下再试一次，还不行就换下一个模型；429（额度）直接换模型；404（模型名不能用）跳过；
    总共不超过 deadline 毫秒。成功 → { text }；失败 → { err, status }；没填密钥 → null */
+/* 有没有可以用的 AI（Gemini 或 Groq 填了其中一个） */
+function aiOn() { return !!((CFG.geminiKey || '').trim() || (CFG.groqKey || '').trim()); }
+/* 问 AI：先问 Gemini；没填 Gemini 密钥、额度用完、太忙、出错 → 自动改问 Groq（填了 Groq 密钥才会），用的人感觉不到切换 */
 async function gemCall(body, opt) {
+  opt = opt || {};
+  const t0 = Date.now(), r = await gemOnly(body, opt);
+  if (r && r.text) return r;
+  if (!(CFG.groqKey || '').trim()) return r;
+  const left = (opt.deadline || 25000) - (Date.now() - t0);
+  const g = await groqCall(body, Object.assign({}, opt, { deadline: Math.max(left, Math.min(opt.deadline || 25000, 12000)) }));
+  return g && g.text ? g : (r || g);
+}
+/* Groq（OpenAI 一样的接口）：把 Gemini 格式的问题转过去 */
+async function groqCall(body, opt) {
+  const key = (CFG.groqKey || '').trim(); if (!key) return null;
+  const msgs = [];
+  const sys = body.systemInstruction && (body.systemInstruction.parts || []).map(x => x.text || '').join('\n');
+  if (sys) msgs.push({ role: 'system', content: sys });
+  (body.contents || []).forEach(c => msgs.push({ role: c.role === 'model' ? 'assistant' : 'user', content: (c.parts || []).map(x => x.text || '').join('\n') }));
+  const gc = body.generationConfig || {}, t0 = Date.now(), deadline = (opt && opt.deadline) || 15000;
+  let last = null;
+  for (const m of ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant']) {
+    const left = deadline - (Date.now() - t0); if (left < 1500) break;
+    try {
+      const r = await xfetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', ms: Math.min(15000, left),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model: m, messages: msgs, temperature: gc.temperature != null ? gc.temperature : 0.4, max_tokens: gc.maxOutputTokens || 800 }) });
+      if (r.status === 401 || r.status === 403) return { err: 'Groq 密钥不对', status: r.status };
+      if (!r.ok) { last = { err: r.status === 429 ? 'Groq 额度也用完了' : 'Groq 忙不过来（' + r.status + '）', status: r.status }; continue; }
+      const j = r.json(), text = String((((j.choices || [])[0] || {}).message || {}).content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      if (text) return { text, by: 'groq' };
+      last = { err: 'Groq 没有回答' };
+    } catch (e) { last = { err: navigator.onLine === false ? '没有网络' : 'AI 没回应' }; }
+  }
+  return last;
+}
+async function gemOnly(body, opt) {
   opt = opt || {};
   const key = (CFG.geminiKey || '').trim(); if (!key) return null;
   const models = [CFG.geminiModel, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m, i, a) => m && a.indexOf(m) === i);
@@ -6662,6 +6903,46 @@ async function gemCall(body, opt) {
   return last || { err: 'Gemini 模型不可用' };
 }
 
+/* =====================================================================
+   本地回答：app 自己就有的资料（时间、油、保养、今天开了多少、电压、胎压、还多久到），不问 AI，没网也行、马上答
+   ===================================================================== */
+var LocalAns = {
+  answer(raw) {
+    const t = String(raw || '').replace(/[，。！？、,.!?\s]/g, '');
+    if (!t) return null;
+    const d = new Date(), hm = (d.getHours() < 12 ? '上午' : '下午') + ((d.getHours() % 12) || 12) + '点' + (d.getMinutes() ? d.getMinutes() + '分' : '');
+    if (/^(现在)?几点了?$|现在几点|现在(是)?什么时间|现在时间/.test(t)) return '现在' + hm;
+    if (/今天几号|今天(是)?几月几号|今天(是)?星期几|今天礼拜几|今天(的)?日期/.test(t)) return '今天是' + (d.getMonth() + 1) + '月' + d.getDate() + '日，星期' + '日一二三四五六'[d.getDay()];
+    if (/(还)?剩(下)?多少油|油(还)?(够不够|够吗|剩多少)|还能(开|跑)多(远|少公里)|油量(多少|还有多少)?$/.test(t)) {
+      let rl = null; try { rl = Service.rangeLeft(); } catch (e) {}
+      const fp = Obd && Obd.fresh && Obd.fresh() && Obd.d && Obd.d.fuel != null ? Math.round(Obd.d.fuel) : null;
+      if (fp != null) return '油箱大约还有百分之' + fp + (rl != null ? '，估计还能开' + Math.max(0, Math.round(rl)) + '公里' : '');
+      if (rl != null) return '按加满油后开的路程算，估计还能开' + Math.max(0, Math.round(rl)) + '公里';
+      return '还算不出来：加满油时在设置的「油耗和油钱」按一下「刚加满油」，之后就能估计';
+    }
+    if (/(下次|什么时候|几时|还有多久).*(保养|换机油|换油|路税|保险)|(保养|换机油|换油|路税|保险).*(什么时候|几时|还有多久|到期|还剩)/.test(t)) {
+      try { return '保养状况：' + Service.status().replace(/[·｜|]/g, '，'); } catch (e) { return null; }
+    }
+    if (/今天(开|跑|走|驾驶)了?(多少|几)(公里|km)?|今天.*(里程|路程)/.test(t)) {
+      try {
+        const k = Drives.dayKey(Date.now()); let m = Drives.list.filter(x => Drives.dayKey(x.start) === k).reduce((a, x) => a + (x.dist || 0), 0);
+        if (Drives.cur && Drives.dayKey(Drives.cur.start) === k) m += Drives.cur.dist || 0;
+        return m < 100 ? '今天还没开什么路' : '今天开了大约' + (m / 1000).toFixed(m < 10000 ? 1 : 0) + '公里';
+      } catch (e) { return null; }
+    }
+    if (/电瓶|电池电压|电压(多少|几伏|正常吗)?$|电压多少/.test(t) && !/平板/.test(t)) {
+      const v = Obd && Obd.fresh && Obd.fresh() && Obd.d && Obd.d.volt != null ? +Obd.d.volt : S.volt;
+      return v != null ? '电瓶电压' + (+v).toFixed(1) + '伏' + (v < 11.8 ? '，有点低，要注意' : v > 15.2 ? '，偏高，可能是充电有问题' : '，正常') : '读不到电压：要接 OBD 插头或 ESP32 才知道';
+    }
+    if (/^胎压|胎压(多少|怎样|正常吗|几多)/.test(t)) {
+      const T = S.tires || {}, N = { fl: '左前', fr: '右前', rl: '左后', rr: '右后' }, ks = Object.keys(N).filter(k => T[k] != null);
+      return ks.length ? ks.map(k => N[k] + Math.round(T[k])).join('，') + '，标准是36' : '读不到胎压：要装蓝牙胎压传感器';
+    }
+    if (/(还有|还要)?多(远|少公里)才?到|还有几公里|几点(会)?到|还要多久(到)?$/.test(t) && Nav.state === 'active') return '还有' + String($('etaS').textContent).replace('·', '，大约') + '，预计' + $('etaT').textContent + '到';
+    return null;
+  }
+};
+
 var CarAsk = {
   norm(x) { return String(x || '').toLowerCase().replace(/\s+/g, ''); },
   /* 小百科（不用网络）：按关键字找最相关的一段 */
@@ -6690,16 +6971,17 @@ var CarAsk = {
   hist: [],                                                       // 最近几轮问答（10 分钟内），让你可以追问「那它呢」
   worth(raw) { const x = String(raw || '').replace(/[，。！？、,.!?\s]/g, ''); return x.length >= 2 && !/^(嗯|啊|哦|呃|喂|哈|哎)+$/.test(x); },   // 太短 / 只是语气词的不问 AI
   driving() { const f = GPSS.fix; return !!(f && f.speed != null && f.speed * 3.6 > 8); },
-  ctx() {
-    const out = [], d = new Date();
+  /* 只发跟问题有关的：时间每次都给；位置 / 导航 / 天气只在问到地方、路、天气时才给；车子的资料只在问车子时才给 */
+  ctx(q) {
+    const out = [], d = new Date(), wantPlace = /哪里|附近|这里|这边|位置|地方|哪个|路|多远|多久|导航|到|天气|下雨|热|冷|吃|买|找|去/.test(q || ''), wantCar = this.carWords.test(q || '') || /档|挡|油|保养|电压|胎/.test(q || '');
     try {
       out.push('平板时间 ' + d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + '日一二三四五六'[d.getDay()] + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
       const f = GPSS.fix;
-      if (f) { const pl = WxPop.place || ''; out.push('现在位置：' + (pl ? pl + '，' : '') + '纬度 ' + f.lat.toFixed(3) + '、经度 ' + f.lng.toFixed(3)); }
-      if (Nav.state === 'active' && Nav.dest) out.push('正在导航去「' + Nav.dest.name + '」，预计 ' + $('etaT').textContent + ' 到，还有 ' + String($('etaS').textContent).replace('·', '，'));
-      const w = Weather.last; if (w) out.push('室外现在 ' + Math.round(w.t) + '°C' + (WxPop.TXT[w.code] ? '，' + WxPop.TXT[w.code] : ''));
+      if (f && wantPlace) { const pl = WxPop.place || ''; out.push('现在位置：' + (pl ? pl + '，' : '') + '纬度 ' + f.lat.toFixed(3) + '、经度 ' + f.lng.toFixed(3)); }
+      if (wantPlace && Nav.state === 'active' && Nav.dest) out.push('正在导航去「' + Nav.dest.name + '」，预计 ' + $('etaT').textContent + ' 到，还有 ' + String($('etaS').textContent).replace('·', '，'));
+      const w = Weather.last; if (w && wantPlace) out.push('室外现在 ' + Math.round(w.t) + '°C' + (WxPop.TXT[w.code] ? '，' + WxPop.TXT[w.code] : ''));
     } catch (e) {}
-    try {
+    if (wantCar) try {
       out.push('GPS 累计里程 ' + Math.round(Drives.odo / 1000) + ' 公里（app 开着时才记，不等于仪表 ODO）');
       out.push('保养状况：' + Service.status());
       const rl = Service.rangeLeft(); if (rl != null) out.push('加满油后估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里');
@@ -6709,25 +6991,35 @@ var CarAsk = {
     } catch (e) {}
     return out.join('；');
   },
-  sys() {
+  /* 手册里跟问题最有关的几段（最多 3 段），不再整本发出去 */
+  topSecs(q, n) {
+    const t = this.norm(q);
+    return CAR_KB.map(sec => {
+      let sc = 0; sec.k.split(' ').forEach(w => { if (w && t.includes(w.toLowerCase())) sc += [...w].length >= 2 ? ([...w].length >= 3 ? 3 : 2) : 1; });
+      if (t.includes(this.norm(sec.t).replace(/[\/（）()]/g, ''))) sc += 3;
+      return { sec, sc };
+    }).filter(x => x.sc >= 2).sort((a, b) => b.sc - a.sc).slice(0, n || 3).map(x => x.sec);
+  },
+  sys(q) {
+    const carish = this.carWords.test(q || '') || /档|挡/.test(q || ''), secs = carish ? this.topSecs(q, 3) : [];
     return '你是车上平板 app「Bezza Dash」里的语音助手。车主一边开车一边用语音跟你说话，你的回答会被读出来。用简体中文、口语，先给结论，不要用表格、星号、井号和编号符号。'
       + (this.driving() ? '\n现在车正在开，回答最多 3 句，越短越好。' : '\n车现在停着，回答最多 8 句。')
       + '\n语音识别有时会听错字：句子不通顺时，按最可能的意思理解；实在不确定就简短地问一句。'
       + '\n你不能上网，不知道实时信息（新闻、股价、店的营业时间、路况）。被问到这类，直接说查不到，并给建议（天气可以说「今天天气」，路况可以打开地图的路况图层），不要乱编。下面【现况】是 app 读到的真实数据，可以直接用。'
       + '\n\n【如果问的是车主这台车】2017 Perodua Bezza 1.3（1NR-VE）自排、智能钥匙、无 Eco Idle，在马来西亚。优先依照下面的车主手册资料回答，引用具体数字（保险丝号码和安培、容量、胎压等）。手册没写的，可以用一般汽车常识回答，但要说「手册没写，一般来说…」。涉及安全（煞车、红色警告灯、过热、机油压力）要先叫他停到安全地方。不确定就说不确定，建议去 Perodua 服务中心或修车师傅检查。不要编造手册没有的数字。'
       + '\n【如果问的是别的日常问题】（知识、翻译、算数、生活建议、马来文 / 英文 / 华文等）直接用你的知识回答，不用提手册。'
-      + '\n\n【车主手册资料】\n' + CAR_KB.map(s => '## ' + s.t + '\n' + s.x).join('\n')
-      + '\n\n【现况】' + this.ctx();
+      + (secs.length ? '\n\n【车主手册里跟这个问题有关的部分】\n' + secs.map(s => '## ' + s.t + '\n' + s.x).join('\n') : carish ? '\n\n（手册里没有直接相关的部分，用一般汽车常识回答，并说明手册没写）' : '')
+      + '\n\n【现况】' + this.ctx(q);
   },
   /* 免费 Gemini（填了密钥才用）；503 重试、换模型都在 gemCall 里；没网 / 没密钥 / 额度用完 → 退回小百科 */
   async ai(q, alts) {
-    if (!(CFG.geminiKey || '').trim()) return null;
+    if (!aiOn()) return null;
     this.hist = this.hist.filter(h => Date.now() - h.at < 10 * 60e3);
     const alt = (alts || []).filter(x => x && x !== q).slice(0, 2);
     const contents = [];
     this.hist.forEach(h => { contents.push({ role: 'user', parts: [{ text: h.q }] }, { role: 'model', parts: [{ text: h.a }] }); });
     contents.push({ role: 'user', parts: [{ text: alt.length ? q + '\n（语音识别的其他可能：' + alt.join(' / ') + '）' : q }] });
-    const r = await gemCall({ systemInstruction: { parts: [{ text: this.sys() }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 1000 } }, { deadline: 25000, timeout: 20000, retryMs: 1500 });
+    const r = await gemCall({ systemInstruction: { parts: [{ text: this.sys(q) }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 1000 } }, { deadline: 25000, timeout: 20000, retryMs: 1500 });
     if (r && r.text) {
       const out = r.text.replace(/\*\*/g, '').replace(/^#+\s*/gm, '');
       this.hist.push({ q, a: out.slice(0, 600), at: Date.now() }); if (this.hist.length > 4) this.hist.shift();
@@ -6741,10 +7033,10 @@ var CarAsk = {
     const carish = this.carWords.test(q) || /档|挡/.test(q);
     const loc = this.local(q);
     const r = await this.ai(q, alts);
-    if (r && r.text) { this.show(q, r.text, carish ? 'AI 回答（参考车主手册）' : 'AI 回答', carish ? '问车子' : '问 AI'); AIGlow.set('speak', 2500 + Math.min(r.text.length, this.driving() ? 400 : 800) * 300); sayNow(r.text.replace(/[•*#]/g, '').slice(0, this.driving() ? 400 : 800)); Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来', false, 3000); return; }
+    if (r && r.text) { this.show(q, r.text, carish ? 'AI 回答（参考车主手册）' : 'AI 回答', carish ? '问车子' : '问 AI'); AIGlow.set('speak', 2500 + Math.min(r.text.length, this.driving() ? 400 : 800) * 300); sayNow(r.text.replace(/[•*#]/g, '').slice(0, this.driving() ? 400 : 800)); Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来 · 点答案就停', false, 3000); Voice.follow = { at: Date.now() }; return; }
     if (loc) {
       const sn = this.snippet(q, loc);
-      this.show(q, (sn ? sn + '\n\n— ' + loc.t + ' 全部 —\n' : '') + loc.x, '车子小百科 · ' + loc.t + (r && r.err ? '（' + r.err + '，用手册回答）' : CFG.geminiKey ? '' : '（没填 Gemini 密钥，用手册回答）'));
+      this.show(q, (sn ? sn + '\n\n— ' + loc.t + ' 全部 —\n' : '') + loc.x, '车子小百科 · ' + loc.t + (r && r.err ? '（' + r.err + '，用手册回答）' : aiOn() ? '' : '（没填 Gemini 密钥，用手册回答）'));
       AIGlow.set('speak', 6000); sayNow(sn ? loc.t + '：' + sn : loc.t + '。' + loc.x.slice(0, 260)); Voice.box('「' + (raw || q) + '」', '找到：' + (sn || loc.t).slice(0, 40), false, 3500); return;
     }
     AIGlow.set(''); Voice.box('没找到答案', (r && r.err ? r.err + '；' : '') + (carish || !r ? '手册里没有「' + (raw || q) + '」，换个说法试试' : '稍后再问一次'), false, 4000);
@@ -6756,11 +7048,11 @@ var CarAsk = {
   },
   browse(open) {
     NavSheet.open('carkb', '车子小百科');
-    $('nsBody').innerHTML = '<div class="kbs" style="margin:0 0 1vh">2017 Bezza 1.3 自排 · 从车主手册整理' + (CFG.geminiKey ? ' · 用语音问会先问 AI' : '') + '</div>'
+    $('nsBody').innerHTML = '<div class="kbs" style="margin:0 0 1vh">2017 Bezza 1.3 自排 · 从车主手册整理' + (aiOn() ? ' · 用语音问会先问 AI' : '') + '</div>'
       + CAR_KB.map((s, i) => '<details class="kbi"' + (open === i ? ' open' : '') + '><summary>' + esc(s.t) + '</summary><div>' + esc(s.x) + '</div></details>').join('');
   }
 };
-document.addEventListener('click', e => { if (e.target.closest('[data-kball]')) CarAsk.browse(); else if (e.target.id === 'kbOpen') CarAsk.browse(); });
+document.addEventListener('click', e => { if (e.target.closest('[data-kball]')) CarAsk.browse(); else if (e.target.id === 'kbOpen') CarAsk.browse(); else if (e.target.closest('.kba,.kbq')) { shutUp(); Voice.follow = null; try { AIGlow.set(''); } catch (_) {} } });   // 点答案：停止朗读
 
 /* =====================================================================
    快到了：目的地前面那段路的街景（Mapillary），挑和车头同方向拍的，剩 300 米弹出
@@ -6882,6 +7174,44 @@ var Tolls = {
   }
 };
 GPS.onFix(() => { try { Tolls.refresh(); } catch (e) {} });
+
+/* 经过收费站弹窗核对：开到一个站（70 米内）弹出价格，你点「对」或「不对」改价；核对过的站不再弹
+   · 有没有导航都弹；车速很慢（停着）不弹；同一个站 5 分钟内不重复弹；12 秒没点会自己收起来，下次经过再弹 */
+var TollCheck = {
+  cur: null, seen: {}, tm: null, v: 0,
+  onFix(f) {
+    if (this.cur) return;
+    const sp = f.speed != null ? f.speed * 3.6 : 99; if (sp < 5) return;
+    const here = [f.lat, f.lng], now = Date.now();
+    for (const z of Toll.PLAZAS) {
+      if (Toll.chk[z.id] || Math.abs(z.ll[0] - here[0]) > 0.0012 || Math.abs(z.ll[1] - here[1]) > 0.0012) continue;
+      if (haversine(here, z.ll) > 70 || (this.seen[z.id] && now - this.seen[z.id] < 300000)) continue;
+      this.seen[z.id] = now; this.show(z); return;
+    }
+  },
+  show(z) {
+    this.cur = z; this.v = Toll.price(z);
+    $('tcN').textContent = '经过 ' + z.name + '（' + z.ref + '）'; $('tcP').textContent = 'RM ' + this.v.toFixed(2);
+    $('tollCk').classList.remove('edit'); $('tollCk').classList.add('show');
+    clearTimeout(this.tm); this.tm = setTimeout(() => { if (!$('tollCk').classList.contains('edit')) this.hide(); }, 12000);
+  },
+  hide() { clearTimeout(this.tm); $('tollCk').classList.remove('show', 'edit'); this.cur = null; },
+  ok() { const z = this.cur; if (!z) return; Toll.chk[z.id] = { ok: 1 }; Toll.saveChk(); this.hide(); toast('已核对：' + z.name + ' RM ' + this.v.toFixed(2), 2200); },
+  wrong() { $('tcIn').value = this.v.toFixed(2); $('tollCk').classList.add('edit'); clearTimeout(this.tm); },
+  step(d) { const x = Math.max(0, Math.round(((parseFloat($('tcIn').value) || 0) + d) * 100) / 100); $('tcIn').value = x.toFixed(2); },
+  save() {
+    const z = this.cur, x = parseFloat($('tcIn').value); if (!z) return;
+    if (!isFinite(x) || x < 0 || x > 99) { toast('价格不对，请输入 0 到 99'); return; }
+    Toll.chk[z.id] = { ok: 1, p: Math.round(x * 100) / 100 }; Toll.saveChk(); this.hide(); toast('已改成 RM ' + x.toFixed(2) + '：' + z.name, 2500);
+  }
+};
+GPS.onFix(f => { try { TollCheck.onFix(f); } catch (e) {} });
+$('tcOk').addEventListener('click', () => TollCheck.ok());
+$('tcNo').addEventListener('click', () => TollCheck.wrong());
+$('tcMinus').addEventListener('click', () => TollCheck.step(-0.1));
+$('tcPlus').addEventListener('click', () => TollCheck.step(0.1));
+$('tcSave').addEventListener('click', () => TollCheck.save());
+$('tcCancel').addEventListener('click', () => TollCheck.hide());
 
 /* =====================================================================
    自己记录路况：地图右边的 ⚠ 按钮 → 选类型（坑洞、积水、警察路障…）→ 记在平板；以后经过前 300 米提醒
