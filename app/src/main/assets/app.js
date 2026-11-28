@@ -226,6 +226,20 @@ function fmtDur(s) {
 }
 /* 时间：设置里可以选 12 小时制（下午 3:15）或 24 小时制（15:15） */
 function fmtClock(d) { const h = d.getHours(), m = pad2(d.getMinutes()); return CFG.clock12 ? (h < 12 ? '上午' : '下午') + ' ' + (h % 12 || 12) + ':' + m : pad2(h) + ':' + m; }
+/* 把「4.2 公里 · 14 分钟」里的数字包起来，样式里把数字放大、单位缩小（文字内容不变） */
+function numHtml(t) { return esc(t).replace(/(\d+(?:\.\d+)?)/g, '<strong>$1</strong>'); }
+/* 主页：导航中，限速牌左边的到达时间。左边没有地方（地图展开、被提示条挡住）就藏起来 */
+var HEta = {
+  fit() {
+    const e = $('hEta'); if (!e || getComputedStyle(e).display === 'none') return;
+    const r = e.getBoundingClientRect(), p = $('carPanel').getBoundingClientRect(), a = $('alert');
+    let ok = r.width > 0 && p.width > 0 && $('pg-home').classList.contains('on') && r.left >= p.left + 6;
+    if (ok && a && a.classList.contains('show') && a.getBoundingClientRect().right > r.left - 8) ok = false;
+    e.classList.toggle('hide', !ok);
+  }
+};
+window.addEventListener('resize', () => { try { HEta.fit(); } catch (e) {} });
+setInterval(() => { try { HEta.fit(); } catch (e) {} }, 1500);
 function fmtHour(h) { return CFG.clock12 ? (h < 12 ? '上午' : '下午') + (h % 12 || 12) + '点' : h + '点'; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -1919,19 +1933,81 @@ const TT_MANEUVER = {
   ROUNDABOUT_CROSS: ['roundabout', 'straight'], ROUNDABOUT_RIGHT: ['roundabout', 'right'], ROUNDABOUT_LEFT: ['roundabout', 'left'], ROUNDABOUT_BACK: ['roundabout', 'uturn'],
   TAKE_FERRY: ['continue', 'straight'], FOLLOW: ['continue', 'straight']
 };
-/* 过路费估算（马来西亚没有免费准确的资料，只能估）：
-   城际大道（PLUS 南北大道、ELITE、LPT、Karak…）按每公里约 RM 0.12；市区收费路（DUKE、SPRINT、LDP、NPE…）每段约 RM 2 */
+const TOLL_DATA = [   // [站名, 路号, 小型车价格 RM, 纬度, 经度]  来源：用户提供的收费站文件（2026），经过时弹窗核对
+  ['Penchala','E11',2.10,3.1538,101.6114],['Petaling Jaya (PJS)','E11',2.10,3.0844,101.6152],['Puchong Barat','E11',2.10,3.0185,101.6083],
+  ['Puchong Selatan','E11',2.10,2.9774,101.6228],['Kemuning','E5',2.00,2.9998,101.5312],['Sunway','E5',2.00,3.0592,101.6067],
+  ['Awan Besar','E5',2.00,3.0631,101.6664],['Awan Kecil','E5',2.00,3.0645,101.6742],['Batu','E33',2.50,3.2041,101.6852],
+  ['Ayer Panas','E33',2.50,3.1923,101.7258],['Sentul Pasar','E33',2.50,3.1979,101.6961],['Segambut','E33',2.50,3.1868,101.6534],
+  ['Salak South','E20',2.00,3.0998,101.7032],['Seri Kembangan','E20',2.20,2.9994,101.6788],['Putrajaya','E20',3.50,2.9642,101.6579],
+  ['Pantai','E23',2.50,3.1245,101.6631],['Damansara','E23',2.00,3.1332,101.6295],['Bukit Kiara','E23',3.00,3.1589,101.6462],
+  ['Alam Damai','E19',2.30,3.0695,101.7451],['Bukit Teratai','E19',2.30,3.1128,101.7634],['Ampang (SUKE)','E19',2.30,3.1512,101.7689],
+  ['Denai Alam','E31',2.30,3.1632,101.5194],['RRIM (Kwasa Damansara)','E31',2.30,3.1721,101.5582],['Kota Damansara (DASH)','E31',2.30,3.1654,101.5941],
+  ['Chan Sow Lin','E39',3.50,3.1289,101.7165],['Setiawangsa','E39',3.50,3.1812,101.7412],['Taman Melati','E39',3.50,3.2265,101.7289],
+  ['Mines (Utara & Selatan)','E9',2.00,3.0335,101.7082],['Loke Yew','E9',2.00,3.1241,101.7185],['Pantai Dalam','E10',2.30,3.0992,101.6681],
+  ['PJS 5','E10',2.30,3.0815,101.6382],['PJS 2','E10',1.00,3.0801,101.6245],['Batu 9 (Cheras)','E7',1.30,3.0715,101.7662],
+  ['Batu 11 (Cheras)','E7',1.30,3.0452,101.7731],['Sungai Long (SILK)','E18',1.80,3.0445,101.7921],['Bukit Kajang','E18',1.80,3.0012,101.7892],
+  ['Sungai Ramal','E18',1.80,2.9915,101.7512],['Sungai Balak','E18',1.80,3.0215,101.7589],['Dato\' Keramat (AKLEH)','E12',2.50,3.1642,101.7295],
+  ['SMART Tunnel','E38',3.00,3.1385,101.7212],['Seri Muda (LKSA)','E13',1.70,3.0352,101.5361],['Alam Impian (LKSA)','E13',0.90,3.0182,101.5194],
+  ['Bukit Jelutong (GCE)','E35',1.90,3.1125,101.5582],['Elmina (GCE)','E35',1.90,3.1912,101.5184],['Lagong (GCE)','E35',1.90,3.2712,101.5294],
+  ['Gombak (KLK)','E8',6.00,3.2422,101.7272],['Bentong (KLK)','E8',3.50,3.5042,101.8841],['Jambatan Pulau Pinang (Penang Bridge 1)','E36',7.00,5.3765,100.3951],
+  ['Jambatan Sultan Abdul Halim Muadzam Shah (Penang Bridge 2)','E28',8.50,5.2285,100.4312],['Bangunan Sultan Iskandar (JB Causeway CIQ)','E2',2.90,1.4648,103.7652],['Tanjung Kupang (Second Link CIQ)','E3',6.14,1.3782,103.6124],
+  ['Ijok','E25',2.50,3.3218,101.4182],['Kuang Timur','E25',2.50,3.2681,101.5512],['Kuang Barat','E25',2.50,3.2715,101.5389],
+  ['Kundang Timur','E25',2.50,3.2842,101.5165],['Kundang Barat','E25',2.50,3.2869,101.5042],['Taman Rimba Templer','E25',2.50,3.2985,101.6184],
+  ['Bukit Raja (Sepadu)','E30',1.00,3.0642,101.4712],['Sungai Rasau (Sepadu)','E30',1.00,3.0589,101.4518],['Kapar (Sepadu)','E30',0.60,3.0615,101.4125],
+  ['Bandar Bukit Raja (Sepadu)','E30',1.30,3.0812,101.4385],['Sungai Nyior','E15',1.20,5.4125,100.3712],['Bagan Ajam','E15',1.50,5.4412,100.3821],
+  ['Perai (BORR)','E15',1.60,5.3852,100.3845],['Kubang Semang','E17',1.60,5.4021,100.4612],['Lunas','E17',1.60,5.4245,100.5312],
+  ['Mambau','E29',3.20,2.6712,101.8942],['Lukut','E29',1.30,2.5785,101.8215],['Senai (LINKEDUA)','E3',2.30,1.6185,103.6542],
+  ['Lima Kedai','E3',4.40,1.4812,103.6125],['Perling','E3',2.30,1.4685,103.6712]
+];
+/* 过路费估算
+   · 开放式收费站（市区高速、桥、固定价的站）：路线经过哪个站（离路线 60 米内）就加那个站的价格，价格用 TOLL_DATA，你核对改过的优先
+   · 封闭式长途（PLUS、ELITE、LPT、WCE…）：没有固定价，按路线走在这条路上的公里数乘每公里单价
+   · 认不出的收费路段记「部分不明」 */
 const Toll = {
-  INTER: /\bE\s?(1|2|6|7|8|9|25|26)\b|PLUS|ELITE|LPT|Karak|Utara|Selatan|Pantai Timur/i,
-  estimate(segs) {
-    if (!segs || !segs.length) return null;
-    let rm = 0, unknown = 0;
-    segs.forEach(g => {
+  INTER: /\bE\s?(1|2|6|8|21|22|26|27|32)\b|PLUS|ELITE|LPT|Karak|Utara|Selatan|Pantai Timur|WCE|EKVE|SKVE|LEKAS|SDE/i,
+  RATES: { E1: 0.118, E2: 0.118, E6: 0.118, E8: 0.12, E32: 0.16, E27: 0.25, E26: 0.15, E21: 0.145, E22: 0.165 },
+  rate(names) {
+    for (const n of names) { const m = /\bE\s?(\d+)\b/i.exec(n); if (m && this.RATES['E' + m[1]]) return this.RATES['E' + m[1]]; if (/WCE/i.test(n)) return 0.16; if (/EKVE/i.test(n)) return 0.25; if (/SKVE/i.test(n)) return 0.15; if (/LEKAS/i.test(n)) return 0.145; if (/SDE/i.test(n)) return 0.165; if (/LPT|Pantai Timur/i.test(n)) return 0.12; }
+    return 0.118;
+  },
+  PLAZAS: TOLL_DATA.map(a => ({ id: a[1] + ':' + a[0], name: a[0], ref: a[1], price: a[2], ll: [a[3], a[4]] })),
+  chk: store.get('tollChk', {}),                                  // { 站id: { p: 你改的价格 } }，有记录 = 已核对，不再弹窗
+  price(p) { const c = this.chk[p.id]; return c && c.p != null ? c.p : p.price; },
+  saveChk() { store.set('tollChk', this.chk); },
+  // 路线经过的收费站（离路线 60 米内）
+  plazasOn(P) {
+    if (!P || P.length < 2) return [];
+    let a = 90, b = -90, c = 200, e = -200;
+    for (const p of P) { if (p[0] < a) a = p[0]; if (p[0] > b) b = p[0]; if (p[1] < c) c = p[1]; if (p[1] > e) e = p[1]; }
+    const out = [];
+    for (const z of this.PLAZAS) {
+      if (z.ll[0] < a - 0.002 || z.ll[0] > b + 0.002 || z.ll[1] < c - 0.002 || z.ll[1] > e + 0.002) continue;
+      const kx = Math.cos(z.ll[0] * D2R) * 111320, ky = 110540, px = z.ll[1] * kx, py = z.ll[0] * ky; let bd = 1e9, bi = 0;
+      for (let i = 1; i < P.length; i++) {
+        const ax = P[i - 1][1] * kx, ay = P[i - 1][0] * ky, bx = P[i][1] * kx, by = P[i][0] * ky, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)), dd = Math.hypot(ax + dx * t - px, ay + dy * t - py);
+        if (dd < bd) { bd = dd; bi = i; }
+      }
+      if (bd <= 60) out.push({ z, i: bi });
+    }
+    return out.sort((x, y) => x.i - y.i).map(x => x.z);
+  },
+  estimate(segs, pts) {
+    let rm = 0, unknown = 0, inter = 0, urban = 0;
+    (segs || []).forEach(g => {
       if (g.len < 200) return;
-      const inter = g.names.some(n => this.INTER.test(n)) || (!g.names.length && g.len > 25000);
-      if (inter) rm += g.len / 1000 * 0.12; else if (g.len < 40000) rm += 2; else unknown++;
+      if (g.names.some(n => this.INTER.test(n)) || (!g.names.length && g.len > 25000)) { rm += g.len / 1000 * this.rate(g.names); inter++; } else urban++;
     });
-    return { rm: Math.round(rm * 10) / 10, n: segs.filter(g => g.len >= 200).length, unknown };
+    const pl = this.plazasOn(pts);
+    pl.forEach(z => { rm += this.price(z); });
+    if (urban && !pl.length) unknown += urban;                      // 有收费路段，但表里没有对应的站
+    if (!pl.length && !inter && !unknown) return null;
+    return { rm: Math.round(rm * 10) / 10, n: pl.length + inter, unknown, plazas: pl.map(z => z.name) };
+  },
+  apply(r) {                                                        // 给一条路线算收费（Routing.plan 里每条路线都走这里）
+    r.tollEst = this.estimate(r.tollSegs, r.pts);
+    if (r.tollEst && r.tollEst.plazas.length) { r.toll = true; if (!r.tollRoads.length) r.tollRoads = r.tollEst.plazas.slice(0, 3); }
+    return r;
   },
   text(e) { return !e ? '' : (e.rm > 0 ? '约 RM ' + (e.rm < 10 ? e.rm.toFixed(1) : Math.round(e.rm)) : '') + (e.unknown ? (e.rm > 0 ? '+' : '') + '部分不明' : '') + '（估）'; }
 };
@@ -1943,6 +2019,7 @@ const Routing = {
     if (CFG.tomtomKey) { try { list = await this.tomtom(from, to, opt); } catch (e) { list = []; } }   // TomTom 出错就退回 OSRM
     // opt.via = 途经点 [lat,lng]（途中加一站）
     if (!list.length) list = await this.osrm(from, to, opt);
+    list.forEach(r => Toll.apply(r));                                  // 收费：经过的收费站价格加起来
     if (opt.quiet) list.forEach(r => { r.steps = r.steps.filter((st, i) => i === 0 || i === r.steps.length - 1 || !/^(arrive|depart)$/.test((st.maneuver || {}).type)); });   // 捷径的引导点不报「到达途经点」
     if (opt.avoidToll && list.some(r => !r.toll)) list = list.filter(r => !r.toll);
     return list.sort((a, b) => a.duration - b.duration).slice(0, 3);
@@ -1969,7 +2046,7 @@ const Routing = {
           if (!seg) { seg = { len: 0, names: [] }; tollSegs.push(seg); } seg.len += st.distance || 0; if (n) seg.names.push(n);
         } else if ((st.distance || 0) > 300) seg = null;                // 中间夹着一段不收费的路 = 下一段收费路
       }));
-      return { pts, distance: rt.distance, duration: rt.duration, delay: 0, steps, toll, tollRoads: tollRoads.slice(0, 3), tollEst: Toll.estimate(tollSegs), src: 'osrm' };
+      return { pts, distance: rt.distance, duration: rt.duration, delay: 0, steps, toll, tollRoads: tollRoads.slice(0, 3), tollSegs, tollEst: null, src: 'osrm' };
     });
   },
   async tomtom(from, to, opt) {
@@ -1996,7 +2073,7 @@ const Routing = {
       const jams = secs.filter(x => x.sectionType === 'TRAFFIC').map(x => ({ a: x.startPointIndex, b: x.endPointIndex, mag: x.magnitudeOfDelay || 0, closed: x.simpleCategory === 'ROAD_CLOSURE', delay: x.delayInSeconds || 0 }));
       const lanes = secs.filter(x => x.sectionType === 'LANES' && Array.isArray(x.lanes) && x.lanes.length > 1).map(x => ({ a: x.startPointIndex, b: x.endPointIndex, lanes: x.lanes.map(l => ({ dirs: l.directions || [], follow: l.follow || null })) }));
       const limits = secs.filter(x => x.sectionType === 'SPEED_LIMIT' && x.maxSpeedLimitInKmh).map(x => ({ a: x.startPointIndex, b: x.endPointIndex, kmh: x.maxSpeedLimitInKmh }));
-      return { pts, distance: sm.lengthInMeters, duration: sm.travelTimeInSeconds, delay: sm.trafficDelayInSeconds || 0, steps, toll: tollSecs.length > 0, tollRoads: tollRoads.slice(0, 3), tollEst: Toll.estimate(tollSegs), src: 'tomtom', jams, lanes, limits, destSide };
+      return { pts, distance: sm.lengthInMeters, duration: sm.travelTimeInSeconds, delay: sm.trafficDelayInSeconds || 0, steps, toll: tollSecs.length > 0, tollRoads: tollRoads.slice(0, 3), tollSegs, tollEst: null, src: 'tomtom', jams, lanes, limits, destSide };
     });
   }
 };
@@ -2158,6 +2235,7 @@ const Nav = {
     this.cum = [0];
     for (let i = 1; i < this.pts.length; i++) this.cum.push(this.cum[i - 1] + haversine(this.pts[i - 1], this.pts[i]));
     this.total = this.cum[this.cum.length - 1] || rt.distance;
+    try { TurnPeek.reset(true); } catch (e) {}                          // 新路线：先回到平常的转弯卡
     this.steps = rt.steps.length ? rt.steps : [{ at: 0, maneuver: { type: 'depart' }, name: '' }];
     this.stepStart = this.steps.map(s => s.at);
     this.progress = 0; this.off = 0; this.spoken = {}; this.done = 0;
@@ -2182,6 +2260,7 @@ const Nav = {
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
   end(quiet) {
+    try { TurnPeek.reset(true); } catch (e) {}
     if (this.state === 'active' && this._prevSplit != null) { Split.temp(this._prevSplit); this._prevSplit = null; }   // 导航结束：地图恢复导航前的样子
     this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = []; MapView.setNavTilt(false);
     if (window.NavMenu) NavMenu.close(); if (GPS.driving()) GPS.drive(false);
@@ -2217,7 +2296,7 @@ const Nav = {
   /* 到达目的地，还有「下一站」：不结束，接着导航过去 */
   async legNext() {
     const n = this.next; this.next = null;
-    if (CFG.arriveChime !== false) chime('arrive');
+    if (CFG.arriveChime !== false && NavSnd.chimes()) chime('arrive');
     this.say('已到达' + this.dest.name + '，继续前往' + n.name); toast('已到达 ' + this.dest.name + '，继续前往 ' + n.name, 4000);
     this.dest = { name: n.name, ll: n.ll, sub: n.sub || '', info: n.info || null }; MapView.setDest(n.ll);
     this.parkAsked = false; Park.hide(); this.paintStops();
@@ -2278,8 +2357,15 @@ const Nav = {
     this.paintJams(); this.paintLanes(done);
     const lim = (this.limits || []).find(l => done >= l.from && done < l.to); this.routeLimit = lim ? lim.kmh : null;
     // 偏离路线 → 重新规划
-    this.off = bd > 60 ? this.off + 1 : 0;
-    if (this.off >= 3 && Date.now() - this.lastReroute > 15000) {
+    // 偏离判断：离路线 > 45 米；而且（离得很远 > 120 米 / 车速慢方向不准 / 车头方向和这段路线差 > 45°）才算；连续 2 次定位才重新规划
+    // 车头方向和路线一致（平行的路、定位飘了一下）先不算，真的走错了通常 120 米内方向就会对不上
+    let away = bd > 45;
+    if (away && bd <= 120 && P.length > 1 && GPSS.fix.heading != null && isFinite(GPSS.fix.heading) && GPSS.fix.speed != null && GPSS.fix.speed * 3.6 > 8) {
+      const sj = Math.max(0, Math.min(bi, P.length - 2));
+      if (angDiff(bearing(P[sj], P[sj + 1]), GPSS.fix.heading) <= 45) away = false;
+    }
+    this.off = away ? this.off + 1 : 0;
+    if (this.off >= 2 && Date.now() - this.lastReroute > 15000) {
       this.lastReroute = Date.now(); this.off = 0; toast('偏离路线，重新规划…'); this.reroute(); return;
     }
     if (this.via && haversine(here, this.via.ll) < 60) {          // 到了途经点：继续去终点
@@ -2289,19 +2375,27 @@ const Nav = {
     if (remain < 1300 && !this.parkAsked) { this.parkAsked = true; Park.near(this.dest.ll, true); }
     if (remain < 30) { try { Shortcuts.arrive(here); } catch (e) {} }
     if (remain < 30 && this.next) { this.legNext(); return; }
-    if (remain < 30) { if (CFG.arriveChime !== false) chime('arrive'); this.say('已到达目的地'); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
+    if (remain < 30) { if (CFG.arriveChime !== false && NavSnd.chimes()) chime('arrive'); this.say('已到达目的地'); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
     // 当前处于哪一步，下一步动作在哪
     let si = 0; for (let i = 0; i < this.stepStart.length; i++) if (this.stepStart[i] <= done + 1) si = i;
     const next = this.steps[si + 1] || this.steps[si];
     const distTo = Math.max(0, (this.stepStart[si + 1] != null ? this.stepStart[si + 1] : this.total) - done);
     const m = next.maneuver || {};
-    $('turnIc').innerHTML = this.arrow(m.type, m.modifier);
-    $('turnD').textContent = fmtDist(distTo); MapView.setNextTurn(distTo);
+    this.curStep = si; MapView.setNextTurn(distTo);
     const isVia = m.type === 'arrive' && si + 1 < this.steps.length - 1;   // 中途的「到达」= 途经点
-    $('turnR').textContent = (isVia ? '到达途经点' : this.text(m.type, m.modifier)) + (next.name ? ' · ' + next.name : '');
+    const realR = (isVia ? '到达途经点' : this.text(m.type, m.modifier)) + (next.name ? ' · ' + next.name : '');
     // 路牌（出口号码 → 往哪里）：3 公里内才显示
     const sign = next.sign && distTo < 3000 ? next.sign : '';
-    if ($('turnSign').textContent !== sign) { $('turnSign').textContent = sign; $('turnSign').classList.toggle('show', !!sign); }
+    // 转弯卡：平时显示下一个路口；左滑看后面的路口时显示那个路口（灰色卡），距离还是跟着车实时变
+    const pk = TurnPeek.k > 0 ? TurnPeek.step(si) : null;
+    const cs = pk ? pk.st : next, cm = cs.maneuver || {}, cd = pk ? pk.dist : distTo;
+    const cVia = cm.type === 'arrive' && (pk ? pk.i : si + 1) < this.steps.length - 1;
+    const cSign = cs.sign && cd < 3000 ? cs.sign : '';
+    $('turnIc').innerHTML = this.arrow(cm.type, cm.modifier);
+    $('turnD').textContent = fmtDist(cd);
+    $('turnR').textContent = (cVia ? '到达途经点' : this.text(cm.type, cm.modifier)) + (cs.name ? ' · ' + cs.name : '');
+    $('turn').classList.toggle('peek', !!pk); $('turnPk').textContent = pk ? (TurnPeek.k === 1 ? '下下个路口' : '第 ' + (TurnPeek.k + 1) + ' 个路口') : '';
+    if ($('turnSign').textContent !== (pk ? cSign : sign)) { $('turnSign').textContent = pk ? cSign : sign; $('turnSign').classList.toggle('show', !!(pk ? cSign : sign)); }
     this.curRoad = (this.steps[si] || {}).name || '';
     // 目的地在左边 / 右边：剩 800 米开始显示图标（关了语音也看得到），400 米说一次
     const side = remain < 800 && !this.next ? this.destSideOf() : '';
@@ -2315,9 +2409,10 @@ const Nav = {
     const spd = GPSS.fix.speed != null && GPSS.fix.speed > 3 ? GPSS.fix.speed : null;
     const eta = (this.duration || 0) * (remain / (this.total || 1));
     $('etaT').textContent = fmtClock(new Date(Date.now() + eta * 1000));
-    $('etaS').textContent = fmtDist(remain) + ' · ' + fmtDur(eta);
+    $('etaS').innerHTML = numHtml(fmtDist(remain) + ' · ' + fmtDur(eta));          // 文字不变（语音读的是 textContent），数字单独放大
+    $('hEtaT').innerHTML = esc($('etaT').textContent).replace(/^(上午|下午)\s*/, '<small>$1</small>'); $('hEtaS').innerHTML = numHtml(fmtDist(remain) + ' · ' + fmtDur(eta)); HEta.fit();
     // 车辆页的行程卡（地图收起时看）：下一个转弯 + 到达时间 + 剩余 + 进度
-    $('tcTurnIc').innerHTML = $('turnIc').innerHTML; $('tcTurnD').textContent = fmtDist(distTo); $('tcTurnR').textContent = sign || $('turnR').textContent;
+    $('tcTurnIc').innerHTML = this.arrow(m.type, m.modifier); $('tcTurnD').textContent = fmtDist(distTo); $('tcTurnR').textContent = sign || realR;   // 行程卡永远是真正的下一个路口
     if (side) $('tcTurnR').insertAdjacentHTML('beforeend', '<b class="ds">· 目的地在' + (side === 'L' ? '左边' : '右边') + '</b>');
     $('tcTurn').classList.toggle('soon', distTo < 200 && m.type !== 'depart');
     $('tcEta').textContent = $('etaT').textContent; this.stopText();
@@ -2327,8 +2422,8 @@ const Nav = {
     const key = si + '|' + (distTo < 120 ? 'n' : distTo < 400 ? 'm' : 'f');
     if (!this.spoken[key] && m.type !== 'depart') {
       this.spoken[key] = 1;
-      if (distTo < 120) { if (CFG.turnChime !== false && m.type !== 'arrive') chime('turn'); this.say(this.text(m.type, m.modifier) + (next.name ? '，进入 ' + next.name : '')); }
-      else if (distTo < 400) this.say(fmtDist(distTo) + '后' + this.text(m.type, m.modifier));
+      if (distTo < 120) { if (CFG.turnChime !== false && NavSnd.chimes() && m.type !== 'arrive') chime('turn'); this.say(this.text(m.type, m.modifier) + (next.name ? '，进入 ' + next.name : '')); }
+      else if (distTo < 400) { if (NavSnd.mode() === 'chime' && CFG.turnChime !== false) chime('far'); this.say(fmtDist(distTo) + '后' + this.text(m.type, m.modifier)); }
     }
   },
   async reroute(quiet) {
@@ -2420,6 +2515,7 @@ function chime(kind) {
     cam1: [[784, 0, .5, .26], [1047, .2, .6, .26]],
     cam2: [[1397, 0, .25, .32], [1397, .17, .25, .32], [1760, .34, .55, .32]],
     door: [[1047, 0, .4, .26], [784, .22, .55, .26], [1047, .9, .4, .22], [784, 1.12, .55, .22]],
+    far: [[988, 0, .5, .15]],                                   // 提示音模式：离路口约 400 米，比 turn 更轻的一声
     turn: [[1175, 0, .6, .2]],
     arrive: [[1047, 0, .5, .24], [1319, .16, .5, .24], [1568, .32, .8, .26]]
   }[kind] || [[880, 0, .5, .25]];
@@ -2687,7 +2783,54 @@ $('nsBody').addEventListener('click', e => {
   const pk = e.target.closest('[data-pk2]'); if (pk) { NavSheet.close(); Park.pick(+pk.dataset.pk2); }
 });
 document.addEventListener('pointerdown', e => { if (NavSheet.mode && !e.target.closest('#navSheet,#navMenu,#turn')) NavSheet.close(); }, true);
-$('turn').addEventListener('click', () => { NavSheet.mode === 'steps' ? NavSheet.close() : NavSheet.steps(); });
+$('turn').addEventListener('click', () => { if (TurnPeek.swiped) { TurnPeek.swiped = false; return; } NavSheet.mode === 'steps' ? NavSheet.close() : NavSheet.steps(); });
+/* =====================================================================
+   左上角转弯卡左右滑（和 Google 地图一样）：左滑 = 下一个路口的后一个，再左滑 = 再后一个；右滑回来
+   · 地图马上移到那个路口，白色圆形标记压在蓝色路线上；卡片变灰，一看就知道这不是现在的路口
+   · 9 秒没再滑自己回到现在的路口；点一下卡片仍然打开转弯列表
+   ===================================================================== */
+var TurnPeek = {
+  k: 0, tm: null, swiped: false,
+  step(si) {                                       // 要看的那一步（超过最后一步就停在最后：到达）
+    const max = Math.max(0, Nav.steps.length - 2 - si); if (this.k > max) this.k = max;
+    if (this.k < 1) return null;
+    const i = si + 1 + this.k;
+    return { st: Nav.steps[i], i, dist: Math.max(0, (Nav.stepStart[i] != null ? Nav.stepStart[i] : Nav.total) - (Nav.done || 0)) };
+  },
+  pointAt(s) {                                     // 路线上沿线 s 米的位置 + 开到那里的行驶方向
+    const P = Nav.pts, C = Nav.cum; let j = 0;
+    while (j < P.length - 2 && C[j + 1] < s) j++;
+    const t = Math.max(0, Math.min(1, (s - C[j]) / ((C[j + 1] - C[j]) || 1)));
+    return { ll: [P[j][0] + (P[j + 1][0] - P[j][0]) * t, P[j][1] + (P[j + 1][1] - P[j][1]) * t], brg: bearing(P[j], P[j + 1]) };
+  },
+  go(d) {
+    if (Nav.state !== 'active' || !Nav.steps || Nav.curStep == null) return;
+    const max = Math.max(0, Nav.steps.length - 2 - Nav.curStep), k = Math.max(0, Math.min(max, this.k + d));
+    if (k === this.k) { if (d > 0) toast(max === 0 ? '后面没有路口了' : '已经是最后一个路口', 1500); return; }
+    this.k = k; clearTimeout(this.tm);
+    if (k === 0) { this.reset(); return; }
+    this.tm = setTimeout(() => this.reset(), 9000);
+    try { Nav.update(); } catch (e) {}
+    const p = this.step(Nav.curStep); if (!p) return;
+    const pt = this.pointAt(Nav.stepStart[p.i] != null ? Nav.stepStart[p.i] : Nav.total), m = p.st.maneuver || {};
+    if (MapView.peekTurn) MapView.peekTurn(pt.ll, pt.brg, Nav.arrow(m.type, m.modifier));
+  },
+  reset(quiet) {
+    clearTimeout(this.tm); this.k = 0;
+    if (MapView.clearPeek) MapView.clearPeek();
+    $('turn').classList.remove('peek'); $('turnPk').textContent = '';
+    if (!quiet && Nav.state === 'active') { try { Nav.update(); } catch (e) {} }
+  }
+};
+(function () {
+  const el = $('turn'); let x0 = null, y0 = 0;
+  el.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; });
+  el.addEventListener('pointerup', e => {
+    if (x0 == null) return; const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) { TurnPeek.swiped = true; setTimeout(() => { TurnPeek.swiped = false; }, 400); TurnPeek.go(dx < 0 ? 1 : -1); }
+  });
+  el.addEventListener('pointercancel', () => { x0 = null; });
+})();
 
 /* =====================================================================
    常走捷径：导航时你没照路线走、从别的路切过去，又在原路线更前面接回来，而且没比原路线慢
@@ -4368,7 +4511,39 @@ NavMenu.add(() => Nav.next ? { label: '取消下一站', sub: '到达后再去 '
 NavMenu.add(() => Nav.dest ? { label: '目的地附近停车场', run() { Park.near(Nav.dest.ll, false); } } : null);
 NavMenu.add(() => GPS.driving() ? { sep: true, label: '模拟速度', sub: GPS.mult() + '×', run() { const m = GPS.driveMult(); toast('模拟速度 ' + m + '×'); } } : null);
 NavMenu.add(() => GPS.driving() ? { label: '模拟开错路', sub: '测试重新规划', run() { GPS.wrongTurn(); } } : null);
-NavMenu.add(() => ({ label: '语音提示', sub: CFG.voice ? '开' : '关', run() { CFG.voice = !CFG.voice; saveCfg(); toast(CFG.voice ? '语音提示已开' : '语音提示已关'); } }));
+/* =====================================================================
+   导航提示方式：说话 / 提示音 / 静音（地图右边按钮，点一下换一种）
+   · voice 说话：转弯、到达、重新规划用语音念（原来「语音播报」打开时的样子）
+   · chime 提示音：不说话，离路口 400 米轻轻一声、120 米再一声，到达有提示音（原来「语音播报」关闭时的样子）
+   · mute 静音：转弯、到达的说话和提示音都关掉，只看画面
+   超速、测速照相、车门这些安全提示不受影响（它们在设置 → 提示声里各自开关）
+   ===================================================================== */
+const NavSnd = {
+  ORDER: ['voice', 'chime', 'mute'],
+  mode() { return this.ORDER.includes(CFG.navMode) ? CFG.navMode : (CFG.voice ? 'voice' : 'chime'); },
+  chimes() { return this.mode() !== 'mute'; },
+  set(m, quiet) {
+    CFG.navMode = m; CFG.voice = m === 'voice'; saveCfg(); this.paint();
+    if (quiet) return;
+    toast({ voice: '导航提示：语音播报', chime: '导航提示：提示音', mute: '导航提示：静音' }[m], 2000);
+    if (m === 'voice') sayNow('语音播报'); else if (m === 'chime') chime('turn'); else shutUp();
+  },
+  next() { this.set(this.ORDER[(this.ORDER.indexOf(this.mode()) + 1) % 3]); },
+  ICO: {
+    voice: ICONS.beep,
+    chime: '<path d="M6 17h12l-1.5-2.2V10a4.5 4.5 0 0 0-9 0v4.8z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    mute: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'
+  },
+  paint() {
+    const b = $('sndBtn'); if (!b) return; const m = this.mode();
+    b.innerHTML = '<svg class="ico" viewBox="0 0 24 24">' + this.ICO[m] + '</svg>';
+    b.classList.toggle('act', m === 'voice'); b.classList.toggle('off', m === 'mute');
+    b.setAttribute('aria-label', { voice: '导航提示：语音', chime: '导航提示：提示音', mute: '导航提示：静音' }[m]);
+  }
+};
+NavSnd.paint();
+if ($('sndBtn')) $('sndBtn').addEventListener('click', () => NavSnd.next());
+NavMenu.add(() => ({ label: '导航提示', sub: { voice: '语音播报', chime: '提示音', mute: '静音' }[NavSnd.mode()], run() { NavSnd.next(); } }));
 $('ncSearch').addEventListener('click', () => { Pages.go('map'); setTimeout(() => $('q').focus(), 350); });
 $('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exit(); Pages.go('home'); });
 /* =====================================================================
@@ -5915,6 +6090,7 @@ const Settings = {
     else if (k === 'speedVolAmtS') { CFG.speedVolAmt = +CFG.speedVolAmtS || 2; saveCfg(); }
     else if (k === 'fuelType' || k === 'fuelPrice' || k === 'fuelCons') { if (k === 'fuelPrice' && !(CFG.fuelPrice > 0)) { CFG.fuelPrice = null; saveCfg(); } this.refresh(); }
     else if (k === 'clock12') { tick(); if (Nav.state === 'active') Nav.update(); if (WxPop.isOpen()) WxPop.render(); }
+    else if (k === 'voice') NavSnd.set(CFG.voice ? 'voice' : (NavSnd.mode() === 'mute' ? 'mute' : 'chime'), true);
     else if (k === 'showInc') Incidents.refresh(true);
     else if (k === 'duckMusic') { const b = BRIDGE(); if (b && b.setDuckMusic) try { b.setDuckMusic(CFG.duckMusic !== false); } catch (e) {} }
     else if (k === 'showFps') $('fpsM').style.display = CFG.showFps ? '' : 'none';
@@ -6882,6 +7058,44 @@ var Tolls = {
   }
 };
 GPS.onFix(() => { try { Tolls.refresh(); } catch (e) {} });
+
+/* 经过收费站弹窗核对：开到一个站（70 米内）弹出价格，你点「对」或「不对」改价；核对过的站不再弹
+   · 有没有导航都弹；车速很慢（停着）不弹；同一个站 5 分钟内不重复弹；12 秒没点会自己收起来，下次经过再弹 */
+var TollCheck = {
+  cur: null, seen: {}, tm: null, v: 0,
+  onFix(f) {
+    if (this.cur) return;
+    const sp = f.speed != null ? f.speed * 3.6 : 99; if (sp < 5) return;
+    const here = [f.lat, f.lng], now = Date.now();
+    for (const z of Toll.PLAZAS) {
+      if (Toll.chk[z.id] || Math.abs(z.ll[0] - here[0]) > 0.0012 || Math.abs(z.ll[1] - here[1]) > 0.0012) continue;
+      if (haversine(here, z.ll) > 70 || (this.seen[z.id] && now - this.seen[z.id] < 300000)) continue;
+      this.seen[z.id] = now; this.show(z); return;
+    }
+  },
+  show(z) {
+    this.cur = z; this.v = Toll.price(z);
+    $('tcN').textContent = '经过 ' + z.name + '（' + z.ref + '）'; $('tcP').textContent = 'RM ' + this.v.toFixed(2);
+    $('tollCk').classList.remove('edit'); $('tollCk').classList.add('show');
+    clearTimeout(this.tm); this.tm = setTimeout(() => { if (!$('tollCk').classList.contains('edit')) this.hide(); }, 12000);
+  },
+  hide() { clearTimeout(this.tm); $('tollCk').classList.remove('show', 'edit'); this.cur = null; },
+  ok() { const z = this.cur; if (!z) return; Toll.chk[z.id] = { ok: 1 }; Toll.saveChk(); this.hide(); toast('已核对：' + z.name + ' RM ' + this.v.toFixed(2), 2200); },
+  wrong() { $('tcIn').value = this.v.toFixed(2); $('tollCk').classList.add('edit'); clearTimeout(this.tm); },
+  step(d) { const x = Math.max(0, Math.round(((parseFloat($('tcIn').value) || 0) + d) * 100) / 100); $('tcIn').value = x.toFixed(2); },
+  save() {
+    const z = this.cur, x = parseFloat($('tcIn').value); if (!z) return;
+    if (!isFinite(x) || x < 0 || x > 99) { toast('价格不对，请输入 0 到 99'); return; }
+    Toll.chk[z.id] = { ok: 1, p: Math.round(x * 100) / 100 }; Toll.saveChk(); this.hide(); toast('已改成 RM ' + x.toFixed(2) + '：' + z.name, 2500);
+  }
+};
+GPS.onFix(f => { try { TollCheck.onFix(f); } catch (e) {} });
+$('tcOk').addEventListener('click', () => TollCheck.ok());
+$('tcNo').addEventListener('click', () => TollCheck.wrong());
+$('tcMinus').addEventListener('click', () => TollCheck.step(-0.1));
+$('tcPlus').addEventListener('click', () => TollCheck.step(0.1));
+$('tcSave').addEventListener('click', () => TollCheck.save());
+$('tcCancel').addEventListener('click', () => TollCheck.hide());
 
 /* =====================================================================
    自己记录路况：地图右边的 ⚠ 按钮 → 选类型（坑洞、积水、警察路障…）→ 记在平板；以后经过前 300 米提醒
