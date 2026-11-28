@@ -2393,7 +2393,8 @@ const Nav = {
     $('rpOpts').style.setProperty('--n', Math.max(1, Math.min(3, this.routes.length)));
     $('rpOpts').innerHTML = this.routes.slice(0, 3).map((r, k) => '<button class="ropt' + (k === i ? ' on' : '') + '" data-ro="' + k + '"><div class="tg">' + tags(r).filter(t => t !== '无收费').map(t => '<em' + (/捷径/.test(t) ? ' class="sc"' : '') + '>' + t.replace(/ · 走过.*/, '') + '</em>').join('') + '</div>'
       + '<b>' + dur(r) + '</b><span>' + fmtDist(r.distance) + (r.delay > 120 ? ' · 塞车 +' + Math.round(r.delay / 60) + ' 分' : r.shortcut && r.shortcut.saved > 30 ? ' · 省 ' + Math.round(r.shortcut.saved / 60) + ' 分' : '') + '</span>'
-      + (r.toll ? '<i class="tl">' + esc(Toll.text(r.tollEst) || '有收费') + '</i>' : '<i class="tl free">不收费</i>') + '</button>').join('');
+      + (r.toll ? '<i class="tl">' + esc(Toll.text(r.tollEst) || '有收费') + '</i>' : '<i class="tl free">不收费</i>') + '<i class="wz" data-wzr="' + k + '"></i></button>').join('');
+    try { Waze.badges(); Waze.preview(); } catch (e) {}
     $('rpAvoid').classList.toggle('on', !!CFG.avoidToll); $('rpAvoid').textContent = CFG.avoidToll ? '已避开收费' : '避开收费';
     $('rpRoad').textContent = rt.tollRoads && rt.tollRoads.length ? '经 ' + rt.tollRoads.join('、') : '';
     $('rpSum').textContent = fmtDist(rt.distance || this.total) + ' · ' + fmtDur(rt.duration) + ' · ' + fmtClock(new Date(Date.now() + rt.duration * 1000)) + ' 到达' + (rt.src === 'tomtom' ? ' · 含路况' : '');
@@ -2794,10 +2795,27 @@ var MarkNear = {
       if (!c || c.p !== Nav.pts) { c = { p: Nav.pts, off: alongRoute(ll)[1] }; this.cache.set(k, c); if (this.cache.size > 3000) this.cache.clear(); }
       return c.off <= 1000;
     }
+    if (Nav.state === 'preview' && Nav.routes && Nav.routes.length) {           // 选路线时：任何一条路线两边 1 公里内
+      const k = ll[0].toFixed(5) + ',' + ll[1].toFixed(5); let c = this.cache.get(k);
+      if (!c || c.p !== Nav.routes) { c = { p: Nav.routes, off: Math.min(...Nav.routes.map(r => offLine(ll, r.pts))) }; this.cache.set(k, c); if (this.cache.size > 3000) this.cache.clear(); }
+      if (c.off <= 1000) return true;
+    }
     const f = GPSS.fix; if (!f) return true;
     return haversine([f.lat, f.lng], ll) <= 3000;
   }
 };
+/* 点离一条折线多远（米）：先用方框快速跳过远的段 */
+function offLine(ll, P) {
+  if (!P || P.length < 2) return 1e9;
+  const kx = Math.cos(ll[0] * D2R) * 111320, ky = 110540, px = ll[1] * kx, py = ll[0] * ky; let bd = 1e12;
+  for (let i = 1; i < P.length; i++) {
+    const ax = P[i - 1][1] * kx, ay = P[i - 1][0] * ky, bx = P[i][1] * kx, by = P[i][0] * ky;
+    if (Math.min(ax, bx) - px > bd || px - Math.max(ax, bx) > bd || Math.min(ay, by) - py > bd || py - Math.max(ay, by) > bd) continue;
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2));
+    bd = Math.min(bd, Math.hypot(ax + dx * t - px, ay + dy * t - py));
+  }
+  return bd;
+}
 function alongRoute(ll) {
   const P = Nav.pts, C = Nav.cum; if (!P || P.length < 2) return [0, 1e9];
   const kx = Math.cos(ll[0] * D2R) * 111320, ky = 110540; let bd = 1e12, bs = 0;
@@ -3533,7 +3551,38 @@ var Waze = {
   left() { return Math.max(0, (+CFG.wazeCap || 50) - this.use().n); },
   count() { const u = this.use(); u.n++; store.set('wzUse', u); },
   label() { const u = this.use(); return '这个月用了 ' + u.n + ' / ' + (+CFG.wazeCap || 50) + ' 次' + (this.last ? ' · 上次：' + this.last : ''); },
-  onStart() { this.trip++; this.q1 = this.q2 = false; this.list = []; this.warned = {}; this.paint(); },
+  pre: null,                                                         // 选路线时查的那次：{ at, dest, list }
+  sameDest(p) { return p && Nav.dest && Nav.dest.ll && p.dest && haversine(p.dest, Nav.dest.ll) < 300 && Date.now() - p.at < 15 * 60e3; },
+  onStart() {
+    this.trip++; this.q2 = false; this.warned = {};
+    // 选路线时刚查过同一个目的地（15 分钟内）：直接沿用，不再用次数
+    if (this.sameDest(this.pre)) { this.q1 = true; this.list = this.pre.list.slice(); } else { this.q1 = false; this.list = []; }
+    this.paint();
+  },
+  /* 选路线阶段：查 1 次，范围包住全部路线（切换路线不用再查）；同一个目的地 15 分钟内不重查 */
+  async preview() {
+    if (!this.on() || Nav.state !== 'preview' || !Nav.routes || !Nav.routes.length || this.busy) return;
+    if (this.sameDest(this.pre)) { if (this.list !== this.pre.list) { this.list = this.pre.list.slice(); this.paint(); this.badges(); } return; }
+    if (Math.max(...Nav.routes.map(r => r.duration || 0)) < 600) return;            // 全程不到 10 分钟：不查
+    let s = 90, n = -90, w = 180, e = -180;
+    for (const r of Nav.routes) { let d = 0; for (let i = 0; i < r.pts.length; i++) { if (i) d += haversine(r.pts[i - 1], r.pts[i]); if (d > 150000) break; const p = r.pts[i]; s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); } }
+    if (s > n) return;
+    const dest = Nav.dest && Nav.dest.ll ? Nav.dest.ll.slice() : null, trip = this.trip;
+    const r = await this.query('preview', false, [s - 0.01, w - 0.01, n + 0.01, e + 0.01]);
+    if (!r || r.err || trip !== this.trip) return;
+    this.pre = { at: Date.now(), dest, list: this.list.slice() };
+    this.badges();
+  },
+  /* 路线卡上：每条路线经过几个警察 */
+  badges() {
+    if (!Nav.routes) return;
+    const pol = this.list.filter(a => a.type === 'POLICE');
+    document.querySelectorAll('[data-wzr]').forEach(el => {
+      const r = Nav.routes[+el.dataset.wzr]; if (!r) return;
+      const k = pol.filter(a => offLine(a.ll, r.pts) <= 60).length;
+      el.textContent = k ? '警察 ' + k : '';
+    });
+  },
   clear() { this.list = []; this.q1 = this.q2 = false; this.paint(); },
   /* 路线前面（从现在的位置起）最多 150 公里的范围 */
   box() {
@@ -3543,10 +3592,10 @@ var Waze = {
     if (s > n) return null;
     return [s - 0.01, w - 0.01, n + 0.01, e + 0.01];
   },
-  async query(why, test) {
+  async query(why, test, bbIn) {
     if (this.busy || !String(CFG.wazeKey || '').trim()) return null;
     if (!this.left()) { this.last = '这个月的次数用完了'; return null; }
-    let bb = this.box();
+    let bb = bbIn || this.box();
     if (!bb && test) { const f = GPSS.fix; if (!f) return { err: '还没有 GPS 位置' }; bb = [f.lat - 0.03, f.lng - 0.03, f.lat + 0.03, f.lng + 0.03]; }
     if (!bb) return null;
     this.busy = true; const trip = this.trip;

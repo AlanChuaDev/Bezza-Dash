@@ -163,9 +163,9 @@
        （不导航：离车 3 公里内；导航中：路线两边 1 公里内，由 env.markOk 判断）。搜索结果、停的车不受影响
        · 不显示的直接从地图拿掉（不是藏起来）：地图每动一帧都要重摆每个标记，标记少了拖动、跟车才顺
        · 几级才出现：导航中的路况事件 13 级（开车要知道）；其他 15 级（看得到几条街的程度） */
-    const MARK_MINZ = 15, MARK_MINZ_NAV = 13;
+    const MARK_MINZ = 15, MARK_MINZ_NAV = 13, MARK_MINZ_WZ = 11;          // Waze 警察 / 车祸不多，看全程路线时也要看得到
     let mfT = 0;
-    function markList() { const out = fuelMks.map(m => [m, MARK_MINZ]).concat(incMks.map(m => [m, st.navTilt ? MARK_MINZ_NAV : MARK_MINZ])); for (const k in markSets) if (k !== 'car') markSets[k].forEach(m => out.push([m, MARK_MINZ])); return out; }
+    function markList() { const out = fuelMks.map(m => [m, MARK_MINZ]).concat(incMks.map(m => [m, st.navTilt ? MARK_MINZ_NAV : MARK_MINZ])); for (const k in markSets) if (k !== 'car') markSets[k].forEach(m => out.push([m, k === 'wz' ? MARK_MINZ_WZ : MARK_MINZ])); return out; }
     function refilter() {
       mfT = 0;
       const z = map.getZoom();
