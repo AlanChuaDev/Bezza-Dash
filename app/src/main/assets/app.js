@@ -62,7 +62,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
@@ -2426,6 +2426,7 @@ const Nav = {
     if (!document.body.classList.contains('embedded') && Split.get() < Split.MAX) { this._prevSplit = Split.get(); Split.temp(Split.MAX); }   // 地图自动展开到上限 70%（和手拉一样）
     this.via = null; this.next = null; this.legBusy = false; this.paintStops(); this.parkAsked = false; Rain.check(true); setTimeout(() => { try { HomeHint.run(); } catch (e) {} }, 6000); setTimeout(() => { FuelMap.refresh(true); Incidents.spoken = {}; Incidents.closedSeen = {}; Incidents.refresh(true); }, 800);
     if (CFG.demo) { GPS.drive(true); toast('演示模式：车会沿路线自己开（⋯ 里可调倍速、模拟开错路）', 3200); }
+    try { Waze.onStart(); } catch (e) {}
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
   end(quiet) {
@@ -2436,6 +2437,7 @@ const Nav = {
     this.via = null; this.next = null; this.legBusy = false; this.paintStops(); Park.hide(); try { ArrivePhoto.hide(); Highway.hide(); $('turnSign').classList.remove('show'); $('destSide').className = 'ds'; $('destSide').dataset.s = ''; } catch (e) {} Rain.clear(); NavSheet.close(); MapView.setPois(null); setTimeout(() => { FuelMap.key = null; FuelMap.lastQ = 0; FuelMap.refresh(true); Incidents.refresh(true); }, 500);
     this.jams = []; this.lanes = []; this.limits = []; this.routeLimit = null; this._jamN = -1; this.paintJams(); $('turnLanes').classList.remove('show');
     MapView.setDest(null); MapView.setRoutes([], 0); this.routes = []; $('rpOpts').innerHTML = '';
+    try { Waze.clear(); } catch (e) {}
     if (!quiet) toast('已结束导航');
   },
   /* 目的地在路的哪一边：TomTom 直接给；OSRM 看「到达」的方向；都没有就用路线最后一段和目的地的位置算 */
@@ -2647,6 +2649,7 @@ GPS.onFix(f => {
   MapView.setMe([f.lat, f.lng], f.heading, f.speed != null ? f.speed * 3.6 : null);
   Nav.update();
   try { SpeedLimit.onFix(f); Cams.onFix(f); } catch (e) {}
+  try { Waze.onFix(f); } catch (e) {}
 });
 
 /* ---------- 小工具：点到折线的距离 + 那一段的方向；Overpass 查询（两台服务器轮流试） ---------- */
@@ -3511,6 +3514,97 @@ const Cams = {
     } else if (!w.s2 && near) {                                                        // 第二次：快到了
       w.s2 = true;
       if (CFG.camSound !== false) chime('cam2');
+    }
+  }
+};
+
+/* =====================================================================
+   Waze 路况（OpenWeb Ninja 的 Waze API，免费每月 50 次，用完就停、不会扣钱）
+   · 只在导航时查：开始导航查 1 次（整条路线前面 150 公里）；全程 40 分钟以上的，开到一半再查 1 次
+   · 短程（全程不到 10 分钟）不查，省次数
+   · 路线上有人报警察：约 1 公里前一定念出来（导航提示静音也念）+ 大卡片；车祸 / 障碍物 / 封路照导航提示方式
+   ===================================================================== */
+var Waze = {
+  list: [], trip: 0, q1: false, q2: false, busy: false, warned: {}, last: '',
+  URL: 'https://api.openwebninja.com/waze/alerts-and-jams',
+  on() { return CFG.wazeOn !== false && !!String(CFG.wazeKey || '').trim(); },
+  mon() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); },
+  use() { let u = store.get('wzUse', null); if (!u || u.m !== this.mon()) u = { m: this.mon(), n: 0 }; return u; },
+  left() { return Math.max(0, (+CFG.wazeCap || 50) - this.use().n); },
+  count() { const u = this.use(); u.n++; store.set('wzUse', u); },
+  label() { const u = this.use(); return '这个月用了 ' + u.n + ' / ' + (+CFG.wazeCap || 50) + ' 次' + (this.last ? ' · 上次：' + this.last : ''); },
+  onStart() { this.trip++; this.q1 = this.q2 = false; this.list = []; this.warned = {}; this.paint(); },
+  clear() { this.list = []; this.q1 = this.q2 = false; this.paint(); },
+  /* 路线前面（从现在的位置起）最多 150 公里的范围 */
+  box() {
+    const P = Nav.pts, C = Nav.cum; if (!P || P.length < 2) return null;
+    const from = Nav.done || 0; let s = 90, n = -90, w = 180, e = -180;
+    for (let i = 0; i < P.length; i++) { if (C[i] < from - 200) continue; if (C[i] > from + 150000) break; s = Math.min(s, P[i][0]); n = Math.max(n, P[i][0]); w = Math.min(w, P[i][1]); e = Math.max(e, P[i][1]); }
+    if (s > n) return null;
+    return [s - 0.01, w - 0.01, n + 0.01, e + 0.01];
+  },
+  async query(why, test) {
+    if (this.busy || !String(CFG.wazeKey || '').trim()) return null;
+    if (!this.left()) { this.last = '这个月的次数用完了'; return null; }
+    let bb = this.box();
+    if (!bb && test) { const f = GPSS.fix; if (!f) return { err: '还没有 GPS 位置' }; bb = [f.lat - 0.03, f.lng - 0.03, f.lat + 0.03, f.lng + 0.03]; }
+    if (!bb) return null;
+    this.busy = true; const trip = this.trip;
+    try {
+      const qs = 'bottom_left=' + bb[0].toFixed(5) + ',' + bb[1].toFixed(5) + '&top_right=' + bb[2].toFixed(5) + ',' + bb[3].toFixed(5) + '&max_alerts=300&max_jams=0';
+      const r = await xfetch((String(CFG.wazeUrl || '').trim() || this.URL) + '?' + qs, { ms: 15000, headers: { 'x-api-key': String(CFG.wazeKey).trim(), Accept: 'application/json' } });
+      if (r.status !== 404) this.count();
+      if (r.status === 401 || r.status === 403) { this.last = '密钥不对或没订阅免费方案'; return { err: this.last }; }
+      if (r.status === 429) { this.last = '次数用完了'; store.set('wzUse', { m: this.mon(), n: +CFG.wazeCap || 50 }); return { err: this.last }; }
+      if (r.status === 404) { this.last = '网址不对（' + r.status + '）'; return { err: this.last }; }
+      if (!r.ok) { this.last = '出错（' + r.status + '）'; return { err: this.last }; }
+      const j = r.json(), arr = (j.data && (j.data.alerts || (Array.isArray(j.data) ? j.data : null))) || j.alerts || [];
+      const now = Date.now();
+      const got = arr.map(a => {
+        const lat = +(a.latitude != null ? a.latitude : a.location ? a.location.y : a.lat), lng = +(a.longitude != null ? a.longitude : a.location ? a.location.x : a.lng);
+        const t = a.publish_datetime_utc ? Date.parse(a.publish_datetime_utc) : a.pubMillis ? +a.pubMillis : null;
+        return { id: String(a.alert_id || a.uuid || a.id || (lat.toFixed(5) + ',' + lng.toFixed(5))), ll: [lat, lng], type: String(a.type || '').toUpperCase(), sub: String(a.subtype || '').toUpperCase(), at: t, rel: a.alert_reliability != null ? +a.alert_reliability : a.reliability != null ? +a.reliability : null, street: a.street || '' };
+      }).filter(a => isFinite(a.ll[0]) && isFinite(a.ll[1]) && /POLICE|ACCIDENT|HAZARD|ROAD_CLOSED/.test(a.type) && (!a.at || now - a.at < 3 * 3600e3) && (a.rel == null || a.rel >= 3));
+      const pol = got.filter(a => a.type === 'POLICE').length;
+      this.last = new Date().toTimeString().slice(0, 5) + ' 找到 ' + got.length + ' 个' + (pol ? '（警察 ' + pol + '）' : '');
+      if (trip === this.trip && !test) {
+        const keep = this.list.filter(o => !got.some(g => g.id === o.id));
+        this.list = keep.concat(got); this.paint();
+      }
+      return { n: got.length, pol };
+    } catch (e) { this.last = navigator.onLine === false ? '没有网络' : '连不上'; return { err: this.last }; }
+    finally { this.busy = false; try { if ($('wzInfo')) $('wzInfo').textContent = this.label(); } catch (e) {} }
+  },
+  KIND: { POLICE: ['police', '警察'], ACCIDENT: ['crash', '车祸'], HAZARD: ['warn', '障碍物'], ROAD_CLOSED: ['noentry', '封路'] },
+  name(a) {
+    if (a.type === 'HAZARD') { if (/CAR_STOPPED/.test(a.sub)) return '故障车'; if (/OBJECT/.test(a.sub)) return '路上有东西'; if (/POT_HOLE/.test(a.sub)) return '坑洞'; if (/CONSTRUCTION/.test(a.sub)) return '施工'; if (/FLOOD/.test(a.sub)) return '水灾'; }
+    return (this.KIND[a.type] || [, '路况'])[1];
+  },
+  paint() {
+    if (!MapView || !MapView.setMarks) return;
+    MapView.setMarks('wz', this.list.map(a => ({ ll: a.ll, icon: ICONS[(this.KIND[a.type] || ['warn'])[0]] || ICONS.warn, label: 'Waze：' + this.name(a), cls: a.type === 'POLICE' ? 'wz-pol' : '' })),
+      i => { const a = this.list[i]; if (a) toast('Waze：' + this.name(a) + (a.at ? ' · ' + Math.max(1, Math.round((Date.now() - a.at) / 60000)) + ' 分钟前有人报' : '') + (a.street ? ' · ' + a.street : ''), 3500); });
+  },
+  onFix(f) {
+    if (!this.on() || Nav.state !== 'active' || !Nav.pts) return;
+    const dur = Nav.duration || 0;
+    if (!this.q1 && dur >= 600 && GPSS.fix) { this.q1 = true; setTimeout(() => this.query('start'), 5000); }
+    if (this.q1 && !this.q2 && dur >= 2400 && Nav.total && (Nav.done || 0) / Nav.total >= 0.5) { this.q2 = true; this.query('half'); }
+    for (const a of this.list) {
+      if (a.rFor !== Nav.pts) { const r = alongRoute(a.ll); a.s = r[0]; a.off = r[1]; a.rFor = Nav.pts; }
+      if (a.off > 60) continue;
+      const d = a.s - (Nav.done || 0);
+      if (d < 80 || d > 1100 || this.warned[a.id]) continue;
+      this.warned[a.id] = Date.now();
+      const nm = this.name(a), dist = fmtDist(Math.max(100, Math.round(d / 100) * 100)), ago = a.at ? Math.max(1, Math.round((Date.now() - a.at) / 60000)) : null;
+      if (a.type === 'POLICE') {
+        chime('cam1'); setTimeout(() => sayNow('前方' + dist + '有人报警察'), 700);
+        Alert.show({ title: '前方 ' + dist + ' 有警察', sub: 'Waze 用户报的' + (ago ? ' · ' + ago + ' 分钟前' : ''), icon: ICONS.police, kind: 'warn', ms: 7000 });
+      } else {
+        const m = NavSnd.mode();
+        if (m === 'voice') sayNow('前方' + dist + '有' + nm); else if (m === 'chime') chime('turn');
+        toast('Waze：前方 ' + dist + ' ' + nm + (ago ? '（' + ago + ' 分钟前报）' : ''), 5000, 'warn');
+      }
     }
   }
 };
@@ -4914,6 +5008,14 @@ document.querySelectorAll('.dkslot').forEach(b => {
 });
 document.addEventListener('click', e => {
   const p = e.target.closest('[data-dkp]'); if (p) { DockKeys.set(p.dataset.dkp); return; }
+  if (e.target.id === 'wzTest') {
+    if (!String(CFG.wazeKey || '').trim()) { toast('先填 OpenWeb Ninja 密钥', 2500); return; }
+    const bt = e.target;
+    if (!bt._arm) { bt._arm = true; bt.textContent = '再按一次（用 1 次）'; toast('测试会用掉 1 次（这个月还剩 ' + Waze.left() + ' 次），查你附近约 3 公里', 3500); setTimeout(() => { bt._arm = false; bt.textContent = '测试一次'; }, 5000); return; }
+    bt._arm = false; bt.textContent = '测试一次';
+    toast('正在问 Waze…', 1500);
+    Waze.query('test', true).then(r => toast(!r ? 'Waze：' + (Waze.last || '没有查') : r.err ? 'Waze：' + r.err : 'Waze 能用：附近找到 ' + r.n + ' 个路况' + (r.pol ? '，其中警察 ' + r.pol + ' 个' : ''), 4500));
+  }
   if (e.target.closest('[data-dkreset]')) { CFG.dockKeys = null; saveCfg(); DockKeys.render(); NavSheet.close(); toast('底栏恢复原来的', 1800); }
 });
 document.querySelectorAll('[data-media]').forEach(b => b.addEventListener('click', () => mediaCmd(b.dataset.media)));
@@ -6166,6 +6268,11 @@ const Settings = {
       + '<div class="sline"><div class="lb">自己标记的测速<small id="myCamN">经过测速照相时，点地图右边的相机按钮标记</small></div><div class="row"><button class="pbtn" id="myCamList">管理</button></div></div>'
       + CamData.settingsHtml()
       + '</div>'
+      + '<div class="cardx card" data-tab="map"><h3>Waze 警察提醒</h3>'
+      + tx('wazeKey', 'OpenWeb Ninja 密钥', '免费方案每月 50 次，用完就停、不会扣钱。导航时才查：开始查 1 次，40 分钟以上的长途开到一半再查 1 次，全程不到 10 分钟不查。路线上有人报警察，约 1 公里前一定念出来。app.openwebninja.com → Waze API → Start for free；密钥在 Account 页面', '')
+      + sw('wazeOn', '导航时查 Waze', '关掉就不查、不用次数')
+      + '<div class="sline"><div class="lb">次数<small id="wzInfo">—</small></div><button class="pbtn" id="wzTest">测试一次</button></div>'
+      + '</div>'
       + '<div class="cardx card" data-tab="nav"><h3>导航</h3>'
       + sw('showLimit', '显示限速', '车速旁边显示当前路段限速，超速时车速变红。数据来自 TomTom（导航时）或 OpenStreetMap，小路可能没有')
       + '<div class="sline"><div class="lb">我的捷径<small id="scN">' + Shortcuts.label() + '</small></div><div class="row"><button class="pbtn" id="scList">管理</button></div></div>'
@@ -6448,6 +6555,7 @@ const Settings = {
   chatDbg() { const b = BRIDGE(), el = $('chatDbg'); if (!el) return; let t = '只有安装 APK 后才能用'; try { if (b && b.chatDebug) t = b.chatDebug(); } catch (e) {} el.textContent = t; },
   refresh() {
     if ($('fuelAvgInfo')) $('fuelAvgInfo').textContent = FuelAvg.label();
+    if ($('wzInfo')) $('wzInfo').textContent = Waze.label();
     try { Heat.paint(); OfflineTiles.paint(); CamData.paint(); DepRemind.paint(); ErrLogUI.paint(); } catch (e) {}
     if ($('cnN')) $('cnN').textContent = Object.keys(CnName.learnt).length ? '已记住 ' + Object.keys(CnName.learnt).length + ' 个' : '还没有';
     const el = $('sub-set'); if (!el.firstChild) return;
