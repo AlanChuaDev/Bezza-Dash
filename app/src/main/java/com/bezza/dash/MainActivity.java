@@ -2088,6 +2088,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void speakNow(String text) { if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "test"); } }
 
+        /* 接在正在念的话后面念（AI 回答边收边念，一句一句排队） */
+        @JavascriptInterface
+        public void speakAdd(String text) { if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_ADD, null, "aiq" + System.nanoTime()); } }
+
         /* 马上停掉正在念的话（早安卡按「知道了」、按麦克风时），音乐马上恢复音量 */
         @JavascriptInterface
         public void stopSpeak() {

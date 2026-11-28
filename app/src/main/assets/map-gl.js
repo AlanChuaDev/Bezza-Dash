@@ -159,22 +159,25 @@
     const destMk = new ml.Marker({ element: destEl });
     let fuelMks = [], poiMks = [], stopMks = [], incMks = [];
     const markSets = {};
-    /* 地图上的小标记（油站、路况事件、收费站、测速、自己记录的路况）：地图拉远不显示；
-       放大时也只显示附近的（不导航：离车 3 公里内；导航中：路线两边 1 公里内，由 env.markOk 判断）。搜索结果、停的车不受影响 */
-    const MARK_MINZ = 13;
+    /* 地图上的小标记（油站、路况事件、收费站、自己记录的路况）：要放大才显示，而且只显示附近的
+       （不导航：离车 3 公里内；导航中：路线两边 1 公里内，由 env.markOk 判断）。搜索结果、停的车不受影响
+       · 不显示的直接从地图拿掉（不是藏起来）：地图每动一帧都要重摆每个标记，标记少了拖动、跟车才顺
+       · 几级才出现：导航中的路况事件 13 级（开车要知道）；其他 15 级（看得到几条街的程度） */
+    const MARK_MINZ = 15, MARK_MINZ_NAV = 13;
     let mfT = 0;
-    function markList() { const out = fuelMks.concat(incMks); for (const k in markSets) if (k !== 'car') out.push(...markSets[k]); return out; }
+    function markList() { const out = fuelMks.map(m => [m, MARK_MINZ]).concat(incMks.map(m => [m, st.navTilt ? MARK_MINZ_NAV : MARK_MINZ])); for (const k in markSets) if (k !== 'car') markSets[k].forEach(m => out.push([m, MARK_MINZ])); return out; }
     function refilter() {
       mfT = 0;
-      const z = map.getZoom(), far = z < MARK_MINZ;
-      for (const m of markList()) {
-        const el = m.getElement(); if (!el) continue;
-        let show = !far;
+      const z = map.getZoom();
+      for (const [m, minz] of markList()) {
+        let show = z >= minz;
         if (show && env.markOk) { const ll = m.getLngLat(); try { show = env.markOk([ll.lat, ll.lng]); } catch (e) {} }
-        const v = show ? '' : 'none'; if (el.style.display !== v) el.style.display = v;
+        if (show && !m._bzOn) { m._bzOn = true; m.addTo(map); }
+        else if (!show && m._bzOn) { m._bzOn = false; m.remove(); }
       }
     }
-    function refilterSoon() { if (!mfT) mfT = setTimeout(refilter, 120); }
+    function refilterSoon() { if (!mfT) mfT = setTimeout(refilter, 60); }
+    function dropMks(arr) { arr.forEach(m => { m._bzOn = false; m.remove(); }); }
     setInterval(refilter, 4000);                                        // 车在动：附近的范围跟着变
 
     /* ----- 样式：白天直接用，夜间逐层改深色 ----- */
@@ -276,13 +279,32 @@
     function poiFilter() {
       const r = ['to-number', ['get', 'rank'], 99], named = ['has', 'name'];
       const dense = st.poiDense || 'more';
-      const lim = dense === 'less' ? [6, 12, 25] : dense === 'mid' ? [10, 25, 60] : [15, 40, 999];
-      const byZoom = ['step', ['zoom'], ['<=', r, lim[0]], 16, ['<=', r, lim[1]], 17, ['<=', r, lim[2]]];
+      // [15 级, 16 级, 17 级, 18 级以上] 各显示到第几名（rank 越小越有名）：大地方先出来，小众的店要放到很大才出现
+      const lim = dense === 'less' ? [3, 6, 12, 25] : dense === 'mid' ? [5, 10, 20, 45] : [6, 14, 30, 999];
+      const byZoom = ['step', ['zoom'], ['<=', r, lim[0]], 16, ['<=', r, lim[1]], 17, ['<=', r, lim[2]], 18, ['<=', r, lim[3]]];
       const f = ['all', named, byZoom];
       if (st.poiDrive) f.push(['match', ['get', 'class'], ['fuel', 'charging_station', 'parking', 'restaurant', 'fast_food', 'cafe', 'hospital', 'pharmacy', 'toilets'], true, false]);
       return f;
     }
-    function applyPoiFilter() { if (map.getLayer && map.getLayer('bz-poi')) map.setFilter('bz-poi', poiFilter()); }
+    /* TomTom 底图自带的店铺图层：一样要放大才出现；开车时（st.poiDrive）只留油站、停车场、医院这类 */
+    const TT_BIG = /fuel|petrol|gas|parking|hospital|mall|shopping|airport|universit|college|school|stadium|station|toll|rest.?area|government|police|hotel/i;
+    const ttOrig = new Map();                                 // 每层原本的最小缩放 / 显示（样式重新载入时清掉）
+    function ttPoiLayers() { return (map.getStyle().layers || []).filter(l => l.type === 'symbol' && /poi/i.test((l['source-layer'] || '') + ' ' + l.id) && !/^bz-/.test(l.id)); }
+    function applyTtPoi() {
+      if (st.base !== 'tomtom' || !map.getStyle) return;
+      const dense = st.poiDense || 'more', bigZ = dense === 'less' ? 16 : 15, smallZ = dense === 'less' ? 18.5 : dense === 'mid' ? 18 : 17.5;
+      for (const l of ttPoiLayers()) {
+        if (!ttOrig.has(l.id)) ttOrig.set(l.id, { min: l.minzoom || 0, vis: (l.layout && l.layout.visibility) || 'visible' });
+        const o = ttOrig.get(l.id);
+        const big = TT_BIG.test(l.id) || TT_BIG.test(JSON.stringify(l.filter || ''));
+        try {
+          map.setLayerZoomRange(l.id, Math.max(o.min, big ? bigZ : smallZ), l.maxzoom != null ? l.maxzoom : 24);
+          // 开车时不是大地方的整层拿掉
+          map.setLayoutProperty(l.id, 'visibility', st.poiDrive && !big ? 'none' : o.vis);
+        } catch (e) {}
+      }
+    }
+    function applyPoiFilter() { if (map.getLayer && map.getLayer('bz-poi')) map.setFilter('bz-poi', poiFilter()); applyTtPoi(); }
 
     /* 走过的路线：灰色斜条纹图案（32×32，45° 条纹，上下左右都能接上；夜间 / 白天各一套） */
     function ensureDoneImage() {
@@ -314,8 +336,8 @@
       if (src && !map.getLayer('bz-poi')) {
         const P = curDark ? { t: '#a9b1ba', h: '#16181c' } : { t: '#4f5864', h: '#eef0f2' };
         ensurePoiIcons();
-        map.addLayer({ id: 'bz-poi', type: 'symbol', source: src, 'source-layer': 'poi', minzoom: 14, filter: poiFilter(),
-          layout: { 'icon-image': poiIcon(), 'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.55, 18, 0.8], 'icon-allow-overlap': false,
+        map.addLayer({ id: 'bz-poi', type: 'symbol', source: src, 'source-layer': 'poi', minzoom: 15, filter: poiFilter(),
+          layout: { 'icon-image': poiIcon(), 'icon-size': ['interpolate', ['linear'], ['zoom'], 15, 0.6, 18, 0.8], 'icon-allow-overlap': false,
             'text-field': ['step', ['zoom'], ['case', ['<=', ['to-number', ['get', 'rank'], 99], 8], ['coalesce', ['get', 'name'], ['get', 'name_en']], ''], 15.5, ['coalesce', ['get', 'name'], ['get', 'name_en']]],
             'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10, 18, 12.5],
             'text-anchor': 'top', 'text-offset': [0, 0.75], 'text-max-width': 8, 'text-optional': true, 'symbol-sort-key': ['to-number', ['get', 'rank'], 99], 'text-padding': 3 },
@@ -346,7 +368,7 @@
       map.addSource('bz-radar', { type: 'raster', tiles: [st.radar], tileSize: 256, maxzoom: 7 });   // 免费雷达只到 7 级，再放大就拉伸（看大范围够用）
       map.addLayer({ id: 'bz-radar', type: 'raster', source: 'bz-radar', paint: { 'raster-opacity': 0.62, 'raster-fade-duration': 250, 'raster-resampling': 'linear' } }, map.getLayer('bz-trail') ? 'bz-trail' : firstSymbol());
     }
-    map.on('style.load', () => { if (realPending) loaded = true; addOverlays(); });
+    map.on('style.load', () => { if (realPending) loaded = true; ttOrig.clear(); addOverlays(); applyTtPoi(); });
     /* 号码牌底图：自己画的圆角黄牌（可拉伸，随文字长短变宽） */
     map.on('styleimagemissing', e => {
       if (!/^bz-shield-[dn]$/.test(e.id) || map.hasImage(e.id)) return;
@@ -647,7 +669,7 @@
       /* 3D 视角：手动开关（st.tilt）+ 导航时自动（st.navTilt） */
       setTilt(on) { st.tilt = !!on; if (st.follow && tr.fix) kick(); else map.easeTo({ pitch: on ? 55 : 0, duration: 400 }); onButtons(st); },
       setNavTilt(on, pitch) {                                    // 开始 / 结束导航：路线交给跟随器（贴路线、走过的变灰）；pitch = 导航时要不要 3D 视角
-        st.navTilt = !!on; st.navPitch = pitch !== false;
+        st.navTilt = !!on; st.navPitch = pitch !== false; refilterSoon();
         setTrackRoute(on && st.routes.length ? st.routes[st.sel] : null);
         if (on) { st.follow = true; st.userMoved = 0; st.zoomWant = null; tr.zoom = map.getZoom(); onButtons(st); if (tr.fix) { const sn = snap(tr.fix.ll); tr.sFix = sn ? sn.s : null; } }
         pushDone(); kick();
@@ -687,13 +709,13 @@
       },
       /* 地图上的油站（小红圈，和搜索结果的大图钉分开） */
       setFuel(list, icon, onTap) {
-        fuelMks.forEach(m => m.remove()); fuelMks = [];
+        dropMks(fuelMks); fuelMks = [];
         (list || []).forEach((p, i) => {
           const el = document.createElement('div'); el.className = 'fuel-mk gl-poi';
           el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (icon || '') + '</svg></button>';
           el.firstChild.setAttribute('aria-label', p.label || '油站');
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
-          fuelMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
+          fuelMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]));
         });
         refilterSoon();
       },
@@ -701,13 +723,13 @@
       onPoiTap(fn) { st.onPoi = fn || null; },
       /* 通用的小图标层（收费站、自己记录的路况、我的车…）：key 分开管理，互不影响 */
       setMarks(key, list, onTap) {
-        (markSets[key] || []).forEach(m => m.remove()); markSets[key] = [];
+        dropMks(markSets[key] || []); markSets[key] = [];
         (list || []).forEach((p, i) => {
           const el = document.createElement('div'); el.className = 'mk mk-' + key + ' gl-poi ' + (p.cls || '');
           el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg></button>';
           el.firstChild.setAttribute('aria-label', p.label || '');
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
-          markSets[key].push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
+          { const mk = new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]); if (key === 'car') { mk.addTo(map); mk._bzOn = true; } markSets[key].push(mk); }
         });
         refilterSoon();
       },
@@ -724,13 +746,13 @@
       },
       /* 路况事件（施工 / 封路 / 车祸 …）：小圆图标，点一下看详情 */
       setIncidents(list, onTap) {
-        incMks.forEach(m => m.remove()); incMks = [];
+        dropMks(incMks); incMks = [];
         (list || []).forEach((p, i) => {
           const el = document.createElement('div'); el.className = 'inc-mk gl-poi ' + (p.cls || '');
           el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg></button>';
           el.firstChild.setAttribute('aria-label', p.label || '');
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
-          incMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
+          incMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]));
         });
         refilterSoon();
       },

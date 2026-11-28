@@ -62,7 +62,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
@@ -2712,8 +2712,15 @@ function chime(kind) {
 /* 马上闭嘴：停掉正在念的话（早安卡关掉、按麦克风时） */
 function shutUp() {
   const b = BRIDGE();
+  try { if (window.CarAsk) { CarAsk.ttsPend = 0; CarAsk.askN = (CarAsk.askN || 0) + 1; } } catch (e) {}
   try { if (b && b.stopSpeak) b.stopSpeak(); } catch (e) {}
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+}
+/* 接在正在念的话后面念（AI 回答一句一句排队） */
+function sayAdd(t) {
+  const b = BRIDGE();
+  if (b && b.speakAdd) { try { b.speakAdd(t); return; } catch (e) {} }
+  try { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(t); u.lang = 'zh-CN'; speechSynthesis.speak(u); } } catch (e) {}
 }
 /* 试听语音：不管有没有开「语音播报」都念一次 */
 function sayNow(t) {
@@ -3636,6 +3643,8 @@ const Voice = {
     this.box(title || '正在听…', hint || '说「导航去 …」「回家」「附近油站」「下一首」…', true);
     $('micBtn').classList.add('on');
     shutUp();
+    // 你说话的同时先跟 AI 连好线，说完直接发问题（省半秒左右）
+    if ((CFG.geminiKey || '').trim() && Date.now() - (this.warmAt || 0) > 60000) { this.warmAt = Date.now(); try { fetch('https://generativelanguage.googleapis.com/', { mode: 'no-cors', cache: 'no-store' }).catch(() => {}); } catch (e) {} }
     try { b.voiceStart(); } catch (e) { this.box('语音识别打不开', '', false, 2500); }
   },
   box(t, x, listen, hideMs, btns) {
@@ -3681,7 +3690,7 @@ const Voice = {
     const pre = /^(请问|问一下|问问|问车子?|车子|我想问)[，,\s]*/;
     if (pre.test(raw.trim())) { const q = raw.trim().replace(pre, ''); if (q) { CarAsk.ask(q, raw); return; } }
     for (const c of cands) if (this.tryCmd(c)) return;
-    { const la = LocalAns.answer(raw); if (la) { this.box('「' + raw + '」', la, false, 7000); this.speak(la); return; } }   // app 自己有的资料：马上答，不问 AI
+    { const la = LocalAns.answer(raw); if (la) { if (LocalAns.greet(raw)) this.follow = { at: Date.now() }; this.box('「' + raw + '」', la, false, LocalAns.greet(raw) ? 2500 : 7000); this.speak(la); return; } }   // app 自己有的资料：马上答，不问 AI
     for (const c of cands) if (this.tryTap(c)) return;
     // 不是指令：有 Gemini 密钥就一律问 AI（日常问题也行，车子的问题会参考手册）；没密钥只有像问题的才查小百科
     if (aiOn() && CarAsk.worth(raw)) { CarAsk.ask(raw, raw, cands.slice(1)); return; }
@@ -5895,7 +5904,11 @@ var ChatMsg = {
   }
 };
 window.onChatMsg = j => { try { ChatMsg.onMsg(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) {} };
-window.onTtsDone = () => { try { AIGlow.speakDone(); } catch (e) {} try { Voice.onTtsDone(); } catch (e) {} };
+window.onTtsDone = () => {
+  // AI 回答分几句排队念：还没念完（或还在收）就先不当作念完
+  if (window.CarAsk && CarAsk.ttsPend > 0 && Date.now() - CarAsk.ttsAt < 90000) { CarAsk.ttsPend--; if (CarAsk.ttsPend > 0 || CarAsk.streaming) return; }
+  try { AIGlow.speakDone(); } catch (e) {} try { Voice.onTtsDone(); } catch (e) {}
+};
 window.onSpeakDone = id => { if (id !== 'msg') return; if (ChatBox.reading) setTimeout(() => ChatBox.readNext(), 250); else setTimeout(() => ChatMsg.afterRead(), 300); };
 
 /* =====================================================================
@@ -6282,6 +6295,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">车子小百科<small>从车主手册整理：保险丝、警告灯、保养、胎压、机油…不用网络。语音说「请问 冷气不冷怎么办」也会来这里找</small></div><div class="row"><button class="pbtn" id="kbOpen">打开</button></div></div>'
       + tx('geminiKey', 'Google Gemini 免费密钥', '填了就用 AI 回答（参考你的车主手册），没网或额度用完自动改用小百科。到 aistudio.google.com 用 Google 账号免费申请', 'AIza…')
       + tx('groqKey', 'Groq 密钥（备用 AI）', 'Gemini 额度用完、太忙或出错时自动改问 Groq，你不会感觉到切换。console.groq.com → API Keys → Create', 'gsk_…')
+      + tx('ghKey', 'GitHub token（备用 AI，免费）', 'Gemini 3 秒还没开始回答、额度用完或出错时，自动改问 GitHub 的 AI，你不会感觉到切换。不用绑卡；每天有次数上限，用完当天就不用。github.com/settings/personal-access-tokens/new → Account permissions → Models 选 Read-only', 'github_pat_…')
       + '</div>'
       + '<div class="cardx card" data-tab="sys"><h3>软件更新</h3>'
       + '<div class="sline"><div class="lb">软件更新<small id="updInfo">--</small></div><div class="row"><button class="pbtn" id="updCheck">检查更新</button></div></div>'
@@ -7119,15 +7133,51 @@ const CAR_KB = [
    遇到 503 / 500 这类「Google 那边暂时忙不过来」，先等一下再试一次，还不行就换下一个模型；429（额度）直接换模型；404（模型名不能用）跳过；
    总共不超过 deadline 毫秒。成功 → { text }；失败 → { err, status }；没填密钥 → null */
 /* 有没有可以用的 AI（Gemini 或 Groq 填了其中一个） */
-function aiOn() { return !!((CFG.geminiKey || '').trim() || (CFG.groqKey || '').trim()); }
+function aiOn() { return !!((CFG.geminiKey || '').trim() || altAiOn()); }
+function altAiOn() { return !!((CFG.groqKey || '').trim() || (CFG.ghKey || '').trim()); }
+/* 备用 AI：先 Groq（有填的话），再 GitHub Models */
+async function altCall(body, opt) {
+  opt = opt || {}; const t0 = Date.now(), dl = opt.deadline || 15000;
+  let r = null;
+  if ((CFG.groqKey || '').trim()) { r = await groqCall(body, opt); if (r && r.text) return r; }
+  if ((CFG.ghKey || '').trim()) { const g = await ghCall(body, Object.assign({}, opt, { deadline: Math.max(6000, dl - (Date.now() - t0)) })); if (g && g.text) return g; r = r || g; }
+  return r;
+}
+/* Gemini 格式 → OpenAI 格式的对话 */
+function oaMsgs(body) {
+  const msgs = [], sys = body.systemInstruction && (body.systemInstruction.parts || []).map(x => x.text || '').join('\n');
+  if (sys) msgs.push({ role: 'system', content: sys });
+  (body.contents || []).forEach(c => msgs.push({ role: c.role === 'model' ? 'assistant' : 'user', content: (c.parts || []).map(x => x.text || '').join('\n') }));
+  return msgs;
+}
+/* GitHub Models（免费，用 GitHub 的 token，不用绑卡；每天有次数上限，用完自动不用） */
+async function ghCall(body, opt) {
+  const key = (CFG.ghKey || '').trim(); if (!key) return null;
+  const gc = body.generationConfig || {}, t0 = Date.now(), deadline = (opt && opt.deadline) || 15000;
+  let last = null;
+  for (const m of ['openai/gpt-4.1-mini', 'openai/gpt-4o-mini']) {
+    const left = deadline - (Date.now() - t0); if (left < 1500) break;
+    try {
+      const r = await xfetch('https://models.github.ai/inference/chat/completions', { method: 'POST', ms: Math.min(15000, left),
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model: m, messages: oaMsgs(body), temperature: gc.temperature != null ? gc.temperature : 0.4, max_tokens: gc.maxOutputTokens || 800 }) });
+      if (r.status === 401 || r.status === 403) return { err: 'GitHub token 不对（要勾 Models 权限）', status: r.status };
+      if (!r.ok) { last = { err: r.status === 429 ? 'GitHub 今天的次数用完了' : 'GitHub AI 忙不过来（' + r.status + '）', status: r.status }; continue; }
+      const j = r.json(), text = String((((j.choices || [])[0] || {}).message || {}).content || '').trim();
+      if (text) return { text, by: 'github' };
+      last = { err: 'GitHub AI 没有回答' };
+    } catch (e) { last = { err: navigator.onLine === false ? '没有网络' : 'AI 没回应' }; }
+  }
+  return last;
+}
 /* 问 AI：先问 Gemini；没填 Gemini 密钥、额度用完、太忙、出错 → 自动改问 Groq（填了 Groq 密钥才会），用的人感觉不到切换 */
 async function gemCall(body, opt) {
   opt = opt || {};
   const t0 = Date.now(), r = await gemOnly(body, opt);
   if (r && r.text) return r;
-  if (!(CFG.groqKey || '').trim()) return r;
+  if (!altAiOn()) return r;
   const left = (opt.deadline || 25000) - (Date.now() - t0);
-  const g = await groqCall(body, Object.assign({}, opt, { deadline: Math.max(left, Math.min(opt.deadline || 25000, 12000)) }));
+  const g = await altCall(body, Object.assign({}, opt, { onPart: null, deadline: Math.max(left, Math.min(opt.deadline || 25000, 12000)) }));
   return g && g.text ? g : (r || g);
 }
 /* Groq（OpenAI 一样的接口）：把 Gemini 格式的问题转过去 */
@@ -7154,6 +7204,7 @@ async function groqCall(body, opt) {
   }
   return last;
 }
+const noThink = new Set();                                   // 不接受「关掉思考」的模型
 async function gemOnly(body, opt) {
   opt = opt || {};
   const key = (CFG.geminiKey || '').trim(); if (!key) return null;
@@ -7164,17 +7215,44 @@ async function gemOnly(body, opt) {
     for (let k = 0; k < (opt.retryMs ? 2 : 1); k++) {
       const left = deadline - (Date.now() - t0);
       if (left < 1500) return last || { err: 'AI 没回应' };
-      let r;
+      let r, ctl, to;
+      // 关掉「先思考再回答」：车上问的问题不用深思，省 2–4 秒（这个模型不接受就不带再问一次）
+      const useBody = noThink.has(m) ? body : Object.assign({}, body, { generationConfig: Object.assign({}, body.generationConfig || {}, { thinkingConfig: { thinkingBudget: 0 } }) });
+      const stream = !!opt.onPart && typeof ReadableStream !== 'undefined';
       try {
-        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), Math.min(opt.timeout || 20000, left));
-        r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent?key=' + encodeURIComponent(key), {
-          method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        clearTimeout(to);
+        ctl = new AbortController(); to = setTimeout(() => ctl.abort(), Math.min(opt.timeout || 20000, left));
+        if (opt.signal) { if (opt.signal.aborted) return { err: '取消了' }; opt.signal.addEventListener('abort', () => ctl.abort()); }
+        r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + (stream ? ':streamGenerateContent?alt=sse&key=' : ':generateContent?key=') + encodeURIComponent(key), {
+          method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(useBody) });
+        if (!stream) clearTimeout(to);
       } catch (e) {
+        clearTimeout(to);
+        if (opt.signal && opt.signal.aborted) return { err: '取消了' };
         if (navigator.onLine === false) return { err: '没有网络' };
         last = { err: 'AI 没回应' }; break;                                  // 超时 / 断线：换下一个模型
       }
-      if (r.status === 404) break;                                            // 这个模型名不能用：换下一个
+      if (r.status === 400 && !noThink.has(m)) { clearTimeout(to); noThink.add(m); k--; continue; }   // 不接受关思考：同一个模型不带再问
+      if (r.status === 404) { clearTimeout(to); break; }                      // 这个模型名不能用：换下一个
+      if (stream && r.ok && r.body) {
+        // 边收边交出去：第一句一到就可以开始念
+        let text = '', buf = '';
+        try {
+          const rd = r.body.getReader(), dec = new TextDecoder();
+          for (;;) {
+            const { value, done } = await rd.read(); if (done) break;
+            buf += dec.decode(value, { stream: true });
+            let i; while ((i = buf.indexOf('\n')) >= 0) {
+              const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+              if (!line.startsWith('data:')) continue;
+              try { const j = JSON.parse(line.slice(5)), ps = (((j.candidates || [])[0] || {}).content || {}).parts || []; const add = ps.filter(x => !x.thought).map(x => x.text || '').join(''); if (add) { text += add; opt.onPart(text); } } catch (e) {}
+            }
+          }
+        } catch (e) { if (opt.signal && opt.signal.aborted) return { err: '取消了' }; }
+        clearTimeout(to);
+        text = text.trim(); if (text) return { text };
+        last = { err: 'Gemini 没有回答' }; break;
+      }
+      clearTimeout(to);
       if (r.status === 429 || r.status >= 500) {
         last = { err: r.status === 429 ? '今天的免费额度用完了' : 'Gemini 忙不过来（' + r.status + '）', status: r.status };
         if (r.status !== 429 && k === 0 && opt.retryMs) { await wait(opt.retryMs); continue; }   // 等一下再试一次
@@ -7183,7 +7261,7 @@ async function gemOnly(body, opt) {
       if (!r.ok) return { err: r.status === 400 || r.status === 403 ? 'Gemini 密钥不对' : 'Gemini 出错（' + r.status + '）', status: r.status };
       try {
         const j = await r.json(), parts = (((j.candidates || [])[0] || {}).content || {}).parts;
-        const text = (parts || []).map(x => x.text || '').join('').trim();
+        const text = (parts || []).filter(x => !x.thought).map(x => x.text || '').join('').trim();
         if (text) return { text };
       } catch (e) { /* 回来的不是 JSON：当作没回答 */ }
       last = { err: 'Gemini 没有回答' }; break;
@@ -7196,9 +7274,12 @@ async function gemOnly(body, opt) {
    本地回答：app 自己就有的资料（时间、油、保养、今天开了多少、电压、胎压、还多久到），不问 AI，没网也行、马上答
    ===================================================================== */
 var LocalAns = {
+  /* 打招呼：「在吗」「你好」「喂」——不问 AI，马上回答，然后接着听你要问什么 */
+  greet(t) { return /^(你|小车|车子)?(在吗|在不在|在嘛|在么|在没)$|^(喂+|你好|您好|哈喽|嗨|hello|hi|hey)(啊|呀|吗)?$/i.test(String(t || '').replace(/[，。！？、,.!?\s]/g, '')); },
   answer(raw) {
     const t = String(raw || '').replace(/[，。！？、,.!?\s]/g, '');
     if (!t) return null;
+    if (this.greet(t)) return ['在，请说', '我在，你说', '在的，请讲'][Math.floor(Math.random() * 3)];
     const d = new Date(), hm = (d.getHours() < 12 ? '上午' : '下午') + ((d.getHours() % 12) || 12) + '点' + (d.getMinutes() ? d.getMinutes() + '分' : '');
     if (/^(现在)?几点了?$|现在几点|现在(是)?什么时间|现在时间/.test(t)) return '现在' + hm;
     if (/今天几号|今天(是)?几月几号|今天(是)?星期几|今天礼拜几|今天(的)?日期/.test(t)) return '今天是' + (d.getMonth() + 1) + '月' + d.getDate() + '日，星期' + '日一二三四五六'[d.getDay()];
@@ -7301,28 +7382,80 @@ var CarAsk = {
       + '\n\n【现况】' + this.ctx(q);
   },
   /* 免费 Gemini（填了密钥才用）；503 重试、换模型都在 gemCall 里；没网 / 没密钥 / 额度用完 → 退回小百科 */
-  async ai(q, alts) {
+  async ai(q, alts, onPart) {
     if (!aiOn()) return null;
     this.hist = this.hist.filter(h => Date.now() - h.at < 10 * 60e3);
     const alt = (alts || []).filter(x => x && x !== q).slice(0, 2);
     const contents = [];
     this.hist.forEach(h => { contents.push({ role: 'user', parts: [{ text: h.q }] }, { role: 'model', parts: [{ text: h.a }] }); });
     contents.push({ role: 'user', parts: [{ text: alt.length ? q + '\n（语音识别的其他可能：' + alt.join(' / ') + '）' : q }] });
-    const r = await gemCall({ systemInstruction: { parts: [{ text: this.sys(q) }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 1000 } }, { deadline: 25000, timeout: 20000, retryMs: 1500 });
+    const r = await this.race({ systemInstruction: { parts: [{ text: this.sys(q) }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 1000 } }, onPart);
     if (r && r.text) {
       const out = r.text.replace(/\*\*/g, '').replace(/^#+\s*/gm, '');
       this.hist.push({ q, a: out.slice(0, 600), at: Date.now() }); if (this.hist.length > 4) this.hist.shift();
-      return { text: out };
+      return { text: out, by: r.by };
     }
     return r;
+  },
+  /* 先问 Gemini（边收边念）；3 秒还没开始回答、或出错 → 同时问备用的（Groq / GitHub），谁先答用谁 */
+  race(body, onPart) {
+    const hasGem = !!(CFG.geminiKey || '').trim(), hasAlt = altAiOn();
+    if (!hasGem) return altCall(body, { deadline: 15000 });
+    return new Promise(resolve => {
+      let done = false, live = false, altOn = false, gemEnd = false, altEnd = false, gemR = null, altR = null, t = 0;
+      const ctl = new AbortController();
+      const fin = r => { if (done) return; done = true; clearTimeout(t); resolve(r); };
+      const settle = () => { if (gemEnd && (!altOn || altEnd)) fin(gemR && gemR.text ? gemR : altR && altR.text ? altR : (gemR || altR)); };
+      const goAlt = () => {
+        if (altOn || !hasAlt || done) return; altOn = true;
+        altCall(body, { deadline: 12000 }).then(r => { altEnd = true; altR = r; if (r && r.text && !live && !(gemR && gemR.text)) { ctl.abort(); fin(r); } else settle(); });
+      };
+      t = setTimeout(() => { if (!live) goAlt(); }, 3000);
+      gemOnly(body, { deadline: 20000, timeout: 15000, retryMs: 1200, signal: ctl.signal, onPart: onPart ? (x => { if (done && !live) return; live = true; onPart(x); }) : null })
+        .then(r => { gemEnd = true; gemR = r; if (r && r.text) fin(r); else { goAlt(); settle(); } });
+    });
+  },
+  /* 边收边念：每凑够一句就念（第一句马上念，后面的排队接着念） */
+  ttsPend: 0, ttsAt: 0, streaming: false,
+  speaker() {
+    const lim = this.driving() ? 400 : 800;
+    return { said: 0, n: 0, spoken: 0, feed(full, fin) {
+      const rest = String(full).slice(this.said); if (!rest) return;
+      let cut = -1;
+      if (fin) cut = rest.length;
+      else { const m = rest.match(/^[\s\S]*?[。！？!?；;\n]/); if (m) cut = m[0].length; else if (rest.length > 60) { const c = rest.lastIndexOf('，'); if (c > 10) cut = c + 1; } }
+      if (cut <= 0) return;
+      let chunk = rest.slice(0, cut); this.said += cut;
+      const room = lim - this.spoken; if (room <= 0) return;
+      chunk = chunk.replace(/\*\*/g, '').replace(/^#+\s*/gm, '').replace(/[•*#]/g, '').trim().slice(0, room); if (!chunk) return;
+      this.spoken += chunk.length; CarAsk.ttsAt = Date.now();
+      if (this.n++ === 0) { CarAsk.ttsPend = 1; sayNow(chunk); } else { CarAsk.ttsPend++; sayAdd(chunk); }
+    } };
   },
   async ask(q, raw, alts) {
     Voice.box('正在想…', '「' + (raw || q) + '」', false);
     AIGlow.set('think', 30000);
     const carish = this.carWords.test(q) || /档|挡/.test(q);
     const loc = this.local(q);
-    const r = await this.ai(q, alts);
-    if (r && r.text) { this.show(q, r.text, carish ? 'AI 回答（参考车主手册）' : 'AI 回答', carish ? '问车子' : '问 AI'); AIGlow.set('speak', 2500 + Math.min(r.text.length, this.driving() ? 400 : 800) * 300); sayNow(r.text.replace(/[•*#]/g, '').slice(0, this.driving() ? 400 : 800)); Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来 · 点答案就停', false, 3000); Voice.follow = { at: Date.now() }; return; }
+    const sp = this.speaker(), my = this.askN = (this.askN || 0) + 1;
+    this.streaming = true; this.ttsPend = 0;
+    let r;
+    try {
+      r = await this.ai(q, alts, txt => {
+        if (this.askN !== my) return;
+        if (!sp.n) { AIGlow.set('speak', 60000); Voice.box('「' + (raw || q) + '」', '正在回答… · 点答案就停', false); }
+        sp.feed(txt, false);
+      });
+    } finally { this.streaming = false; }
+    if (this.askN !== my) return;
+    if (r && r.text) {
+      this.show(q, r.text, (carish ? 'AI 回答（参考车主手册）' : 'AI 回答') + (r.by === 'github' ? ' · GitHub' : r.by === 'groq' ? ' · Groq' : ''), carish ? '问车子' : '问 AI');
+      Voice.follow = { at: Date.now() };
+      if (sp.n) { const n0 = sp.n; sp.feed(r.text, true); if (sp.n === n0 && this.ttsPend <= 0) { try { AIGlow.speakDone(); Voice.onTtsDone(); } catch (e) {} } }   // 早就念完了：直接开始听追问
+      else { AIGlow.set('speak', 2500 + Math.min(r.text.length, this.driving() ? 400 : 800) * 300); this.ttsPend = 0; sayNow(r.text.replace(/\*\*/g, '').replace(/[•*#]/g, '').slice(0, this.driving() ? 400 : 800)); }
+      Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来 · 点答案就停', false, 3000);
+      return;
+    }
     if (loc) {
       const sn = this.snippet(q, loc);
       this.show(q, (sn ? sn + '\n\n— ' + loc.t + ' 全部 —\n' : '') + loc.x, '车子小百科 · ' + loc.t + (r && r.err ? '（' + r.err + '，用手册回答）' : aiOn() ? '' : '（没填 Gemini 密钥，用手册回答）'));
