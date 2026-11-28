@@ -91,6 +91,24 @@ class TileCache {
         });
     }
 
+    private final ExecutorService savePool = Executors.newFixedThreadPool(2);
+    private final AtomicInteger savePending = new AtomicInteger();
+
+    private void saveBg(final String url, final File f) {
+        final String k = f.getName();
+        if (savePending.get() > 80 || !refreshing.add(k)) return;
+        savePending.incrementAndGet();
+        savePool.execute(() -> {
+            try {
+                Thread.sleep(400);                                   // 先让画面要的图块走在前面
+                if (f.exists() && f.length() > 0) return;
+                Object[] r = fetch(url, null, 6000, 10000);
+                if (r != null && (Integer) r[0] == 200) { misses++; store(f, (byte[]) r[2]); }
+            } catch (Exception ignored) {
+            } finally { refreshing.remove(k); savePending.decrementAndGet(); }
+        });
+    }
+
     /** 缓存键：去掉密钥参数，换密钥也不用重抓 */
     private static String key(String url) {
         String k = url.replaceAll("([?&])key=[^&]*&?", "$1").replaceAll("[?&]$", "");
@@ -154,6 +172,9 @@ class TileCache {
                 refreshBg(url, f);
                 return resp(mime(url, null), read(new FileInputStream(f)));
             }
+            // 没存过的图块 / 字体：直接交还给 WebView 用它自己的网络去拿（比我们这里快很多：同时多块、连线重用），
+            // 我们在后台另外抓一份存起来，下次没网也有（同时排队的太多就先不存，免得抢网速）
+            if (!have && !meta) { saveBg(url, f); return null; }
             try {
                 // 有旧的可以顶替时，网络只等几秒；完全没有才等久一点
                 Object[] r = have ? fetch(url, req.getRequestHeaders(), 3000, 5000) : fetch(url, req.getRequestHeaders(), 7000, 12000);
