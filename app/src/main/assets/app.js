@@ -62,7 +62,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '42', tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
@@ -957,16 +957,15 @@ function quickPlay() {
   try { b.mediaCommand('play'); } catch (e) {}
   toast('正在播放…', 1500);
   clearTimeout(_quickT);
-  // 每 0.3 秒看一次：开始播了就停。后台预热还在连（音乐 app 刚被叫醒）就多等一会儿（最多 7 秒）；
-  // 预热被拒绝 / 不支持就 2.5 秒后照旧打开音乐 app 的页面再按一次播放
+  // 每 0.3 秒看一次：开始播了就停。音乐 app 刚被叫醒就多等一会儿（最多 7 秒），中间再按一次播放；
+  // 还是没播：只提示，不自动弹出音乐 app 的页面（要看页面就点专辑封面）
   const t0 = Date.now();
+  let again = false;
   const tick = () => {
     if (MEDIA.playing) return;
-    let w = ''; try { w = b.musicWarmState ? b.musicWarmState() : ''; } catch (e) {}
-    const waiting = /连接中|准备好/.test(w);
-    if (Date.now() - t0 < (waiting ? 7000 : 2500)) { _quickT = setTimeout(tick, 300); return; }
-    openApp(musicApp());
-    _quickT = setTimeout(() => { if (!MEDIA.playing) { try { b.mediaCommand('play'); } catch (e) {} } }, 3000);
+    if (!again && Date.now() - t0 > 3000) { again = true; try { b.mediaCommand('play'); } catch (e) {} }
+    if (Date.now() - t0 < 7000) { _quickT = setTimeout(tick, 300); return; }
+    toast(musicApp().name + ' 没反应：点专辑封面打开它', 3500);
   };
   _quickT = setTimeout(tick, 300);
 }
@@ -989,7 +988,10 @@ function onMediaCardTap() {
   if (b && !ok && typeof Perm !== 'undefined') { Perm.later = false; Perm.render(); return; }
   openApp(musicApp());
 }
-$('media').querySelector('.tt').addEventListener('click', onMediaCardTap);
+$('media').querySelector('.tt').addEventListener('click', () => {      // 歌名：不打开音乐 app（只有专辑封面才打开）；还没授权时照样弹授权引导
+  const b = BRIDGE(); let ok = true; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {}
+  if (b && !ok && typeof Perm !== 'undefined') { Perm.later = false; Perm.render(); }
+});
 $('media').querySelector('.art').addEventListener('click', onMediaCardTap);
 function mediaCmd(c) {
   const b = BRIDGE();
@@ -3435,11 +3437,19 @@ var AIGlow = {
 
 const Voice = {
   hideT: null, pending: null,
-  start() {
+  /* AI 答完（读完）自动再听几秒，可以直接追问，不用按麦克风；没说话就安静地关掉 */
+  onTtsDone() {
+    const f = this.follow; this.follow = null;
+    if (!f || Date.now() - f.at > 120000 || $('voiceBox').classList.contains('listen') || this.hook) return;
+    if ((window.ChatBox && ChatBox.open) || $('askBox').classList.contains('show')) return;
+    setTimeout(() => { this.followOn = true; this.start('还有问题吗？', '直接说就可以，不用按麦克风'); }, 350);
+  },
+  start(title, hint) {
     const b = BRIDGE();
     if (!b || !b.voiceStart) { toast('语音指令要在平板 APK 里用（浏览器预览不能用）'); return; }
     if (this.hook) ChatMsg.stopListen();
-    this.box('正在听…', '说「导航去 …」「回家」「附近油站」「下一首」…', true);
+    if (!title) { this.follow = null; this.followOn = false; }
+    this.box(title || '正在听…', hint || '说「导航去 …」「回家」「附近油站」「下一首」…', true);
     $('micBtn').classList.add('on');
     shutUp();
     try { b.voiceStart(); } catch (e) { this.box('语音识别打不开', '', false, 2500); }
@@ -3461,6 +3471,8 @@ const Voice = {
       if (e.rms != null || e.state || !e.final) return;
       this.hook(e.texts && e.texts[0] || '', e.texts || []); return;
     }
+    if (this.followOn && (e.error != null || (e.final && !(e.texts && e.texts[0])))) { this.followOn = false; try { AIGlow.set(''); } catch (_) {} this.hide(); return; }   // 追问时没说话：安静关掉
+    if (e.final) this.followOn = false;
     if (e.error != null) {
       const M = { 7: '没听清，再说一次', 6: '没听到声音', 2: '网络有问题', 1: '网络有问题', 3: '麦克风有问题', 9: '需要允许麦克风', perm: '需要允许麦克风才能用语音', unavailable: '这台平板没有语音识别（请装 Google App 或 Speech Services）', start: '语音识别打不开' };
       AIGlow.set(''); this.box(M[e.error] || '语音识别出错了', '', false, 2600); return;
@@ -3485,9 +3497,10 @@ const Voice = {
     const pre = /^(请问|问一下|问问|问车子?|车子|我想问)[，,\s]*/;
     if (pre.test(raw.trim())) { const q = raw.trim().replace(pre, ''); if (q) { CarAsk.ask(q, raw); return; } }
     for (const c of cands) if (this.tryCmd(c)) return;
+    { const la = LocalAns.answer(raw); if (la) { this.box('「' + raw + '」', la, false, 7000); this.speak(la); return; } }   // app 自己有的资料：马上答，不问 AI
     for (const c of cands) if (this.tryTap(c)) return;
     // 不是指令：有 Gemini 密钥就一律问 AI（日常问题也行，车子的问题会参考手册）；没密钥只有像问题的才查小百科
-    if ((CFG.geminiKey || '').trim() && CarAsk.worth(raw)) { CarAsk.ask(raw, raw, cands.slice(1)); return; }
+    if (aiOn() && CarAsk.worth(raw)) { CarAsk.ask(raw, raw, cands.slice(1)); return; }
     if (CarAsk.carWords.test(raw) || CarAsk.isQuestion(raw)) { CarAsk.ask(raw, raw); return; }
     this.box('没听懂', '「' + raw + '」· 说「帮助」看能说什么', false, 3500);
   },
@@ -3506,6 +3519,7 @@ const Voice = {
       // ---- 帮助 / 关闭 ----
       [/^(帮助|你会做什么|你能做什么|能说什么|可以说什么|怎么用)/, () => { this.help(); this.hide(); }],
       [/^(取消|算了|没事|关闭)$/, () => { this.hide(); NavSheet.close(); NavMenu.close(); }],
+      [/^(别说了|停|停止|闭嘴|安静|不要说了|好了|没有了|没问题了|谢谢)$/, () => { shutUp(); this.follow = null; this.hide(); }],
       // ---- 导航 ----
       [/^(取消|结束|停止|退出|关闭)导航/, () => { if (N.state !== 'idle') { N.end(); D('已结束导航'); } else D('现在没有在导航'); }],
       [/(还有)?多久(到|才到|可以到)|几点到|什么时候到|还要多久/, () => { if (N.state !== 'active') { D('现在没有在导航'); return; } const s = $('etaS').textContent, e = $('etaT').textContent; this.speak('预计' + e + '到达，还有' + s.replace('·', '，')); D('预计 ' + e + ' 到 · ' + s, 4000); }],
@@ -3885,7 +3899,7 @@ var CnName = {
   },
   /* 问 Gemini：这个中文名在地图上最可能叫什么（最多 3 个） */
   async ai(q) {
-    const key = (CFG.geminiKey || '').trim(); if (!key || CFG.cnAI === false) return [];
+    if (!aiOn() || CFG.cnAI === false) return [];
     const k = this.norm(q); if (this.aiCache[k]) return this.aiCache[k];
     const f = GPSS.fix, where = f ? '（用户现在大约在 ' + f.lat.toFixed(2) + ', ' + f.lng.toFixed(2) + ' 附近）' : '';
     const prompt = '用户在马来西亚' + where + '用中文搜索地点：「' + q + '」。\n请写出这个地点在 Google 地图 / OpenStreetMap 上最可能的英文或马来文名字，最多 3 个，最像的放第一个，每行一个，只写名字，不要编号、不要解释。'
@@ -5285,25 +5299,36 @@ var BootFx = {
    ===================================================================== */
 var Heat = {
   on: false, since: 0, max: 0, log: store.get('heatLog', []),
-  settingsHtml(sw, sl) {
-    return sw('heatSave', '过热自动省电', '温度到下面的度数：停掉背景动画、地图降到 30 帧、待机工作放慢；降 3°C 后自动恢复。不会调暗屏幕')
+  settingsHtml(sw, sl, nm) {
+    return sw('heatSave', '过热自动省电', '平板到下面的温度：停掉背景动画、地图降到 30 帧、待机工作放慢；降到「恢复」的温度就回到满血。不会调暗屏幕')
       + sw('heatRes', '过热时也降低地图清晰度', '温度高时地图画得稍微粗一点（大约 3/4），显卡负担小很多；降温后马上恢复清晰')
-      + sl('heatAt', '多少度开始省电', [['40', '40°C'], ['42', '42°C（建议）'], ['44', '44°C'], ['46', '46°C']])
+      + sl('heatAt', '多少度开始省电（电池温度）', [['35', '35°C（建议）'], ['36', '36°C'], ['38', '38°C'], ['40', '40°C'], ['42', '42°C'], ['44', '44°C'], ['c', '自定义']])
+      + '<div id="heatAtCRow">' + nm('heatAtC', '自定义：开始省电温度（°C）', '', 0.5) + '</div>'
+      + sl('heatBack', '降到多少度回到满血', [['auto', '比开始温度低 3°C'], ['32', '32°C'], ['33', '33°C'], ['34', '34°C'], ['35', '35°C'], ['36', '36°C'], ['38', '38°C'], ['c', '自定义']])
+      + '<div id="heatBackCRow">' + nm('heatBackC', '自定义：回到满血温度（°C）', '要比开始温度低，不然会自动改成低 1°C', 0.5) + '</div>'
+      + sw('heatThermal', '也看系统温控等级', '安卓自己判断「有点热、要降速」时（三星说平板过烫就是看这个）也开始省电，比只看电池温度早一点反应')
       + '<div class="sline"><div class="lb">现在<small id="heatNow">—</small></div><button class="pbtn" id="heatClr">清除记录</button></div>'
       + '<div class="hlog" id="heatLog"></div>';
   },
-  thr() { return +CFG.heatAt || 42; },
+  thermal: null, headroom: null,
+  TL: ['正常', '轻微', '中等', '严重', '危急', '紧急', '要关机'],
+  thr() { const v = CFG.heatAt === 'c' ? +CFG.heatAtC : +CFG.heatAt; return isFinite(v) && v > 20 ? v : 35; },
+  back() {
+    const t = this.thr(), b = CFG.heatBack === 'c' ? +CFG.heatBackC : CFG.heatBack && CFG.heatBack !== 'auto' ? +CFG.heatBack : t - 3;
+    return isFinite(b) && b < t ? b : t - 1;                            // 恢复温度不比开始低：自动改成低 1°C，免得一直来回切
+  },
+  sysHot() { return CFG.heatThermal !== false && this.thermal != null && this.thermal >= 1; },
   onTemp(t) {
     if (!isFinite(t)) return;
-    if (!this.on && CFG.heatSave !== false && t >= this.thr()) this.enter(t);
-    else if (this.on) { this.max = Math.max(this.max, t); if (t <= this.thr() - 3 || CFG.heatSave === false) this.exit(); }
+    if (!this.on && CFG.heatSave !== false && (t >= this.thr() || this.sysHot())) this.enter(t);
+    else if (this.on) { this.max = Math.max(this.max, t); if ((t <= this.back() && !this.sysHot()) || CFG.heatSave === false) this.exit(); }
     this.paint();
   },
   enter(t) {
     this.on = true; this.since = Date.now(); this.max = t;
     document.body.classList.add('heatsave');
     this.res(true);
-    toast('平板 ' + Math.round(t) + '°C，先省电：背景动画停、地图降到 30 帧' + (CFG.heatRes !== false ? '、清晰度降一点' : ''), 4000);
+    toast((t < this.thr() && this.sysHot() ? '系统说平板有点热（电池 ' + Math.round(t) + '°C）' : '平板 ' + Math.round(t) + '°C') + '，先省电：背景动画停、地图降到 30 帧' + (CFG.heatRes !== false ? '、清晰度降一点' : ''), 4000);
   },
   exit() {
     this.on = false; document.body.classList.remove('heatsave'); this.res(false);
@@ -5317,7 +5342,9 @@ var Heat = {
   paint() {
     const n = $('heatNow'); if (!n) return;
     const t = Battery.temp;
-    n.textContent = (t != null ? '平板 ' + Math.round(t) + '°C · ' : '') + (this.on ? '省电中（' + new Date(this.since).toTimeString().slice(0, 5) + ' 开始，最高 ' + Math.round(this.max) + '°C）' : '正常');
+    const pr = $('heatAtCRow'), pb = $('heatBackCRow'); if (pr) pr.style.display = CFG.heatAt === 'c' ? '' : 'none'; if (pb) pb.style.display = CFG.heatBack === 'c' ? '' : 'none';
+    n.textContent = (t != null ? '电池 ' + Math.round(t) + '°C · ' : '') + (this.thermal != null ? '系统温控：' + (this.TL[this.thermal] || this.thermal) + (this.headroom != null ? '（离降速还有 ' + Math.max(0, Math.round((1 - this.headroom) * 100)) + '%）' : '') + ' · ' : '')
+      + this.thr() + '°C 开始省电、' + this.back() + '°C 恢复 · ' + (this.on ? '省电中（' + new Date(this.since).toTimeString().slice(0, 5) + ' 开始，最高 ' + Math.round(this.max) + '°C）' : '正常');
     const L = $('heatLog'); if (!L) return;
     const cur = this.on ? [{ at: this.since, end: 0, max: this.max }] : [];
     const rows = cur.concat(this.log);
@@ -5584,7 +5611,7 @@ var ChatMsg = {
   }
 };
 window.onChatMsg = j => { try { ChatMsg.onMsg(typeof j === 'string' ? JSON.parse(j) : j); } catch (e) {} };
-window.onTtsDone = () => { try { AIGlow.speakDone(); } catch (e) {} };
+window.onTtsDone = () => { try { AIGlow.speakDone(); } catch (e) {} try { Voice.onTtsDone(); } catch (e) {} };
 window.onSpeakDone = id => { if (id !== 'msg') return; if (ChatBox.reading) setTimeout(() => ChatBox.readNext(), 250); else setTimeout(() => ChatMsg.afterRead(), 300); };
 
 /* =====================================================================
@@ -5793,7 +5820,7 @@ const Settings = {
       + BootFx.settingsHtml()
       + '</div>'
       + '<div class="cardx card" data-tab="disp"><h3>过热省电</h3>'
-      + Heat.settingsHtml(sw, sl)
+      + Heat.settingsHtml(sw, sl, nm)
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>地图</h3>'
       + '<div class="sline"><div class="lb">地图引擎<small>3D 更清楚、能倾斜；有问题可换回旧地图</small></div><div class="seg" data-seg="mapEngine"><button data-v="gl">3D 矢量地图</button><button data-v="classic">旧地图</button></div></div>'
@@ -5967,6 +5994,7 @@ const Settings = {
       + '<div class="cardx card" data-tab="log"><h3>问车子（AI + 小百科）</h3>'
       + '<div class="sline"><div class="lb">车子小百科<small>从车主手册整理：保险丝、警告灯、保养、胎压、机油…不用网络。语音说「请问 冷气不冷怎么办」也会来这里找</small></div><div class="row"><button class="pbtn" id="kbOpen">打开</button></div></div>'
       + tx('geminiKey', 'Google Gemini 免费密钥', '填了就用 AI 回答（参考你的车主手册），没网或额度用完自动改用小百科。到 aistudio.google.com 用 Google 账号免费申请', 'AIza…')
+      + tx('groqKey', 'Groq 密钥（备用 AI）', 'Gemini 额度用完、太忙或出错时自动改问 Groq，你不会感觉到切换。console.groq.com → API Keys → Create', 'gsk_…')
       + '</div>'
       + '<div class="cardx card" data-tab="sys"><h3>软件更新</h3>'
       + '<div class="sline"><div class="lb">软件更新<small id="updInfo">--</small></div><div class="row"><button class="pbtn" id="updCheck">检查更新</button></div></div>'
@@ -6097,7 +6125,7 @@ const Settings = {
     else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'bootStyle') BootFx.preview(CFG.bootStyle);
-    else if (k === 'heatSave' || k === 'heatRes' || k === 'heatAt') { if (Heat.on) { if (CFG.heatSave === false) Heat.exit(); else Heat.res(true); } if (Battery.temp != null) Heat.onTemp(Battery.temp); }
+    else if (['heatSave', 'heatRes', 'heatAt', 'heatAtC', 'heatBack', 'heatBackC', 'heatThermal'].includes(k)) { if (Heat.on) { if (CFG.heatSave === false) Heat.exit(); else Heat.res(true); } if (Battery.temp != null) Heat.onTemp(Battery.temp); }
     else if (k === 'tileCache' || k === 'tileCacheMb') OfflineTiles.sync();
     else if (k === 'msgCards') ChatMsg.sync();
     else if (k === 'mapBase') { if (CFG.mapBase === 'tomtom' && !CFG.tomtomKey) { toast('要先在上面填 TomTom 密钥', 3000); CFG.mapBase = 'ofm'; } saveCfg(); if (MapView.setBase) MapView.setBase(CFG.mapBase); }
@@ -6379,7 +6407,7 @@ const Battery = {
   /* APK 里直接读系统电量最准；浏览器预览时用 navigator.getBattery() */
   poll() {
     const b = BRIDGE();
-    if (b && b.getBattery) { try { const j = JSON.parse(b.getBattery()); if (j && j.level >= 0) { this.set(j.level, j.charging); if (j.temp != null) this.setTemp(+j.temp); return true; } } catch (e) {} }
+    if (b && b.getBattery) { try { const j = JSON.parse(b.getBattery()); if (j && j.level >= 0) { this.set(j.level, j.charging); if (j.thermal != null) Heat.thermal = +j.thermal; if (j.headroom != null) Heat.headroom = +j.headroom; if (j.temp != null) this.setTemp(+j.temp); return true; } } catch (e) {} }
     return false;
   },
   start() {
@@ -6446,6 +6474,7 @@ if (CFG.showFps) $('fpsM').style.display = '';
 fillIcons(); Nearby.render(); Weather.render(); Battery.start(); Relay.connect(); Obd.start(); Tpms.start();
 MapView.setHeadingUp(CFG.headingUp !== false);
 Theme.apply(); Settings.build(); Settings.refresh();
+if (CFG.heatAt === '42' && !store.get('heatMig35')) { CFG.heatAt = '35'; saveCfg(); } store.set('heatMig35', 1);   // 旧默认 42°C 太晚：改成 35°C（只改一次，之后照你选的）
 OfflineTiles.sync(); ChatMsg.sync(); setTimeout(() => { try { CamData.update(false); } catch (e) {} }, 60000);
 /* =====================================================================
    油价：data.gov.my 每周公布的官方油价（RON95 / RON97 / 柴油）；设置里可以自己填（例如补贴价）
@@ -6800,7 +6829,43 @@ const CAR_KB = [
 /* 调 Gemini（问车子、中文地名都用这个）：
    遇到 503 / 500 这类「Google 那边暂时忙不过来」，先等一下再试一次，还不行就换下一个模型；429（额度）直接换模型；404（模型名不能用）跳过；
    总共不超过 deadline 毫秒。成功 → { text }；失败 → { err, status }；没填密钥 → null */
+/* 有没有可以用的 AI（Gemini 或 Groq 填了其中一个） */
+function aiOn() { return !!((CFG.geminiKey || '').trim() || (CFG.groqKey || '').trim()); }
+/* 问 AI：先问 Gemini；没填 Gemini 密钥、额度用完、太忙、出错 → 自动改问 Groq（填了 Groq 密钥才会），用的人感觉不到切换 */
 async function gemCall(body, opt) {
+  opt = opt || {};
+  const t0 = Date.now(), r = await gemOnly(body, opt);
+  if (r && r.text) return r;
+  if (!(CFG.groqKey || '').trim()) return r;
+  const left = (opt.deadline || 25000) - (Date.now() - t0);
+  const g = await groqCall(body, Object.assign({}, opt, { deadline: Math.max(left, Math.min(opt.deadline || 25000, 12000)) }));
+  return g && g.text ? g : (r || g);
+}
+/* Groq（OpenAI 一样的接口）：把 Gemini 格式的问题转过去 */
+async function groqCall(body, opt) {
+  const key = (CFG.groqKey || '').trim(); if (!key) return null;
+  const msgs = [];
+  const sys = body.systemInstruction && (body.systemInstruction.parts || []).map(x => x.text || '').join('\n');
+  if (sys) msgs.push({ role: 'system', content: sys });
+  (body.contents || []).forEach(c => msgs.push({ role: c.role === 'model' ? 'assistant' : 'user', content: (c.parts || []).map(x => x.text || '').join('\n') }));
+  const gc = body.generationConfig || {}, t0 = Date.now(), deadline = (opt && opt.deadline) || 15000;
+  let last = null;
+  for (const m of ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant']) {
+    const left = deadline - (Date.now() - t0); if (left < 1500) break;
+    try {
+      const r = await xfetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', ms: Math.min(15000, left),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model: m, messages: msgs, temperature: gc.temperature != null ? gc.temperature : 0.4, max_tokens: gc.maxOutputTokens || 800 }) });
+      if (r.status === 401 || r.status === 403) return { err: 'Groq 密钥不对', status: r.status };
+      if (!r.ok) { last = { err: r.status === 429 ? 'Groq 额度也用完了' : 'Groq 忙不过来（' + r.status + '）', status: r.status }; continue; }
+      const j = r.json(), text = String((((j.choices || [])[0] || {}).message || {}).content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      if (text) return { text, by: 'groq' };
+      last = { err: 'Groq 没有回答' };
+    } catch (e) { last = { err: navigator.onLine === false ? '没有网络' : 'AI 没回应' }; }
+  }
+  return last;
+}
+async function gemOnly(body, opt) {
   opt = opt || {};
   const key = (CFG.geminiKey || '').trim(); if (!key) return null;
   const models = [CFG.geminiModel, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m, i, a) => m && a.indexOf(m) === i);
@@ -6838,6 +6903,46 @@ async function gemCall(body, opt) {
   return last || { err: 'Gemini 模型不可用' };
 }
 
+/* =====================================================================
+   本地回答：app 自己就有的资料（时间、油、保养、今天开了多少、电压、胎压、还多久到），不问 AI，没网也行、马上答
+   ===================================================================== */
+var LocalAns = {
+  answer(raw) {
+    const t = String(raw || '').replace(/[，。！？、,.!?\s]/g, '');
+    if (!t) return null;
+    const d = new Date(), hm = (d.getHours() < 12 ? '上午' : '下午') + ((d.getHours() % 12) || 12) + '点' + (d.getMinutes() ? d.getMinutes() + '分' : '');
+    if (/^(现在)?几点了?$|现在几点|现在(是)?什么时间|现在时间/.test(t)) return '现在' + hm;
+    if (/今天几号|今天(是)?几月几号|今天(是)?星期几|今天礼拜几|今天(的)?日期/.test(t)) return '今天是' + (d.getMonth() + 1) + '月' + d.getDate() + '日，星期' + '日一二三四五六'[d.getDay()];
+    if (/(还)?剩(下)?多少油|油(还)?(够不够|够吗|剩多少)|还能(开|跑)多(远|少公里)|油量(多少|还有多少)?$/.test(t)) {
+      let rl = null; try { rl = Service.rangeLeft(); } catch (e) {}
+      const fp = Obd && Obd.fresh && Obd.fresh() && Obd.d && Obd.d.fuel != null ? Math.round(Obd.d.fuel) : null;
+      if (fp != null) return '油箱大约还有百分之' + fp + (rl != null ? '，估计还能开' + Math.max(0, Math.round(rl)) + '公里' : '');
+      if (rl != null) return '按加满油后开的路程算，估计还能开' + Math.max(0, Math.round(rl)) + '公里';
+      return '还算不出来：加满油时在设置的「油耗和油钱」按一下「刚加满油」，之后就能估计';
+    }
+    if (/(下次|什么时候|几时|还有多久).*(保养|换机油|换油|路税|保险)|(保养|换机油|换油|路税|保险).*(什么时候|几时|还有多久|到期|还剩)/.test(t)) {
+      try { return '保养状况：' + Service.status().replace(/[·｜|]/g, '，'); } catch (e) { return null; }
+    }
+    if (/今天(开|跑|走|驾驶)了?(多少|几)(公里|km)?|今天.*(里程|路程)/.test(t)) {
+      try {
+        const k = Drives.dayKey(Date.now()); let m = Drives.list.filter(x => Drives.dayKey(x.start) === k).reduce((a, x) => a + (x.dist || 0), 0);
+        if (Drives.cur && Drives.dayKey(Drives.cur.start) === k) m += Drives.cur.dist || 0;
+        return m < 100 ? '今天还没开什么路' : '今天开了大约' + (m / 1000).toFixed(m < 10000 ? 1 : 0) + '公里';
+      } catch (e) { return null; }
+    }
+    if (/电瓶|电池电压|电压(多少|几伏|正常吗)?$|电压多少/.test(t) && !/平板/.test(t)) {
+      const v = Obd && Obd.fresh && Obd.fresh() && Obd.d && Obd.d.volt != null ? +Obd.d.volt : S.volt;
+      return v != null ? '电瓶电压' + (+v).toFixed(1) + '伏' + (v < 11.8 ? '，有点低，要注意' : v > 15.2 ? '，偏高，可能是充电有问题' : '，正常') : '读不到电压：要接 OBD 插头或 ESP32 才知道';
+    }
+    if (/^胎压|胎压(多少|怎样|正常吗|几多)/.test(t)) {
+      const T = S.tires || {}, N = { fl: '左前', fr: '右前', rl: '左后', rr: '右后' }, ks = Object.keys(N).filter(k => T[k] != null);
+      return ks.length ? ks.map(k => N[k] + Math.round(T[k])).join('，') + '，标准是36' : '读不到胎压：要装蓝牙胎压传感器';
+    }
+    if (/(还有|还要)?多(远|少公里)才?到|还有几公里|几点(会)?到|还要多久(到)?$/.test(t) && Nav.state === 'active') return '还有' + String($('etaS').textContent).replace('·', '，大约') + '，预计' + $('etaT').textContent + '到';
+    return null;
+  }
+};
+
 var CarAsk = {
   norm(x) { return String(x || '').toLowerCase().replace(/\s+/g, ''); },
   /* 小百科（不用网络）：按关键字找最相关的一段 */
@@ -6866,16 +6971,17 @@ var CarAsk = {
   hist: [],                                                       // 最近几轮问答（10 分钟内），让你可以追问「那它呢」
   worth(raw) { const x = String(raw || '').replace(/[，。！？、,.!?\s]/g, ''); return x.length >= 2 && !/^(嗯|啊|哦|呃|喂|哈|哎)+$/.test(x); },   // 太短 / 只是语气词的不问 AI
   driving() { const f = GPSS.fix; return !!(f && f.speed != null && f.speed * 3.6 > 8); },
-  ctx() {
-    const out = [], d = new Date();
+  /* 只发跟问题有关的：时间每次都给；位置 / 导航 / 天气只在问到地方、路、天气时才给；车子的资料只在问车子时才给 */
+  ctx(q) {
+    const out = [], d = new Date(), wantPlace = /哪里|附近|这里|这边|位置|地方|哪个|路|多远|多久|导航|到|天气|下雨|热|冷|吃|买|找|去/.test(q || ''), wantCar = this.carWords.test(q || '') || /档|挡|油|保养|电压|胎/.test(q || '');
     try {
       out.push('平板时间 ' + d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + '日一二三四五六'[d.getDay()] + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
       const f = GPSS.fix;
-      if (f) { const pl = WxPop.place || ''; out.push('现在位置：' + (pl ? pl + '，' : '') + '纬度 ' + f.lat.toFixed(3) + '、经度 ' + f.lng.toFixed(3)); }
-      if (Nav.state === 'active' && Nav.dest) out.push('正在导航去「' + Nav.dest.name + '」，预计 ' + $('etaT').textContent + ' 到，还有 ' + String($('etaS').textContent).replace('·', '，'));
-      const w = Weather.last; if (w) out.push('室外现在 ' + Math.round(w.t) + '°C' + (WxPop.TXT[w.code] ? '，' + WxPop.TXT[w.code] : ''));
+      if (f && wantPlace) { const pl = WxPop.place || ''; out.push('现在位置：' + (pl ? pl + '，' : '') + '纬度 ' + f.lat.toFixed(3) + '、经度 ' + f.lng.toFixed(3)); }
+      if (wantPlace && Nav.state === 'active' && Nav.dest) out.push('正在导航去「' + Nav.dest.name + '」，预计 ' + $('etaT').textContent + ' 到，还有 ' + String($('etaS').textContent).replace('·', '，'));
+      const w = Weather.last; if (w && wantPlace) out.push('室外现在 ' + Math.round(w.t) + '°C' + (WxPop.TXT[w.code] ? '，' + WxPop.TXT[w.code] : ''));
     } catch (e) {}
-    try {
+    if (wantCar) try {
       out.push('GPS 累计里程 ' + Math.round(Drives.odo / 1000) + ' 公里（app 开着时才记，不等于仪表 ODO）');
       out.push('保养状况：' + Service.status());
       const rl = Service.rangeLeft(); if (rl != null) out.push('加满油后估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里');
@@ -6885,25 +6991,35 @@ var CarAsk = {
     } catch (e) {}
     return out.join('；');
   },
-  sys() {
+  /* 手册里跟问题最有关的几段（最多 3 段），不再整本发出去 */
+  topSecs(q, n) {
+    const t = this.norm(q);
+    return CAR_KB.map(sec => {
+      let sc = 0; sec.k.split(' ').forEach(w => { if (w && t.includes(w.toLowerCase())) sc += [...w].length >= 2 ? ([...w].length >= 3 ? 3 : 2) : 1; });
+      if (t.includes(this.norm(sec.t).replace(/[\/（）()]/g, ''))) sc += 3;
+      return { sec, sc };
+    }).filter(x => x.sc >= 2).sort((a, b) => b.sc - a.sc).slice(0, n || 3).map(x => x.sec);
+  },
+  sys(q) {
+    const carish = this.carWords.test(q || '') || /档|挡/.test(q || ''), secs = carish ? this.topSecs(q, 3) : [];
     return '你是车上平板 app「Bezza Dash」里的语音助手。车主一边开车一边用语音跟你说话，你的回答会被读出来。用简体中文、口语，先给结论，不要用表格、星号、井号和编号符号。'
       + (this.driving() ? '\n现在车正在开，回答最多 3 句，越短越好。' : '\n车现在停着，回答最多 8 句。')
       + '\n语音识别有时会听错字：句子不通顺时，按最可能的意思理解；实在不确定就简短地问一句。'
       + '\n你不能上网，不知道实时信息（新闻、股价、店的营业时间、路况）。被问到这类，直接说查不到，并给建议（天气可以说「今天天气」，路况可以打开地图的路况图层），不要乱编。下面【现况】是 app 读到的真实数据，可以直接用。'
       + '\n\n【如果问的是车主这台车】2017 Perodua Bezza 1.3（1NR-VE）自排、智能钥匙、无 Eco Idle，在马来西亚。优先依照下面的车主手册资料回答，引用具体数字（保险丝号码和安培、容量、胎压等）。手册没写的，可以用一般汽车常识回答，但要说「手册没写，一般来说…」。涉及安全（煞车、红色警告灯、过热、机油压力）要先叫他停到安全地方。不确定就说不确定，建议去 Perodua 服务中心或修车师傅检查。不要编造手册没有的数字。'
       + '\n【如果问的是别的日常问题】（知识、翻译、算数、生活建议、马来文 / 英文 / 华文等）直接用你的知识回答，不用提手册。'
-      + '\n\n【车主手册资料】\n' + CAR_KB.map(s => '## ' + s.t + '\n' + s.x).join('\n')
-      + '\n\n【现况】' + this.ctx();
+      + (secs.length ? '\n\n【车主手册里跟这个问题有关的部分】\n' + secs.map(s => '## ' + s.t + '\n' + s.x).join('\n') : carish ? '\n\n（手册里没有直接相关的部分，用一般汽车常识回答，并说明手册没写）' : '')
+      + '\n\n【现况】' + this.ctx(q);
   },
   /* 免费 Gemini（填了密钥才用）；503 重试、换模型都在 gemCall 里；没网 / 没密钥 / 额度用完 → 退回小百科 */
   async ai(q, alts) {
-    if (!(CFG.geminiKey || '').trim()) return null;
+    if (!aiOn()) return null;
     this.hist = this.hist.filter(h => Date.now() - h.at < 10 * 60e3);
     const alt = (alts || []).filter(x => x && x !== q).slice(0, 2);
     const contents = [];
     this.hist.forEach(h => { contents.push({ role: 'user', parts: [{ text: h.q }] }, { role: 'model', parts: [{ text: h.a }] }); });
     contents.push({ role: 'user', parts: [{ text: alt.length ? q + '\n（语音识别的其他可能：' + alt.join(' / ') + '）' : q }] });
-    const r = await gemCall({ systemInstruction: { parts: [{ text: this.sys() }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 1000 } }, { deadline: 25000, timeout: 20000, retryMs: 1500 });
+    const r = await gemCall({ systemInstruction: { parts: [{ text: this.sys(q) }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 1000 } }, { deadline: 25000, timeout: 20000, retryMs: 1500 });
     if (r && r.text) {
       const out = r.text.replace(/\*\*/g, '').replace(/^#+\s*/gm, '');
       this.hist.push({ q, a: out.slice(0, 600), at: Date.now() }); if (this.hist.length > 4) this.hist.shift();
@@ -6917,10 +7033,10 @@ var CarAsk = {
     const carish = this.carWords.test(q) || /档|挡/.test(q);
     const loc = this.local(q);
     const r = await this.ai(q, alts);
-    if (r && r.text) { this.show(q, r.text, carish ? 'AI 回答（参考车主手册）' : 'AI 回答', carish ? '问车子' : '问 AI'); AIGlow.set('speak', 2500 + Math.min(r.text.length, this.driving() ? 400 : 800) * 300); sayNow(r.text.replace(/[•*#]/g, '').slice(0, this.driving() ? 400 : 800)); Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来', false, 3000); return; }
+    if (r && r.text) { this.show(q, r.text, carish ? 'AI 回答（参考车主手册）' : 'AI 回答', carish ? '问车子' : '问 AI'); AIGlow.set('speak', 2500 + Math.min(r.text.length, this.driving() ? 400 : 800) * 300); sayNow(r.text.replace(/[•*#]/g, '').slice(0, this.driving() ? 400 : 800)); Voice.box('「' + (raw || q) + '」', '答案在上面，已读出来 · 点答案就停', false, 3000); Voice.follow = { at: Date.now() }; return; }
     if (loc) {
       const sn = this.snippet(q, loc);
-      this.show(q, (sn ? sn + '\n\n— ' + loc.t + ' 全部 —\n' : '') + loc.x, '车子小百科 · ' + loc.t + (r && r.err ? '（' + r.err + '，用手册回答）' : CFG.geminiKey ? '' : '（没填 Gemini 密钥，用手册回答）'));
+      this.show(q, (sn ? sn + '\n\n— ' + loc.t + ' 全部 —\n' : '') + loc.x, '车子小百科 · ' + loc.t + (r && r.err ? '（' + r.err + '，用手册回答）' : aiOn() ? '' : '（没填 Gemini 密钥，用手册回答）'));
       AIGlow.set('speak', 6000); sayNow(sn ? loc.t + '：' + sn : loc.t + '。' + loc.x.slice(0, 260)); Voice.box('「' + (raw || q) + '」', '找到：' + (sn || loc.t).slice(0, 40), false, 3500); return;
     }
     AIGlow.set(''); Voice.box('没找到答案', (r && r.err ? r.err + '；' : '') + (carish || !r ? '手册里没有「' + (raw || q) + '」，换个说法试试' : '稍后再问一次'), false, 4000);
@@ -6932,11 +7048,11 @@ var CarAsk = {
   },
   browse(open) {
     NavSheet.open('carkb', '车子小百科');
-    $('nsBody').innerHTML = '<div class="kbs" style="margin:0 0 1vh">2017 Bezza 1.3 自排 · 从车主手册整理' + (CFG.geminiKey ? ' · 用语音问会先问 AI' : '') + '</div>'
+    $('nsBody').innerHTML = '<div class="kbs" style="margin:0 0 1vh">2017 Bezza 1.3 自排 · 从车主手册整理' + (aiOn() ? ' · 用语音问会先问 AI' : '') + '</div>'
       + CAR_KB.map((s, i) => '<details class="kbi"' + (open === i ? ' open' : '') + '><summary>' + esc(s.t) + '</summary><div>' + esc(s.x) + '</div></details>').join('');
   }
 };
-document.addEventListener('click', e => { if (e.target.closest('[data-kball]')) CarAsk.browse(); else if (e.target.id === 'kbOpen') CarAsk.browse(); });
+document.addEventListener('click', e => { if (e.target.closest('[data-kball]')) CarAsk.browse(); else if (e.target.id === 'kbOpen') CarAsk.browse(); else if (e.target.closest('.kba,.kbq')) { shutUp(); Voice.follow = null; try { AIGlow.set(''); } catch (_) {} } });   // 点答案：停止朗读
 
 /* =====================================================================
    快到了：目的地前面那段路的街景（Mapillary），挑和车头同方向拍的，剩 300 米弹出
