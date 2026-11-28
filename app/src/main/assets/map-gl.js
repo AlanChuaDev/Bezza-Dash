@@ -140,6 +140,7 @@
       transformRequest: url => (/^https:\/\/api\.tomtom\.com\//.test(url) && !/[?&]key=/.test(url) && env.ttKey && env.ttKey()) ? { url: url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(env.ttKey()) } : { url }
     });
     map.touchZoomRotate.enableRotation();
+    map.on('zoomend', () => refilterSoon());
 
     /* ----- 标记（我的位置 / 目的地 / 附近地点）----- */
     const meEl = document.createElement('div'); meEl.className = 'me-mk gl-me';
@@ -158,6 +159,23 @@
     const destMk = new ml.Marker({ element: destEl });
     let fuelMks = [], poiMks = [], stopMks = [], incMks = [];
     const markSets = {};
+    /* 地图上的小标记（油站、路况事件、收费站、测速、自己记录的路况）：地图拉远不显示；
+       放大时也只显示附近的（不导航：离车 3 公里内；导航中：路线两边 1 公里内，由 env.markOk 判断）。搜索结果、停的车不受影响 */
+    const MARK_MINZ = 13;
+    let mfT = 0;
+    function markList() { const out = fuelMks.concat(incMks); for (const k in markSets) if (k !== 'car') out.push(...markSets[k]); return out; }
+    function refilter() {
+      mfT = 0;
+      const z = map.getZoom(), far = z < MARK_MINZ;
+      for (const m of markList()) {
+        const el = m.getElement(); if (!el) continue;
+        let show = !far;
+        if (show && env.markOk) { const ll = m.getLngLat(); try { show = env.markOk([ll.lat, ll.lng]); } catch (e) {} }
+        const v = show ? '' : 'none'; if (el.style.display !== v) el.style.display = v;
+      }
+    }
+    function refilterSoon() { if (!mfT) mfT = setTimeout(refilter, 120); }
+    setInterval(refilter, 4000);                                        // 车在动：附近的范围跟着变
 
     /* ----- 样式：白天直接用，夜间逐层改深色 ----- */
     const CACHE_KEY = 'bezzaDash.v4.glStyle';
@@ -514,8 +532,10 @@
 
     /* ----- 想要的远近：手动缩放过（20 秒内）就用你的；否则按车速 + 快到转弯时拉近 ----- */
     function wantZoom() {
-      if (st.zoomWant != null && (!env.autoZoom() || Date.now() - (st.zoomWantAt || 0) < 20000)) return st.zoomWant;
-      if (!env.autoZoom()) return tr.zoom != null ? tr.zoom : map.getZoom();
+      // 用手指 / 按钮放大缩小：5 秒不碰地图就回到默认高度（和拖开地图 5 秒回来跟车一样）
+      if (st.zoomWant != null && Date.now() - Math.max(st.zoomWantAt || 0, st.userMoved || 0) < 5000) return st.zoomWant;
+      st.zoomWant = null;
+      if (!env.autoZoom()) return 17.2;
       const v = tr.fix ? tr.fix.v * 3.6 : 0;
       let z = v < 30 ? lerp(17.6, 17.2, v / 30) : v < 60 ? lerp(17.2, 16.6, (v - 30) / 30) : v < 90 ? lerp(16.6, 16.0, (v - 60) / 30) : Math.max(15.4, lerp(16.0, 15.5, (v - 90) / 30));
       if (st.navTilt && tr.nextTurn < 250) z += 0.6 * (1 - tr.nextTurn / 250);    // 快到路口：拉近一点
@@ -566,8 +586,8 @@
       st.me = tr.pos; st.meHdg = tr.hdg;
       meMk.setLngLat([tr.pos[1], tr.pos[0]]).setRotation(tr.hdg); if (!meMk._map) meMk.addTo(map);
 
-      // 自动回到跟随：导航中，或开着「开车时跟随」且在行驶，8 秒没碰地图
-      if (!st.follow && (st.navTilt || (env.followDrive() && f.v * 3.6 > 8)) && Date.now() - st.userMoved > 8000) { st.follow = true; tr.zoom = map.getZoom(); onButtons(st); }
+      // 自动回到跟随：导航中，或开着「开车时跟随」且在行驶，5 秒没碰地图
+      if (!st.follow && (st.navTilt || (env.followDrive() && f.v * 3.6 > 8)) && Date.now() - st.userMoved > 5000) { st.follow = true; tr.zoom = map.getZoom(); onButtons(st); }
       // 还要不要继续画：车在动、位置还没追上、或方向还在转（停车时方向不更新，就不算「在转」—— 以前这里会让停着的车一直每秒画 60 次）
       let moving = (f.v > 0.6 && age < 1.6) || dist(tr.pos, target) > 0.3 || (turning && Math.abs(angDiff(tr.hdg, thdg)) > 0.5);
       if (st.follow && !tr.gest && Date.now() - st.userMoved > 600) {
@@ -605,7 +625,7 @@
       resize() { map.resize(); },
       redraw() { applyTheme(true); },
       theme() { applyTheme(false); },
-      zoom(d) { const z = clamp((st.zoomWant != null ? st.zoomWant : map.getZoom()) + d, 3, 19); st.zoomWant = z; map.easeTo({ zoom: z, duration: 250 }); },
+      zoom(d) { const z = clamp((st.zoomWant != null ? st.zoomWant : map.getZoom()) + d, 3, 19); st.zoomWant = z; st.zoomWantAt = Date.now(); map.easeTo({ zoom: z, duration: 250 }); kick(); },
       setMe(ll, hdg, speedKmh) {
         st.hasFix = true;
         const v = speedKmh != null && isFinite(speedKmh) ? Math.max(0, speedKmh / 3.6) : (tr.fix ? tr.fix.v : 0);
@@ -675,6 +695,7 @@
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           fuelMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
         });
+        refilterSoon();
       },
       setJams(list) { st.jams = list || []; pushJams(); },
       onPoiTap(fn) { st.onPoi = fn || null; },
@@ -688,6 +709,7 @@
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           markSets[key].push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
         });
+        refilterSoon();
       },
       setNextLeg(pts) { st.next = pts || null; pushNext(); },
       /* 途经点（a = 先去，实心旗）/ 下一站（b = 完成后再去，半透明旗） */
@@ -710,6 +732,7 @@
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           incMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
         });
+        refilterSoon();
       },
       setInset(o) { st.inset = o || null; kick(); },             // 主页左上角渐变小地图：车放在清楚的那块（右、下是淡出区）
       /* 地图上的店名：dense = less / mid / more；drive = 开车中（只留油站、停车场、餐厅这些） */

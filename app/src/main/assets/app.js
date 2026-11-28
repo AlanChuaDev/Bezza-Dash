@@ -62,10 +62,10 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
-  fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', driveLock: true,
+  fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -127,10 +127,31 @@ const BRIDGE = () => (window.Android && typeof window.Android === 'object') ? wi
 
 /* ---------- toast ---------- */
 let _tt;
-function toast(m, ms) {
-  const t = $('toast'); t.textContent = m; t.classList.add('show');
-  clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), ms || 1900);
+/* 底部提醒：字大、按字数决定显示多久（最少 4 秒、最多 10 秒），点一下就关；警告类有颜色边框和图标 */
+function toast(m, ms, kind) {
+  const t = $('toast'); m = String(m == null ? '' : m);
+  const warn = kind === 'warn' || /^⚠|过热|太热|警告|报警|水温|电压|电瓶|胎压|测速|发电机|充电|超速|油不多/.test(m);
+  t.classList.toggle('warn', warn);
+  t.textContent = (warn && !/^⚠/.test(m) ? '⚠ ' : '') + m;
+  t.classList.add('show');
+  const auto = Math.min(10000, 4000 + Math.max(0, [...m].length - 12) * 110);
+  clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), Math.max(ms || 0, ms && ms < 1600 ? ms : auto));   // 很短的（例如每秒更新的倒数）照原来的时间
 }
+
+/* 大警告卡（测速照相、仪表报警）：画面上方中间，大字，几秒后自己关，点一下也能关 */
+var Alert = {
+  show(o) {
+    let el = $('alertBox');
+    if (!el) { el = document.createElement('div'); el.id = 'alertBox'; el.className = 'glass'; el.innerHTML = '<i></i><div><b></b><span></span></div>'; document.body.appendChild(el); el.addEventListener('click', () => this.hide()); }
+    el.className = 'glass show ' + (o.kind || 'warn');
+    el.querySelector('i').innerHTML = o.icon ? '<svg viewBox="0 0 24 24">' + o.icon + '</svg>' : '⚠';
+    el.querySelector('b').textContent = o.title || ''; el.querySelector('span').textContent = o.sub || '';
+    clearTimeout(this.t); this.t = setTimeout(() => this.hide(), o.ms || 8000);
+  },
+  hide() { const el = $('alertBox'); if (el) el.classList.remove('show'); clearTimeout(this.t); }
+};
+
+$('toast').addEventListener('click', () => { $('toast').classList.remove('show'); clearTimeout(_tt); });
 
 /* ---------- 图标 ---------- */
 const ICONS = {
@@ -657,7 +678,7 @@ var MPages = {
 MPages.init();
 /* 胎压（第三页）：ESP32 送 tires:{fl,fr,rl,rr}（psi）；还没装硬件时显示 --，演示模式给假数据 */
 var Tires = {
-  get LOW() { return +CFG.tireLow || 30; }, HIGH: 42,
+  get LOW() { return +CFG.tireLow || 30; }, get HIGH() { return +CFG.tireHigh || 42; },
   render() {
     let t = S.tires, demo = false;
     if (!t && CFG.demo) { t = { fl: 33, fr: 33, rl: 32, rr: 26 }; demo = true; }
@@ -719,20 +740,21 @@ var Obd = {
     d.lph = maf != null ? maf * 3600 / (14.7 * 745) : null;            // 汽油：空燃比 14.7、密度 745 g/L
     d.l100 = d.lph != null && d.speed > 5 ? d.lph / d.speed * 100 : null;
     if (!ESP.connected && d.volt != null) S.volt = d.volt;
+    try { FuelAvg.tick(d); } catch (e) {}
     this.alerts();
   },
   /* 严重的（水温、充电）大字 + 语音，每种 10 分钟最多说一次 */
   alerts() {
     const d = this.d, say = (k, t) => { if (Date.now() - (this.lastSay[k] || 0) < 600e3) return; this.lastSay[k] = Date.now(); try { chime('over'); } catch (e) {} toast('⚠ ' + t, 6000); sayNow(t); };
-    if (CFG.obdWarnHot !== false && d.coolant != null && d.coolant >= (+CFG.obdHotC || 105)) say('hot', '水温过高，' + d.coolant + ' 度，请马上靠边停车熄火');
-    if (CFG.obdWarnCharge !== false && d.rpm > 500 && d.volt != null && (d.volt < 13 || d.volt > 15.2)) say('chg', d.volt < 13 ? '充电异常，电压只有 ' + d.volt.toFixed(1) + ' 伏，发电机或皮带可能有问题' : '电压过高 ' + d.volt.toFixed(1) + ' 伏');
+    if (CFG.obdWarnHot !== false && d.coolant != null && d.coolant >= (+CFG.obdHotC || 105)) { if (Date.now() - (this.lastSay.hot || 0) >= 600e3) Alert.show({ title: '水温过高 ' + d.coolant + '°C', sub: '请马上靠边停车熄火', kind: 'danger', ms: 15000 }); say('hot', '水温过高，' + d.coolant + ' 度，请马上靠边停车熄火'); }
+    try { Limits.obd(d, say); } catch (e) {}
+    if (false) say('chg', d.volt < 13 ? '充电异常，电压只有 ' + d.volt.toFixed(1) + ' 伏，发电机或皮带可能有问题' : '电压过高 ' + d.volt.toFixed(1) + ' 伏');
   },
   warnings(w) {
     if (!this.fresh()) return;
     const d = this.d;
     if (CFG.obdWarnHot !== false && d.coolant != null && d.coolant >= (+CFG.obdHotC || 105)) w.push({ lvl: 'bad', text: '水温过高 ' + d.coolant + '°C，马上靠边停车熄火' });
-    if (CFG.obdWarnCharge !== false && d.rpm > 500 && d.volt != null && d.volt < 13) w.push({ lvl: 'bad', text: '充电异常：引擎开着但电压只有 ' + d.volt.toFixed(1) + ' V（发电机或皮带）' });
-    if (CFG.obdWarnCharge !== false && d.volt != null && d.volt > 15.2) w.push({ lvl: 'bad', text: '电压过高 ' + d.volt.toFixed(1) + ' V' });
+    if (CFG.obdWarnCharge !== false && Limits.vState) w.push({ lvl: 'bad', text: Limits.vState });
   },
   label() {
     return { off: CFG.obdOn ? '还没选插头' : '已关闭', connecting: '连接中…', on: this.fresh() ? '已连接' : '已连接，等资料', idle: '插头连着，引擎没开', noecu: '车子电脑没回应（引擎开了吗？）', err: '连不上，5 秒后再试', perm: '要蓝牙权限', noapk: '只有平板 APK 能用', demo: '演示资料' }[this.st] || this.st;
@@ -890,9 +912,9 @@ setInterval(() => { if (CFG.tpmsOn) { Tpms.apply(); } if (Obd.st === 'on' && !Ob
    ===================================================================== */
 var Disp = {
   on() { return Pages.cur === 'hub' && $('sub-disp').classList.contains('on'); },
-  card(name, v, unit, dg, cls) {
+  card(name, v, unit, dg, cls, lim) {
     const has = v != null && v !== '' && !(typeof v === 'number' && !isFinite(v));
-    return '<div class="dv' + (has ? '' : ' na') + (cls ? ' ' + cls : '') + '"><b>' + (has ? (typeof v === 'number' ? v.toFixed(dg || 0) : esc(v)) : '--') + (unit ? '<small>' + unit + '</small>' : '') + '</b><span>' + name + '</span></div>';
+    return '<div class="dv' + (has ? '' : ' na') + (cls ? ' ' + cls : '') + '"' + (lim ? ' data-lim="' + lim + '"' : '') + '><b>' + (has ? (typeof v === 'number' ? v.toFixed(dg || 0) : esc(v)) : '--') + (unit ? '<small>' + unit + '</small>' : '') + '</b><span>' + name + '</span></div>';
   },
   grp(title, src, cards) { return '<div class="cardx card dgrp"><h3>' + title + (src ? '<span class="src">' + src + '</span>' : '') + '</h3><div class="dg">' + cards.join('') + '</div></div>'; },
   render() {
@@ -902,24 +924,161 @@ var Disp = {
     const tc = {}; for (const id in Tpms.sensors) { const s = Tpms.sensors[id], w = Tpms.wheel(s); if (w) tc[w] = s; }
     let html = '';
     html += this.grp('车速 / 定位', sp.src ? '来源：' + sp.src : '', [
-      C('车速', sp.v != null ? Math.round(sp.v) : null, 'km/h'), C('GPS 精准度', f && f.accuracy != null ? Math.round(f.accuracy) : null, 'm'),
+      C('车速', sp.v != null ? Math.round(sp.v) : null, 'km/h', 0, +CFG.limSpeed > 0 && sp.v > +CFG.limSpeed ? 'bad' : '', 'speed'), C('GPS 精准度', f && f.accuracy != null ? Math.round(f.accuracy) : null, 'm'),
       C('定位', GPSS.perm === 'denied' ? '没权限' : gpsLost() ? '信号丢失' : f ? '正常' : null), C('方向', f && f.heading != null && isFinite(f.heading) ? Math.round(f.heading) : null, '°')]);
+    const LK = { coolant: 'coolant', rpm: 'rpm', iat: 'iat', volt: 'volt', fuel: 'fuel' };
     html += this.grp('引擎（OBD）', CFG.obdOn ? Obd.label() : '设置 → 车辆连接 打开', Obd.ITEMS.map(([k, pid, n, u, dg]) => {
-      const v = o[k] != null ? +o[k] : null, cls = k === 'coolant' && v != null ? (v >= hot ? 'bad' : v >= hot - 7 ? 'warn' : '') : k === 'volt' && v != null && o.rpm > 500 && (v < 13 || v > 15.2) ? 'bad' : '';
-      return C(n, v, u, dg, cls);
-    }));
-    html += this.grp('胎压', CFG.tpmsOn ? '标准 36 psi' : '设置 → 车辆连接 打开', ['fl', 'fr', 'rl', 'rr'].map(k => C(N[k] + '胎压', T[k] != null ? +T[k] : null, 'psi', 1, T[k] != null && T[k] < low ? (T[k] < low - 6 ? 'bad' : 'warn') : ''))
-      .concat(['fl', 'fr', 'rl', 'rr'].map(k => C(N[k] + '温度', tc[k] ? Math.round(tc[k].c) : null, '°C'))));
+      const v = o[k] != null ? +o[k] : null, cls = v == null ? '' : Limits.cls(k, v, o);
+      return C(n, v, u, dg, cls, LK[k]);
+    }).concat([C('平均油耗（这趟）', FuelAvg.tripAvg(), 'L/100km', 1), C('平均油耗（最近）', FuelAvg.recentAvg(), 'L/100km', 1)]));
+    html += this.grp('胎压', CFG.tpmsOn ? '标准 36 psi' : '设置 → 车辆连接 打开', ['fl', 'fr', 'rl', 'rr'].map(k => C(N[k] + '胎压', T[k] != null ? +T[k] : null, 'psi', 1, T[k] != null && (T[k] < low || T[k] > Tires.HIGH) ? (T[k] < low - 6 ? 'bad' : 'warn') : '', 'tireP'))
+      .concat(['fl', 'fr', 'rl', 'rr'].map(k => C(N[k] + '温度', tc[k] ? Math.round(tc[k].c) : null, '°C', 0, tc[k] && tc[k].c >= (+CFG.limTireT || 75) ? 'bad' : '', 'tireT'))));
     html += this.grp('车内（ESP32）', ESP.connected ? '已连接' : CFG.demo ? '演示' : '还没接 ESP32', [
-      C('车内温度', S.temp, '°C', 1), C('湿度', S.hum, '%'), C('车电池', S.volt, 'V', 1), C('车门', DOOR_KEYS.some(k => S.doors[k] === true) ? '有门开着' : DOOR_KEYS.some(k => S.doors[k] === false) ? '全关' : null),
+      C('车内温度', S.temp, '°C', 1, S.temp != null && S.temp >= CFG.warnTemp ? 'bad' : '', 'cabin'), C('湿度', S.hum, '%'), C('车电池', S.volt, 'V', 1, S.volt != null && ESP.connected && S.volt < CFG.warnVolt ? 'bad' : '', 'batt'), C('车门', DOOR_KEYS.some(k => S.doors[k] === true) ? '有门开着' : DOOR_KEYS.some(k => S.doors[k] === false) ? '全关' : null),
       C('锁', S.locked == null ? null : S.locked ? '已锁' : '没锁'), C('排挡', S.gear)]);
     html += this.grp('平板', '', [
-      C('平板温度', Battery.temp, '°C', 0, Battery.temp >= 47 ? 'bad' : Battery.temp >= 42 ? 'warn' : ''), C('电量', $('battT').textContent.replace('%', '') || null, '%'),
+      C('平板温度', Battery.temp, '°C', 0, Battery.temp >= Heat.thr() + 5 ? 'bad' : Battery.temp >= Heat.thr() ? 'warn' : '', 'tab'), C('电量', $('battT').textContent.replace('%', '') || null, '%'),
       C('充电', $('batt').classList.contains('chg') ? '充电中' : '没在充'), C('网络', navigator.onLine === false ? '没有网络' : '已连接')]);
     $('dispBox').innerHTML = html;
   }
 };
 setInterval(() => Disp.render(), 1000);
+
+/* =====================================================================
+   仪表报警值：仪表页长按卡片就能改（只有设了有意义的才能改）
+   电压比较聪明：熄火、发动那一下、引擎开着分开看，持续一段时间才算，也记住你车子平常的电压
+   ===================================================================== */
+var Limits = {
+  /* key: [标题, [[CFG 键, 说明, 默认, 步长, 单位, 最小, 最大]…]] */
+  DEF: {
+    coolant: ['水温', [['obdHotC', '高过多少报警（语音 + 大字）', 105, 1, '°C', 90, 125]]],
+    rpm: ['转速', [['limRpm', '高过多少提醒（你的红线是 6000）', 5700, 100, 'rpm', 3000, 7000]]],
+    iat: ['进气温度', [['limIat', '高过多少提醒（持续 30 秒）', 60, 1, '°C', 35, 90]]],
+    fuel: ['油量', [['limFuel', '低过多少提醒加油', 15, 1, '%', 5, 40]]],
+    volt: ['电压（OBD）', [['vRunLo', '引擎开着：连续 60 秒低过（发电机可能没在充电）', 12.4, 0.1, 'V', 11.5, 13.5], ['vHi', '引擎开着：连续 10 秒高过（充电电压太高）', 15.2, 0.1, 'V', 14.6, 16],
+      ['vOff', '熄火 1 分钟后低过（电瓶偏弱）', 12.0, 0.1, 'V', 11.0, 12.6], ['vCrank', '发动那一下最低低过（电瓶老了）', 9.6, 0.1, 'V', 8, 11]]],
+    tireP: ['胎压', [['tireLow', '低过多少提醒（标准 36）', 30, 1, 'psi', 20, 35], ['tireHigh', '高过多少提醒', 42, 1, 'psi', 37, 50]]],
+    tireT: ['胎温', [['limTireT', '高过多少提醒', 75, 1, '°C', 50, 100]]],
+    cabin: ['车内温度', [['warnTemp', '高过多少提醒（注意小孩、宠物）', 45, 1, '°C', 30, 70]]],
+    batt: ['车电池（ESP32）', [['warnVolt', '低过多少提醒', 11.8, 0.1, 'V', 10.5, 12.6]]],
+    tab: ['平板温度', [['heatAtC', '到多少度开始过热省电（和设置里同一个）', 35, 0.5, '°C', 30, 50]]],
+    speed: ['车速', [['limSpeed', '超过多少提醒（0 = 不提醒；和限速提醒分开）', 0, 5, 'km/h', 0, 160]]]
+  },
+  get(k, dflt) { const v = +CFG[k]; return isFinite(v) && CFG[k] !== '' && CFG[k] != null ? v : dflt; },
+  cls(k, v, o) {
+    if (k === 'coolant') { const h = this.get('obdHotC', 105); return v >= h ? 'bad' : v >= h - 7 ? 'warn' : ''; }
+    if (k === 'rpm') return v >= this.get('limRpm', 5700) ? 'bad' : '';
+    if (k === 'iat') return v >= this.get('limIat', 60) ? 'warn' : '';
+    if (k === 'fuel') return v <= this.get('limFuel', 15) ? 'warn' : '';
+    if (k === 'volt') return this.vState ? 'bad' : '';
+    return '';
+  },
+  /* ---- 电压（OBD） ---- */
+  vState: '', run: null, low: null, hi: null, offAt: null, buf: [], crank: null, base: store.get('voltBase', null),
+  obd(d, say) {
+    if (CFG.obdWarnCharge === false || d.volt == null) { this.vState = ''; return; }
+    const now = Date.now(), v = +d.volt, on = d.rpm != null && d.rpm > 400;
+    this.buf.push({ t: now, v }); this.buf = this.buf.filter(x => now - x.t < 12000);
+    if (on && !this.run) { this.run = now; this.offAt = null; this.crank = { min: Math.min(...this.buf.map(x => x.v)), until: now + 3000 }; }
+    if (!on && this.run) { this.run = null; this.offAt = now; this.low = this.hi = null; }
+    if (this.crank) { this.crank.min = Math.min(this.crank.min, v); if (now > this.crank.until) { const m = this.crank.min; this.crank = null; if (m < this.get('vCrank', 9.6) && m > 5) say('crank', '发动时电压掉到 ' + m.toFixed(1) + ' 伏，电瓶可能老了，找时间检查'); } }
+    let st = '';
+    if (on && now - this.run > 15000) {                                      // 发动 15 秒后才看
+      const lo = this.get('vRunLo', 12.4), hiV = this.get('vHi', 15.2);
+      this.low = v < lo ? (this.low || now) : null; this.hi = v > hiV ? (this.hi || now) : null;
+      if (this.low && now - this.low > 60000) { st = '引擎开着电压一直只有 ' + v.toFixed(1) + ' V：发电机可能没在充电（皮带 / 发电机）'; say('chg', '电压一直只有 ' + v.toFixed(1) + ' 伏，发电机可能没在充电，尽快检查'); }
+      if (this.hi && now - this.hi > 10000) { st = '充电电压太高 ' + v.toFixed(1) + ' V（调压器可能有问题，会伤电瓶）'; say('chgHi', '充电电压太高，' + v.toFixed(1) + ' 伏，尽快检查'); }
+      // 记住平常开车时的电压；比平常低很多（低 1.2 V 以上、持续 2 分钟）也提醒
+      if (v >= lo && v <= hiV) { this.base = this.base == null ? v : this.base * 0.995 + v * 0.005; if (!this._bs || now - this._bs > 60000) { this._bs = now; store.set('voltBase', Math.round(this.base * 100) / 100); } }
+      if (this.base != null && v < this.base - 1.2) { this.dip = this.dip || now; if (now - this.dip > 120000 && !st) { st = '电压比平常低很多（平常约 ' + this.base.toFixed(1) + ' V，现在 ' + v.toFixed(1) + ' V）'; say('dip', '电压比平常低很多，留意一下充电系统'); } } else this.dip = null;
+    }
+    if (!on && this.offAt && now - this.offAt > 60000 && v < this.get('vOff', 12.0) && v > 5) { st = '熄火时电瓶只有 ' + v.toFixed(1) + ' V，偏弱'; say('weak', '电瓶电压只有 ' + v.toFixed(1) + ' 伏，偏弱，找时间检查'); }
+    this.vState = st;
+    // 其他（不用语音，只弹提醒）
+    const tw = (k, t) => { if (now - (this.tw && this.tw[k] || 0) < 600e3) return; (this.tw = this.tw || {})[k] = now; toast(t, 6000, 'warn'); };
+    if (on && d.rpm >= this.get('limRpm', 5700)) tw('rpm', '转速 ' + Math.round(d.rpm) + '，快到红线了');
+    if (d.iat != null && d.iat >= this.get('limIat', 60)) { this.iatAt = this.iatAt || now; if (now - this.iatAt > 30000) tw('iat', '进气温度很高 ' + Math.round(d.iat) + '°C'); } else this.iatAt = null;
+    if (d.fuel != null && d.fuel <= this.get('limFuel', 15)) tw('fuel', '油不多了：剩约 ' + Math.round(d.fuel) + '%，找油站加油');
+  },
+  /* 车速（不看限速，就是你自己设的上限） */
+  speed(v) {
+    const L = this.get('limSpeed', 0); if (!(L > 0) || v == null) return;
+    if (v > L) { this.spAt = this.spAt || Date.now(); if (Date.now() - this.spAt > 3000 && Date.now() - (this.spTold || 0) > 60000) { this.spTold = Date.now(); try { chime('over'); } catch (e) {} toast('车速 ' + Math.round(v) + '，超过你设的 ' + L, 4000, 'warn'); } } else this.spAt = null;
+  },
+  /* 长按卡片：改报警值 */
+  edit(key) {
+    const D = this.DEF[key]; if (!D) { toast('这个不用设报警', 1800); return; }
+    if (key === 'tab' && CFG.heatAt !== 'c') { CFG.heatAtC = Heat.thr(); }
+    this.key = key;
+    NavSheet.open('lim', D[0] + ' · 报警值');
+    this.paintEdit();
+  },
+  paintEdit() {
+    const D = this.DEF[this.key]; if (!D) return;
+    $('nsBody').innerHTML = '<div class="limed">' + D[1].map(([k, t, df, st, u]) => {
+      const v = this.get(k, df);
+      return '<div class="lrow"><div class="lt">' + esc(t) + '</div><div class="lc"><button data-lim-d="' + k + '" data-s="-1">−</button><b>' + (st < 1 ? v.toFixed(1) : v) + '<small>' + u + '</small></b><button data-lim-d="' + k + '" data-s="1">+</button></div></div>';
+    }).join('') + '<div class="row" style="margin-top:1.6vh"><button class="pbtn" data-lim-reset="1">恢复默认</button></div></div>';
+  },
+  step(k, dir) {
+    const D = this.DEF[this.key], r = D && D[1].find(x => x[0] === k); if (!r) return;
+    const [, , df, st, , mn, mx] = r, v = clamp(Math.round((this.get(k, df) + dir * st) / st) * st, mn, mx);
+    CFG[k] = st < 1 ? Math.round(v * 10) / 10 : v;
+    if (k === 'obdHotC' || k === 'tireLow') CFG[k] = String(CFG[k]);
+    if (k === 'heatAtC') { CFG.heatAt = 'c'; try { Heat.onTemp(Battery.temp); } catch (e) {} }
+    saveCfg(); this.paintEdit(); try { Tires.render(); Disp.render(); } catch (e) {}
+  },
+  reset() { const D = this.DEF[this.key]; if (!D) return; D[1].forEach(([k, , df]) => { CFG[k] = k === 'obdHotC' || k === 'tireLow' ? String(df) : df; }); if (this.key === 'tab') CFG.heatAt = '35'; saveCfg(); this.paintEdit(); }
+};
+(() => {
+  let t = 0;
+  $('dispBox').addEventListener('pointerdown', e => { const c = e.target.closest('.dv'); if (!c) return; const k = c.dataset.lim; c.classList.add('pressing'); t = setTimeout(() => { c.classList.remove('pressing'); Limits.edit(k); }, 600); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('dispBox').addEventListener(ev, () => { clearTimeout(t); document.querySelectorAll('.dv.pressing').forEach(x => x.classList.remove('pressing')); }));
+  $('dispBox').addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-lim-d]'); if (b) { Limits.step(b.dataset.limD, +b.dataset.s); return; }
+    if (e.target.closest('[data-lim-reset]')) Limits.reset();
+  });
+})();
+
+/* =====================================================================
+   OBD 自动算平均油耗：每次收到资料就把「这几秒用了多少油、走了多少公里」加起来
+   · 一趟 = 引擎开着到熄火超过 5 分钟；最近几趟（约 300 公里内）的平均 → 自动更新设置里的油耗
+   ===================================================================== */
+var FuelAvg = {
+  trip: store.get('fuelTrip', null), hist: store.get('fuelHist', []), last: 0, offAt: 0,
+  tick(d) {
+    const now = Date.now(), dt = this.last ? Math.min(5, (now - this.last) / 1000) : 0; this.last = now;
+    const on = d.rpm != null && d.rpm > 400;
+    if (!on) { if (!this.offAt) this.offAt = now; if (this.trip && now - this.offAt > 300000) this.close(); return; }
+    this.offAt = 0;
+    if (d.lph == null || d.speed == null || dt <= 0) return;
+    if (!this.trip) this.trip = { at: now, L: 0, km: 0 };
+    this.trip.L += d.lph * dt / 3600; this.trip.km += d.speed * dt / 3600;
+    if (!this._sv || now - this._sv > 30000) { this._sv = now; store.set('fuelTrip', this.trip); this.apply(); }
+  },
+  close() {
+    const t = this.trip; this.trip = null; store.set('fuelTrip', null);
+    if (t && t.km >= 2) { this.hist.push({ at: t.at, L: Math.round(t.L * 1000) / 1000, km: Math.round(t.km * 100) / 100 }); if (this.hist.length > 40) this.hist.shift(); store.set('fuelHist', this.hist); }
+    this.apply();
+  },
+  tripAvg() { const t = this.trip; return t && t.km >= 1 ? t.L / t.km * 100 : null; },
+  recent() {
+    let L = 0, km = 0; const all = this.hist.slice().reverse();
+    if (this.trip && this.trip.km >= 1) { L += this.trip.L; km += this.trip.km; }
+    for (const h of all) { if (km >= 300) break; L += h.L; km += h.km; }
+    return { L, km };
+  },
+  recentAvg() { const r = this.recent(); return r.km >= 5 ? r.L / r.km * 100 : null; },
+  /* 自动更新设置里的油耗（至少有 30 公里的资料、而且数字合理才用） */
+  apply() {
+    if (CFG.fuelAuto === false) return;
+    const r = this.recent(); if (r.km < 30) return;
+    const a = Math.round(r.L / r.km * 1000) / 10;
+    if (a >= 2.5 && a <= 20 && Math.abs(a - (+CFG.fuelCons || 0)) >= 0.1) { CFG.fuelCons = a; saveCfg(); }
+  },
+  label() { const a = this.recentAvg(), r = this.recent(); return a != null ? '最近 ' + Math.round(r.km) + ' 公里平均 ' + a.toFixed(1) + ' L/100km' : '还在收集资料（开满 30 公里后自动更新）'; }
+};
 /* 拖动进度条换位置（特斯拉式：按住出现小圆点和时间，放手才跳） */
 var Seek = {
   on: false, frac: 0,
@@ -1437,6 +1596,7 @@ if (CFG.mapEngine !== 'classic' && window.makeGLMap) {
       autoZoom: () => CFG.autoZoom !== false, followDrive: () => CFG.followDrive !== false, fpsMode: () => (window.Heat && Heat.on) ? '30' : (CFG.mapFps || 'auto'),
       onFps: n => { if (CFG.showFps) { const e = $('fpsM'); if (!onFpsT || Date.now() - onFpsT > 500) { onFpsT = Date.now(); e.textContent = n + ' 帧/秒'; e.classList.toggle('low', n < 40); } } },
       onTracking: on => document.body.classList.toggle('tracking', on),
+      markOk: ll => MarkNear.ok(ll),
       ttKey: () => CFG.tomtomKey || '', base: () => (CFG.mapBase === 'tomtom' && CFG.tomtomKey) ? 'tomtom' : 'ofm', poiDense: () => CFG.poiDense || 'more',
       onBaseFail: msg => toast('TomTom 地图载入不了（' + msg + '），先用 OpenFreeMap', 4000),
       onFail: e => { if (MapView && MapView.engine === 'gl') useClassicMap(navigator.onLine === false ? '没有网络' : '地图服务器连不上'); } });
@@ -1990,9 +2150,12 @@ const Toll = {
         const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)), dd = Math.hypot(ax + dx * t - px, ay + dy * t - py);
         if (dd < bd) { bd = dd; bi = i; }
       }
-      if (bd <= 60) out.push({ z, i: bi });
+      if (bd <= 150) out.push({ z, i: bi, d: bd });                 // 收费站的点常标在收费广场中间，离路线线条可以有一百多米
     }
-    return out.sort((x, y) => x.i - y.i).map(x => x.z);
+    // 同一个站两个方向各有一个点（相隔几百米内、同名同路号）：只算一次，取离路线近的那个
+    const keep = [];
+    out.sort((x, y) => x.d - y.d).forEach(o => { if (!keep.some(k => k.z.name === o.z.name && k.z.ref === o.z.ref && haversine(k.z.ll, o.z.ll) < 800)) keep.push(o); });
+    return keep.sort((x, y) => x.i - y.i).map(x => x.z);
   },
   estimate(segs, pts) {
     let rm = 0, unknown = 0, inter = 0, urban = 0;
@@ -2002,8 +2165,8 @@ const Toll = {
     });
     const pl = this.plazasOn(pts);
     pl.forEach(z => { rm += this.price(z); });
-    if (urban && !pl.length) unknown += urban;                      // 有收费路段，但表里没有对应的站
-    if (!pl.length && !inter && !unknown) return null;
+    if (urban && !pl.length) rm += urban * 2;                        // 有收费路段，但表里没有对得上的站：照以前先估每段约 RM 2
+    if (!pl.length && !inter && !urban && !unknown) return null;
     return { rm: Math.round(rm * 10) / 10, n: pl.length + inter, unknown, plazas: pl.map(z => z.name) };
   },
   apply(r) {                                                        // 给一条路线算收费（Routing.plan 里每条路线都走这里）
@@ -2225,10 +2388,14 @@ const Nav = {
     MapView.setRoutes(this.routes.map(r => r.pts), i, k => this.choose(k));
     const fastest = Math.min(...this.routes.map(r => r.duration)), shortest = Math.min(...this.routes.map(r => r.distance));
     const tags = r => [r.shortcut ? '你的捷径 · 走过 ' + r.shortcut.n + ' 次' : '', r.duration === fastest && this.routes.length > 1 ? '最快' : '', r.distance === shortest && this.routes.length > 1 ? '最短' : '', !r.toll ? '无收费' : ''].filter(Boolean);
-    $('rpOpts').innerHTML = this.routes.map((r, k) => '<button class="ropt' + (k === i ? ' on' : '') + '" data-ro="' + k + '"><b>' + fmtDur(r.duration) + '</b><span>' + fmtDist(r.distance)
-      + (r.shortcut && r.shortcut.saved > 30 ? ' · 省约 ' + Math.round(r.shortcut.saved / 60) + ' 分' : '') + (r.delay > 120 ? ' · 堵车 +' + Math.round(r.delay / 60) + ' 分' : '') + '</span><i>' + tags(r).map(t => '<em' + (/捷径/.test(t) ? ' class="sc"' : '') + '>' + t + '</em>').join('')
-      + (r.toll ? '<em class="toll">收费 ' + esc(Toll.text(r.tollEst)) + (r.tollRoads.length ? ' · ' + esc(r.tollRoads.join('、')) : '') + '</em>' : '') + '</i></button>').join('')
-      + '<button class="ropt avoid' + (CFG.avoidToll ? ' on' : '') + '" data-ro="avoid"><b>避开收费</b><span>' + (CFG.avoidToll ? '已开' : '关') + '</span></button>';
+    // 三条路线并排：分钟（大字）、公里 · 塞车、过路费；「最快 / 最短 / 捷径」是顶上的小标签
+    const dur = r => { const m = Math.round(r.duration / 60); return m < 60 ? m + '<small>分钟</small>' : Math.floor(m / 60) + '<small>小时</small>' + (m % 60 ? (m % 60) + '<small>分</small>' : ''); };
+    $('rpOpts').style.setProperty('--n', Math.max(1, Math.min(3, this.routes.length)));
+    $('rpOpts').innerHTML = this.routes.slice(0, 3).map((r, k) => '<button class="ropt' + (k === i ? ' on' : '') + '" data-ro="' + k + '"><div class="tg">' + tags(r).filter(t => t !== '无收费').map(t => '<em' + (/捷径/.test(t) ? ' class="sc"' : '') + '>' + t.replace(/ · 走过.*/, '') + '</em>').join('') + '</div>'
+      + '<b>' + dur(r) + '</b><span>' + fmtDist(r.distance) + (r.delay > 120 ? ' · 塞车 +' + Math.round(r.delay / 60) + ' 分' : r.shortcut && r.shortcut.saved > 30 ? ' · 省 ' + Math.round(r.shortcut.saved / 60) + ' 分' : '') + '</span>'
+      + (r.toll ? '<i class="tl">' + esc(Toll.text(r.tollEst) || '有收费') + '</i>' : '<i class="tl free">不收费</i>') + '</button>').join('');
+    $('rpAvoid').classList.toggle('on', !!CFG.avoidToll); $('rpAvoid').textContent = CFG.avoidToll ? '已避开收费' : '避开收费';
+    $('rpRoad').textContent = rt.tollRoads && rt.tollRoads.length ? '经 ' + rt.tollRoads.join('、') : '';
     $('rpSum').textContent = fmtDist(rt.distance || this.total) + ' · ' + fmtDur(rt.duration) + ' · ' + fmtClock(new Date(Date.now() + rt.duration * 1000)) + ' 到达' + (rt.src === 'tomtom' ? ' · 含路况' : '');
   },
   setRoute(rt) {
@@ -2475,6 +2642,7 @@ const Nav = {
   }
 };
 GPS.onFix(f => {
+  try { Limits.speed(currentSpeed().v); } catch (e) {}
   if (MapView.setPoiMode) { const v = f.speed != null ? f.speed * 3.6 : 0, d = MapView._poiDrv; const drv = CFG.poiDrive !== false && (d ? v > 12 : v > 20); if (drv !== d) { MapView._poiDrv = drv; MapView.setPoiMode({ drive: drv }); } }   // 有一点缓冲，不会在 20 km/h 附近一直切换
   MapView.setMe([f.lat, f.lng], f.heading, f.speed != null ? f.speed * 3.6 : null);
   Nav.update();
@@ -2607,6 +2775,19 @@ const SpeedLimit = {
 };
 
 /* 点在路线上的沿线米数和离路线多远（量到路段） */
+/* 地图小标记显示范围：导航中 = 路线两边 1 公里内；不导航 = 离车 3 公里内（没定位就都显示） */
+var MarkNear = {
+  cache: new Map(),
+  ok(ll) {
+    if (Nav.state === 'active' && Nav.pts && Nav.pts.length > 1) {
+      const k = ll[0].toFixed(5) + ',' + ll[1].toFixed(5); let c = this.cache.get(k);
+      if (!c || c.p !== Nav.pts) { c = { p: Nav.pts, off: alongRoute(ll)[1] }; this.cache.set(k, c); if (this.cache.size > 3000) this.cache.clear(); }
+      return c.off <= 1000;
+    }
+    const f = GPSS.fix; if (!f) return true;
+    return haversine([f.lat, f.lng], ll) <= 3000;
+  }
+};
 function alongRoute(ll) {
   const P = Nav.pts, C = Nav.cum; if (!P || P.length < 2) return [0, 1e9];
   const kx = Math.cos(ll[0] * D2R) * 111320, ky = 110540; let bd = 1e12, bs = 0;
@@ -3316,7 +3497,10 @@ const Cams = {
     if (!w.s1) {                                                                       // 第一次：约 500 米前
       w.s1 = true;
       if (CFG.camSound !== false) chime('cam1');
-      Nav.say('前方' + fmtDist(Math.round(c.d / 50) * 50) + '有测速照相' + (c.max ? '，限速' + c.max : ''));
+      // 测速照相一定要讲（导航提示就算设成静音也照讲），同时弹大卡片 8 秒
+      const say = '前方' + fmtDist(Math.round(c.d / 50) * 50) + '有测速照相' + (c.max ? '，限速' + c.max : '');
+      setTimeout(() => sayNow(say), CFG.camSound !== false ? 700 : 0);
+      Alert.show({ title: '前方 ' + fmtDist(Math.round(c.d / 50) * 50) + ' 测速照相', sub: (c.max ? '限速 ' + c.max + ' km/h' : '注意车速') + (c.src === 'jpj' ? ' · AwAS' : ''), icon: ICONS.camera, kind: 'warn', ms: 8000 });
     } else if (!w.s2 && near) {                                                        // 第二次：快到了
       w.s2 = true;
       if (CFG.camSound !== false) chime('cam2');
@@ -4480,6 +4664,7 @@ $('rpOpts').addEventListener('click', e => {
   if (b.dataset.ro === 'avoid') { CFG.avoidToll = !CFG.avoidToll; saveCfg(); toast(CFG.avoidToll ? '避开收费站' : '不避开收费站'); Nav.plan(false); return; }
   Nav.choose(+b.dataset.ro);
 });
+$('rpAvoid').addEventListener('click', () => { CFG.avoidToll = !CFG.avoidToll; saveCfg(); toast(CFG.avoidToll ? '避开收费站' : '不避开收费站'); Nav.plan(false); });
 function externalNav(app) {
   if (!Nav.dest) return;
   const ll = Nav.dest.ll, b = BRIDGE();
@@ -4516,7 +4701,7 @@ $('tcMore').addEventListener('click', e => { e.stopPropagation(); $('navMenu').c
 NavMenu.add(() => ({ label: '全程路线', run() {
   if (!Nav.pts) return;
   if (Pages.cur === 'home' && Split.get() < 0.3) Split.set(Split.MAX);
-  setTimeout(() => { MapView.follow(false); MapView.fit(Nav.pts, 90); }, 380);              // 8 秒没动手会自动回到跟随
+  setTimeout(() => { MapView.follow(false); MapView.fit(Nav.pts, 90); }, 380);              // 5 秒没动手会自动回到跟随
 } }));
 NavMenu.add(() => Nav.pts ? { label: '转弯列表', run() { NavSheet.steps(); } } : null);
 NavMenu.add(() => Nav.pts ? { label: '途中加一站', sub: Nav.via ? '已加：' + Nav.via.name : '油站、餐厅…', run() { NavSheet.stop(); } } : null);
@@ -4660,7 +4845,68 @@ $('clock').addEventListener('click', () => Pages.go('home'));
 $('gpsPill').addEventListener('click', () => { Pages.go('hub', 'set'); });
 
 /* ---------- 控制按钮 ---------- */
-document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', () => sendCommand(b.dataset.cmd)));
+document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', () => { if (b._lp) return; if (b.dataset.cmd) sendCommand(b.dataset.cmd); }));
+/* =====================================================================
+   底栏 6 个按键：长按 → 选别的功能换上去（会记住）
+   ===================================================================== */
+var DockKeys = {
+  DEF: ['lock', 'unlock', 'lights', 'fan', 'trunk', 'beep'],
+  cat(k) { const c = CATS.find(x => x.k === k); return c ? c.ico : ''; },
+  ALL() {
+    const pg = (sub) => () => { Pages.go('hub'); setTimeout(() => Pages.sub(sub), 60); };
+    return [
+      { g: '车子', k: 'lock', n: '锁车', i: ICONS.lock, cmd: 'lock' }, { g: '车子', k: 'unlock', n: '开锁', i: ICONS.unlock, cmd: 'unlock' },
+      { g: '车子', k: 'lights', n: '车内灯', i: ICONS.lights, cmd: 'lights' }, { g: '车子', k: 'fan', n: '风扇', i: ICONS.fan, cmd: 'fan' },
+      { g: '车子', k: 'trunk', n: '尾箱', i: ICONS.trunk, cmd: 'trunk' }, { g: '车子', k: 'beep', n: '找车', i: ICONS.beep, cmd: 'beep' },
+      { g: '地图 / 导航', k: 'home', n: '回家', i: ICONS.home, run: () => goPlace('home') }, { g: '地图 / 导航', k: 'work', n: '去公司', i: ICONS.work, run: () => goPlace('work') },
+      { g: '地图 / 导航', k: 'fuel', n: '附近油站', i: this.cat('fuel'), run: () => { Pages.go('map'); setTimeout(() => { if (Nearby.cat !== 'fuel') Nearby.open('fuel'); }, 300); } },
+      { g: '地图 / 导航', k: 'parking', n: '附近停车场', i: this.cat('parking'), run: () => { Pages.go('map'); setTimeout(() => { if (Nearby.cat !== 'parking') Nearby.open('parking'); }, 300); } },
+      { g: '地图 / 导航', k: 'traffic', n: '路况', i: ICONS.jamico || ICONS.warn, run: () => { Pages.go('map'); setTimeout(() => $('trafBtn').click(), 300); } },
+      { g: '地图 / 导航', k: 'rain', n: '雨云', i: ICONS.rain, run: () => { Pages.go('map'); setTimeout(() => $('radarBtn').click(), 300); } },
+      { g: '其他', k: 'cam', n: '摄像头', i: ICONS.camera, run: pg('cam') }, { g: '其他', k: 'dash', n: '仪表', i: ICONS.grid, run: pg('disp') },
+      { g: '其他', k: 'trip', n: '行程', i: ICONS.trip, run: pg('trip') }, { g: '其他', k: 'lyrics', n: '歌词', i: ICONS.music, run: () => { if (MEDIA.has) Lyrics.open(); else toast('现在没有在放歌'); } },
+      { g: '其他', k: 'parked', n: '停车位置', i: ICONS.car, run: () => { if (Parked.d) Parked.tap(); else toast('还没有停车记录'); } },
+      { g: '其他', k: 'settings', n: '设置', i: ICONS.gear, run: pg('set') }
+    ];
+  },
+  keys() { const k = Array.isArray(CFG.dockKeys) && CFG.dockKeys.length === 6 ? CFG.dockKeys : this.DEF; return k; },
+  render() {
+    const all = this.ALL(), K = this.keys();
+    document.querySelectorAll('.dkslot').forEach(b => {
+      const it = all.find(x => x.k === K[+b.dataset.slot]) || all[+b.dataset.slot];
+      b.querySelector('svg').innerHTML = it.i || ''; b.querySelector('small').textContent = it.n;
+      if (it.cmd) b.dataset.cmd = it.cmd; else delete b.dataset.cmd;
+      b.dataset.dk = it.k;
+      b.id = it.k === 'lights' ? 'dk-lights' : it.k === 'fan' ? 'dk-fan' : '';
+    });
+    ['dk-lights', 'dk-fan'].forEach(id => { if (!$(id)) { const x = document.createElement('i'); x.id = id; x.hidden = true; document.body.appendChild(x); } });   // 换掉了也留一个看不见的，免得别的地方找不到
+  },
+  pick(slot) {
+    const all = this.ALL(), cur = this.keys()[slot];
+    NavSheet.open('dkpick', '换成什么功能？');
+    const groups = [...new Set(all.map(x => x.g))];
+    $('nsBody').innerHTML = '<div id="dkPick">' + groups.map(g => '<div class="dkg">' + g + '</div><div class="dkl">' + all.filter(x => x.g === g).map(x => '<button data-dkp="' + x.k + '" class="' + (x.k === cur ? 'on' : '') + '"><svg viewBox="0 0 24 24">' + (x.i || '') + '</svg>' + x.n + '</button>').join('') + '</div>').join('')
+      + '<div class="row" style="margin-top:1.6vh"><button class="pbtn" data-dkreset="1">底栏全部恢复原来的</button></div></div>';
+    this.slot = slot;
+  },
+  set(k) {
+    const K = this.keys().slice(); K[this.slot] = k; CFG.dockKeys = K; saveCfg(); this.render(); NavSheet.close();
+    toast('已换成「' + (this.ALL().find(x => x.k === k) || {}).n + '」', 1800); try { render(); } catch (e) {}
+  }
+};
+DockKeys.render();
+document.querySelectorAll('.dkslot').forEach(b => {
+  let t = 0;
+  const cancel = () => { clearTimeout(t); b.classList.remove('pressing'); };
+  b.addEventListener('pointerdown', () => { b.classList.add('pressing'); t = setTimeout(() => { b._lp = true; b.classList.remove('pressing'); DockKeys.pick(+b.dataset.slot); }, 650); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, cancel));
+  b.addEventListener('click', () => { if (b._lp) { b._lp = false; return; } if (!b.dataset.cmd) { const it = DockKeys.ALL().find(x => x.k === b.dataset.dk); if (it && it.run) it.run(); } });
+  b.addEventListener('contextmenu', e => e.preventDefault());
+});
+document.addEventListener('click', e => {
+  const p = e.target.closest('[data-dkp]'); if (p) { DockKeys.set(p.dataset.dkp); return; }
+  if (e.target.closest('[data-dkreset]')) { CFG.dockKeys = null; saveCfg(); DockKeys.render(); NavSheet.close(); toast('底栏恢复原来的', 1800); }
+});
 document.querySelectorAll('[data-media]').forEach(b => b.addEventListener('click', () => mediaCmd(b.dataset.media)));
 $('coLock').addEventListener('click', () => sendCommand(S.locked === true ? 'unlock' : 'lock'));
 $('coTrunk').addEventListener('click', () => sendCommand('trunk'));
@@ -4669,6 +4915,36 @@ document.querySelectorAll('.door').forEach(d => d.addEventListener('click', () =
 $('gear').addEventListener('click', () => { if (!CFG.demo) return; const g = ['P', 'R', 'N', 'D']; S.gear = g[(g.indexOf(S.gear) + 1) % 4]; if (S.gear === 'P' || S.gear === 'N') S.speed = 0; render(); });
 $('volUp').addEventListener('click', () => setVol(volume + 10));
 $('volDn').addEventListener('click', () => setVol(volume - 10));
+/* 亮度键：按住太阳左右拖 = 调亮度（拖 30vh ≈ 5→100），拖了就锁住这个亮度（自适应会关掉）；轻点一下只显示现在的亮度 */
+(() => {
+  const ic = $('briIc'); let d = null, hideT = 0;
+  const show = v => {
+    const bub = $('briBub'); if (bub.parentNode !== document.body) document.body.appendChild(bub);
+    const r = ic.getBoundingClientRect(); bub.style.left = Math.max(8, r.left - innerHeight * 0.17) + 'px'; bub.style.top = (r.top - innerHeight * 0.045) + 'px';
+    $('briTxt').textContent = v == null ? (Dim.mode() === 'auto' ? '自动' : '系统') : v + '%'; $('briFill').style.width = (v == null ? 0 : v) + '%';
+    bub.classList.add('show'); clearTimeout(hideT); hideT = setTimeout(() => bub.classList.remove('show'), 1500);
+  };
+  const set = v => { CFG.manualBright = v; CFG.brightMode = 'manual'; Dim.apply(true); show(v); };
+  ic.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    d = { x: e.clientX, v: +CFG.manualBright || 60, moved: false, id: e.pointerId, sent: 0 };
+    try { ic.setPointerCapture(e.pointerId); } catch (_) {}
+    ic.classList.add('hold'); e.preventDefault();
+  });
+  ic.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x; if (!d.moved && Math.abs(dx) < innerHeight * 0.012) return;
+    d.moved = true;
+    const v = clamp(Math.round(d.v + dx / (innerHeight * 0.3) * 100), 5, 100), now = performance.now();
+    if (now - d.sent > 50) { d.sent = now; set(v); } else { CFG.manualBright = v; show(v); }
+  });
+  const up = e => {
+    if (!d) return; const was = d; d = null; ic.classList.remove('hold');
+    if (was.moved) { set(+CFG.manualBright || 60); saveCfg(); if (Settings.refresh) try { Settings.refresh(); } catch (_) {} return; }
+    show(Dim.mode() === 'manual' ? +CFG.manualBright || 60 : null);
+  };
+  ic.addEventListener('pointerup', up); ic.addEventListener('pointercancel', up);
+})();
 /* 特斯拉式音量：按住喇叭不放，左右拖 = 调音量（拖 30vh ≈ 0→100）；轻点一下 = 静音 / 恢复 */
 (() => {
   const ic = $('volIc'); let d = null;
@@ -5128,6 +5404,14 @@ var Dim = {
   mode() { return CFG.brightMode || (CFG.nightDim ? 'night' : 'system'); },
   apply(force) {
     const b = BRIDGE(), m = this.mode(), auto = m === 'auto';
+    try { $('briIc').classList.toggle('man', m === 'manual'); } catch (e) {}
+    if (m === 'manual') {                                             // 底栏亮度键拖过：锁住这个亮度，直到再拖或在设置里改回去
+      if (this.auto !== false || force) { this.auto = false; if (b && b.setAutoBrightness) { try { b.setAutoBrightness(false, 0); } catch (e) {} } }
+      const want = clamp((+CFG.manualBright || 60) / 100, 0.05, 1);
+      if (want === this.cur && !force) return; this.cur = want;
+      if (b && b.setBrightness) { try { b.setBrightness(want); } catch (e) {} }
+      return;
+    }
     if (auto !== this.auto || force) { this.auto = auto; if (b && b.setAutoBrightness) { try { b.setAutoBrightness(auto, (+CFG.brightBias || 0) / 100); } catch (e) {} } if (auto) { this.cur = null; return; } }
     if (auto) return;
     const want = m === 'night' && Theme.isNight() ? clamp((+CFG.dimLevel || 40) / 100, 0.1, 0.9) : -1;
@@ -5810,7 +6094,8 @@ const Settings = {
       + sw('clock12', '12 小时制', '时间显示成「3:15 下午」；关闭 = 24 小时制「15:15」（到达时间、天气卡一起改）')
       + '</div>'
       + '<div class="cardx card" data-tab="disp"><h3>屏幕</h3>'
-      + '<div class="sline"><div class="lb">屏幕亮度<small>自适应：按环境光自动调</small></div><div class="seg" data-seg="brightMode"><button data-v="auto">自适应</button><button data-v="night">晚上调暗</button><button data-v="system">跟随系统</button></div></div>'
+      + '<div class="sline"><div class="lb">屏幕亮度<small>自适应：按环境光自动调</small></div><div class="seg" data-seg="brightMode"><button data-v="auto">自适应</button><button data-v="night">晚上调暗</button><button data-v="system">跟随系统</button><button data-v="manual">手动</button></div></div>'
+      + '<div class="sline bm-manual"><div class="lb">手动亮度<small>底栏太阳键按住左右拖也是调这个；拖过就锁住，要自动就在上面选回「自适应」</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="5" max="100" step="5" data-in="manualBright" style="width:22vh;accent-color:var(--accent)"></div></div>'
       + '<div class="sline bm-auto"><div class="lb">自适应偏亮 / 偏暗<small>觉得整体太暗或太亮就调这里</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="-30" max="30" step="5" data-in="brightBias" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="brightBiasV"></span></div></div>'
       + '<div class="sline bm-night"><div class="lb">晚上亮度<small>按「外观」里的夜晚开始时间；越小越暗</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="10" max="90" step="5" data-in="dimLevel" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="dimLevelV"></span></div></div>'
       + sw('keepAwake', '屏幕常亮')
@@ -5824,8 +6109,8 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>地图</h3>'
       + '<div class="sline"><div class="lb">地图引擎<small>3D 更清楚、能倾斜；有问题可换回旧地图</small></div><div class="seg" data-seg="mapEngine"><button data-v="gl">3D 矢量地图</button><button data-v="classic">旧地图</button></div></div>'
-      + sw('followDrive', '开车时地图跟着车', '不导航时也让车固定在下方、地图跟着转；拖开地图 8 秒后自动回来（只对 3D 地图有效）')
-      + sw('autoZoom', '自动调远近', '开得快时拉远、快到路口时拉近；用手指缩放过就先按你的')
+      + sw('followDrive', '开车时地图跟着车', '不导航时也让车固定在下方、地图跟着转；拖开、放大或缩小地图 5 秒后自动回到跟车和原本的远近（只对 3D 地图有效）')
+      + sw('autoZoom', '自动调远近', '开得快时拉远、快到路口时拉近；用手指缩放后 5 秒没碰就回到这个远近')
       + sl('mapFps', '地图流畅度', [['auto', '自动（卡了自动降到 30 帧）'], ['60', '60 帧'], ['30', '30 帧（省电、少发热）']])
       + sw('showFps', '显示帧数', '在地图右下角显示每秒多少帧，开车时看看顺不顺')
       + sw('navTilt', '导航时 3D 视角', '开始导航后地图自动倾斜，车在下方，前方看得更远（只对 3D 地图有效）')
@@ -5949,7 +6234,7 @@ const Settings = {
       + sw('obdShowCar', '车辆页显示引擎资料', '转速、水温、油耗、引擎负荷')
       + sw('obdWarnHot', '水温过高警告', '超过下面的温度就大字 + 语音提醒，要马上靠边熄火')
       + sl('obdHotC', '水温警告线', [['100', '100°C'], ['105', '105°C（建议）'], ['110', '110°C']])
-      + sw('obdWarnCharge', '充电异常警告', '引擎开着但电压低于 13 V（发电机或皮带可能有问题），或高于 15.2 V')
+      + sw('obdWarnCharge', '电压 / 充电异常警告', '熄火、发动那一下、引擎开着分开判断，持续一段时间才算，也会记住你车子平常的电压。数字在「仪表」页长按电压卡片改')
       + '<div class="sline"><div class="lb">故障码<small id="obdDtc">按「读取」看引擎故障灯为什么亮</small></div><div class="row"><button class="pbtn" id="obdRead">读取</button><button class="pbtn" id="obdClear">清除</button></div></div>'
       + '<p class="note">油量和排挡（P/R/N/D）不是每台车都会给，接上后上面灰色的就是你的车没提供。电压是插头自己量的（没熄火 13.5–14.5 V 正常）。</p>'
       + '</div>'
@@ -5987,7 +6272,9 @@ const Settings = {
       + '<div class="cardx card" data-tab="log"><h3>油耗和油钱</h3>'
       + '<div class="sline"><div class="lb">油价<small id="fpState">—</small></div><div class="seg" data-seg="fuelType"><button data-v="ron95">RON95</button><button data-v="ron97">RON97</button><button data-v="diesel">柴油</button></div></div>'
       + nm('fuelPrice', '自己的油价（RM / 升）', '填 0 = 用官方价；有补贴（例如 BUDI95）就填你付的价钱', 0.01)
-      + nm('fuelCons', '油耗（升 / 100 公里）', 'Bezza 1.3 大约 5.5；算每趟油钱用', 0.1)
+      + sw('fuelAuto', '油耗用 OBD 自动算', '接了 OBD 插头：按引擎实际用的油，算最近约 300 公里的平均，自动更新下面的油耗（开满 30 公里后才开始更新）')
+      + '<div class="sline"><div class="lb">OBD 算出来的平均油耗<small id="fuelAvgInfo">—</small></div></div>'
+      + nm('fuelCons', '油耗（升 / 100 公里）', '仪表板 AVG 是 km/L 的话：100 ÷ 那个数字 = 这里的数字；开了「自动算」会自己更新', 0.1)
       + nm('tankL', '油箱多少升', 'Bezza 36', 1)
       + '<div class="sline"><div class="lb">加满油了<small id="fillState">加满时点一下，回家路上油不多会提醒</small></div><div class="row"><button class="pbtn" id="svcFill">刚加满油</button></div></div>'
       + '</div>'
@@ -6059,6 +6346,7 @@ const Settings = {
     el.addEventListener('input', e => {
       if (e.target.dataset && e.target.dataset.in === 'spdScale') { CFG.spdScale = +e.target.value; applySpdScale(); }
       if (e.target.dataset && e.target.dataset.in === 'dimLevel') { CFG.dimLevel = +e.target.value; $('dimLevelV').textContent = CFG.dimLevel + '%'; Dim.apply(true); }
+      if (e.target.dataset && e.target.dataset.in === 'manualBright') { CFG.manualBright = +e.target.value; Dim.apply(true); }
       if (e.target.dataset && e.target.dataset.in === 'brightBias') { CFG.brightBias = +e.target.value; $('brightBiasV').textContent = (CFG.brightBias > 0 ? '+' : '') + CFG.brightBias; Dim.apply(true); }
     });   // 拖滑块时即时看到效果
     el.addEventListener('change', e => {
@@ -6110,7 +6398,7 @@ const Settings = {
       CFG.tomtomKey = v.replace(/\s+/g, ''); saveCfg();
       const inp = document.querySelector('[data-in="tomtomKey"]'); if (inp && inp.value !== CFG.tomtomKey) inp.value = CFG.tomtomKey; if (CFG.tomtomKey && CFG.traffic == null) CFG.traffic = true; applyTraffic(); }
     else if (k === 'spdScale') applySpdScale();
-    else if (k === 'dimLevel' || k === 'nightDim' || k === 'brightMode' || k === 'brightBias') Dim.apply(true);
+    else if (k === 'dimLevel' || k === 'nightDim' || k === 'brightMode' || k === 'brightBias' || k === 'manualBright') Dim.apply(true);
     else if (k === 'showFuel') FuelMap.refresh(true);
     else if (k === 'showTolls') { Tolls.lastQ = 0; Tolls.at = null; Tolls.paint(); Tolls.refresh(); }
     else if (k === 'arrivePhotoM') { CFG.arrivePhotoM = +CFG.arrivePhotoM || 300; saveCfg(); }
@@ -6145,6 +6433,7 @@ const Settings = {
   },
   chatDbg() { const b = BRIDGE(), el = $('chatDbg'); if (!el) return; let t = '只有安装 APK 后才能用'; try { if (b && b.chatDebug) t = b.chatDebug(); } catch (e) {} el.textContent = t; },
   refresh() {
+    if ($('fuelAvgInfo')) $('fuelAvgInfo').textContent = FuelAvg.label();
     try { Heat.paint(); OfflineTiles.paint(); CamData.paint(); DepRemind.paint(); ErrLogUI.paint(); } catch (e) {}
     if ($('cnN')) $('cnN').textContent = Object.keys(CnName.learnt).length ? '已记住 ' + Object.keys(CnName.learnt).length + ' 个' : '还没有';
     const el = $('sub-set'); if (!el.firstChild) return;

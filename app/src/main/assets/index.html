@@ -967,7 +967,7 @@ body[data-nav=on] .mo-park.show{display:flex}
 .stabs{flex:none;display:flex;gap:.8vh;padding:0 0 1.4vh;overflow-x:auto;scrollbar-width:none}
 .stabs button{padding:1.1vh 2.2vh;border-radius:99px;font-size:1.7vh;color:var(--dim);background:var(--card);border:1px solid var(--edge);white-space:nowrap}
 .stabs button.on{background:var(--accent);color:#fff;border-color:transparent}
-#sub-set:not([data-bm=auto]) .bm-auto,#sub-set:not([data-bm=night]) .bm-night{display:none}
+#sub-set:not([data-bm=auto]) .bm-auto,#sub-set:not([data-bm=night]) .bm-night,#sub-set:not([data-bm=manual]) .bm-manual{display:none}
 .cardx h3{font-size:1.5vh;font-weight:500;color:var(--dim);letter-spacing:.12em;margin-bottom:1.4vh;text-transform:uppercase}
 
 #sub-ctl{display:none;grid-template-columns:36% 1fr;gap:1.4vw}
@@ -1209,6 +1209,83 @@ body[data-page=map] .navcard{display:none}
 .ap.got{opacity:.6}
 .ap i{position:absolute;right:22%;top:.6vh;width:2.4vh;height:2.4vh;border-radius:50%;background:var(--ok);color:#fff;font-style:normal;font-size:1.4vh;display:flex;align-items:center;justify-content:center}
 .aphint{padding:1.2vh;color:var(--dim);font-size:1.4vh;grid-column:1/-1}
+
+/* ---------- 路线预览卡（开车看得清：名字大字、三条路线并排、按钮在最下面一排） ---------- */
+#rp.rp{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:1.6vh;width:min(96vh,calc(100% - 3.2vh));max-width:calc(100% - 3.2vh);padding:2vh 2.2vh;border-radius:2.2vh}
+#rp .rp-top{display:flex;gap:1.8vh;align-items:flex-start;min-width:0}
+#rp .tt{flex:1;min-width:0;max-width:none}
+#rp #rpName{font-size:3.4vh;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rp #rpSum{font-size:2.1vh;color:var(--txt);opacity:.75;margin-top:.5vh;white-space:normal}
+#rp .road{font-size:1.65vh;color:var(--dim);margin-top:.3vh}
+#rp .road:empty{display:none}
+#rp .dt{display:flex;flex-wrap:wrap;gap:.4vh 1.4vh;font-size:1.5vh;color:var(--dim);margin-top:.5vh}
+#rp .dt:empty{display:none}
+#rp .rpinfo{flex:none;order:0;display:none;flex-basis:auto;width:auto}
+#rp .rpinfo.show{display:block}
+#rp .rpinfo .ph{display:flex;gap:.8vh;margin:0;padding:0;overflow:hidden}
+#rp .rpinfo .ph img{width:15vh;height:10vh;max-width:none;border-radius:1.2vh;object-fit:cover}
+#rp .rpinfo .ph img:nth-of-type(n+3),#rp .rpinfo .ph .src{display:none}
+#rp .rpopts{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:1.2vh;overflow:visible;margin:0;flex-basis:auto}
+#rp .rpopts .ropt{min-width:0;width:auto;padding:1.2vh 1.5vh;border-radius:1.6vh;gap:.35vh;border-width:1.5px}
+#rp .rpopts .ropt.on{border:2.5px solid var(--accent);box-shadow:none;background:rgba(74,163,255,.10)}
+#rp .ropt .tg{display:flex;gap:.6vh;min-height:2.3vh;flex-wrap:wrap}
+#rp .ropt .tg em{font-style:normal;font-size:1.4vh;padding:.15vh .8vh;border-radius:.6vh;background:rgba(74,163,255,.16);color:var(--accent)}
+#rp .ropt .tg em.sc{background:rgba(155,107,224,.22);color:#b48cf0}
+#rp .ropt b{font-size:3.3vh;font-weight:600;line-height:1.1}
+#rp .ropt b small{font-size:1.8vh;font-weight:500;margin-left:.3vh}
+#rp .ropt span{font-size:1.85vh;color:var(--txt);opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#rp .ropt .tl{font-style:normal;font-size:1.75vh;font-weight:500;color:#c27a00;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+:root:not([data-theme=light]) #rp .ropt .tl{color:#ffcb5c}
+#rp .ropt .tl.free{color:#2f8a4e}
+:root:not([data-theme=light]) #rp .ropt .tl.free{color:#6fd08f}
+#rp .rp-bt{display:flex;gap:1.2vh;align-items:center;flex-wrap:wrap}
+#rp .rp-bt .sp{flex:1}
+#rp .rp-bt button{font-size:2.2vh;padding:1.5vh 3vh;border-radius:1.4vh}
+#rp .rp-bt #rpGo{font-weight:600}
+#rp .rp-bt button.sm{font-size:1.75vh;padding:1.2vh 1.7vh}
+#rp .rp-bt #rpAvoid.on{background:rgba(255,176,32,.18);border-color:#ffb020;color:#c27a00}
+#rp #rpFav{display:flex;align-items:center}
+#rp #rpFav svg{width:2.2vh;height:2.2vh}
+
+/* 底部提醒放大；警告类加颜色边框 */
+#toast.toast{font-size:2.6vh;padding:1.8vh 3.6vh;max-width:min(120vh,88vw);text-align:center;line-height:1.35;white-space:normal;border-radius:2.6vh;cursor:pointer}
+#toast.toast.show{pointer-events:auto}
+#toast.toast.warn{background:rgba(120,20,20,.92);border:2px solid #ff6b5e;font-weight:600}
+/* 大警告卡 */
+#alertBox{position:fixed;left:50%;top:18vh;z-index:95;display:flex;align-items:center;gap:2vh;min-width:min(70vh,80vw);max-width:min(110vh,90vw);padding:2.2vh 3vh;border-radius:2.4vh;transform:translate(-50%,-2vh);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;border:3px solid #ff9d2a}
+#alertBox.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#alertBox.danger{border-color:#e5383b}
+#alertBox i{flex:none;width:7vh;height:7vh;border-radius:50%;background:#ff9d2a;color:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:3.6vh}
+#alertBox.danger i{background:#e5383b}
+#alertBox i svg{width:4vh;height:4vh;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#alertBox b{display:block;font-size:3.6vh;font-weight:700;line-height:1.2}
+#alertBox span{display:block;font-size:2.2vh;color:var(--dim);margin-top:.4vh}
+
+/* 底栏亮度键（和音量一样：按住左右拖） */
+.dk-r .bri{margin-right:1.2vh}
+.dk-r .bri .sp{padding:1vh 1.2vh;border-radius:1.2vh;color:var(--txt);touch-action:none}
+.dk-r .bri .sp.hold{background:var(--card2);transform:scale(1.08);transition:transform .15s}
+.dk-r .bri .ico{width:2.9vh;height:2.9vh}
+.dk-r .bri .sp.man{color:var(--accent)}
+
+/* 底栏按键长按换功能 */
+.dkslot.pressing{transform:scale(.94);transition:transform .2s}
+#dkPick .dkg{font-size:1.5vh;color:var(--dim);margin:1.2vh 0 .6vh}
+#dkPick .dkl{display:grid;grid-template-columns:repeat(4,1fr);gap:1vh}
+#dkPick .dkl button{display:flex;flex-direction:column;align-items:center;gap:.6vh;padding:1.4vh .6vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:1.6vh}
+#dkPick .dkl button.on{border:2px solid var(--accent);color:var(--accent)}
+#dkPick .dkl svg{width:3vh;height:3vh;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* 仪表：长按卡片改报警值 */
+.dgrp .dv[data-lim]{cursor:pointer;position:relative}
+.dgrp .dv[data-lim]::after{content:'';position:absolute;right:1vh;top:1vh;width:.8vh;height:.8vh;border-radius:50%;background:var(--accent);opacity:.5}
+.dgrp .dv.pressing{transform:scale(.96);transition:transform .2s}
+.limed .lrow{display:flex;align-items:center;justify-content:space-between;gap:2vh;padding:1.4vh 0;border-bottom:1px solid var(--edge)}
+.limed .lt{font-size:1.9vh;flex:1}
+.limed .lc{display:flex;align-items:center;gap:1.2vh}
+.limed .lc button{width:6vh;height:6vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:3vh}
+.limed .lc b{min-width:12vh;text-align:center;font-size:3vh;font-weight:600}
+.limed .lc b small{font-size:1.6vh;color:var(--dim);margin-left:.4vh;font-weight:400}
 </style>
 </head>
 <body>
@@ -1480,17 +1557,19 @@ body[data-page=map] .navcard{display:none}
     <div class="dk-c" id="dkC">
       <button class="di" data-page="map" id="dk-map"><svg viewBox="0 0 24 24" data-ico="map"></svg><small>地图</small></button>
       <span class="sep"></span>
-      <button class="di" data-cmd="lock"><svg viewBox="0 0 24 24" data-ico="lock"></svg><small>锁车</small></button>
-      <button class="di" data-cmd="unlock"><svg viewBox="0 0 24 24" data-ico="unlock"></svg><small>开锁</small></button>
-      <button class="di" data-cmd="lights" id="dk-lights"><svg viewBox="0 0 24 24" data-ico="lights"></svg><small>车内灯</small></button>
-      <button class="di" data-cmd="fan" id="dk-fan"><svg viewBox="0 0 24 24" data-ico="fan"></svg><small>风扇</small></button>
-      <button class="di" data-cmd="trunk"><svg viewBox="0 0 24 24" data-ico="trunk"></svg><small>尾箱</small></button>
-      <button class="di" data-cmd="beep"><svg viewBox="0 0 24 24" data-ico="beep"></svg><small>找车</small></button>
+      <button class="di dkslot" data-slot="0" data-cmd="lock"><svg viewBox="0 0 24 24" data-ico="lock"></svg><small>锁车</small></button>
+      <button class="di dkslot" data-slot="1" data-cmd="unlock"><svg viewBox="0 0 24 24" data-ico="unlock"></svg><small>开锁</small></button>
+      <button class="di dkslot" data-slot="2" data-cmd="lights" id="dk-lights"><svg viewBox="0 0 24 24" data-ico="lights"></svg><small>车内灯</small></button>
+      <button class="di dkslot" data-slot="3" data-cmd="fan" id="dk-fan"><svg viewBox="0 0 24 24" data-ico="fan"></svg><small>风扇</small></button>
+      <button class="di dkslot" data-slot="4" data-cmd="trunk"><svg viewBox="0 0 24 24" data-ico="trunk"></svg><small>尾箱</small></button>
+      <button class="di dkslot" data-slot="5" data-cmd="beep"><svg viewBox="0 0 24 24" data-ico="beep"></svg><small>找车</small></button>
       <span class="sep"></span>
       <span id="dkApps" style="display:contents"></span>
       <button class="di" data-page="apps" id="dk-apps"><svg viewBox="0 0 24 24" data-ico="grid"></svg><small>更多</small></button>
     </div>
     <div class="dk-r">
+      <div class="vol bri"><button class="sp" id="briIc" aria-label="亮度"><svg class="ico" viewBox="0 0 24 24" data-ico="sun"></svg></button>
+        <div class="volbub glass" id="briBub"><span id="briTxt">60</span><i><u id="briFill"></u></i></div></div>
       <div class="tempbtn" id="dkTemp"><span id="dkTempV">--</span><small>°C</small></div>
       <button class="carbtn" id="dkCar" data-page="hub"><svg class="ico" viewBox="0 0 24 24" data-ico="car"></svg></button>
     </div>
@@ -1538,10 +1617,9 @@ body[data-page=map] .navcard{display:none}
     <button id="navEnd">结束</button><button class="more" id="navMore" aria-label="更多"><svg class="ico" viewBox="0 0 24 24" data-ico="more"></svg></button>
   </div>
   <div class="mo rp glass" id="rp">
-    <div class="tt"><b id="rpName">--</b><span id="rpSum">--</span></div>
-    <button id="rpFav" aria-label="收藏"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button><button id="rpWaze">Waze</button><button id="rpGmap">Google</button><div class="rp-act"><button class="pri" id="rpGo">开始导航</button><button id="rpCancel">取消</button></div>
+    <div class="rp-top"><div class="tt"><b id="rpName">--</b><span id="rpSum">--</span><span class="road" id="rpRoad"></span><div class="dt" id="rpDt"></div></div><div class="rpinfo" id="rpInfo"><div class="ph" id="rpPh"></div></div></div>
     <div class="rpopts" id="rpOpts"></div>
-    <div class="rpinfo" id="rpInfo"><div class="ph" id="rpPh"></div><div class="dt" id="rpDt"></div></div>
+    <div class="rp-bt"><button class="pri" id="rpGo">开始导航</button><button id="rpCancel">取消</button><span class="sp"></span><button class="sm" id="rpAvoid">避开收费</button><button class="sm" id="rpFav" aria-label="收藏"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button><button class="sm" id="rpWaze">Waze</button><button class="sm" id="rpGmap">Google</button></div>
   </div>
   <div class="mo navcard glass" id="navcard">
     <div class="sr" id="ncSearch"><svg class="ico" viewBox="0 0 24 24" data-ico="search"></svg>导航</div>
