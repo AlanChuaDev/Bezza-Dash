@@ -3691,7 +3691,7 @@ var Waze = {
   },
   /* 选路线阶段：查 1 次，范围包住全部路线（切换路线不用再查）；同一个目的地 15 分钟内不重查 */
   async preview() {
-    if (!this.on() || Nav.state !== 'preview' || !Nav.routes || !Nav.routes.length || this.busy) return;
+    if (!this.on() || Nav.state !== 'preview' || !Nav.routes || !Nav.routes.length || this.busy || (window.NavTest && NavTest.on)) return;
     if (this.sameDest(this.pre)) { if (this.list !== this.pre.list) { this.list = this.pre.list.slice(); this.paint(); this.badges(); } return; }
     if (Math.max(...Nav.routes.map(r => r.duration || 0)) < 600) return;            // 全程不到 10 分钟：不查
     let s = 90, n = -90, w = 180, e = -180;
@@ -3710,7 +3710,7 @@ var Waze = {
     document.querySelectorAll('[data-wzr]').forEach(el => {
       const r = Nav.routes[+el.dataset.wzr]; if (!r) return;
       const k = pol.filter(a => offLine(a.ll, r.pts) <= 60).length;
-      el.textContent = k ? '警察 ' + k : '';
+      el.textContent = k ? '👮🏻‍♀️ ' + k : '';
     });
   },
   clear() { this.list = []; this.q1 = this.q2 = false; this.paint(); },
@@ -3973,11 +3973,15 @@ var NavTest = {
     this.cams = [{ id: 'test-cam', ll: T.at(2000), max: 90, src: 'mine' }];
     Tolls.near = Tolls.near.filter(b => b.osm !== 'test').concat([{ ll: T.at(1000), name: 'Plaza Tol Ujian', osm: 'test' }]);
     delete Toll.chk['osm:' + Toll.norm('Plaza Tol Ujian')]; TollCheck.seen = {};
-    Nav.dest = { name: '测试目的地', ll: T.pts[T.pts.length - 1] }; Nav.routes = [T.rt]; Nav.state = 'preview'; Nav.setState('preview'); Pages.go('map'); Nav.choose(0);
+    Nav.dest = { name: '测试目的地', ll: T.pts[T.pts.length - 1] }; Nav.routes = [T.rt];
+    // 假的 Waze 警察：选路线时就放进去（路线卡上会显示 👮🏻‍♀️ 1），开始导航沿用
+    Waze.list = [{ id: 'test-pol', ll: T.at(2600), type: 'POLICE', sub: '', at: Date.now() - 300000, rel: 8, street: 'Lebuhraya Ujian' }];
+    Waze.pre = { at: Date.now(), dest: Nav.dest.ll.slice(), list: Waze.list.slice() }; Waze.paint();
+    Nav.state = 'preview'; Nav.setState('preview'); Pages.go('map'); Nav.choose(0); $('rpName').textContent = '测试目的地';
     toast('测试导航：3 秒后自动开始，车会自己开（约 3 分钟）', 3000);
     setTimeout(() => {
       if (!this.on) return;
-      Nav.start(); Waze.list = [{ id: 'test-pol', ll: T.at(2600), type: 'POLICE', sub: '', at: Date.now() - 300000, rel: 8, street: 'Lebuhraya Ujian' }]; Waze.paint();
+      Nav.start();
       GPS.drive(true); if (GPS.mult() === 1) GPS.driveMult();            // 2 倍速
       NavLog.add('test', '开始测试导航');
       clearInterval(this.watch); this.watch = setInterval(() => this.step(), 1000);
@@ -3997,7 +4001,7 @@ var NavTest = {
   },
   finish() {
     clearInterval(this.watch); if (!this.on) return; this.on = false; this.phase = '';
-    Routing.plan = this.orig.plan; Tolls.near = Tolls.near.filter(b => b.osm !== 'test'); Waze.list = []; Waze.paint(); this.cams = [];
+    Routing.plan = this.orig.plan; Tolls.near = Tolls.near.filter(b => b.osm !== 'test'); Waze.list = []; Waze.pre = null; Waze.paint(); this.cams = [];
     const ev = (NavLog.trips[0] && NavLog.trips[0].test ? NavLog.trips[0].ev : []), has = (k, re) => ev.some(e => e[1] === k && (!re || re.test(e[2])));
     const R = [
       ['开始导航语音', has('say', /开始导航/)],
