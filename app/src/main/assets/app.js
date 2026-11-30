@@ -2218,14 +2218,70 @@ const Toll = {
   },
   text(e) { return !e ? '' : (e.rm > 0 ? '约 RM ' + (e.rm < 10 ? e.rm.toFixed(1) : Math.round(e.rm)) : '') + (e.unknown ? (e.rm > 0 ? '+' : '') + '部分不明' : '') + '（估）'; }
 };
+/* =====================================================================
+   离线路线（西马）：没网 / 路线服务器连不上时，平板自己算路线（BRouter + 下载好的西马路网）
+   · 设置 → 地图 → 离线路线 下载（两个区块，经度 100–105、纬度 0–10）
+   · 离线路线没有路名、没有实时路况和收费资料，只给转弯指引；有网就照常用 TomTom / OSRM
+   ===================================================================== */
+var Offline = {
+  st: {}, cb: {}, n: 0,
+  status() { const b = BRIDGE(); try { this.st = b && b.offlineStatus ? JSON.parse(b.offlineStatus()) : {}; } catch (e) { this.st = {}; } return this.st; },
+  ready() { const s = this.status(); return !!(s.have && s.need && s.have.length >= s.need); },
+  label() {
+    const s = this.status(); if (!BRIDGE() || !BRIDGE().offlineStatus) return '要在平板 APK 里用';
+    if (s.busy) return '正在下载…';
+    if (!s.have || !s.have.length) return '还没下载（约 100–200 MB，用 Wi-Fi 下载比较好）';
+    return (s.have.length >= s.need ? '已下载 ✓ ' : '只下载了一部分 ') + (s.bytes / 1048576).toFixed(0) + ' MB · ' + new Date(s.at).toLocaleDateString('zh-CN');
+  },
+  download() { const b = BRIDGE(); if (!b || !b.offlineDownload) { toast('要在平板 APK 里用'); return; } b.offlineDownload(); toast('开始下载西马路网，可以继续用别的功能', 3000); this.paint('正在下载…'); },
+  del() { const b = BRIDGE(); if (b && b.offlineDelete) b.offlineDelete(); this.paint(); toast('离线路线资料已删除', 2000); },
+  paint(t) { if ($('offInfo')) $('offInfo').textContent = t || this.label(); },
+  /* BRouter 的指令 → 我们的转弯动作 */
+  CMD: { 1: ['continue', 'straight'], 2: ['turn', 'left'], 3: ['turn', 'slight left'], 4: ['turn', 'sharp left'], 5: ['turn', 'right'], 6: ['turn', 'slight right'], 7: ['turn', 'sharp right'],
+    8: ['fork', 'slight left'], 9: ['fork', 'slight right'], 10: ['turn', 'uturn'], 11: ['turn', 'uturn'], 15: ['turn', 'uturn'], 13: ['roundabout', 'right'], 14: ['roundabout', 'left'], 17: ['off ramp', 'slight left'], 18: ['off ramp', 'slight right'], 100: ['arrive'] },
+  route(from, to, opt) {
+    const b = BRIDGE(); if (!b || !b.offlineRoute) return Promise.reject(new Error('没有离线路线'));
+    const id = 'o' + (++this.n);
+    return new Promise((res, rej) => {
+      const to2 = setTimeout(() => { delete this.cb[id]; rej(new Error('离线算路线超时')); }, 70000);
+      this.cb[id] = j => {
+        clearTimeout(to2); delete this.cb[id];
+        if (!j || j.err || !j.pts || j.pts.length < 2) { rej(new Error('离线路线：' + (j && j.err || '算不出来'))); return; }
+        const pts = j.pts, cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + haversine(pts[i - 1], pts[i]));
+        const steps = [{ at: 0, maneuver: { type: 'depart' }, name: '', sign: '' }];
+        (j.hints || []).forEach(h => { const m = this.CMD[h[1]]; if (!m || m[0] === 'arrive' || m[0] === 'continue') return; steps.push({ at: cum[Math.min(cum.length - 1, h[0])], maneuver: { type: m[0], modifier: m[1], exit: h[2] || null }, name: '', sign: '' }); });
+        steps.push({ at: cum[cum.length - 1], maneuver: { type: 'arrive' }, name: '', sign: '' });
+        res({ pts, distance: j.dist || cum[cum.length - 1], duration: j.secs || cum[cum.length - 1] / 13, delay: 0, steps, toll: false, tollRoads: [], tollSegs: [], tollEst: null, src: 'offline' });
+      };
+      try { b.offlineRoute(id, from[0], from[1], to[0], to[1], !!(opt && opt.avoidToll)); } catch (e) { clearTimeout(to2); delete this.cb[id]; rej(e); }
+    });
+  },
+  async test() {
+    const f = GPSS.fix; if (!f) { toast('还没有定位'); return; }
+    if (!this.ready()) { toast('先下载离线路线资料'); return; }
+    this.paint('正在离线试算（到 KLCC）…'); const t0 = Date.now();
+    try { const r = await this.route([f.lat, f.lng], [3.1579, 101.7116], {}); this.paint('试算成功 ✓ ' + (r.distance / 1000).toFixed(1) + ' 公里 · ' + fmtDur(r.duration) + ' · ' + r.steps.length + ' 个转弯 · 用了 ' + ((Date.now() - t0) / 1000).toFixed(1) + ' 秒'); }
+    catch (e) { this.paint('试算失败：' + e.message); }
+  }
+};
+window.onOfflineRoute = (id, j) => { const f = Offline.cb[id]; if (f) f(j); };
+window.onOfflineDl = o => {
+  if (o.end) { Offline.paint(o.err ? '下载失败：' + o.err : null); toast(o.err ? '离线路线下载失败：' + o.err : '西马离线路线下载好了 ✓', 4000, o.err ? 'warn' : ''); return; }
+  Offline.paint('正在下载 ' + (o.k + 1) + ' / ' + o.n + '：' + (o.done / 1048576).toFixed(0) + (o.total > 0 ? ' / ' + (o.total / 1048576).toFixed(0) : '') + ' MB');
+};
 const Routing = {
   /* 返回最多 3 条路线，按时间从短到长 */
   async plan(from, to, opt) {
     opt = opt || {};
     let list = [];
-    if (CFG.tomtomKey) { try { list = await this.tomtom(from, to, opt); } catch (e) { list = []; } }   // TomTom 出错就退回 OSRM
+    const offOK = !this.vias(opt).length && Offline.ready();
+    if (navigator.onLine === false && offOK) list = [await Offline.route(from, to, opt)];   // 明确没网：直接离线算
+    if (!list.length && CFG.tomtomKey) { try { list = await this.tomtom(from, to, opt); } catch (e) { list = []; } }   // TomTom 出错就退回 OSRM
     // opt.via = 途经点 [lat,lng]（途中加一站）
-    if (!list.length) list = await this.osrm(from, to, opt);
+    if (!list.length) {
+      try { list = await this.osrm(from, to, opt); }
+      catch (e) { if (!offOK) throw e; list = [await Offline.route(from, to, opt)]; try { NavLog.add('reroute', '用离线路线'); } catch (x) {} toast('连不上路线服务器，用离线路线', 2500); }
+    }
     list.forEach(r => Toll.apply(r));                                  // 收费：经过的收费站价格加起来
     if (opt.quiet) list.forEach(r => { r.steps = r.steps.filter((st, i) => i === 0 || i === r.steps.length - 1 || !/^(arrive|depart)$/.test((st.maneuver || {}).type)); });   // 捷径的引导点不报「到达途经点」
     if (opt.avoidToll && list.some(r => !r.toll)) list = list.filter(r => !r.toll);
@@ -5359,6 +5415,9 @@ document.querySelectorAll('.dkslot').forEach(b => {
 document.addEventListener('click', e => {
   const p = e.target.closest('[data-dkp]'); if (p) { DockKeys.set(p.dataset.dkp); return; }
   if (e.target.id === 'navTestBtn') { NavTest.start(); return; }
+  if (e.target.id === 'offDl') { Offline.download(); return; }
+  if (e.target.id === 'offTest') { Offline.test(); return; }
+  if (e.target.id === 'offDel') { Offline.del(); return; }
   if (e.target.id === 'navLogBtn') { NavLog.open(); return; }
   if (e.target.id === 'wzTest') {
     if (!String(CFG.wazeKey || '').trim()) { toast('先填 OpenWeb Ninja 密钥', 2500); return; }
@@ -6620,6 +6679,10 @@ const Settings = {
       + '<div class="sline"><div class="lb">自己标记的测速<small id="myCamN">经过测速照相时，点地图右边的相机按钮标记</small></div><div class="row"><button class="pbtn" id="myCamList">管理</button></div></div>'
       + CamData.settingsHtml()
       + '</div>'
+      + '<div class="cardx card" data-tab="map"><h3>离线路线（西马）</h3>'
+      + '<div class="sline"><div class="lb">西马路网<small id="offInfo">—</small></div><div class="row"><button class="pbtn" id="offDl">下载 / 更新</button><button class="pbtn" id="offTest">试算</button><button class="pbtn dng" id="offDel">删除</button></div></div>'
+      + '<div class="sline"><div class="lb"><small>没网或路线服务器连不上时，平板自己算路线（开错路也能重新规划）。离线路线没有路名、实时路况和过路费，只有转弯指引。资料来自 OpenStreetMap（BRouter），大约每月更新一次就够</small></div></div>'
+      + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>测试和记录</h3>'
       + '<div class="sline"><div class="lb">测试导航<small>在你旁边生成一条模拟路线，车自己开一趟（约 3 分钟），把收费站、测速、警察、更快路线、开错路、隧道、环岛、到达全部跑一遍，最后列出哪些正常、哪些不行。不上网、不用 Waze 次数</small></div><button class="pbtn" id="navTestBtn">开始测试</button></div>'
       + '<div class="sline"><div class="lb">行车记录<small>每次导航自动记下来（念了什么、重新规划、收费站、GPS 断掉、出错），最近 8 趟；有问题就分享给我</small></div><button class="pbtn" id="navLogBtn">查看</button></div>'
@@ -6913,6 +6976,7 @@ const Settings = {
   refresh() {
     if ($('fuelAvgInfo')) $('fuelAvgInfo').textContent = FuelAvg.label();
     if ($('wzInfo')) $('wzInfo').textContent = Waze.label();
+    try { Offline.paint(); } catch (e) {}
     try { Heat.paint(); OfflineTiles.paint(); CamData.paint(); DepRemind.paint(); ErrLogUI.paint(); } catch (e) {}
     if ($('cnN')) $('cnN').textContent = Object.keys(CnName.learnt).length ? '已记住 ' + Object.keys(CnName.learnt).length + ' 个' : '还没有';
     const el = $('sub-set'); if (!el.firstChild) return;
