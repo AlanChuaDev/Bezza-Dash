@@ -1886,7 +1886,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void speak(String text) {
-            if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav"); }
+            if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_ADD, null, "nav"); }   // 导航提示排队念，不切掉正在念的那句
         }
 
         /* 防全屏（无障碍服务）：开关、状态、去系统设置打开 */

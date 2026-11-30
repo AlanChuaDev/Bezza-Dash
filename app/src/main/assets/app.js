@@ -1637,6 +1637,26 @@ const GPS = (function () {
     $('noGps').classList.remove('show');
     render();
   }
+  /* 隧道、高楼中间 GPS 断掉（导航中、刚才在开）：车标按最后的车速沿路线继续往前推（有 OBD 就用 OBD 的真实车速）；
+     GPS 回来马上接上。最多推 3 公里 / 3 分钟，免得停在隧道里塞车时越推越远 */
+  let dr = null;
+  setInterval(() => {
+    if (drv || GPSS.sim || Nav.state !== 'active' || !Nav.pts || !GPSS.fix) { dr = null; return; }
+    const now = Date.now();
+    if (!dr) {
+      if (now - GPSS.lastFix < 2500 || GPSS.fix.dr || !((GPSS.fix.speed || 0) > 2)) return;
+      dr = { realAt: GPSS.lastFix, s: Nav.done || 0, v: GPSS.fix.speed, start: now, last: now, moved: 0 };
+      try { NavLog.add('dr', '没有 GPS，开始沿路线推算'); } catch (e) {}
+    }
+    if (GPSS.lastFix > dr.realAt) { dr = null; return; }                 // GPS 回来了
+    if (now - dr.start > 180000 || dr.moved > 3000) return;
+    const ob = typeof Obd !== 'undefined' && Obd.fresh && Obd.fresh() && Obd.d && Obd.d.speed != null ? Obd.d.speed / 3.6 : null;
+    const v = ob != null ? ob : dr.v, dt = (now - dr.last) / 1000; dr.last = now;
+    const d = v * dt; dr.s = Math.min(Nav.total || dr.s + d, dr.s + d); dr.moved += d;
+    const p = pointAt(Nav.pts, Nav.cum, dr.s);
+    GPSS.fix = { lat: p.ll[0], lng: p.ll[1], accuracy: 30, speed: v, heading: p.hdg, ts: now, dr: true };
+    listeners.forEach(fn => fn(GPSS.fix)); render();
+  }, 1000);
   function onErr(e) {
     GPSS.err = e;
     if (e && e.code === 1) { GPSS.perm = 'denied'; if ((GPSS.retries = (GPSS.retries || 0) + 1) <= 5) setTimeout(() => GPS.restart(), 3000);   // 系统其实已允许时自动重试（最多 5 次）
@@ -2133,8 +2153,27 @@ const Toll = {
     return 0.118;
   },
   PLAZAS: TOLL_DATA.map(a => ({ id: a[1] + ':' + a[0], name: a[0], ref: a[1], price: a[2], ll: [a[3], a[4]] })),
+  /* 站名对照：去掉「Plaza Tol / Toll Plaza」、括号、标点再比（OpenStreetMap 的名字和表里的写法常不一样） */
+  norm(n) { return String(n || '').toLowerCase().replace(/plaza\s*tol(l)?|toll\s*plaza|\btol(l)?\b|\(.*?\)|[^a-z0-9]/g, ''); },
+  match(name) {
+    const k = this.norm(name); if (k.length < 3) return null;
+    return this.PLAZAS.find(z => { const a = this.norm(z.name); return a === k || (a.length >= 4 && k.length >= 4 && (a.includes(k) || k.includes(a))); }) || null;
+  },
+  /* OpenStreetMap 上真实的收费亭位置（app 本来就会下载身边 20 公里和路线沿路的）→ 变成可以比对的站：
+     名字对得上表 → 用表的站（价格、核对记录都共用）；对不上 → 用 OSM 自己的编号，价格看你有没有输入过 */
+  osmBooths() {
+    const src = (typeof Tolls !== 'undefined' ? Tolls.near.concat(Tolls.route || []) : []), out = [];
+    src.forEach(b => {
+      const t = b.name && b.name !== '收费站' ? this.match(b.name) : null;
+      const id = t ? t.id : 'osm:' + (b.name && b.name !== '收费站' ? this.norm(b.name) : b.ll[0].toFixed(3) + ',' + b.ll[1].toFixed(3));
+      if (out.some(o => o.id === id && haversine(o.ll, b.ll) < 1500)) return;
+      out.push({ id, name: t ? t.name : b.name, ref: t ? t.ref : '', price: t ? t.price : null, ll: b.ll, osm: true });
+    });
+    return out;
+  },
   chk: store.get('tollChk', {}),                                  // { 站id: { p: 你改的价格 } }，有记录 = 已核对，不再弹窗
   price(p) { const c = this.chk[p.id]; return c && c.p != null ? c.p : p.price; },
+  isFar(p) { const c = this.chk[p.id]; return !!(c && c.far); },     // 你标成「长途按距离收」的站：不算固定价
   saveChk() { store.set('tollChk', this.chk); },
   // 路线经过的收费站（离路线 60 米内）
   plazasOn(P) {
@@ -2142,7 +2181,7 @@ const Toll = {
     let a = 90, b = -90, c = 200, e = -200;
     for (const p of P) { if (p[0] < a) a = p[0]; if (p[0] > b) b = p[0]; if (p[1] < c) c = p[1]; if (p[1] > e) e = p[1]; }
     const out = [];
-    for (const z of this.PLAZAS) {
+    for (const z of this.PLAZAS.concat(this.osmBooths().filter(o => !this.isFar(o) && this.price(o) != null))) {
       if (z.ll[0] < a - 0.002 || z.ll[0] > b + 0.002 || z.ll[1] < c - 0.002 || z.ll[1] > e + 0.002) continue;
       const kx = Math.cos(z.ll[0] * D2R) * 111320, ky = 110540, px = z.ll[1] * kx, py = z.ll[0] * ky; let bd = 1e9, bi = 0;
       for (let i = 1; i < P.length; i++) {
@@ -2154,7 +2193,7 @@ const Toll = {
     }
     // 同一个站两个方向各有一个点（相隔几百米内、同名同路号）：只算一次，取离路线近的那个
     const keep = [];
-    out.sort((x, y) => x.d - y.d).forEach(o => { if (!keep.some(k => k.z.name === o.z.name && k.z.ref === o.z.ref && haversine(k.z.ll, o.z.ll) < 800)) keep.push(o); });
+    out.sort((x, y) => x.d - y.d).forEach(o => { if (!keep.some(k => (k.z.id === o.z.id || (k.z.name === o.z.name && k.z.ref === o.z.ref)) && haversine(k.z.ll, o.z.ll) < 1500)) keep.push(o); });
     return keep.sort((x, y) => x.i - y.i).map(x => x.z);
   },
   estimate(segs, pts) {
@@ -2229,7 +2268,7 @@ const Routing = {
       const tollSecs = (rt.sections || []).filter(x => x.sectionType === 'TOLL_ROAD');
       const tollRoads = [];
       ins.forEach(i => { if (tollSecs.some(x => i.pointIndex >= x.startPointIndex && i.pointIndex <= x.endPointIndex)) { const n = (i.roadNumbers && i.roadNumbers[0]) || i.street; if (n && !tollRoads.includes(n)) tollRoads.push(n); } });
-      const steps = ins.map(i => { const m = TT_MANEUVER[i.maneuver] || ['continue', 'straight']; return { at: i.routeOffsetInMeters || 0, maneuver: { type: m[0], modifier: m[1] }, name: i.street || (i.roadNumbers || []).join(' / '),
+      const steps = ins.map(i => { const m = TT_MANEUVER[i.maneuver] || ['continue', 'straight']; return { at: i.routeOffsetInMeters || 0, maneuver: { type: m[0], modifier: m[1], exit: i.roundaboutExitNumber || null }, name: i.street || (i.roadNumbers || []).join(' / '),
         sign: [i.exitNumber ? '出口 ' + i.exitNumber : '', i.signpostText || i.towardsRoadName || ''].filter(Boolean).join(' → ') }; });
       const lastIns = ins[ins.length - 1] || {}, destSide = lastIns.maneuver === 'ARRIVE_LEFT' ? 'L' : lastIns.maneuver === 'ARRIVE_RIGHT' ? 'R' : '';
       const sm = rt.summary || {}, secs = rt.sections || [];
@@ -2547,7 +2586,7 @@ const Nav = {
     if (remain < 1300 && !this.parkAsked) { this.parkAsked = true; Park.near(this.dest.ll, true); }
     if (remain < 30) { try { Shortcuts.arrive(here); } catch (e) {} }
     if (remain < 30 && this.next) { this.legNext(); return; }
-    if (remain < 30) { if (CFG.arriveChime !== false && NavSnd.chimes()) chime('arrive'); this.say('已到达目的地'); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
+    if (remain < 30) { if (CFG.arriveChime !== false && NavSnd.chimes()) chime('arrive'); this.say('已到达目的地' + (this.destSideOf() ? '，在' + (this.destSideOf() === 'L' ? '左边' : '右边') : '')); toast('已到达 ' + this.dest.name, 4000); this.end(true); return; }
     // 当前处于哪一步，下一步动作在哪
     let si = 0; for (let i = 0; i < this.stepStart.length; i++) if (this.stepStart[i] <= done + 1) si = i;
     const next = this.steps[si + 1] || this.steps[si];
@@ -2555,7 +2594,7 @@ const Nav = {
     const m = next.maneuver || {};
     this.curStep = si; MapView.setNextTurn(distTo);
     const isVia = m.type === 'arrive' && si + 1 < this.steps.length - 1;   // 中途的「到达」= 途经点
-    const realR = (isVia ? '到达途经点' : this.text(m.type, m.modifier)) + (next.name ? ' · ' + next.name : '');
+    const realR = (isVia ? '到达途经点' : this.text(m.type, m.modifier, m.exit)) + (next.name ? ' · ' + next.name : '');
     // 路牌（出口号码 → 往哪里）：3 公里内才显示
     const sign = next.sign && distTo < 3000 ? next.sign : '';
     // 转弯卡：平时显示下一个路口；左滑看后面的路口时显示那个路口（灰色卡），距离还是跟着车实时变
@@ -2565,7 +2604,7 @@ const Nav = {
     const cSign = cs.sign && cd < 3000 ? cs.sign : '';
     $('turnIc').innerHTML = this.arrow(cm.type, cm.modifier);
     $('turnD').textContent = fmtDist(cd);
-    $('turnR').textContent = (cVia ? '到达途经点' : this.text(cm.type, cm.modifier)) + (cs.name ? ' · ' + cs.name : '');
+    $('turnR').textContent = (cVia ? '到达途经点' : this.text(cm.type, cm.modifier, cm.exit)) + (cs.name ? ' · ' + cs.name : '');
     $('turn').classList.toggle('peek', !!pk); $('turnPk').textContent = pk ? (TurnPeek.k === 1 ? '下下个路口' : '第 ' + (TurnPeek.k + 1) + ' 个路口') : '';
     if ($('turnSign').textContent !== (pk ? cSign : sign)) { $('turnSign').textContent = pk ? cSign : sign; $('turnSign').classList.toggle('show', !!(pk ? cSign : sign)); }
     this.curRoad = (this.steps[si] || {}).name || '';
@@ -2575,7 +2614,6 @@ const Nav = {
       $('destSide').dataset.s = side; $('destSide').className = 'ds' + (side ? ' show ' + side : '');
       $('destSide').innerHTML = side ? '<svg viewBox="0 0 24 24">' + ICONS.dside + '</svg>目的地在' + (side === 'L' ? '左边' : '右边') : '';
     }
-    if (side && remain < 400 && !this.spoken.side) { this.spoken.side = 1; this.say('目的地在' + (side === 'L' ? '左边' : '右边')); }
     try { ArrivePhoto.tick(remain, side); Highway.tick(done); } catch (e) {}
     // ETA
     const spd = GPSS.fix.speed != null && GPSS.fix.speed > 3 ? GPSS.fix.speed : null;
@@ -2590,12 +2628,34 @@ const Nav = {
     $('tcEta').textContent = $('etaT').textContent; this.stopText();
     $('tcRem').textContent = fmtDur(eta) + ' · ' + fmtDist(remain);
     $('tcProgI').style.transform = 'scaleX(' + (this.total ? Math.min(1, done / this.total) : 0).toFixed(4) + ')';
-    // 语音：500m / 150m / 即将
-    const key = si + '|' + (distTo < 120 ? 'n' : distTo < 400 ? 'm' : 'f');
-    if (!this.spoken[key] && m.type !== 'depart') {
-      this.spoken[key] = 1;
-      if (distTo < 120) { if (CFG.turnChime !== false && NavSnd.chimes() && m.type !== 'arrive') chime('turn'); this.say(this.text(m.type, m.modifier) + (next.name ? '，进入 ' + next.name : '')); }
-      else if (distTo < 400) { if (NavSnd.mode() === 'chime' && CFG.turnChime !== false) chime('far'); this.say(fmtDist(distTo) + '后' + this.text(m.type, m.modifier)); }
+    // 不能重新规划（没网）而且离开了路线：转弯卡显示「回到原路线」，箭头指向最近的路线点
+    if (bd > 60 && this.rerouteFail && Date.now() - this.rerouteFail < 300000) {
+      const tgt = P[Math.min(P.length - 1, bi + 1)], hd = GPSS.fix.heading;
+      const rel = hd != null && isFinite(hd) ? ((bearing(here, tgt) - hd + 540) % 360) - 180 : 0;
+      const mod = Math.abs(rel) > 150 ? 'uturn' : rel < -30 ? 'left' : rel > 30 ? 'right' : 'straight';
+      $('turnIc').innerHTML = this.arrow('turn', mod); $('turnD').textContent = fmtDist(bd); $('turnR').textContent = '回到原路线' + (mod === 'uturn' ? '（掉头）' : '');
+      return;
+    }
+    // 语音提醒：按车速提前（高速上 2 公里、1 公里、500 米；市区 400 米），快到时再说一次（大约 7 秒前）
+    if (m.type !== 'depart') {
+      const v = Math.max(GPSS.fix.speed || 0, 0), fast = v * 3.6 > 70 || Highway.onHighway();
+      const near = Math.max(120, Math.min(260, v * 7)), bands = fast ? [2000, 1000, 500] : [400];
+      const say1 = (k, t) => { if (this.spoken[si + '|' + k]) return false; this.spoken[si + '|' + k] = 1; this.say(t); return true; };
+      const what = this.text(m.type, m.modifier, m.exit) + (next.name && m.type !== 'arrive' ? '，进入 ' + next.name : '');
+      if (m.type === 'arrive') {
+        // 到达：只在前面说一次（连左右边），真正到了再说「已到达」
+        if (distTo < 400 && distTo > 40) say1('ar', fmtDist(Math.round(distTo / 50) * 50) + '后到达目的地' + (side ? '，在' + (side === 'L' ? '左边' : '右边') : ''));
+      } else if (distTo < near) {
+        if (!this.spoken[si + '|n']) { if (CFG.turnChime !== false && NavSnd.chimes()) chime('turn'); say1('n', what); }
+      } else {
+        const b = bands.filter(x => distTo <= x && distTo > near + 60).pop();   // 最近的那一档
+        if (b != null && !this.spoken[si + '|' + b]) {
+          // 跳过已经过了的大档（例如一开始就只剩 800 米，就不补说 2 公里）
+          bands.forEach(x => { if (x > b) this.spoken[si + '|' + x] = 1; });
+          if (NavSnd.mode() === 'chime' && CFG.turnChime !== false) chime('far');
+          say1(b, (distTo >= 1000 ? '前方' + fmtDist(Math.round(distTo / 100) * 100) : fmtDist(Math.round(distTo / 50) * 50) + '后') + what);   // 说实际距离（例如 1.5 公里），不是档位
+        }
+      }
     }
   },
   async reroute(quiet) {
@@ -2603,16 +2663,21 @@ const Nav = {
     try {
       const list = await Routing.plan([f.lat, f.lng], ll, { avoidToll: !!CFG.avoidToll, via: this.via ? this.via.ll : null });
       if (this.state !== 'active' || !list.length) return;
+      this.rerouteFail = 0;
       this.setRoute(list[0]); MapView.setRoutes([this.pts], 0); if (!quiet) this.say('已重新规划路线');
       Rain.check(true);
-    } catch (e) { toast('重新规划失败，网络不可用'); }
+    } catch (e) {
+      // 没网（或路线服务器连不上）：不要每 15 秒弹一次；2 分钟提醒一次，转弯卡改成引导你回到原路线；有网马上自动重算
+      this.rerouteFail = Date.now();
+      if (!this.failToldAt || Date.now() - this.failToldAt > 120000) { this.failToldAt = Date.now(); toast(navigator.onLine === false ? '没有网络，暂时不能重新规划：请回到蓝色路线' : '路线服务器连不上，请先回到蓝色路线', 4500, 'warn'); this.say('暂时不能重新规划，请回到原路线'); }
+    }
   },
-  text(type, mod) {
+  text(type, mod, exit) {
     const dir = { 'left': '左转', 'right': '右转', 'slight left': '向左前方行驶', 'slight right': '向右前方行驶', 'sharp left': '向左后方急转', 'sharp right': '向右后方急转', 'straight': '直行', 'uturn': '掉头' }[mod] || '';
     switch (type) {
       case 'depart': return '出发';
       case 'arrive': return '到达目的地';
-      case 'roundabout': case 'rotary': return '进入环岛';
+      case 'roundabout': case 'rotary': return exit ? '进入环岛，从第 ' + exit + ' 个出口出' : '进入环岛';
       case 'exit roundabout': case 'exit rotary': return '驶出环岛';
       case 'merge': return '汇入' + (dir ? '，' + dir : '');
       case 'on ramp': return '驶入匝道';
@@ -2644,6 +2709,7 @@ const Nav = {
     try { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(t); u.lang = 'zh-CN'; speechSynthesis.cancel(); speechSynthesis.speak(u); } } catch (e) {}
   }
 };
+window.addEventListener('online', () => { if (Nav.state === 'active' && Nav.rerouteFail) { Nav.lastReroute = Date.now(); Nav.reroute(); } });   // 网络回来：马上重新规划
 GPS.onFix(f => {
   try { Limits.speed(currentSpeed().v); } catch (e) {}
   if (MapView.setPoiMode) { const v = f.speed != null ? f.speed * 3.6 : 0, d = MapView._poiDrv; const drv = CFG.poiDrive !== false && (d ? v > 12 : v > 20); if (drv !== d) { MapView._poiDrv = drv; MapView.setPoiMode({ drive: drv }); } }   // 有一点缓冲，不会在 20 km/h 附近一直切换
@@ -3527,7 +3593,7 @@ const Cams = {
       if (CFG.camSound !== false) chime('cam1');
       // 测速照相一定要讲（导航提示就算设成静音也照讲），同时弹大卡片 8 秒
       const say = '前方' + fmtDist(Math.round(c.d / 50) * 50) + '有测速照相' + (c.max ? '，限速' + c.max : '');
-      setTimeout(() => sayNow(say), CFG.camSound !== false ? 700 : 0);
+      setTimeout(() => sayAdd(say), CFG.camSound !== false ? 700 : 0);   // 排在导航语音后面，不切掉正在念的
       Alert.show({ title: '前方 ' + fmtDist(Math.round(c.d / 50) * 50) + ' 测速照相', sub: (c.max ? '限速 ' + c.max + ' km/h' : '注意车速') + (c.src === 'jpj' ? ' · AwAS' : ''), icon: ICONS.camera, kind: 'warn', ms: 8000 });
     } else if (!w.s2 && near) {                                                        // 第二次：快到了
       w.s2 = true;
@@ -3654,11 +3720,11 @@ var Waze = {
       this.warned[a.id] = Date.now();
       const nm = this.name(a), dist = fmtDist(Math.max(100, Math.round(d / 100) * 100)), ago = a.at ? Math.max(1, Math.round((Date.now() - a.at) / 60000)) : null;
       if (a.type === 'POLICE') {
-        chime('cam1'); setTimeout(() => sayNow('前方' + dist + '有人报警察'), 700);
+        chime('cam1'); setTimeout(() => sayAdd('前方' + dist + '有人报警察'), 700);
         Alert.show({ title: '前方 ' + dist + ' 有警察', sub: 'Waze 用户报的' + (ago ? ' · ' + ago + ' 分钟前' : ''), icon: ICONS.police, kind: 'warn', ms: 7000 });
       } else {
         const m = NavSnd.mode();
-        if (m === 'voice') sayNow('前方' + dist + '有' + nm); else if (m === 'chime') chime('turn');
+        if (m === 'voice') sayAdd('前方' + dist + '有' + nm); else if (m === 'chime') chime('turn');
         toast('Waze：前方 ' + dist + ' ' + nm + (ago ? '（' + ago + ' 分钟前报）' : ''), 5000, 'warn');
       }
     }
@@ -7716,7 +7782,7 @@ var Highway = {
       els.forEach(e => {
         const t = e.tags || {}, ll = [e.lat != null ? e.lat : e.center && e.center.lat, e.lon != null ? e.lon : e.center && e.center.lon]; if (!isFinite(ll[0])) return;
         const r = alongRoute(ll); if (r[1] > 450) return;
-        if (t.barrier === 'toll_booth') { tolls.push({ ll, name: t.name || '收费站' }); return; }
+        if (t.barrier === 'toll_booth') { tolls.push({ ll, name: t.name || '收费站', osm: e.id }); return; }
         if (t.highway === 'motorway_junction') { if (r[1] > 120) return; items.push({ k: 'ex', s: r[0], name: '出口' + (t.ref ? ' ' + t.ref : '') + (t.exit_to || t.name ? ' · ' + (t.exit_to || t.name) : '') }); return; }
         items.push({ k: 'rr', s: r[0], name: t.name || (t.highway === 'rest_area' ? 'R&R 休息区' : '服务区') });
       });
@@ -7749,7 +7815,7 @@ var Tolls = {
     if (this.at && haversine(here, this.at) < 8000 && Date.now() - this.lastQ < 3600e3) return;
     if (Date.now() - this.lastQ < 60000) return;
     this.busy = true; this.lastQ = Date.now(); this.at = here;
-    try { const els = await overpassQ('node(around:20000,' + f.lat.toFixed(4) + ',' + f.lng.toFixed(4) + ')["barrier"="toll_booth"];out 200;', 20000); this.near = els.filter(e => isFinite(e.lat)).map(e => ({ ll: [e.lat, e.lon], name: (e.tags && e.tags.name) || '收费站' })); this.paint(); }
+    try { const els = await overpassQ('node(around:20000,' + f.lat.toFixed(4) + ',' + f.lng.toFixed(4) + ')["barrier"="toll_booth"];out 200;', 20000); this.near = els.filter(e => isFinite(e.lat)).map(e => ({ ll: [e.lat, e.lon], name: (e.tags && e.tags.name) || '收费站', osm: e.id })); this.paint(); }
     catch (e) {} finally { this.busy = false; }
   },
   paint() {
@@ -7766,21 +7832,29 @@ GPS.onFix(() => { try { Tolls.refresh(); } catch (e) {} });
 var TollCheck = {
   cur: null, seen: {}, tm: null, v: 0,
   onFix(f) {
-    if (this.cur) return;
-    const sp = f.speed != null ? f.speed * 3.6 : 99; if (sp < 5) return;
+    if (this.cur || f.dr) return;
+    const sp = f.speed != null ? f.speed * 3.6 : 99; if (sp < 3) return;
     const here = [f.lat, f.lng], now = Date.now();
-    for (const z of Toll.PLAZAS) {
+    // 真实位置（OpenStreetMap 收费亭）优先，表里的坐标当后备
+    for (const z of Toll.osmBooths().concat(Toll.PLAZAS)) {
       if (Toll.chk[z.id] || Math.abs(z.ll[0] - here[0]) > 0.0012 || Math.abs(z.ll[1] - here[1]) > 0.0012) continue;
       if (haversine(here, z.ll) > 70 || (this.seen[z.id] && now - this.seen[z.id] < 300000)) continue;
       this.seen[z.id] = now; this.show(z); return;
     }
   },
   show(z) {
-    this.cur = z; this.v = Toll.price(z);
-    $('tcN').textContent = '经过 ' + z.name + '（' + z.ref + '）'; $('tcP').textContent = 'RM ' + this.v.toFixed(2);
+    this.cur = z; const p = Toll.price(z); this.v = p != null ? p : 0;
+    $('tcN').textContent = '经过 ' + z.name + (z.ref ? '（' + z.ref + '）' : '');
+    $('tcP').textContent = p != null ? 'RM ' + this.v.toFixed(2) : '价格不明';
+    // 不知道价格（表里没有这个站）：问你是固定价的站（输入价钱）还是长途按距离收的（以后不再问）
+    $('tcFar').style.display = p != null ? 'none' : ''; $('tcOk').style.display = p != null ? '' : 'none';
+    $('tcNo').textContent = p != null ? '不对' : '输入价钱'; $('tollCk').querySelector('.tc1 span').textContent = p != null ? '价格准确吗？' : '这个站收多少？';
     $('tollCk').classList.remove('edit'); $('tollCk').classList.add('show');
-    clearTimeout(this.tm); this.tm = setTimeout(() => { if (!$('tollCk').classList.contains('edit')) this.hide(); }, 12000);
+    try { NavLog.add('toll', z.name + (p != null ? ' RM ' + p : ' 价格不明')); } catch (e) {}
+    clearTimeout(this.tm); this.tm = setTimeout(() => { if (!$('tollCk').classList.contains('edit')) this.hide(); }, 15000);
+    if (p == null) { clearTimeout(this.tm); this.tm = setTimeout(() => this.hide(), 25000); }
   },
+  far() { const z = this.cur; if (!z) return; Toll.chk[z.id] = { ok: 1, far: 1 }; Toll.saveChk(); this.hide(); toast('记住了：' + z.name + ' 是长途（按距离收费），不再问', 2500); },
   hide() { clearTimeout(this.tm); $('tollCk').classList.remove('show', 'edit'); this.cur = null; },
   ok() { const z = this.cur; if (!z) return; Toll.chk[z.id] = { ok: 1 }; Toll.saveChk(); this.hide(); toast('已核对：' + z.name + ' RM ' + this.v.toFixed(2), 2200); },
   wrong() { $('tcIn').value = this.v.toFixed(2); $('tollCk').classList.add('edit'); clearTimeout(this.tm); },
@@ -7798,6 +7872,7 @@ $('tcMinus').addEventListener('click', () => TollCheck.step(-0.1));
 $('tcPlus').addEventListener('click', () => TollCheck.step(0.1));
 $('tcSave').addEventListener('click', () => TollCheck.save());
 $('tcCancel').addEventListener('click', () => TollCheck.hide());
+$('tcFar').addEventListener('click', () => TollCheck.far());
 
 /* =====================================================================
    自己记录路况：地图右边的 ⚠ 按钮 → 选类型（坑洞、积水、警察路障…）→ 记在平板；以后经过前 300 米提醒
