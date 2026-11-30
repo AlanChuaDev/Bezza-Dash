@@ -738,7 +738,8 @@
         dropMks(markSets[key] || []); markSets[key] = [];
         (list || []).forEach((p, i) => {
           const el = document.createElement('div'); el.className = 'mk mk-' + key + ' gl-poi ' + (p.cls || '');
-          el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg></button>';
+          el.innerHTML = p.emoji ? '<button class="emo"></button>' : '<button><svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg></button>';
+          if (p.emoji) el.firstChild.textContent = p.emoji;                        // 表情图示（例如警察 👮🏻‍♀️）
           el.firstChild.setAttribute('aria-label', p.label || '');
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           { const mk = new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]); if (key === 'car') { mk.addTo(map); mk._bzOn = true; } markSets[key].push(mk); }
