@@ -1238,6 +1238,7 @@ body[data-page=map] .navcard{display:none}
 :root:not([data-theme=light]) #rp .ropt .tl{color:#ffcb5c}
 #rp .ropt .tl.free{color:#2f8a4e}
 :root:not([data-theme=light]) #rp .ropt .tl.free{color:#6fd08f}
+#nsBody .dep{padding:1.6vh 1.8vh;border-radius:1.4vh;background:var(--card2);margin-bottom:1vh;border:1px solid var(--edge)}#nsBody .dep b{display:block;font-size:2.4vh;font-weight:600}#nsBody .dep span{font-size:2vh;color:var(--dim)}#nsBody .dep.best{border-color:var(--accent)}#nsBody .dep.best span{color:var(--accent)}
 #rp .ropt .wz{font-style:normal;font-size:1.6vh;font-weight:600;color:#d33;white-space:nowrap}
 #rp .ropt .wz:empty{display:none}
 :root:not([data-theme=light]) #rp .ropt .wz{color:#ff7b7b}
@@ -1622,7 +1623,7 @@ body[data-page=map] .navcard{display:none}
   <div class="mo rp glass" id="rp">
     <div class="rp-top"><div class="tt"><b id="rpName">--</b><span id="rpSum">--</span><span class="road" id="rpRoad"></span><div class="dt" id="rpDt"></div></div><div class="rpinfo" id="rpInfo"><div class="ph" id="rpPh"></div></div></div>
     <div class="rpopts" id="rpOpts"></div>
-    <div class="rp-bt"><button class="pri" id="rpGo">开始导航</button><button id="rpCancel">取消</button><span class="sp"></span><button class="sm" id="rpAvoid">避开收费</button><button class="sm" id="rpFav" aria-label="收藏"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button><button class="sm" id="rpWaze">Waze</button><button class="sm" id="rpGmap">Google</button></div>
+    <div class="rp-bt"><button class="pri" id="rpGo">开始导航</button><button id="rpCancel">取消</button><span class="sp"></span><button class="sm" id="rpDepart">几点出发</button><button class="sm" id="rpAvoid">避开收费</button><button class="sm" id="rpFav" aria-label="收藏"><svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg></button><button class="sm" id="rpWaze">Waze</button><button class="sm" id="rpGmap">Google</button></div>
   </div>
   <div class="mo navcard glass" id="navcard">
     <div class="sr" id="ncSearch"><svg class="ico" viewBox="0 0 24 24" data-ico="search"></svg>导航</div>
