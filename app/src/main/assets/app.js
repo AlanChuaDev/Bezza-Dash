@@ -8214,11 +8214,15 @@ var TollCheck = {
     // 真实位置（OpenStreetMap 收费亭）优先，表里的坐标当后备。
     // 不再只看「有没有进到 70 米」：记下最接近的距离，车子开始离开时（或贴近 35 米内）判断——
     // 收费亭的点常常标在广场中间、另一边车道，演示 / 高速时一秒跳几十米也不会漏掉
-    for (const z of Toll.osmBooths().concat(Toll.PLAZAS)) {
-      if (Math.abs(z.ll[0] - here[0]) > 0.0025 || Math.abs(z.ll[1] - here[1]) > 0.0025) { if (this.near[z.id]) this.passed(z.id, now); continue; }
-      const d = haversine(here, z.ll), n = this.near[z.id];
-      if (d > 260) { if (n) this.passed(z.id, now); continue; }
-      if (!n) { this.near[z.id] = { min: d, z }; continue; }
+    // 同一个站常常有两个位置（TomTom / OSM 的真实位置 + 资料表里旧的坐标），编号一样：
+    // 有真实位置的就不再用表里的；而且「靠近」按位置分开记，不会被另一个位置清掉（以前就是这样一直弹不出来）
+    const real = Toll.osmBooths(), ids = new Set(real.map(z => z.id));
+    for (const z of real.concat(Toll.PLAZAS.filter(z => !ids.has(z.id)))) {
+      const key = z.id + '@' + z.ll[0].toFixed(4) + ',' + z.ll[1].toFixed(4);
+      if (Math.abs(z.ll[0] - here[0]) > 0.0025 || Math.abs(z.ll[1] - here[1]) > 0.0025) { if (this.near[key]) this.passed(key, now); continue; }
+      const d = haversine(here, z.ll), n = this.near[key];
+      if (d > 260) { if (n) this.passed(key, now); continue; }
+      if (!n) { this.near[key] = { min: d, z }; continue; }
       if (d < n.min) n.min = d;
       if ((n.min <= 35 || (d > n.min + 12 && n.min <= 110)) && !n.done) { n.done = 1; this.fire(z, n.min, sp, now); }
     }
@@ -8226,6 +8230,7 @@ var TollCheck = {
   /* 开过了一个站（离开 260 米外）：没弹窗的话在行车记录写原因，方便查 */
   passed(id, now) {
     const n = this.near[id]; delete this.near[id]; if (!n || n.done) return;
+    if (this.seen[n.z.id] && now - this.seen[n.z.id] < 300000) return;          // 同一个站刚弹过（另一个位置）：不用记
     try { NavLog.add('toll', '经过 ' + n.z.name + ' 没弹：最近 ' + Math.round(n.min) + ' 米' + (n.min > 110 ? '（超过 110 米，当作不是这条路）' : '')); } catch (e) {}
   },
   fire(z, min, sp, now) {
