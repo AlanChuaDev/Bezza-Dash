@@ -1926,8 +1926,7 @@ public class MainActivity extends Activity {
         public void setBackGuard(boolean on) { BackGuardService.enabled = on; }
 
         /* ---------- 网络请求（给 Google / Foursquare / HERE 用）：由 APK 发，不受网页的跨网域限制 ----------
-           结果送 window.onHttp(id, status, text)；只允许 https，回应最多读 3MB */
-        @JavascriptInterface
+           结果送 window.onHttp(id, status, text)；只允许 https，回应最多读 3MB（函数在离线路线那段后面） */
         /* ---------- 离线路线（BRouter + 西马路网）：资料放在 app 自己的资料夹 files/brouter ---------- */
         private final String[] SEGS = { "E100_N0", "E100_N5" };          // 5°×5° 区块：经度 100–105、纬度 0–5 和 5–10，包住整个西马（浮罗交怡除外）
         private volatile boolean offDl = false;
@@ -2014,6 +2013,7 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        @JavascriptInterface
         public void httpReq(final String id, final String method, final String url, final String headersJson, final String body) {
             new Thread(() -> {
                 int code = 0; String text = "";
