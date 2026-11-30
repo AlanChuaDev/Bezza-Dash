@@ -145,7 +145,8 @@ var Alert = {
     let el = $('alertBox');
     if (!el) { el = document.createElement('div'); el.id = 'alertBox'; el.className = 'glass'; el.innerHTML = '<i></i><div><b></b><span></span></div>'; document.body.appendChild(el); el.addEventListener('click', () => this.hide()); }
     el.className = 'glass show ' + (o.kind || 'warn');
-    el.querySelector('i').innerHTML = o.icon ? '<svg viewBox="0 0 24 24">' + o.icon + '</svg>' : '⚠';
+    el.querySelector('i').innerHTML = o.emoji ? '' : o.icon ? '<svg viewBox="0 0 24 24">' + o.icon + '</svg>' : '⚠';
+    if (o.emoji) el.querySelector('i').textContent = o.emoji; el.querySelector('i').classList.toggle('emo', !!o.emoji);
     el.querySelector('b').textContent = o.title || ''; el.querySelector('span').textContent = o.sub || '';
     clearTimeout(this.t); this.t = setTimeout(() => this.hide(), o.ms || 8000);
   },
@@ -3767,7 +3768,7 @@ var Waze = {
   },
   paint() {
     if (!MapView || !MapView.setMarks) return;
-    MapView.setMarks('wz', this.list.map(a => ({ ll: a.ll, icon: ICONS[(this.KIND[a.type] || ['warn'])[0]] || ICONS.warn, label: 'Waze：' + this.name(a), cls: a.type === 'POLICE' ? 'wz-pol' : '' })),
+    MapView.setMarks('wz', this.list.map(a => ({ ll: a.ll, emoji: a.type === 'POLICE' ? '👮🏻‍♀️' : null, icon: ICONS[(this.KIND[a.type] || ['warn'])[0]] || ICONS.warn, label: 'Waze：' + this.name(a), cls: a.type === 'POLICE' ? 'wz-pol' : '' })),
       i => { const a = this.list[i]; if (a) toast('Waze：' + this.name(a) + (a.at ? ' · ' + Math.max(1, Math.round((Date.now() - a.at) / 60000)) + ' 分钟前有人报' : '') + (a.street ? ' · ' + a.street : ''), 3500); });
   },
   onFix(f) {
@@ -3787,7 +3788,7 @@ var Waze = {
       try { NavLog.add('waze', nm + ' ' + dist); } catch (e) {}
       if (a.type === 'POLICE') {
         chime('cam1'); setTimeout(() => sayAdd('前方' + dist + '有人报警察'), 700);
-        Alert.show({ title: '前方 ' + dist + ' 有警察', sub: 'Waze 用户报的' + (ago ? ' · ' + ago + ' 分钟前' : ''), icon: ICONS.police, kind: 'warn', ms: 7000 });
+        Alert.show({ title: '前方 ' + dist + ' 有警察', sub: 'Waze 用户报的' + (ago ? ' · ' + ago + ' 分钟前' : ''), emoji: '👮🏻‍♀️', kind: 'warn', ms: 7000 });
       } else {
         const m = NavSnd.mode();
         if (m === 'voice') sayAdd('前方' + dist + '有' + nm); else if (m === 'chime') chime('turn');
@@ -8156,7 +8157,7 @@ var TollCheck = {
   far() { const z = this.cur; if (!z) return; Toll.chk[z.id] = { ok: 1, far: 1 }; Toll.saveChk(); this.hide(); toast('记住了：' + z.name + ' 是长途（按距离收费），不再问', 2500); },
   hide() { clearTimeout(this.tm); $('tollCk').classList.remove('show', 'edit'); this.cur = null; },
   ok() { const z = this.cur; if (!z) return; Toll.chk[z.id] = { ok: 1 }; Toll.saveChk(); this.hide(); toast('已核对：' + z.name + ' RM ' + this.v.toFixed(2), 2200); },
-  wrong() { $('tcIn').value = this.v.toFixed(2); $('tollCk').classList.add('edit'); clearTimeout(this.tm); },
+  wrong() { $('tcIn').value = this.v.toFixed(2); $('tollCk').classList.add('edit'); clearTimeout(this.tm); setTimeout(() => { try { $('tcIn').focus(); $('tcIn').select(); } catch (e) {} }, 60); },   // 全选：直接打数字就取代
   step(d) { const x = Math.max(0, Math.round(((parseFloat($('tcIn').value) || 0) + d) * 100) / 100); $('tcIn').value = x.toFixed(2); },
   save() {
     const z = this.cur, x = parseFloat($('tcIn').value); if (!z) return;
@@ -8172,6 +8173,11 @@ $('tcPlus').addEventListener('click', () => TollCheck.step(0.1));
 $('tcSave').addEventListener('click', () => TollCheck.save());
 $('tcCancel').addEventListener('click', () => TollCheck.hide());
 $('tcFar').addEventListener('click', () => TollCheck.far());
+/* 输入价钱像提款机：只打数字，最后两位是分 —— 打 1 = 0.01、10 = 0.10、100 = 1.00、210 = 2.10 */
+$('tcIn').addEventListener('input', () => {
+  const d = $('tcIn').value.replace(/\D/g, '').replace(/^0+/, '').slice(-4);
+  $('tcIn').value = (parseInt(d || '0', 10) / 100).toFixed(2);
+});
 
 /* =====================================================================
    自己记录路况：地图右边的 ⚠ 按钮 → 选类型（坑洞、积水、警察路障…）→ 记在平板；以后经过前 300 米提醒
@@ -8193,7 +8199,7 @@ var Hazards = {
   },
   save() { store.set('hazards', this.list); this.paint(); if ($('hzN')) $('hzN').textContent = this.label(); },
   label() { return this.list.length ? '记录了 ' + this.list.length + ' 个' : '开车时点地图右边的 ⚠ 按钮记录（坑洞、积水、警察路障…）'; },
-  paint() { if (MapView.setMarks) MapView.setMarks('hz', this.list.map(h => ({ ll: h.ll, icon: ICONS[this.type(h.k)[2]] || ICONS.warn, label: this.type(h.k)[1] })), i => this.tap(this.list[i])); },
+  paint() { if (MapView.setMarks) MapView.setMarks('hz', this.list.map(h => ({ ll: h.ll, emoji: h.k === 'police' ? '👮🏻‍♀️' : null, icon: ICONS[this.type(h.k)[2]] || ICONS.warn, label: this.type(h.k)[1] })), i => this.tap(this.list[i])); },
   tap(h) {
     if (!h) return;
     Ask.show(this.type(h.k)[1], '记录于 ' + new Date(h.at).toLocaleDateString('zh-CN') + ' ' + fmtClock(new Date(h.at)) + (h.hdg != null ? ' · 只提醒同方向' : ''), [{ t: '删除', row: true, run: () => { this.list = this.list.filter(x => x.id !== h.id); this.save(); toast('已删除'); } }, { t: '知道了', pri: true, row: true }]);
