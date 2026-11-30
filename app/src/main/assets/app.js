@@ -2166,7 +2166,8 @@ const Toll = {
   /* OpenStreetMap 上真实的收费亭位置（app 本来就会下载身边 20 公里和路线沿路的）→ 变成可以比对的站：
      名字对得上表 → 用表的站（价格、核对记录都共用）；对不上 → 用 OSM 自己的编号，价格看你有没有输入过 */
   osmBooths() {
-    const src = (typeof Tolls !== 'undefined' ? Tolls.near.concat(Tolls.route || []) : []), out = [];
+    const base = (typeof Tolls !== 'undefined' && Date.now() - (Tolls.poiAt || 0) < 15000) ? Tolls.pois : (Tolls.pois = (MapView && MapView.tollPois ? MapView.tollPois() : []), Tolls.poiAt = Date.now(), Tolls.pois);   // 底图上的收费站（15 秒取一次）
+    const src = (typeof Tolls !== 'undefined' ? Tolls.near.concat(Tolls.route || [], (base || []).map(b => Object.assign({ map: 1 }, b))) : []), out = [];
     src.forEach(b => {
       const t = b.name && b.name !== '收费站' ? this.match(b.name) : null;
       const id = t ? t.id : 'osm:' + (b.name && b.name !== '收费站' ? this.norm(b.name) : b.ll[0].toFixed(3) + ',' + b.ll[1].toFixed(3));
@@ -2550,6 +2551,7 @@ const Nav = {
     if (!document.body.classList.contains('embedded') && Split.get() < Split.MAX) { this._prevSplit = Split.get(); Split.temp(Split.MAX); }   // 地图自动展开到上限 70%（和手拉一样）
     this.via = null; this.next = null; this.legBusy = false; this.paintStops(); this.parkAsked = false; Rain.check(true); setTimeout(() => { try { HomeHint.run(); } catch (e) {} }, 6000); setTimeout(() => { FuelMap.refresh(true); Incidents.spoken = {}; Incidents.closedSeen = {}; Incidents.refresh(true); }, 800);
     if (CFG.demo) { GPS.drive(true); toast('演示模式：车会沿路线自己开（⋯ 里可调倍速、模拟开错路）', 3200); }
+    setTimeout(() => { try { const b = Toll.osmBooths(); NavLog.add('toll', '已知收费站：OSM ' + Tolls.near.length + ' 个、底图 ' + (Tolls.pois || []).length + ' 个' + (b.length ? '（最近：' + b.map(z => [z, GPSS.fix ? haversine([GPSS.fix.lat, GPSS.fix.lng], z.ll) : 0]).sort((x, y) => x[1] - y[1]).slice(0, 2).map(x => x[0].name + ' ' + (x[1] / 1000).toFixed(1) + ' 公里').join('、') + '）' : '')); const sm = MapView.poiSample ? MapView.poiSample(/duke|tol\b|plaza/i, 3) : []; if (sm.length) NavLog.add('toll', '底图资料样本：' + sm.join(' | ')); } catch (e) {} }, 6000);
     try { Waze.onStart(); NavPlus.reset(); NavLog.begin(this.dest && this.dest.name, (this.total / 1000).toFixed(1), Math.round((this.duration || 0) / 60), !!(window.NavTest && NavTest.on)); } catch (e) {}
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
@@ -8162,7 +8164,7 @@ var Highway = {
   hide() { $('hwBox').classList.remove('show'); }
 };
 var Tolls = {
-  near: [], route: [], at: null, lastQ: 0, busy: false,
+  near: [], route: [], pois: [], poiAt: 0, at: null, lastQ: 0, busy: false,
   async refresh() {
     if (CFG.showTolls === false) { this.paint(); return; }
     const f = GPSS.fix; if (!f || this.busy) return;
@@ -8170,8 +8172,8 @@ var Tolls = {
     if (this.at && haversine(here, this.at) < 8000 && Date.now() - this.lastQ < 3600e3) return;
     if (Date.now() - this.lastQ < 60000) return;
     this.busy = true; this.lastQ = Date.now(); this.at = here;
-    try { const els = await overpassQ('node(around:20000,' + f.lat.toFixed(4) + ',' + f.lng.toFixed(4) + ')["barrier"="toll_booth"];out 200;', 20000); this.near = els.filter(e => isFinite(e.lat)).map(e => ({ ll: [e.lat, e.lon], name: (e.tags && e.tags.name) || '收费站', osm: e.id })); this.paint(); }
-    catch (e) {} finally { this.busy = false; }
+    try { const els = await overpassQ('node(around:20000,' + f.lat.toFixed(4) + ',' + f.lng.toFixed(4) + ')["barrier"="toll_booth"];out 200;', 20000); this.near = els.filter(e => isFinite(e.lat)).map(e => ({ ll: [e.lat, e.lon], name: (e.tags && e.tags.name) || '收费站', osm: e.id })); this.paint(); try { NavLog.add('toll', '下载了附近 20 公里的收费亭资料：' + this.near.length + ' 个'); } catch (x) {} }
+    catch (e) { try { NavLog.add('toll', '附近收费亭资料下载失败：' + String(e && e.message || e).slice(0, 60)); } catch (x) {} } finally { this.busy = false; }
   },
   paint() {
     if (!MapView.setMarks) return;
