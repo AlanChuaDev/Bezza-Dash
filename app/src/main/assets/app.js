@@ -1759,7 +1759,7 @@ const GPS = (function () {
     }
     if (drv || !Nav.pts) return;
     const f = GPSS.fix, here = f ? [f.lat, f.lng] : Nav.pts[0];
-    drv = { pts: Nav.pts, s: project(Nav.pts, Nav.cum, here), v: 0, mult: lastMult, off: null, last: Date.now(), real: null };
+    drv = { pts: Nav.pts, s: Nav.origin ? 0 : project(Nav.pts, Nav.cum, here), v: 0, mult: lastMult, off: null, last: Date.now(), real: null };
     // 从路线起点开（定位可能离路线有点远）：直接把车放到路线上
     GPSS.drive = true; S.gear = 'D';
     drv.t = setInterval(driveStep, 1000); driveStep();
@@ -2462,7 +2462,7 @@ const Nav = {
   /* ---------- 路线 ---------- */
   async preview(name, ll, sub, info) {
     Places.addRecent({ name, sub: sub || '', ll });
-    const f = GPSS.fix; if (!f) { toast('还没有定位，无法规划路线'); return; }
+    const f = GPSS.fix; if (!f && !this.origin) { toast('还没有定位，无法规划路线'); return; }
     this.dest = { name, ll, sub: sub || '', info: info || null }; Places.renderFav(); this.setState('preview');
     PlaceCard.show(this.dest);
     $('rpName').textContent = name; $('rpSum').textContent = '正在规划路线…'; $('rpGo').classList.add('dis');
@@ -2472,7 +2472,8 @@ const Nav = {
   },
   /* 规划（或按「避开收费」重新规划）：最多 3 条，地图上灰色是备选，点一下切换 */
   async plan(fit) {
-    const f = GPSS.fix, d = this.dest; if (!f || !d) return;
+    const d = this.dest, fx = GPSS.fix, f = this.origin ? { lat: this.origin.ll[0], lng: this.origin.ll[1] } : fx; if (!f || !d) return;   // 起点：自己选的地方，或我现在的位置
+    this.paintFrom();
     const seq = this._seq = (this._seq || 0) + 1;
     $('rpSum').textContent = '正在规划路线…'; $('rpGo').classList.add('dis');
     try {
@@ -2524,8 +2525,22 @@ const Nav = {
     this.limits = (rt.limits || []).map(l => ({ from: at(l.a), to: at(l.b), kmh: l.kmh }));
     this._jamN = -1; this.paintJams();
   },
+  /* 自己设起点：路线卡上「起点：…」 */
+  paintFrom() { const b = $('rpFrom'); if (!b) return; b.textContent = '起点：' + (this.origin ? this.origin.name : '我的位置') + ' · 更改'; b.classList.toggle('set', !!this.origin); },
+  pickFrom() {
+    const go = () => PlacePick.start('start');
+    if (!this.origin) { go(); return; }
+    Ask.show('起点', this.origin.name, [{ t: '换一个起点', row: true, run: go }, { t: '用我的位置', pri: true, row: true, run: () => { this.origin = null; this.plan(true); } }]);
+  },
   start() {
     if (!this.route) return;
+    // 起点不是你现在的位置：问你要改从现在的位置出发，还是用演示模式从那个起点开（看路线、测收费站都方便）
+    if (this.origin && !this._fromOK) {
+      Ask.show('起点不是你现在的位置', '起点：' + this.origin.name, [
+        { t: '改从我的位置出发', row: true, run: () => { this.origin = null; this.plan(true); toast('改从你现在的位置规划，规划好再按开始导航', 3000); } },
+        { t: '用演示模式从起点开', pri: true, row: true, run: () => { this._fromOK = true; this.start(); this._fromOK = false; setTimeout(() => GPS.drive(true), 300); } }]);
+      return;
+    }
     if (typeof Nearby !== 'undefined' && Nearby.cat) Nearby.clear();
     MapView.setRoutes([this.pts], 0);                                                             // 开始导航：只留选中的那条
     this.setState('active'); MapView.setNavTilt(true, CFG.navTilt !== false); MapView.follow(true); MapView.setHeadingUp(CFG.headingUp);
@@ -2540,6 +2555,7 @@ const Nav = {
   },
   end(quiet) {
     try { TurnPeek.reset(true); } catch (e) {}
+    if (!PlacePick.keepNav) this.origin = null;                       // 结束 / 取消：起点回到我的位置
     try { if (this.state === 'active') NavLog.end(quiet ? '到达 / 自动结束' : '手动结束'); } catch (e) {}
     if (window.NavTest && NavTest.on) setTimeout(() => NavTest.finish(), 50);
     if (this.state === 'active' && this._prevSplit != null) { Split.temp(this._prevSplit); this._prevSplit = null; }   // 导航结束：地图恢复导航前的样子
@@ -5145,6 +5161,7 @@ const Places = {
 };
 $('rpFav').addEventListener('click', () => Places.toggleFav(Nav.dest));
 $('rpGo').addEventListener('click', () => Nav.start());
+$('rpFrom').addEventListener('click', () => Nav.pickFrom());
 
 /* ---------- 主页「偷看」小地图 + 目的地卡 ---------- */
 var Peek = {
@@ -5290,13 +5307,15 @@ $('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exi
 /* =====================================================================
    设置住宅 / 公司：输入地址（边打边出联想）或拖动地图把大头针对准，再点「确定」
    ===================================================================== */
-const PLACE_NAME = { home: '住宅', work: '公司' };
+const PLACE_NAME = { home: '住宅', work: '公司', start: '起点' };
 const PlacePick = {
   kind: null, label: '',
   start(kind) {
     this.kind = kind; this.label = '';
     if (Pages.cur !== 'map') Pages.go('map');
-    if (Nav.state !== 'idle') Nav.end(true);
+    // 设起点：先记住目的地，选好起点再回来规划
+    this.keepDest = kind === 'start' && Nav.dest ? Object.assign({}, Nav.dest) : null;
+    if (Nav.state !== 'idle') { this.keepNav = kind === 'start'; Nav.end(true); this.keepNav = false; }
     document.body.dataset.pick = kind;
     $('pickTitle').textContent = '设置' + PLACE_NAME[kind];
     $('pickSub').textContent = '输入地址，或拖动地图把大头针对准';
@@ -5319,11 +5338,15 @@ const PlacePick = {
         const j = await r.json(); if (j && j.display_name) label = j.display_name.split(',').slice(0, 2).join(',').trim();
       } catch (e) {}
     }
+    if (kind === 'start') { const d = this.keepDest; Nav.origin = { name: label || '地图上选的地点', ll }; this.keepDest = null; this.exit(); if (d) Nav.preview(d.name, d.ll, d.sub, d.info); else toast('起点已设置：' + Nav.origin.name + '，再搜目的地', 3000); return; }
     CFG[kind] = { name: PLACE_NAME[kind], addr: label || '', ll }; saveCfg(); updatePlaces();
     toast(PLACE_NAME[kind] + '已设置' + (label ? '：' + label : ''), 2400);
     this.exit();
   },
-  exit() { this.kind = null; delete document.body.dataset.pick; $('q').placeholder = '搜索地点，或贴上 Google 地图链接'; $('q').value = ''; $('results').classList.remove('show'); }
+  exit() {
+    const back = this.kind === 'start' && this.keepDest; this.keepDest = null;
+    if (back) setTimeout(() => Nav.preview(back.name, back.ll, back.sub, back.info), 50);   // 取消设起点：回到原来的路线
+    this.kind = null; delete document.body.dataset.pick; $('q').placeholder = '搜索地点，或贴上 Google 地图链接'; $('q').value = ''; $('results').classList.remove('show'); }
 };
 $('pickOk').addEventListener('click', () => PlacePick.confirm());
 $('pickCancel').addEventListener('click', () => PlacePick.exit());
