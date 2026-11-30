@@ -1900,6 +1900,11 @@ const TT = {
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ route: { points: pts.map(p => ({ lat: +p[0].toFixed(5), lon: +p[1].toFixed(5) })) } }), signal });
     return (j.results || []).map(r => this.place(r)).filter(p => p.name && isFinite(p.ll[0]));
   },
+  /* 按分类名字找（例如 toll gate = 收费站）；回传和 nearby 一样的格式，多带 cats（分类名字） */
+  async category(q, ll, radius, limit) {
+    const j = await this.get(this.B + 'categorySearch/' + encodeURIComponent(q) + '.json?' + this.k() + '&lat=' + ll[0].toFixed(5) + '&lon=' + ll[1].toFixed(5) + '&radius=' + radius + '&limit=' + (limit || 100) + '&language=en-GB', 12000);
+    return (j.results || []).map(r => Object.assign(this.place(r), { cats: ((r.poi || {}).categories || []).join(',') })).filter(p => p.name && isFinite(p.ll[0]));
+  },
   async details(id) { const j = await this.get(this.B + 'poiDetails.json?' + this.k() + '&id=' + encodeURIComponent(id), 9000); return j && j.result || null; },
   photo(id) { return this.B + 'poiPhoto?' + this.k() + '&id=' + encodeURIComponent(id) + '&width=640&height=400'; }
 };
@@ -2167,7 +2172,7 @@ const Toll = {
      名字对得上表 → 用表的站（价格、核对记录都共用）；对不上 → 用 OSM 自己的编号，价格看你有没有输入过 */
   osmBooths() {
     const base = (typeof Tolls !== 'undefined' && Date.now() - (Tolls.poiAt || 0) < 15000) ? Tolls.pois : (Tolls.pois = (MapView && MapView.tollPois ? MapView.tollPois() : []), Tolls.poiAt = Date.now(), Tolls.pois);   // 底图上的收费站（15 秒取一次）
-    const src = (typeof Tolls !== 'undefined' ? Tolls.near.concat(Tolls.route || [], (base || []).map(b => Object.assign({ map: 1 }, b))) : []), out = [];
+    const src = (typeof Tolls !== 'undefined' ? Tolls.near.concat(Tolls.route || [], Tolls.tt || [], (base || []).map(b => Object.assign({ map: 1 }, b))) : []), out = [];
     src.forEach(b => {
       const t = b.name && b.name !== '收费站' ? this.match(b.name) : null;
       const id = t ? t.id : 'osm:' + (b.name && b.name !== '收费站' ? this.norm(b.name) : b.ll[0].toFixed(3) + ',' + b.ll[1].toFixed(3));
@@ -2551,7 +2556,7 @@ const Nav = {
     if (!document.body.classList.contains('embedded') && Split.get() < Split.MAX) { this._prevSplit = Split.get(); Split.temp(Split.MAX); }   // 地图自动展开到上限 70%（和手拉一样）
     this.via = null; this.next = null; this.legBusy = false; this.paintStops(); this.parkAsked = false; Rain.check(true); setTimeout(() => { try { HomeHint.run(); } catch (e) {} }, 6000); setTimeout(() => { FuelMap.refresh(true); Incidents.spoken = {}; Incidents.closedSeen = {}; Incidents.refresh(true); }, 800);
     if (CFG.demo) { GPS.drive(true); toast('演示模式：车会沿路线自己开（⋯ 里可调倍速、模拟开错路）', 3200); }
-    setTimeout(() => { try { const b = Toll.osmBooths(); NavLog.add('toll', '已知收费站：OSM ' + Tolls.near.length + ' 个、底图 ' + (Tolls.pois || []).length + ' 个' + (b.length ? '（最近：' + b.map(z => [z, GPSS.fix ? haversine([GPSS.fix.lat, GPSS.fix.lng], z.ll) : 0]).sort((x, y) => x[1] - y[1]).slice(0, 2).map(x => x[0].name + ' ' + (x[1] / 1000).toFixed(1) + ' 公里').join('、') + '）' : '')); const sm = MapView.poiSample ? MapView.poiSample(/duke|tol\b|plaza/i, 3) : []; if (sm.length) NavLog.add('toll', '底图资料样本：' + sm.join(' | ')); } catch (e) {} }, 6000);
+    setTimeout(() => { try { const b = Toll.osmBooths(); NavLog.add('toll', '已知收费站：OSM ' + Tolls.near.length + ' 个、TomTom ' + (Tolls.tt || []).length + ' 个、底图 ' + (Tolls.pois || []).length + ' 个' + (b.length ? '（最近：' + b.map(z => [z, GPSS.fix ? haversine([GPSS.fix.lat, GPSS.fix.lng], z.ll) : 0]).sort((x, y) => x[1] - y[1]).slice(0, 2).map(x => x[0].name + ' ' + (x[1] / 1000).toFixed(1) + ' 公里').join('、') + '）' : '')); const sm = MapView.poiSample ? MapView.poiSample(/duke|tol\b|plaza/i, 3) : []; if (sm.length) NavLog.add('toll', '底图资料样本：' + sm.join(' | ')); } catch (e) {} }, 6000);
     try { Waze.onStart(); NavPlus.reset(); NavLog.begin(this.dest && this.dest.name, (this.total / 1000).toFixed(1), Math.round((this.duration || 0) / 60), !!(window.NavTest && NavTest.on)); } catch (e) {}
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
@@ -8164,20 +8169,33 @@ var Highway = {
   hide() { $('hwBox').classList.remove('show'); }
 };
 var Tolls = {
-  near: [], route: [], pois: [], poiAt: 0, at: null, lastQ: 0, busy: false,
+  near: [], route: [], pois: [], poiAt: 0, tt: [], ttAt: null, ttQ: 0, at: null, lastQ: 0, busy: false,
   async refresh() {
     if (CFG.showTolls === false) { this.paint(); return; }
     const f = GPSS.fix; if (!f || this.busy) return;
     const here = [f.lat, f.lng];
+    this.ttRefresh(here);                                            // TomTom 的自己管多久查一次
     if (this.at && haversine(here, this.at) < 8000 && Date.now() - this.lastQ < 3600e3) return;
     if (Date.now() - this.lastQ < 60000) return;
     this.busy = true; this.lastQ = Date.now(); this.at = here;
-    try { const els = await overpassQ('node(around:20000,' + f.lat.toFixed(4) + ',' + f.lng.toFixed(4) + ')["barrier"="toll_booth"];out 200;', 20000); this.near = els.filter(e => isFinite(e.lat)).map(e => ({ ll: [e.lat, e.lon], name: (e.tags && e.tags.name) || '收费站', osm: e.id })); this.paint(); try { NavLog.add('toll', '下载了附近 20 公里的收费亭资料：' + this.near.length + ' 个'); } catch (x) {} }
-    catch (e) { try { NavLog.add('toll', '附近收费亭资料下载失败：' + String(e && e.message || e).slice(0, 60)); } catch (x) {} } finally { this.busy = false; }
+    try { const els = await overpassQ('node(around:8000,' + f.lat.toFixed(4) + ',' + f.lng.toFixed(4) + ')["barrier"="toll_booth"];out 200;', 30000, 25); this.near = els.filter(e => isFinite(e.lat)).map(e => ({ ll: [e.lat, e.lon], name: (e.tags && e.tags.name) || '收费站', osm: e.id })); this.paint(); try { NavLog.add('toll', 'OpenStreetMap：附近 8 公里收费亭 ' + this.near.length + ' 个'); } catch (x) {} }
+    catch (e) { try { NavLog.add('toll', 'OpenStreetMap 收费亭资料下载失败（' + String(e && e.message || e).slice(0, 40) + '），用 TomTom 的'); } catch (x) {} } finally { this.busy = false; }
+  },
+  /* TomTom 查附近 10 公里的收费站（用你的 TomTom 密钥；分类「toll gate」+ 名字有 Plaza Tol 的）：移动 6 公里以上才再查 */
+  async ttRefresh(here) {
+    if (!TT.on() || (this.ttAt && haversine(here, this.ttAt) < 6000 && Date.now() - this.ttQ < 3 * 3600e3) || Date.now() - this.ttQ < 60000) return;
+    this.ttQ = Date.now(); this.ttAt = here;
+    const got = [];
+    try { (await TT.category('toll gate', here, 10000, 100)).forEach(p => got.push(p)); } catch (e) {}
+    try { (await TT.search('Plaza Tol', { ll: here, radius: 10000, limit: 50 })).forEach(p => got.push(p)); } catch (e) {}
+    const out = [];
+    got.forEach(p => { if (!/tol|toll|plaza|gate/i.test(p.name + ' ' + (p.cats || ''))) return; if (!out.some(o => haversine(o.ll, p.ll) < 60)) out.push({ ll: p.ll, name: p.name, tt: 1 }); });
+    this.tt = out; this.paint();
+    try { NavLog.add('toll', 'TomTom：附近 10 公里收费站 ' + out.length + ' 个' + (out.length ? '（' + out.slice(0, 3).map(x => x.name).join('、') + '）' : '')); } catch (e) {}
   },
   paint() {
     if (!MapView.setMarks) return;
-    const all = CFG.showTolls === false ? [] : this.near.concat(this.route.filter(r => !this.near.some(n => haversine(n.ll, r.ll) < 80))).slice(0, 120);
+    const all = CFG.showTolls === false ? [] : this.tt.filter(r => !this.near.some(n => haversine(n.ll, r.ll) < 80)).concat(this.near).concat(this.route.filter(r => !this.near.some(n => haversine(n.ll, r.ll) < 80))).slice(0, 120);
     this.list = all;
     MapView.setMarks('toll', all.map(t => ({ ll: t.ll, icon: ICONS.toll, label: t.name })), i => toast('收费站：' + (this.list[i] || {}).name, 2500));
   }
