@@ -560,10 +560,22 @@
       if (!env.autoZoom()) return 17.2;
       const v = tr.fix ? tr.fix.v * 3.6 : 0;
       let z = v < 30 ? lerp(17.6, 17.2, v / 30) : v < 60 ? lerp(17.2, 16.6, (v - 30) / 30) : v < 90 ? lerp(16.6, 16.0, (v - 60) / 30) : Math.max(15.4, lerp(16.0, 15.5, (v - 90) / 30));
-      if (st.navTilt && tr.nextTurn < 250) z += 0.6 * (1 - tr.nextTurn / 250);    // 快到路口：拉近一点
-      return Math.min(18, z);
+      // 快到路口：350 米起慢慢放大到看清楚路口（和 Google 一样），转完弯停 3 秒再慢慢拉回去
+      const k = turnK();
+      if (k > 0) z = Math.max(z, z + (18.7 - z) * k);
+      return Math.min(18.8, z);
     }
-    const wantPitch = () => (st.tilt || (st.navTilt && st.navPitch !== false)) ? 55 : 0;
+    /* 离路口多近（0 = 还远，1 = 到了）；刚转完弯 3 秒内当作还在路口 */
+    function turnK() {
+      if (!st.navTilt) return 0;
+      const d = tr.nextTurn, now = Date.now();
+      if (tr.prevTurn != null && tr.prevTurn < 60 && d > tr.prevTurn + 80) tr.turnHold = now + 3000;   // 刚过路口
+      tr.prevTurn = d;
+      if (tr.turnHold && now < tr.turnHold) return 1;
+      if (!(d < 350)) return 0;
+      const t = 1 - d / 350; return t * t * (3 - 2 * t);           // 慢慢开始、慢慢到位
+    }
+    const wantPitch = () => { const base = (st.tilt || (st.navTilt && st.navPitch !== false)) ? 55 : 0; return base ? base - 22 * turnK() : 0; };   // 快到路口放平一点，看得到路口全貌
 
     /* ----- 每一帧 ----- */
     function kick() { if (!tr.raf) { tr.last = performance.now(); tr.raf = requestAnimationFrame(frame); } }
