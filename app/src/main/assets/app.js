@@ -2230,11 +2230,11 @@ var Offline = {
   ready() { const s = this.status(); return !!(s.have && s.need && s.have.length >= s.need); },
   label() {
     const s = this.status(); if (!BRIDGE() || !BRIDGE().offlineStatus) return '要在平板 APK 里用';
-    if (s.busy) return '正在下载…';
+    if (s.busy) return this.prog || '正在连线 brouter.de…';             // 下载中：显示最新进度（设置页刷新也不会盖掉）
     if (!s.have || !s.have.length) return '还没下载（约 100–200 MB，用 Wi-Fi 下载比较好）';
     return (s.have.length >= s.need ? '已下载 ✓ ' : '只下载了一部分 ') + (s.bytes / 1048576).toFixed(0) + ' MB · ' + new Date(s.at).toLocaleDateString('zh-CN');
   },
-  download() { const b = BRIDGE(); if (!b || !b.offlineDownload) { toast('要在平板 APK 里用'); return; } b.offlineDownload(); toast('开始下载西马路网，可以继续用别的功能', 3000); this.paint('正在下载…'); },
+  download() { const b = BRIDGE(); if (!b || !b.offlineDownload) { toast('要在平板 APK 里用'); return; } if (this.status().busy) { if (b.offlineCancel) b.offlineCancel(); toast('已停止，下次按下载会接着下载', 2500); return; } this.prog = ''; this.sp = null; b.offlineDownload(); toast('开始下载西马路网（约 100–200 MB），可以继续用别的功能', 3000); this.paint('正在连线 brouter.de…'); },
   del() { const b = BRIDGE(); if (b && b.offlineDelete) b.offlineDelete(); this.paint(); toast('离线路线资料已删除', 2000); },
   paint(t) { if ($('offInfo')) $('offInfo').textContent = t || this.label(); },
   /* BRouter 的指令 → 我们的转弯动作 */
@@ -2267,8 +2267,17 @@ var Offline = {
 };
 window.onOfflineRoute = (id, j) => { const f = Offline.cb[id]; if (f) f(j); };
 window.onOfflineDl = o => {
-  if (o.end) { Offline.paint(o.err ? '下载失败：' + o.err : null); toast(o.err ? '离线路线下载失败：' + o.err : '西马离线路线下载好了 ✓', 4000, o.err ? 'warn' : ''); return; }
-  Offline.paint('正在下载 ' + (o.k + 1) + ' / ' + o.n + '：' + (o.done / 1048576).toFixed(0) + (o.total > 0 ? ' / ' + (o.total / 1048576).toFixed(0) : '') + ' MB');
+  const O = Offline;
+  if (o.end) { O.prog = ''; O.paint(o.err ? '下载失败：' + o.err : null); toast(o.err ? '离线路线下载：' + o.err : '西马离线路线下载好了 ✓', 4000, o.err ? 'warn' : ''); return; }
+  if (o.done < 0) { O.prog = '正在连线 brouter.de（第 ' + (o.k + 1) + ' / ' + o.n + ' 块）…'; O.paint(O.prog); return; }
+  // 速度和剩下时间（最近 5 秒平均）
+  const now = Date.now(); if (!O.sp || O.sp.k !== o.k) O.sp = { k: o.k, pts: [] };
+  O.sp.pts.push([now, o.done]); while (O.sp.pts.length > 2 && now - O.sp.pts[0][0] > 5000) O.sp.pts.shift();
+  const a = O.sp.pts[0], bps = now - a[0] > 500 ? (o.done - a[1]) / ((now - a[0]) / 1000) : 0;
+  const mb = x => (x / 1048576).toFixed(x < 10485760 ? 1 : 0), left = o.total > 0 && bps > 0 ? (o.total - o.done) / bps : 0;
+  O.prog = '第 ' + (o.k + 1) + ' / ' + o.n + ' 块：' + mb(o.done) + (o.total > 0 ? ' / ' + mb(o.total) : '') + ' MB'
+    + (bps > 0 ? ' · ' + (bps / 1048576).toFixed(1) + ' MB/秒' : '') + (left > 5 ? ' · 还要约 ' + (left < 90 ? Math.round(left) + ' 秒' : Math.round(left / 60) + ' 分钟') : '');
+  O.paint(O.prog);
 };
 const Routing = {
   /* 返回最多 3 条路线，按时间从短到长 */
@@ -6704,7 +6713,7 @@ const Settings = {
       + CamData.settingsHtml()
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>离线路线（西马）</h3>'
-      + '<div class="sline"><div class="lb">西马路网<small id="offInfo">—</small></div><div class="row"><button class="pbtn" id="offDl">下载 / 更新</button><button class="pbtn" id="offTest">试算</button><button class="pbtn dng" id="offDel">删除</button></div></div>'
+      + '<div class="sline"><div class="lb">西马路网<small id="offInfo">—</small></div><div class="row"><button class="pbtn" id="offDl">下载 / 停止</button><button class="pbtn" id="offTest">试算</button><button class="pbtn dng" id="offDel">删除</button></div></div>'
       + '<div class="sline"><div class="lb"><small>没网或路线服务器连不上时，平板自己算路线（开错路也能重新规划）。离线路线没有路名、实时路况和过路费，只有转弯指引。资料来自 OpenStreetMap（BRouter），大约每月更新一次就够</small></div></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>测试和记录</h3>'
