@@ -533,7 +533,10 @@
         const q = [a[0] + by * t, a[1] + (bx * t) / (k || 1)], d = dist(ll, q);
         if (!best || d < best.d) best = { d, i, s: tr.cum[i] + dist(a, q) };
       }
-      if (best && best.d < 40) { tr.segI = best.i; return best; }
+      // 吸到路线上：离路线 22 米内才吸（以前 40 米，走旁边平行的小路时车标还黏在路线上）；
+      // 离开过一次就先不吸，回到 12 米内才再吸（免得在边界跳来跳去）
+      if (best && (best.d < 12 || (best.d < 22 && !tr.unsnap))) { tr.segI = best.i; tr.unsnap = false; return best; }
+      if (best && best.d >= 22) tr.unsnap = true;
       return null;
     }
     function atS(sv) {                                            // 路线上第 s 米的位置和方向
