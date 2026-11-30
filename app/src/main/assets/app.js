@@ -29,6 +29,7 @@ var ErrLog = {
   list() { if (!this._l) this._l = store.get('errLog', []); return this._l; },
   add(m) {
     m = String(m || '').slice(0, 300); if (!m) return;
+    try { if (window.NavLog && NavLog.cur) NavLog.add('err', m); } catch (e) {}   // 导航中出错也记进行车记录
     const L = this.list(), top = L[0];
     if (top && top.m === m) { top.n = (top.n || 1) + 1; top.t = Date.now(); } else { L.unshift({ t: Date.now(), m, n: 1 }); if (L.length > 50) L.length = 50; }
     clearTimeout(this._s); this._s = setTimeout(() => store.set('errLog', L), 1500);
@@ -1641,7 +1642,7 @@ const GPS = (function () {
      GPS 回来马上接上。最多推 3 公里 / 3 分钟，免得停在隧道里塞车时越推越远 */
   let dr = null;
   setInterval(() => {
-    if (drv || GPSS.sim || Nav.state !== 'active' || !Nav.pts || !GPSS.fix) { dr = null; return; }
+    if ((drv && !(drv.tunnelUntil > Date.now())) || GPSS.sim || Nav.state !== 'active' || !Nav.pts || !GPSS.fix) { dr = null; return; }
     const now = Date.now();
     if (!dr) {
       if (now - GPSS.lastFix < 2500 || GPSS.fix.dr || !((GPSS.fix.speed || 0) > 2)) return;
@@ -1789,6 +1790,7 @@ const GPS = (function () {
       if (total - drv.s < 3) drv.v = 0;
     }
     S.speed = drv.v * 3.6; S.gear = 'D'; S.trip = (S.trip || 0) + drv.v * dt / 1000;
+    if (drv.tunnelUntil > now) return;                                // 模拟隧道：车照样往前开，但不给定位
     GPSS.fix = { lat: ll[0], lng: ll[1], accuracy: 5, speed: drv.v * drv.mult, heading: hdg, ts: now };   // 倍速时地图按真实移动速度预测，才顺
     GPSS.lastFix = now; GPSS.err = null; $('noGps').classList.remove('show');
     listeners.forEach(fn => fn(GPSS.fix));
@@ -1803,7 +1805,8 @@ const GPS = (function () {
     toast('模拟：开错路了（' + (side < 0 ? '向左' : '向右') + '拐出路线）', 2500);
   }
   function driveMult() { if (!drv) return 1; drv.mult = lastMult = drv.mult === 1 ? 2 : drv.mult === 2 ? 4 : 1; return drv.mult; }
-  return { start, restart, refreshMode, onFix: fn => listeners.push(fn), drive, wrongTurn, driveMult, driving: () => !!drv, mult: () => drv ? drv.mult : 1 };
+  function tunnel(ms) { if (drv) drv.tunnelUntil = Date.now() + ms; }
+  return { start, restart, refreshMode, onFix: fn => listeners.push(fn), drive, wrongTurn, driveMult, tunnel, driving: () => !!drv, mult: () => drv ? drv.mult : 1 };
 })();
 
 /* ================= 行程 ================= */
@@ -2466,11 +2469,13 @@ const Nav = {
     if (!document.body.classList.contains('embedded') && Split.get() < Split.MAX) { this._prevSplit = Split.get(); Split.temp(Split.MAX); }   // 地图自动展开到上限 70%（和手拉一样）
     this.via = null; this.next = null; this.legBusy = false; this.paintStops(); this.parkAsked = false; Rain.check(true); setTimeout(() => { try { HomeHint.run(); } catch (e) {} }, 6000); setTimeout(() => { FuelMap.refresh(true); Incidents.spoken = {}; Incidents.closedSeen = {}; Incidents.refresh(true); }, 800);
     if (CFG.demo) { GPS.drive(true); toast('演示模式：车会沿路线自己开（⋯ 里可调倍速、模拟开错路）', 3200); }
-    try { Waze.onStart(); NavPlus.reset(); } catch (e) {}
+    try { Waze.onStart(); NavPlus.reset(); NavLog.begin(this.dest && this.dest.name, (this.total / 1000).toFixed(1), Math.round((this.duration || 0) / 60), !!(window.NavTest && NavTest.on)); } catch (e) {}
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
   end(quiet) {
     try { TurnPeek.reset(true); } catch (e) {}
+    try { if (this.state === 'active') NavLog.end(quiet ? '到达 / 自动结束' : '手动结束'); } catch (e) {}
+    if (window.NavTest && NavTest.on) setTimeout(() => NavTest.finish(), 50);
     if (this.state === 'active' && this._prevSplit != null) { Split.temp(this._prevSplit); this._prevSplit = null; }   // 导航结束：地图恢复导航前的样子
     this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = []; MapView.setNavTilt(false);
     if (window.NavMenu) NavMenu.close(); if (GPS.driving()) GPS.drive(false);
@@ -2577,7 +2582,7 @@ const Nav = {
     }
     this.off = away ? this.off + 1 : 0;
     if (this.off >= 2 && Date.now() - this.lastReroute > 15000) {
-      this.lastReroute = Date.now(); this.off = 0; toast('偏离路线，重新规划…'); this.reroute(); return;
+      this.lastReroute = Date.now(); this.off = 0; toast('偏离路线，重新规划…'); try { NavLog.add('off', '离路线 ' + Math.round(bd) + ' 米'); } catch (e) {} this.reroute(); return;
     }
     if (this.via && haversine(here, this.via.ll) < 60) {          // 到了途经点：继续去终点
       const n = this.via.name; this.via = null; this.paintStops(); toast('已到达途经点 ' + n + '，继续前往 ' + this.dest.name, 3500); this.say('已到达途经点'); this.reroute(true); return;
@@ -2663,12 +2668,12 @@ const Nav = {
     try {
       const list = await Routing.plan([f.lat, f.lng], ll, { avoidToll: !!CFG.avoidToll, via: this.via ? this.via.ll : null });
       if (this.state !== 'active' || !list.length) return;
-      this.rerouteFail = 0;
+      this.rerouteFail = 0; try { NavLog.add('reroute', '成功 · ' + (list[0].distance / 1000).toFixed(1) + ' 公里'); } catch (e) {}
       this.setRoute(list[0]); MapView.setRoutes([this.pts], 0); if (!quiet) this.say('已重新规划路线');
       Rain.check(true);
     } catch (e) {
       // 没网（或路线服务器连不上）：不要每 15 秒弹一次；2 分钟提醒一次，转弯卡改成引导你回到原路线；有网马上自动重算
-      this.rerouteFail = Date.now();
+      this.rerouteFail = Date.now(); try { NavLog.add('rerr', (navigator.onLine === false ? '没有网络 ' : '') + String(e && e.message || e).slice(0, 80)); } catch (x) {}
       if (!this.failToldAt || Date.now() - this.failToldAt > 120000) { this.failToldAt = Date.now(); toast(navigator.onLine === false ? '没有网络，暂时不能重新规划：请回到蓝色路线' : '路线服务器连不上，请先回到蓝色路线', 4500, 'warn'); this.say('暂时不能重新规划，请回到原路线'); }
     }
   },
@@ -2703,6 +2708,7 @@ const Nav = {
     }
   },
   say(t) {
+    try { NavLog.add('say', t); } catch (e) {}
     if (!CFG.voice) return;
     const b = BRIDGE();
     if (b && b.speak) { try { b.speak(t); } catch (e) {} return; }
@@ -3541,7 +3547,7 @@ const Cams = {
   },
   /* 三个来源合在一起：自己标记的最准；JPJ 名单是大概位置；重复的（80 米内）以自己标的为准 */
   all(here) {
-    const mine = MyCams.list.map(c => Object.assign({ src: 'mine' }, c));
+    const mine = MyCams.list.map(c => Object.assign({ src: 'mine' }, c)).concat(window.NavTest && NavTest.on ? NavTest.cams : []);
     const jpj = (window.JPJ_CAMS || []).filter(c => !here || Math.abs(c.ll[0] - here[0]) < 0.6 && Math.abs(c.ll[1] - here[1]) < 0.6).concat(typeof CamData !== 'undefined' ? CamData.list(here) : []);
     const out = mine.slice();
     for (const c of this.osm.concat(jpj)) if (!out.some(o => haversine(o.ll, c.ll) < 80)) out.push(c);
@@ -3593,6 +3599,7 @@ const Cams = {
       if (CFG.camSound !== false) chime('cam1');
       // 测速照相一定要讲（导航提示就算设成静音也照讲），同时弹大卡片 8 秒
       const say = '前方' + fmtDist(Math.round(c.d / 50) * 50) + '有测速照相' + (c.max ? '，限速' + c.max : '');
+      try { NavLog.add('cam', say); } catch (e) {}
       setTimeout(() => sayAdd(say), CFG.camSound !== false ? 700 : 0);   // 排在导航语音后面，不切掉正在念的
       Alert.show({ title: '前方 ' + fmtDist(Math.round(c.d / 50) * 50) + ' 测速照相', sub: (c.max ? '限速 ' + c.max + ' km/h' : '注意车速') + (c.src === 'jpj' ? ' · AwAS' : ''), icon: ICONS.camera, kind: 'warn', ms: 8000 });
     } else if (!w.s2 && near) {                                                        // 第二次：快到了
@@ -3708,8 +3715,10 @@ var Waze = {
       i => { const a = this.list[i]; if (a) toast('Waze：' + this.name(a) + (a.at ? ' · ' + Math.max(1, Math.round((Date.now() - a.at) / 60000)) + ' 分钟前有人报' : '') + (a.street ? ' · ' + a.street : ''), 3500); });
   },
   onFix(f) {
-    if (!this.on() || Nav.state !== 'active' || !Nav.pts) return;
+    const test = !!(window.NavTest && NavTest.on);
+    if ((!this.on() && !test) || Nav.state !== 'active' || !Nav.pts) return;
     const dur = Nav.duration || 0;
+    if (test) { this.q1 = this.q2 = true; }                            // 测试导航：用假的警察，不用次数
     if (!this.q1 && dur >= 600 && GPSS.fix) { this.q1 = true; setTimeout(() => this.query('start'), 5000); }
     if (this.q1 && !this.q2 && dur >= 2400 && Nav.total && (Nav.done || 0) / Nav.total >= 0.5) { this.q2 = true; this.query('half'); }
     for (const a of this.list) {
@@ -3719,6 +3728,7 @@ var Waze = {
       if (d < 80 || d > 1100 || this.warned[a.id]) continue;
       this.warned[a.id] = Date.now();
       const nm = this.name(a), dist = fmtDist(Math.max(100, Math.round(d / 100) * 100)), ago = a.at ? Math.max(1, Math.round((Date.now() - a.at) / 60000)) : null;
+      try { NavLog.add('waze', nm + ' ' + dist); } catch (e) {}
       if (a.type === 'POLICE') {
         chime('cam1'); setTimeout(() => sayAdd('前方' + dist + '有人报警察'), 700);
         Alert.show({ title: '前方 ' + dist + ' 有警察', sub: 'Waze 用户报的' + (ago ? ' · ' + ago + ' 分钟前' : ''), icon: ICONS.police, kind: 'warn', ms: 7000 });
@@ -3730,6 +3740,54 @@ var Waze = {
     }
   }
 };
+
+/* =====================================================================
+   行车记录：导航过程记下来（念了什么、重新规划、收费站、测速、警察、GPS 断掉、换路线、出错），
+   回来在 设置 → 地图 → 行车记录 一键分享给我，看记录找问题。只留最近 8 趟，每趟最多 600 条
+   ===================================================================== */
+var NavLog = {
+  trips: store.get('navLog', []), cur: null, saveT: 0,
+  begin(dest, km, min, test) {
+    this.cur = { at: Date.now(), dest: dest || '', km, min, test: !!test, ev: [] };
+    this.trips.unshift(this.cur); if (this.trips.length > 8) this.trips.length = 8;
+    this.add('start', '去 ' + (dest || '?') + ' · ' + km + ' 公里 · ' + min + ' 分钟' + (test ? '（测试）' : ''));
+  },
+  add(k, msg) {
+    if (!this.cur) return;
+    const f = GPSS.fix, ev = [Date.now() - this.cur.at, k, String(msg || '').slice(0, 160), f ? +f.lat.toFixed(5) : null, f ? +f.lng.toFixed(5) : null, f && f.speed != null ? Math.round(f.speed * 3.6) : null];
+    this.cur.ev.push(ev); if (this.cur.ev.length > 600) this.cur.ev.shift();
+    clearTimeout(this.saveT); this.saveT = setTimeout(() => this.save(), 2000);
+  },
+  end(why) { if (!this.cur) return; this.add('end', why || '结束'); this.save(); this.cur = null; },
+  save() { store.set('navLog', this.trips); },
+  NAMES: { start: '开始', end: '结束', say: '语音', reroute: '重新规划', rerr: '规划失败', toll: '收费站', cam: '测速', waze: 'Waze', recheck: '查更快路线', faster: '更快路线', switch: '换路线', dr: 'GPS 断', gps: 'GPS', share: '分享', err: '出错', test: '测试', off: '偏离' },
+  text(t) {
+    const h = (ms) => { const x = Math.round(ms / 1000); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
+    return '行车记录 ' + new Date(t.at).toLocaleString('zh-CN') + '\n' + t.dest + ' · ' + t.km + ' 公里 · ' + t.min + ' 分钟' + (t.test ? '（测试）' : '') + '\n'
+      + t.ev.map(e => h(e[0]) + ' [' + (this.NAMES[e[1]] || e[1]) + '] ' + e[2] + (e[3] != null ? ' @' + e[3] + ',' + e[4] : '') + (e[5] != null ? ' ' + e[5] + 'km/h' : '')).join('\n');
+  },
+  open(i) {
+    NavSheet.open('navlog', '行车记录');
+    if (i == null) {
+      $('nsBody').innerHTML = this.trips.length ? this.trips.map((t, k) => '<div class="dep" data-nl="' + k + '"><b>' + esc(t.dest || '?') + (t.test ? '（测试）' : '') + '</b><span>' + new Date(t.at).toLocaleString('zh-CN') + ' · ' + t.ev.length + ' 条</span></div>').join('')
+        + '<div class="row" style="margin-top:1.4vh"><button class="pbtn dng" data-nlclr="1">全部清除</button></div>' : '<div class="msg">还没有记录：导航一次就会有</div>';
+      return;
+    }
+    const t = this.trips[i]; if (!t) return;
+    $('nsBody').innerHTML = '<div class="row" style="margin-bottom:1.2vh"><button class="pbtn" data-nlshare="' + i + '">分享给我</button><button class="pbtn" data-nlback="1">返回</button></div><pre class="errlog">' + esc(this.text(t)) + '</pre>';
+  },
+  share(i) {
+    const t = this.trips[i]; if (!t) return; const b = BRIDGE(), txt = this.text(t);
+    if (b && b.shareText) { try { b.shareText('Bezza Dash 行车记录', txt); return; } catch (e) {} }
+    try { navigator.clipboard.writeText(txt); toast('已复制，可以贴给我', 2500); } catch (e) { toast('这里不能分享'); }
+  }
+};
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-nl]'); if (a) { NavLog.open(+a.dataset.nl); return; }
+  const sh = e.target.closest('[data-nlshare]'); if (sh) { NavLog.share(+sh.dataset.nlshare); return; }
+  if (e.target.closest('[data-nlback]')) { NavLog.open(); return; }
+  if (e.target.closest('[data-nlclr]')) { NavLog.trips = []; NavLog.cur = null; NavLog.save(); NavLog.open(); toast('行车记录已清除', 1800); }
+});
 
 /* =====================================================================
    导航进阶：途中找更快的路、实时到达时间、几点出发最好、分享到达时间
@@ -3751,14 +3809,14 @@ var NavPlus = {
   },
   /* 每 3 分钟：从现在的位置重新算一次（有 TomTom 才有实时路况），同一条路 → 更新到达时间；别的路快 3 分钟以上 → 问你换不换 */
   tick(remain) {
-    if (Nav.state !== 'active' || !Nav.pts || this.busy || !TT.on() || Nav.via || Nav.rerouteFail) return;
+    if (Nav.state !== 'active' || !Nav.pts || this.busy || !(TT.on() || (window.NavTest && NavTest.on)) || Nav.via || Nav.rerouteFail) return;
     if (Date.now() - this.lastQ < 180000 || remain < 2500 || !GPSS.fix || GPSS.fix.dr) return;
     this.lastQ = Date.now(); this.busy = true;
     const f = GPSS.fix, pts = Nav.pts, dest = Nav.dest;
     Routing.plan([f.lat, f.lng], dest.ll, { avoidToll: !!CFG.avoidToll }).then(list => {
       if (Nav.state !== 'active' || Nav.pts !== pts || !list.length) return;
       const remainNow = Math.max(1, (Nav.total || 0) - (Nav.done || 0));
-      const cur = list.find(r => this.same(r));
+      const cur = list.find(r => !r._alt && this.same(r));
       if (cur) this.live = { pts, at: Date.now(), secs: cur.duration, remain: remainNow };
       const curSecs = cur ? cur.duration : this.eta(remainNow);
       const best = list.filter(r => r !== cur).sort((a, b) => a.duration - b.duration)[0];
@@ -3766,6 +3824,7 @@ var NavPlus = {
       if (!best || curSecs - best.duration < 180 || best.duration > curSecs * 0.92 || Date.now() - this.asked < 5 * 60e3) return;
       this.asked = Date.now();
       const save = Math.round((curSecs - best.duration) / 60);
+      try { NavLog.add('faster', '问换不换：省 ' + save + ' 分钟'); } catch (e) {}
       Nav.say('找到一条更快的路线，可以省' + save + '分钟');
       Ask.show('有更快的路线：省 ' + save + ' 分钟', '经 ' + ((best.tollRoads || [])[0] || '其他路') + ' · ' + fmtDur(best.duration) + (best.toll ? ' · 有收费' : ''), [
         { t: '不换', row: true, auto: 10000 },
@@ -3803,6 +3862,100 @@ var NavPlus = {
   }
 };
 $('rpDepart').addEventListener('click', () => NavPlus.depart());
+
+/* =====================================================================
+   测试导航（设置 → 地图）：在你现在的位置旁边生成一条模拟路线，车自己开一趟，所有导航功能都会碰到：
+   高速提前提醒、车道、限速、塞车段、收费站弹窗、测速照相、Waze 警察、更快路线卡片、开错路重新规划、
+   隧道（GPS 断掉）、环岛第几出口、目的地在左边、到达。跑完弹出测试结果；全程不上网、不用 Waze 次数
+   ===================================================================== */
+var NavTest = {
+  on: false, cams: [], orig: null, phase: '', marks: {}, watch: 0,
+  build(o) {
+    const pts = [], add = (a, b) => { const n = Math.max(2, Math.round(haversine(a, b) / 20)); for (let i = pts.length ? 1 : 0; i <= n; i++) pts.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); };
+    const A = o, B = destPoint(A, 90, 3000), C = destPoint(B, 0, 1200), D = destPoint(C, 90, 900);
+    add(A, B); add(B, C); add(C, D);
+    const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + haversine(pts[i - 1], pts[i]));
+    const idx = m => { let i = 0; while (i < cum.length - 1 && cum[i] < m) i++; return i; }, at = m => pts[idx(m)];
+    const steps = [
+      { at: 0, maneuver: { type: 'depart' }, name: 'Lebuhraya Ujian (E99)', sign: '' },
+      { at: cum[idx(3000)], maneuver: { type: 'off ramp', modifier: 'slight right' }, name: 'Jalan Ujian', sign: '出口 1201 → Petaling Jaya' },
+      { at: cum[idx(4200)], maneuver: { type: 'roundabout', modifier: 'right', exit: 2 }, name: 'Jalan Bulatan', sign: '' },
+      { at: cum[cum.length - 1], maneuver: { type: 'arrive' }, name: '', sign: '' }];
+    const rt = { pts, distance: cum[cum.length - 1], duration: 420, delay: 120, steps, toll: true, tollRoads: ['E99'], tollSegs: [], tollEst: null, src: 'test', destSide: 'L',
+      limits: [{ a: 0, b: idx(3000), kmh: 90 }, { a: idx(3000), b: pts.length - 1, kmh: 50 }],
+      lanes: [{ a: idx(2700), b: idx(3000), lanes: [{ dirs: ['STRAIGHT'] }, { dirs: ['STRAIGHT'] }, { dirs: ['SLIGHT_RIGHT'], follow: 'SLIGHT_RIGHT' }] }],
+      jams: [{ a: idx(1700), b: idx(2100), mag: 2, delay: 60 }] };
+    rt.tollEst = { rm: 2.5, n: 1, unknown: 0, plazas: ['Plaza Tol Ujian'] };
+    return { rt, at, cum, pts, steps };
+  },
+  /* 从 from 接回原路线（原路线 s 米处），后面照原路线走 */
+  rejoin(from, s) {
+    const T = this.T, k = T.cum.findIndex(c => c >= s); if (k < 0) return null;
+    const pts = [], n = Math.max(2, Math.round(haversine(from, T.pts[k]) / 20));
+    for (let i = 0; i <= n; i++) pts.push([from[0] + (T.pts[k][0] - from[0]) * i / n, from[1] + (T.pts[k][1] - from[1]) * i / n]);
+    const head = (n) * 0 + haversine(from, T.pts[k]);
+    T.pts.slice(k + 1).forEach(p => pts.push(p));
+    const steps = [{ at: 0, maneuver: { type: 'depart' }, name: '回到路线', sign: '' }].concat(T.steps.filter(x => x.at > s).map(x => Object.assign({}, x, { at: x.at - s + head })));
+    const dist = head + (T.cum[T.cum.length - 1] - s);
+    return { pts, distance: dist, duration: dist / 10, delay: 0, steps, toll: false, tollRoads: [], tollSegs: [], src: 'test', destSide: 'L', limits: [], lanes: [], jams: [] };
+  },
+  start() {
+    if (Nav.state === 'active') { toast('先结束现在的导航再测试'); return; }
+    const f = GPSS.fix, o = f ? [f.lat, f.lng] : [3.1390, 101.6869];
+    const T = this.T = this.build(o);
+    this.on = true; this.phase = 'run'; this.marks = {}; this.zMax = 0;
+    this.orig = { plan: Routing.plan, demo: CFG.demo };
+    Routing.plan = async (from) => {
+      if (this.phase === 'faster') {                                   // 「更快路线」测试：同一条路慢一点 + 一条快 5 分钟的
+        const rest = Nav.pts.slice(Math.max(0, Nav.progress)), dist = Math.max(1, Nav.total - Nav.done);
+        const mk = (dur, alt) => ({ pts: rest, distance: dist, duration: dur, delay: 0, steps: [], toll: false, tollRoads: ['Jalan Pintas'], tollSegs: [], src: 'test', _alt: alt });
+        return [mk(dist / 6, false), mk(dist / 6 - 300, true)];
+      }
+      return [this.rejoin(from, Math.min(T.cum[T.cum.length - 1] - 200, (this.offAt || 3500) + 350))];
+    };
+    this.cams = [{ id: 'test-cam', ll: T.at(2000), max: 90, src: 'mine' }];
+    Tolls.near = Tolls.near.filter(b => b.osm !== 'test').concat([{ ll: T.at(1000), name: 'Plaza Tol Ujian', osm: 'test' }]);
+    delete Toll.chk['osm:' + Toll.norm('Plaza Tol Ujian')]; TollCheck.seen = {};
+    Nav.dest = { name: '测试目的地', ll: T.pts[T.pts.length - 1] }; Nav.routes = [T.rt]; Nav.state = 'preview'; Nav.setState('preview'); Pages.go('map'); Nav.choose(0);
+    toast('测试导航：3 秒后自动开始，车会自己开（约 3 分钟）', 3000);
+    setTimeout(() => {
+      if (!this.on) return;
+      Nav.start(); Waze.list = [{ id: 'test-pol', ll: T.at(2600), type: 'POLICE', sub: '', at: Date.now() - 300000, rel: 8, street: 'Lebuhraya Ujian' }]; Waze.paint();
+      GPS.drive(true); if (GPS.mult() === 1) GPS.driveMult();            // 2 倍速
+      NavLog.add('test', '开始测试导航');
+      clearInterval(this.watch); this.watch = setInterval(() => this.step(), 1000);
+    }, 3000);
+  },
+  step() {
+    if (!this.on) return;
+    if (Nav.state !== 'active') { this.finish(); return; }
+    const d = Nav.done || 0, M = this.marks;
+    if ($('turnLanes').classList.contains('show')) M.lanes = 1;
+    if (Nav.routeLimit) M.limit = 1;
+    if (Nav.jams && Nav.jams.length) M.jam = 1;
+    try { if (MapView.map) this.zMax = Math.max(this.zMax, MapView.map.getZoom()); } catch (e) {}
+    if (this.phase === 'run' && d > 1300 && !M.fasterAsked) { M.fasterAsked = 1; this.phase = 'faster'; NavPlus.lastQ = 0; NavPlus.asked = 0; setTimeout(() => { if (this.phase === 'faster') this.phase = 'run'; }, 4000); }
+    if (!M.wrong && Nav.pts === this.T.pts && d > 3450) { M.wrong = 1; this.offAt = d; GPS.wrongTurn(); }
+    if (M.wrong && !M.tunnel && Nav.pts !== this.T.pts) { M.tunnel = 1; setTimeout(() => { if (this.on) { GPS.tunnel(9000); NavLog.add('test', '模拟进隧道 9 秒'); } }, 4000); }
+  },
+  finish() {
+    clearInterval(this.watch); if (!this.on) return; this.on = false; this.phase = '';
+    Routing.plan = this.orig.plan; Tolls.near = Tolls.near.filter(b => b.osm !== 'test'); Waze.list = []; Waze.paint(); this.cams = [];
+    const ev = (NavLog.trips[0] && NavLog.trips[0].test ? NavLog.trips[0].ev : []), has = (k, re) => ev.some(e => e[1] === k && (!re || re.test(e[2])));
+    const R = [
+      ['开始导航语音', has('say', /开始导航/)],
+      ['高速提前提醒（2 公里 / 1 公里 / 500 米）', has('say', /前方\s*[12][\d.]*\s*公里/) && has('say', /米后/)],
+      ['车道指示', !!this.marks.lanes], ['限速显示', !!this.marks.limit], ['塞车路段', !!this.marks.jam],
+      ['收费站弹窗', has('toll')], ['测速照相提醒', has('cam')], ['Waze 警察提醒', has('waze', /警察/)],
+      ['途中更快路线卡片', has('faster')], ['开错路 → 重新规划', has('off') && has('reroute')],
+      ['隧道（GPS 断掉）继续走', has('dr')], ['环岛说第几个出口', has('say', /第\s*2\s*个出口/)],
+      ['目的地在左边', has('say', /在左边/)], ['到达', has('say', /已到达/)],
+      ['快到路口地图放大', this.zMax >= 18 ? true : MapView.map ? false : null]];
+    NavSheet.open('navtest', '测试结果');
+    $('nsBody').innerHTML = R.map(r => '<div class="dep"><b>' + (r[1] === null ? '— ' : r[1] ? '✓ ' : '✗ ') + r[0] + '</b>' + (r[1] === null ? '<span>旧地图不测</span>' : '') + '</div>').join('')
+      + '<div class="kbs">打 ✗ 的把「行车记录」分享给我：设置 → 地图 → 行车记录 → 最上面那趟（测试）</div>';
+  }
+};
 
 /* =====================================================================
    雨云雷达（RainViewer 免费数据，不用注册）：地图右边雨云按钮开关；右下角时间条可以拖、可以播放
@@ -5205,6 +5358,8 @@ document.querySelectorAll('.dkslot').forEach(b => {
 });
 document.addEventListener('click', e => {
   const p = e.target.closest('[data-dkp]'); if (p) { DockKeys.set(p.dataset.dkp); return; }
+  if (e.target.id === 'navTestBtn') { NavTest.start(); return; }
+  if (e.target.id === 'navLogBtn') { NavLog.open(); return; }
   if (e.target.id === 'wzTest') {
     if (!String(CFG.wazeKey || '').trim()) { toast('先填 OpenWeb Ninja 密钥', 2500); return; }
     const bt = e.target;
@@ -6464,6 +6619,10 @@ const Settings = {
       + sw('camAlert', '测速摄像头提醒', '前方有测速照相时在车速下面提醒（OpenStreetMap、JPJ 名单和自己标记的）')
       + '<div class="sline"><div class="lb">自己标记的测速<small id="myCamN">经过测速照相时，点地图右边的相机按钮标记</small></div><div class="row"><button class="pbtn" id="myCamList">管理</button></div></div>'
       + CamData.settingsHtml()
+      + '</div>'
+      + '<div class="cardx card" data-tab="map"><h3>测试和记录</h3>'
+      + '<div class="sline"><div class="lb">测试导航<small>在你旁边生成一条模拟路线，车自己开一趟（约 3 分钟），把收费站、测速、警察、更快路线、开错路、隧道、环岛、到达全部跑一遍，最后列出哪些正常、哪些不行。不上网、不用 Waze 次数</small></div><button class="pbtn" id="navTestBtn">开始测试</button></div>'
+      + '<div class="sline"><div class="lb">行车记录<small>每次导航自动记下来（念了什么、重新规划、收费站、GPS 断掉、出错），最近 8 趟；有问题就分享给我</small></div><button class="pbtn" id="navLogBtn">查看</button></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>Waze 警察提醒</h3>'
       + tx('wazeKey', 'OpenWeb Ninja 密钥', '免费方案每月 50 次，用完就停、不会扣钱。导航时才查：开始查 1 次，40 分钟以上的长途开到一半再查 1 次，全程不到 10 分钟不查。路线上有人报警察，约 1 公里前一定念出来。app.openwebninja.com → Waze API → Start for free；密钥在 Account 页面', '')
