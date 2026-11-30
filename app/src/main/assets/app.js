@@ -8163,16 +8163,32 @@ GPS.onFix(() => { try { Tolls.refresh(); } catch (e) {} });
    · 有没有导航都弹；车速很慢（停着）不弹；同一个站 5 分钟内不重复弹；12 秒没点会自己收起来，下次经过再弹 */
 var TollCheck = {
   cur: null, seen: {}, tm: null, v: 0,
+  near: {},                                                        // 正在靠近的站：{ id: { min, z } }
   onFix(f) {
-    if (this.cur || f.dr) return;
-    const sp = f.speed != null ? f.speed * 3.6 : 99; if (sp < 3) return;
+    if (f.dr) return;
+    const sp = f.speed != null ? f.speed * 3.6 : 99;
     const here = [f.lat, f.lng], now = Date.now();
-    // 真实位置（OpenStreetMap 收费亭）优先，表里的坐标当后备
+    // 真实位置（OpenStreetMap 收费亭）优先，表里的坐标当后备。
+    // 不再只看「有没有进到 70 米」：记下最接近的距离，车子开始离开时（或贴近 35 米内）判断——
+    // 收费亭的点常常标在广场中间、另一边车道，演示 / 高速时一秒跳几十米也不会漏掉
     for (const z of Toll.osmBooths().concat(Toll.PLAZAS)) {
-      if (Toll.chk[z.id] || Math.abs(z.ll[0] - here[0]) > 0.0012 || Math.abs(z.ll[1] - here[1]) > 0.0012) continue;
-      if (haversine(here, z.ll) > 70 || (this.seen[z.id] && now - this.seen[z.id] < 300000)) continue;
-      this.seen[z.id] = now; this.show(z); return;
+      if (Math.abs(z.ll[0] - here[0]) > 0.0025 || Math.abs(z.ll[1] - here[1]) > 0.0025) { if (this.near[z.id]) this.passed(z.id, now); continue; }
+      const d = haversine(here, z.ll), n = this.near[z.id];
+      if (d > 260) { if (n) this.passed(z.id, now); continue; }
+      if (!n) { this.near[z.id] = { min: d, z }; continue; }
+      if (d < n.min) n.min = d;
+      if ((n.min <= 35 || (d > n.min + 12 && n.min <= 110)) && !n.done) { n.done = 1; this.fire(z, n.min, sp, now); }
     }
+  },
+  /* 开过了一个站（离开 260 米外）：没弹窗的话在行车记录写原因，方便查 */
+  passed(id, now) {
+    const n = this.near[id]; delete this.near[id]; if (!n || n.done) return;
+    try { NavLog.add('toll', '经过 ' + n.z.name + ' 没弹：最近 ' + Math.round(n.min) + ' 米' + (n.min > 110 ? '（超过 110 米，当作不是这条路）' : '')); } catch (e) {}
+  },
+  fire(z, min, sp, now) {
+    const why = Toll.chk[z.id] ? (Toll.chk[z.id].far ? '标成长途' : '已核对过') : this.seen[z.id] && now - this.seen[z.id] < 300000 ? '5 分钟内弹过' : this.cur ? '另一个弹窗还开着' : sp < 3 ? '车停着' : '';
+    if (why) { try { NavLog.add('toll', '经过 ' + z.name + ' 没弹：' + why + '（最近 ' + Math.round(min) + ' 米）'); } catch (e) {} return; }
+    this.seen[z.id] = now; this.show(z);
   },
   show(z) {
     this.cur = z; const p = Toll.price(z); this.v = p != null ? p : 0;
@@ -8183,7 +8199,7 @@ var TollCheck = {
     $('tcNo').textContent = p != null ? '不对' : '输入价钱'; $('tollCk').querySelector('.tc1 span').textContent = p != null ? '价格准确吗？' : '这个站收多少？';
     $('tollCk').classList.remove('edit'); $('tollCk').classList.add('show');
     try { NavLog.add('toll', z.name + (p != null ? ' RM ' + p : ' 价格不明')); } catch (e) {}
-    clearTimeout(this.tm); this.tm = setTimeout(() => { if (!$('tollCk').classList.contains('edit')) this.hide(); }, 15000);
+    clearTimeout(this.tm); this.tm = setTimeout(() => { if (!$('tollCk').classList.contains('edit')) this.hide(); }, 25000);   // 25 秒才收起（开车时不一定马上看到）
     if (p == null) { clearTimeout(this.tm); this.tm = setTimeout(() => this.hide(), 25000); }
   },
   far() { const z = this.cur; if (!z) return; Toll.chk[z.id] = { ok: 1, far: 1 }; Toll.saveChk(); this.hide(); toast('记住了：' + z.name + ' 是长途（按距离收费），不再问', 2500); },
