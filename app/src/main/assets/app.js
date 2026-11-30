@@ -2663,10 +2663,15 @@ const Nav = {
     // 偏离路线 → 重新规划
     // 偏离判断：离路线 > 45 米；而且（离得很远 > 120 米 / 车速慢方向不准 / 车头方向和这段路线差 > 45°）才算；连续 2 次定位才重新规划
     // 车头方向和路线一致（平行的路、定位飘了一下）先不算，真的走错了通常 120 米内方向就会对不上
-    let away = bd > 45;
-    if (away && bd <= 120 && P.length > 1 && GPSS.fix.heading != null && isFinite(GPSS.fix.heading) && GPSS.fix.speed != null && GPSS.fix.speed * 3.6 > 8) {
+    // 偏离判断（小路也要认得出来）：
+    // · 离路线超过 30 米（GPS 不准时放宽到「误差 + 15 米」）就开始算；超过 60 米、或车头方向和路线差 25° 以上 → 马上算走错
+    // · 方向差不多（可能是旁边平行的小路，也可能是 GPS 飘）：持续 6 秒以上还在外面 → 算走错（GPS 飘通常几秒就回来）
+    const acc = GPSS.fix.accuracy && isFinite(GPSS.fix.accuracy) ? GPSS.fix.accuracy : 10, offLim = Math.max(30, Math.min(60, acc + 15));
+    if (bd > offLim) { if (!this.offSince) this.offSince = Date.now(); } else this.offSince = 0;
+    let away = bd > offLim;
+    if (away && bd <= 60 && P.length > 1 && GPSS.fix.heading != null && isFinite(GPSS.fix.heading) && GPSS.fix.speed != null && GPSS.fix.speed * 3.6 > 8) {
       const sj = Math.max(0, Math.min(bi, P.length - 2));
-      if (angDiff(bearing(P[sj], P[sj + 1]), GPSS.fix.heading) <= 45) away = false;
+      if (angDiff(bearing(P[sj], P[sj + 1]), GPSS.fix.heading) <= 25 && Date.now() - this.offSince < 6000) away = false;
     }
     this.off = away ? this.off + 1 : 0;
     if (this.off >= 2 && Date.now() - this.lastReroute > 15000) {
