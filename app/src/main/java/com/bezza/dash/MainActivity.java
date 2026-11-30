@@ -1929,7 +1929,7 @@ public class MainActivity extends Activity {
            结果送 window.onHttp(id, status, text)；只允许 https，回应最多读 3MB（函数在离线路线那段后面） */
         /* ---------- 离线路线（BRouter + 西马路网）：资料放在 app 自己的资料夹 files/brouter ---------- */
         private final String[] SEGS = { "E100_N0", "E100_N5" };          // 5°×5° 区块：经度 100–105、纬度 0–5 和 5–10，包住整个西马（浮罗交怡除外）
-        private volatile boolean offDl = false;
+        private volatile boolean offDl = false, offCancel = false;
         private File offDir() { return new File(getFilesDir(), "brouter"); }
 
         @JavascriptInterface
@@ -1945,7 +1945,7 @@ public class MainActivity extends Activity {
         /** 下载西马路网（brouter.de 每周更新的区块）；进度交给网页 window.onOfflineDl */
         @JavascriptInterface
         public void offlineDownload() {
-            if (offDl) return; offDl = true;
+            if (offDl) return; offDl = true; offCancel = false;
             new Thread(() -> {
                 String err = null;
                 try {
@@ -1953,13 +1953,22 @@ public class MainActivity extends Activity {
                     dir.mkdirs();
                     for (int k = 0; k < SEGS.length; k++) {
                         String n = SEGS[k]; File out = new File(dir, n + ".rd5"), tmp = new File(dir, n + ".rd5.part");
+                        if (out.exists() && out.length() > 1000 && System.currentTimeMillis() - out.lastModified() < 3L * 86400000L) { offProgress(k, n, out.length(), out.length(), false, null); continue; }   // 3 天内下载过：跳过
+                        offProgress(k, n, -1, 0, false, null);                                     // -1 = 正在连线
+                        long have = tmp.exists() ? tmp.length() : 0;                               // 上次断掉的：接着下载
                         HttpURLConnection c = (HttpURLConnection) new URL("https://brouter.de/brouter/segments4/" + n + ".rd5").openConnection();
-                        c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(true);
-                        int code = c.getResponseCode(); if (code != 200) throw new java.io.IOException(n + " HTTP " + code);
-                        long total = c.getContentLengthLong(), done = 0, last = 0;
-                        try (InputStream in = c.getInputStream(); java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp)) {
+                        c.setConnectTimeout(20000); c.setReadTimeout(45000); c.setInstanceFollowRedirects(true);
+                        if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
+                        int code = c.getResponseCode();
+                        if (code == 416) { have = 0; //noinspection ResultOfMethodCallIgnored
+                            tmp.delete(); c.disconnect(); k--; continue; }
+                        if (code != 200 && code != 206) throw new java.io.IOException(n + " HTTP " + code);
+                        boolean append = code == 206 && have > 0; if (!append) have = 0;
+                        long total = c.getContentLengthLong() + have, done = have, last = 0;
+                        try (InputStream in = c.getInputStream(); java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp, append)) {
                             byte[] buf = new byte[65536]; int r;
                             while ((r = in.read(buf)) > 0) {
+                                if (offCancel) throw new java.io.IOException("已取消（下次接着下载）");
                                 fo.write(buf, 0, r); done += r;
                                 long now = System.currentTimeMillis();
                                 if (now - last > 700) { last = now; offProgress(k, n, done, total, false, null); }
@@ -1984,6 +1993,9 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
             } catch (Exception ignored) { }
         }
+
+        @JavascriptInterface
+        public void offlineCancel() { offCancel = true; }
 
         @JavascriptInterface
         public void offlineDelete() {
