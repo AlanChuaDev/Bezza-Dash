@@ -3709,7 +3709,7 @@ var Waze = {
     const pol = this.list.filter(a => a.type === 'POLICE');
     document.querySelectorAll('[data-wzr]').forEach(el => {
       const r = Nav.routes[+el.dataset.wzr]; if (!r) return;
-      const k = pol.filter(a => offLine(a.ll, r.pts) <= 60).length;
+      const k = pol.filter(a => this.onRoute(Object.assign({}, a), r.pts)).length;
       el.textContent = k ? '👮🏻‍♀️ ' + k : '';
     });
   },
@@ -3749,7 +3749,8 @@ var Waze = {
       const got = arr.map(a => {
         const lat = +(a.latitude != null ? a.latitude : a.location ? a.location.y : a.lat), lng = +(a.longitude != null ? a.longitude : a.location ? a.location.x : a.lng);
         const t = a.publish_datetime_utc ? Date.parse(a.publish_datetime_utc) : a.pubMillis ? +a.pubMillis : null;
-        return { id: String(a.alert_id || a.uuid || a.id || (lat.toFixed(5) + ',' + lng.toFixed(5))), ll: [lat, lng], type: String(a.type || '').toUpperCase(), sub: String(a.subtype || '').toUpperCase(), at: t, rel: a.alert_reliability != null ? +a.alert_reliability : a.reliability != null ? +a.reliability : null, street: a.street || '' };
+        return { id: String(a.alert_id || a.uuid || a.id || (lat.toFixed(5) + ',' + lng.toFixed(5))), ll: [lat, lng], type: String(a.type || '').toUpperCase(), sub: String(a.subtype || '').toUpperCase(), at: t, rel: a.alert_reliability != null ? +a.alert_reliability : a.reliability != null ? +a.reliability : null, street: a.street || '',
+          hdg: [a.magvar, a.heading, a.direction, a.bearing].map(x => x != null && x !== '' ? +x : NaN).find(x => isFinite(x)) ?? null };   // 报告的方向（有的话）：用来分对面车道
       }).filter(a => isFinite(a.ll[0]) && isFinite(a.ll[1]) && /POLICE|ACCIDENT|HAZARD|ROAD_CLOSED/.test(a.type) && (!a.at || now - a.at < 3 * 3600e3) && (a.rel == null || a.rel >= 3));
       const pol = got.filter(a => a.type === 'POLICE').length;
       this.last = new Date().toTimeString().slice(0, 5) + ' 找到 ' + got.length + ' 个' + (pol ? '（警察 ' + pol + '）' : '');
@@ -3778,23 +3779,41 @@ var Waze = {
     if (test) { this.q1 = this.q2 = true; }                            // 测试导航：用假的警察，不用次数
     if (!this.q1 && dur >= 600 && GPSS.fix) { this.q1 = true; setTimeout(() => this.query('start'), 5000); }
     if (this.q1 && !this.q2 && dur >= 2400 && Nav.total && (Nav.done || 0) / Nav.total >= 0.5) { this.q2 = true; this.query('half'); }
+    // 和 Waze 一样：按车速提前约 25 秒提醒（市区最少 400 米、高速最多 1.2 公里），快到 150 米再响一声；
+    // 警告卡上的距离一路倒数，开过去才消失；对面车道的不报（有方向资料就比方向，没有就要贴着路线 25 米内）
+    const v = Math.max(0, (GPSS.fix && GPSS.fix.speed) || 0), lead = Math.max(400, Math.min(1200, v * 25));
+    let live = null;
     for (const a of this.list) {
-      if (a.rFor !== Nav.pts) { const r = alongRoute(a.ll); a.s = r[0]; a.off = r[1]; a.rFor = Nav.pts; }
-      if (a.off > 60) continue;
-      const d = a.s - (Nav.done || 0);
-      if (d < 80 || d > 1100 || this.warned[a.id]) continue;
-      this.warned[a.id] = Date.now();
-      const nm = this.name(a), dist = fmtDist(Math.max(100, Math.round(d / 100) * 100)), ago = a.at ? Math.max(1, Math.round((Date.now() - a.at) / 60000)) : null;
-      try { NavLog.add('waze', nm + ' ' + dist); } catch (e) {}
-      if (a.type === 'POLICE') {
-        chime('cam1'); setTimeout(() => sayAdd('前方' + dist + '有人报警察'), 700);
-        Alert.show({ title: '前方 ' + dist + ' 有警察', sub: 'Waze 用户报的' + (ago ? ' · ' + ago + ' 分钟前' : ''), emoji: '👮🏻‍♀️', kind: 'warn', ms: 7000 });
-      } else {
-        const m = NavSnd.mode();
-        if (m === 'voice') sayAdd('前方' + dist + '有' + nm); else if (m === 'chime') chime('turn');
-        toast('Waze：前方 ' + dist + ' ' + nm + (ago ? '（' + ago + ' 分钟前报）' : ''), 5000, 'warn');
-      }
+      if (!this.onRoute(a)) continue;
+      const d = a.s - (Nav.done || 0), w = this.warned[a.id] || (this.warned[a.id] = {});
+      if (a.type === 'POLICE' && w.s1 && d > -30 && d < lead + 200 && (!live || d < live.d)) live = { a, d };
+      if (d < 0) continue;
+      const nm = this.name(a), ago = a.at ? Math.max(1, Math.round((Date.now() - a.at) / 60000)) : null;
+      if (!w.s1 && d <= lead && d > 60) {
+        w.s1 = Date.now();
+        const dist = fmtDist(Math.max(100, Math.round(d / 50) * 50));
+        try { NavLog.add('waze', nm + ' ' + dist); } catch (e) {}
+        if (a.type === 'POLICE') { chime('cam1'); setTimeout(() => sayAdd('前方' + dist + '有人报警察'), 700); live = { a, d }; }
+        else {
+          const m = NavSnd.mode();
+          if (m === 'voice') sayAdd('前方' + dist + '有' + nm); else if (m === 'chime') chime('turn');
+          toast('Waze：前方 ' + dist + ' ' + nm + (ago ? '（' + ago + ' 分钟前报）' : ''), 5000, 'warn');
+        }
+      } else if (w.s1 && !w.s2 && d <= 150 && a.type === 'POLICE') { w.s2 = 1; chime('cam2'); }
     }
+    if (live) {
+      const a = live.a, ago = a.at ? Math.max(1, Math.round((Date.now() - a.at) / 60000)) : null;
+      Alert.show({ title: live.d > 15 ? '前方 ' + fmtDist(Math.max(10, Math.round(live.d / 10) * 10)) + ' 有警察' : '警察就在这里', sub: 'Waze 用户报的' + (ago ? ' · ' + ago + ' 分钟前' : ''), emoji: '👮🏻‍♀️', kind: 'warn', ms: 4000 });
+      this.liveId = a.id;
+    } else if (this.liveId) { this.liveId = null; Alert.hide(); }
+  },
+  /* 在不在我的路线上（同方向）：报告有方向就比方向（差 60° 内），没有方向就要贴着路线 25 米内（高速对面车道一般隔 20–40 米） */
+  onRoute(a, P) {
+    P = P || Nav.pts; if (!P) return false;
+    if (a.rFor !== P) { const r = P === Nav.pts ? alongRoute(a.ll) : [0, offLine(a.ll, P)]; a.s = r[0]; a.off = r[1]; a.rFor = P; a.segHdg = null;
+      if (a.hdg != null) { let bi = 1, bd = 1e12; for (let i = 1; i < P.length; i++) { const dd = offLine(a.ll, [P[i - 1], P[i]]); if (dd < bd) { bd = dd; bi = i; } } a.segHdg = bearing(P[bi - 1], P[bi]); } }
+    if (a.hdg != null && a.segHdg != null) return a.off <= 60 && angDiff(a.hdg, a.segHdg) <= 60;
+    return a.off <= 25;
   }
 };
 
