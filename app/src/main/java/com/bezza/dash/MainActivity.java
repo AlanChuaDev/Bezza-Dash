@@ -1679,6 +1679,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setExternalNavSplit(boolean on) { navSplit = on; }
 
+        /** 把一段文字分享出去（系统的分享选单：WhatsApp、Telegram、电邮…），行车记录用 */
+        @JavascriptInterface
+        public void shareText(final String title, final String text) {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
+                    i.putExtra(Intent.EXTRA_SUBJECT, title); i.putExtra(Intent.EXTRA_TEXT, text);
+                    Intent c = Intent.createChooser(i, title); c.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(c);
+                } catch (Exception ignored) { }
+            });
+        }
+
         /** 用小窗口（三星的弹出窗口 / 自由窗口）打开一个链接，例如 WhatsApp 发消息；系统不支持小窗口就退回分屏 */
         @JavascriptInterface
         public void openUrlPopup(final String url, final String pkg) {
