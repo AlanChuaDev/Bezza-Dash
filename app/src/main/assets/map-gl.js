@@ -781,6 +781,43 @@
       /* 过热时降低地图清晰度（r = 每个 CSS 像素画几个点；不给 = 恢复原本的） */
       setPixelRatio(r) { try { map.setPixelRatio(r || window.devicePixelRatio || 1); } catch (e) {} },
       /* 路线沿途要用到的底图图块网址（给离线缓存先抓）：pts = [[lat,lng],…]，只算矢量底图，不含路况 */
+      /* 底图（TomTom / OpenFreeMap）里画出来的收费站：已经载入的图块里，任何属性写着 toll 的点（例如 TomTom 的收费站图示）
+         回传 [{ ll, name }]；用来补 OpenStreetMap 收费亭资料没有的站 */
+      tollPois() {
+        const out = [], seen = new Set();
+        try {
+          const srcs = Object.keys((map.getStyle() || {}).sources || {});
+          for (const id of srcs) {
+            if (/^bz-/.test(id)) continue;                                // 我们自己画的不算
+            const L = ((map.getStyle() || {}).layers || []).filter(l => l.source === id);
+            const sl = new Set(L.filter(l => l['source-layer']).map(l => l['source-layer']));
+            const list = sl.size ? [...sl].filter(x => /poi|point|place|transport|road/i.test(x)) : (L.length ? [null] : []);   // 向量图块按图层查；GeoJSON 直接查
+            for (const layer of list) {
+              let fs = []; try { fs = map.querySourceFeatures(id, layer ? { sourceLayer: layer } : {}); } catch (e) { continue; }
+              for (const f of fs) {
+                if (!f.geometry || f.geometry.type !== 'Point') continue;
+                const p = f.properties || {}, txt = Object.keys(p).map(k => k + '=' + p[k]).join(' ');
+                if (!/toll|tol\b|plaza tol/i.test(txt) || /tollway|toll_road|toll=no/i.test(txt) && !/toll_?(gate|booth|plaza)/i.test(txt)) continue;
+                const c = f.geometry.coordinates, k = c[0].toFixed(4) + ',' + c[1].toFixed(4); if (seen.has(k)) continue; seen.add(k);
+                out.push({ ll: [c[1], c[0]], name: p.name || p.name_en || p['name:latin'] || '收费站' });
+              }
+            }
+          }
+        } catch (e) {}
+        return out;
+      },
+      /* 查资料用：底图里名字符合 rx 的点，回传名字和属性（写进行车记录，看 TomTom 的收费站长什么样） */
+      poiSample(rx, n) {
+        const out = [];
+        try {
+          const st2 = map.getStyle() || {};
+          for (const id of Object.keys(st2.sources || {})) for (const layer of new Set((st2.layers || []).filter(l => l.source === id && l['source-layer']).map(l => l['source-layer']))) {
+            let fs = []; try { fs = map.querySourceFeatures(id, { sourceLayer: layer }); } catch (e) { continue; }
+            for (const f of fs) { const p = f.properties || {}; if (rx.test(String(p.name || '')) && out.length < (n || 3)) out.push(layer + ' ' + JSON.stringify(p).slice(0, 160)); }
+          }
+        } catch (e) {}
+        return out;
+      },
       tileUrls(pts, zmin, zmax) {
         const out = new Set(), tmpl = [];
         try {
