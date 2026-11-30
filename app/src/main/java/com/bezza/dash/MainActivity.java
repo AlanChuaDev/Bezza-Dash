@@ -1926,7 +1926,93 @@ public class MainActivity extends Activity {
         public void setBackGuard(boolean on) { BackGuardService.enabled = on; }
 
         /* ---------- 网络请求（给 Google / Foursquare / HERE 用）：由 APK 发，不受网页的跨网域限制 ----------
-           结果送 window.onHttp(id, status, text)；只允许 https，回应最多读 3MB */
+           结果送 window.onHttp(id, status, text)；只允许 https，回应最多读 3MB（函数在离线路线那段后面） */
+        /* ---------- 离线路线（BRouter + 西马路网）：资料放在 app 自己的资料夹 files/brouter ---------- */
+        private final String[] SEGS = { "E100_N0", "E100_N5" };          // 5°×5° 区块：经度 100–105、纬度 0–5 和 5–10，包住整个西马（浮罗交怡除外）
+        private volatile boolean offDl = false;
+        private File offDir() { return new File(getFilesDir(), "brouter"); }
+
+        @JavascriptInterface
+        public String offlineStatus() {
+            try {
+                JSONObject o = new JSONObject(); JSONArray a = new JSONArray(); long bytes = 0, at = 0;
+                for (String n : SEGS) { File f = new File(offDir(), "segments4/" + n + ".rd5"); if (f.exists() && f.length() > 1000) { a.put(n); bytes += f.length(); at = Math.max(at, f.lastModified()); } }
+                o.put("have", a); o.put("need", SEGS.length); o.put("bytes", bytes); o.put("at", at); o.put("busy", offDl);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
+        /** 下载西马路网（brouter.de 每周更新的区块）；进度交给网页 window.onOfflineDl */
+        @JavascriptInterface
+        public void offlineDownload() {
+            if (offDl) return; offDl = true;
+            new Thread(() -> {
+                String err = null;
+                try {
+                    File dir = new File(offDir(), "segments4"); //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    for (int k = 0; k < SEGS.length; k++) {
+                        String n = SEGS[k]; File out = new File(dir, n + ".rd5"), tmp = new File(dir, n + ".rd5.part");
+                        HttpURLConnection c = (HttpURLConnection) new URL("https://brouter.de/brouter/segments4/" + n + ".rd5").openConnection();
+                        c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(true);
+                        int code = c.getResponseCode(); if (code != 200) throw new java.io.IOException(n + " HTTP " + code);
+                        long total = c.getContentLengthLong(), done = 0, last = 0;
+                        try (InputStream in = c.getInputStream(); java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp)) {
+                            byte[] buf = new byte[65536]; int r;
+                            while ((r = in.read(buf)) > 0) {
+                                fo.write(buf, 0, r); done += r;
+                                long now = System.currentTimeMillis();
+                                if (now - last > 700) { last = now; offProgress(k, n, done, total, false, null); }
+                            }
+                        }
+                        c.disconnect();
+                        if (total > 0 && done < total) throw new java.io.IOException(n + " 没下载完");
+                        if (out.exists()) //noinspection ResultOfMethodCallIgnored
+                            out.delete();
+                        if (!tmp.renameTo(out)) throw new java.io.IOException("存不进去");
+                        offProgress(k, n, done, total, false, null);
+                    }
+                } catch (Throwable t) { err = String.valueOf(t.getMessage()); }
+                offDl = false;
+                offProgress(SEGS.length, "", 0, 0, true, err);
+            }).start();
+        }
+        private void offProgress(int k, String n, long done, long total, boolean end, String err) {
+            try {
+                JSONObject o = new JSONObject(); o.put("k", k); o.put("n", SEGS.length); o.put("name", n); o.put("done", done); o.put("total", total); o.put("end", end); if (err != null) o.put("err", err);
+                final String js = "window.onOfflineDl&&window.onOfflineDl(" + o + ")";
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+            } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface
+        public void offlineDelete() {
+            File[] fs = new File(offDir(), "segments4").listFiles();
+            if (fs != null) for (File f : fs) //noinspection ResultOfMethodCallIgnored
+                f.delete();
+        }
+
+        /** 离线算一条路线；结果交给网页 window.onOfflineRoute(id, 结果) */
+        @JavascriptInterface
+        public void offlineRoute(final String id, final double fLat, final double fLng, final double tLat, final double tLng, final boolean avoidToll) {
+            new Thread(() -> {
+                String json;
+                try {
+                    File prof = new File(offDir(), "profiles2"); //noinspection ResultOfMethodCallIgnored
+                    prof.mkdirs();
+                    for (String n : new String[]{ "lookups.dat", "car-vario.brf" }) {          // 路线规则（app 里带着）：第一次用时复制出来
+                        File f = new File(prof, n);
+                        if (!f.exists() || f.length() == 0) {
+                            try (InputStream in = getAssets().open("brouter/" + n); java.io.FileOutputStream fo = new java.io.FileOutputStream(f)) { byte[] b = new byte[16384]; int r; while ((r = in.read(b)) > 0) fo.write(b, 0, r); }
+                        }
+                    }
+                    json = btools.router.BezzaRouter.route(new File(offDir(), "segments4"), new File(prof, "car-vario.brf"), fLat, fLng, tLat, tLng, avoidToll, 60000);
+                } catch (Throwable t) { json = "{\"err\":" + JSONObject.quote(String.valueOf(t)) + "}"; }
+                final String js = "window.onOfflineRoute&&window.onOfflineRoute(" + JSONObject.quote(id) + "," + json + ")";
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+            }).start();
+        }
+
         @JavascriptInterface
         public void httpReq(final String id, final String method, final String url, final String headersJson, final String body) {
             new Thread(() -> {
