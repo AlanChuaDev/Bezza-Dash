@@ -1679,6 +1679,26 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setExternalNavSplit(boolean on) { navSplit = on; }
 
+        /** 用小窗口（三星的弹出窗口 / 自由窗口）打开一个链接，例如 WhatsApp 发消息；系统不支持小窗口就退回分屏 */
+        @JavascriptInterface
+        public void openUrlPopup(final String url, final String pkg) {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    if (pkg != null && !pkg.isEmpty() && getPackageManager().getLaunchIntentForPackage(pkg) != null) i.setPackage(pkg);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+                    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                    int w = dm.widthPixels, h = dm.heightPixels;
+                    android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+                    o.setLaunchBounds(new android.graphics.Rect((int) (w * 0.56), (int) (h * 0.10), (int) (w * 0.97), (int) (h * 0.90)));   // 右边一个小窗口，地图留在左边
+                    try { android.app.ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(o, 5); } catch (Throwable ignored) { }   // 5 = 自由窗口（系统不让就算了）
+                    startActivity(i, o.toBundle());
+                } catch (Exception e) {
+                    try { Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(url)); v.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT); startActivity(v); } catch (Exception ignored) { }
+                }
+            });
+        }
+
         /** 嵌在左边打开；不支持时自动退回普通打开。返回 true 表示走了嵌入方式。 */
         @JavascriptInterface
         public boolean openAppEmbedded(final String pkg) {

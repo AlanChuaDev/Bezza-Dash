@@ -62,7 +62,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
@@ -2256,7 +2256,7 @@ const Routing = {
   async tomtom(from, to, opt) {
     const V = this.vias(opt);
     const url = 'https://api.tomtom.com/routing/1/calculateRoute/' + from[0] + ',' + from[1] + ':' + V.map(v => v[0] + ',' + v[1] + ':').join('') + to[0] + ',' + to[1] + '/json?key=' + encodeURIComponent(CFG.tomtomKey)
-      + '&traffic=true&travelMode=car&routeType=fastest&maxAlternatives=' + (V.length ? 0 : 2) + '&instructionsType=coded&sectionType=tollRoad&language=en-GB' + (opt.avoidToll ? '&avoid=tollRoads' : '');
+      + (opt.departAt ? '&departAt=' + encodeURIComponent(opt.departAt) : '') + '&traffic=true&travelMode=car&routeType=fastest&maxAlternatives=' + (V.length || opt.departAt ? 0 : 2) + '&instructionsType=coded&sectionType=tollRoad&language=en-GB' + (opt.avoidToll ? '&avoid=tollRoads' : '');
     // 多要三种分段：塞车段、车道、限速。万一密钥/接口不支持，就退回只要收费路段
     let j = null;
     try { j = await this.getJSON(url + '&sectionType=traffic&sectionType=lanes&sectionType=speedLimit'); } catch (e) { j = null; }
@@ -2466,7 +2466,7 @@ const Nav = {
     if (!document.body.classList.contains('embedded') && Split.get() < Split.MAX) { this._prevSplit = Split.get(); Split.temp(Split.MAX); }   // 地图自动展开到上限 70%（和手拉一样）
     this.via = null; this.next = null; this.legBusy = false; this.paintStops(); this.parkAsked = false; Rain.check(true); setTimeout(() => { try { HomeHint.run(); } catch (e) {} }, 6000); setTimeout(() => { FuelMap.refresh(true); Incidents.spoken = {}; Incidents.closedSeen = {}; Incidents.refresh(true); }, 800);
     if (CFG.demo) { GPS.drive(true); toast('演示模式：车会沿路线自己开（⋯ 里可调倍速、模拟开错路）', 3200); }
-    try { Waze.onStart(); } catch (e) {}
+    try { Waze.onStart(); NavPlus.reset(); } catch (e) {}
     this.update(); this.say('开始导航，全程 ' + fmtDist(this.total));
   },
   end(quiet) {
@@ -2614,10 +2614,10 @@ const Nav = {
       $('destSide').dataset.s = side; $('destSide').className = 'ds' + (side ? ' show ' + side : '');
       $('destSide').innerHTML = side ? '<svg viewBox="0 0 24 24">' + ICONS.dside + '</svg>目的地在' + (side === 'L' ? '左边' : '右边') : '';
     }
-    try { ArrivePhoto.tick(remain, side); Highway.tick(done); } catch (e) {}
+    try { ArrivePhoto.tick(remain, side); Highway.tick(done); NavPlus.tick(remain); } catch (e) {}
     // ETA
     const spd = GPSS.fix.speed != null && GPSS.fix.speed > 3 ? GPSS.fix.speed : null;
-    const eta = (this.duration || 0) * (remain / (this.total || 1));
+    const eta = NavPlus.eta(remain);                                // 有最近查到的实时路况就用它，不然按原来的路线时间比例
     $('etaT').textContent = fmtClock(new Date(Date.now() + eta * 1000));
     $('etaS').innerHTML = numHtml(fmtDist(remain) + ' · ' + fmtDur(eta));          // 文字不变（语音读的是 textContent），数字单独放大
     $('hEtaT').innerHTML = esc($('etaT').textContent).replace(/^(上午|下午)\s*/, '<small>$1</small>'); $('hEtaS').innerHTML = numHtml(fmtDist(remain) + ' · ' + fmtDur(eta)); HEta.fit();
@@ -3732,6 +3732,79 @@ var Waze = {
 };
 
 /* =====================================================================
+   导航进阶：途中找更快的路、实时到达时间、几点出发最好、分享到达时间
+   ===================================================================== */
+var NavPlus = {
+  live: null, lastQ: 0, busy: false, asked: 0,
+  reset() { this.live = null; this.lastQ = Date.now(); this.busy = false; },
+  /* 到达还要多久（秒）：3 分钟一次的实时路况结果（按剩下的路程比例），没有就用原来的路线时间比例 */
+  eta(remain) {
+    const L = this.live;
+    if (L && Nav.pts === L.pts && Date.now() - L.at < 10 * 60e3 && L.remain > 0) return L.secs * remain / L.remain;
+    return (Nav.duration || 0) * (remain / (Nav.total || 1));
+  },
+  /* 路线 a 是不是走同一条路（抽 12 个点，九成以上离现在的路线 40 米内） */
+  same(rt) {
+    const P = Nav.pts, from = Nav.progress || 0, rest = P.slice(Math.max(0, from - 2));
+    let ok = 0, n = 0; for (let i = 0; i < rt.pts.length; i += Math.max(1, Math.floor(rt.pts.length / 12))) { n++; if (offLine(rt.pts[i], rest) < 40) ok++; }
+    return n && ok / n >= 0.9;
+  },
+  /* 每 3 分钟：从现在的位置重新算一次（有 TomTom 才有实时路况），同一条路 → 更新到达时间；别的路快 3 分钟以上 → 问你换不换 */
+  tick(remain) {
+    if (Nav.state !== 'active' || !Nav.pts || this.busy || !TT.on() || Nav.via || Nav.rerouteFail) return;
+    if (Date.now() - this.lastQ < 180000 || remain < 2500 || !GPSS.fix || GPSS.fix.dr) return;
+    this.lastQ = Date.now(); this.busy = true;
+    const f = GPSS.fix, pts = Nav.pts, dest = Nav.dest;
+    Routing.plan([f.lat, f.lng], dest.ll, { avoidToll: !!CFG.avoidToll }).then(list => {
+      if (Nav.state !== 'active' || Nav.pts !== pts || !list.length) return;
+      const remainNow = Math.max(1, (Nav.total || 0) - (Nav.done || 0));
+      const cur = list.find(r => this.same(r));
+      if (cur) this.live = { pts, at: Date.now(), secs: cur.duration, remain: remainNow };
+      const curSecs = cur ? cur.duration : this.eta(remainNow);
+      const best = list.filter(r => r !== cur).sort((a, b) => a.duration - b.duration)[0];
+      try { NavLog.add('recheck', '现在这条 ' + Math.round(curSecs / 60) + ' 分钟' + (best ? '，别的路 ' + Math.round(best.duration / 60) + ' 分钟' : '')); } catch (e) {}
+      if (!best || curSecs - best.duration < 180 || best.duration > curSecs * 0.92 || Date.now() - this.asked < 5 * 60e3) return;
+      this.asked = Date.now();
+      const save = Math.round((curSecs - best.duration) / 60);
+      Nav.say('找到一条更快的路线，可以省' + save + '分钟');
+      Ask.show('有更快的路线：省 ' + save + ' 分钟', '经 ' + ((best.tollRoads || [])[0] || '其他路') + ' · ' + fmtDur(best.duration) + (best.toll ? ' · 有收费' : ''), [
+        { t: '不换', row: true, auto: 10000 },
+        { t: '换过去', pri: true, row: true, run: () => { if (Nav.state !== 'active') return; Nav.setRoute(best); MapView.setRoutes([Nav.pts], 0); this.live = null; Nav.say('已换到更快的路线'); try { NavLog.add('switch', '换到更快的路线，省 ' + save + ' 分钟'); } catch (e) {} } }]);
+    }).catch(() => {}).finally(() => { this.busy = false; });
+  },
+  /* 几点出发最好：现在、15 分钟、30 分钟、1 小时、2 小时后出发各要多久（TomTom 按历史路况预测） */
+  async depart() {
+    if (!Nav.dest || !Nav.routes || !Nav.routes.length) return;
+    if (!TT.on()) { toast('要先在设置填 TomTom 密钥（预测路况用）', 3000); return; }
+    const f = GPSS.fix, from = f ? [f.lat, f.lng] : Nav.routes[0].pts[0], to = Nav.dest.ll;
+    NavSheet.open('depart', '几点出发最好'); $('nsBody').innerHTML = '<div class="msg ld">正在算…</div>';
+    const iso = d => { const z = -d.getTimezoneOffset(), p = n => String(Math.floor(Math.abs(n))).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':00' + (z >= 0 ? '+' : '-') + p(z / 60) + ':' + p(z % 60); };
+    const offs = [0, 15, 30, 60, 120], rows = [];
+    for (const m of offs) {
+      const t = new Date(Date.now() + m * 60000);
+      try { const r = (await Routing.tomtom(from, to, { avoidToll: !!CFG.avoidToll, departAt: m ? iso(t) : null }))[0]; if (r) rows.push({ m, t, secs: r.duration }); } catch (e) {}
+    }
+    if (!rows.length) { $('nsBody').innerHTML = '<div class="msg">算不出来（网络或 TomTom 密钥问题）</div>'; return; }
+    const best = Math.min(...rows.map(r => r.secs));
+    $('nsBody').innerHTML = rows.map(r => '<div class="dep' + (r.secs === best ? ' best' : '') + '"><b>' + (r.m ? r.m < 60 ? r.m + ' 分钟后' : r.m / 60 + ' 小时后' : '现在') + ' · ' + fmtClock(r.t) + ' 出发</b><span>' + fmtDur(r.secs) + ' · ' + fmtClock(new Date(r.t.getTime() + r.secs * 1000)) + ' 到' + (r.secs === best ? ' · 最快' : '') + '</span></div>').join('')
+      + '<div class="kbs">按 TomTom 的历史路况预测，实际以出发时为准</div>';
+  },
+  /* 分享到达时间：WhatsApp 小窗口打开，内容写好，你按发送 */
+  share() {
+    if (Nav.state !== 'active' || !Nav.dest) { toast('导航中才能分享到达时间'); return; }
+    const t = $('etaT').textContent, left = String($('etaS').textContent).split('·')[0].trim();
+    const msg = '我在路上，预计 ' + t + ' 到 ' + (Nav.dest.name || '目的地') + '（还有 ' + left + '）。\n位置：https://maps.google.com/?q=' + Nav.dest.ll[0].toFixed(5) + ',' + Nav.dest.ll[1].toFixed(5);
+    const num = String(CFG.shareTo || '').replace(/[^\d,]/g, '').split(',').filter(Boolean)[0] || '';
+    const url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg);
+    const b = BRIDGE();
+    if (b && b.openUrlPopup) { try { b.openUrlPopup(url, 'com.whatsapp'); toast(num ? '已打开 WhatsApp 小窗，按发送就好' : '选要发给谁，再按发送', 3000); } catch (e) {} }
+    else window.open(url, '_blank');
+    try { NavLog.add('share', '分享到达时间 ' + t); } catch (e) {}
+  }
+};
+$('rpDepart').addEventListener('click', () => NavPlus.depart());
+
+/* =====================================================================
    雨云雷达（RainViewer 免费数据，不用注册）：地图右边雨云按钮开关；右下角时间条可以拖、可以播放
    · 过去 1 小时 + 未来约 30 分钟预测（有提供才有）；5 分钟更新一次
    ===================================================================== */
@@ -3938,6 +4011,7 @@ const Voice = {
       [/转弯列表|所有转弯|路线步骤/, () => { if (N.pts) { NavSheet.steps(); this.hide(); } else D('现在没有在导航'); }],
       [/避开收费|不走收费|不要收费/, () => { if (!CFG.avoidToll) { CFG.avoidToll = true; saveCfg(); if (N.state === 'preview') N.plan(false); else if (N.state === 'active') N.reroute(true); } D('避开收费站'); }],
       [/(可以|允许)?走收费|不用避开收费/, () => { if (CFG.avoidToll) { CFG.avoidToll = false; saveCfg(); if (N.state === 'preview') N.plan(false); else if (N.state === 'active') N.reroute(true); } D('不避开收费站'); }],
+      [/分享(到达|预计)?(时间)?|发(给|个)?.*到达时间/, () => { NavPlus.share(); this.hide(); }],
       [/开始导航|出发|走吧/, () => { if (N.state === 'preview') { N.start(); D('开始导航'); } else D(N.state === 'active' ? '已经在导航了' : '先说要去哪里'); }],
       [/回家|回住宅|去住宅|返回住宅/, () => { this.goPlace('home'); D('导航回家'); }],
       [/去公司|回公司|上班|去办公室/, () => { this.goPlace('work'); D('导航去公司'); }],
@@ -4929,6 +5003,7 @@ NavMenu.add(() => ({ label: '全程路线', run() {
   setTimeout(() => { MapView.follow(false); MapView.fit(Nav.pts, 90); }, 380);              // 5 秒没动手会自动回到跟随
 } }));
 NavMenu.add(() => Nav.pts ? { label: '转弯列表', run() { NavSheet.steps(); } } : null);
+NavMenu.add(() => Nav.state === 'active' ? { label: '分享到达时间', sub: CFG.shareTo ? '发给 ' + CFG.shareTo : 'WhatsApp 小窗，选人后按发送', run() { NavPlus.share(); } } : null);
 NavMenu.add(() => Nav.pts ? { label: '途中加一站', sub: Nav.via ? '已加：' + Nav.via.name : '油站、餐厅…', run() { NavSheet.stop(); } } : null);
 NavMenu.add(() => Nav.via ? { label: '取消途经点', sub: Nav.via.name, run() { Nav.via = null; Nav.paintStops(); toast('已取消途经点'); Nav.reroute(true); } } : null);
 NavMenu.add(() => Nav.next ? { label: '取消下一站', sub: '到达后再去 ' + Nav.next.name, run() { Nav.next = null; Nav.paintStops(); toast('已取消下一站'); } } : null);
@@ -6396,6 +6471,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">次数<small id="wzInfo">—</small></div><button class="pbtn" id="wzTest">测试一次</button></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="nav"><h3>导航</h3>'
+      + tx('shareTo', '分享到达时间给谁', '导航中 ⋯ → 分享到达时间（或说「分享到达时间」）：WhatsApp 小窗口打开、内容写好，你按发送。填 WhatsApp 号码（带国家码，例如 60123456789）；空着就每次自己选人', '60…')
       + sw('showLimit', '显示限速', '车速旁边显示当前路段限速，超速时车速变红。数据来自 TomTom（导航时）或 OpenStreetMap，小路可能没有')
       + '<div class="sline"><div class="lb">我的捷径<small id="scN">' + Shortcuts.label() + '</small></div><div class="row"><button class="pbtn" id="scList">管理</button></div></div>'
       + '<div class="sline"><div class="lb">住宅 / 公司<small>输入地址或在地图上放大头针；导航卡上长按也能改</small></div><div class="row"><button class="pbtn" id="setHome">设置住宅</button><button class="pbtn" id="setWork">设置公司</button><button class="pbtn" id="clrHome">清除住宅</button><button class="pbtn" id="clrWork">清除公司</button></div></div>'
