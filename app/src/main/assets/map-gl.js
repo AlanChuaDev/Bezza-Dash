@@ -551,6 +551,13 @@
     map.on('zoom', e => { if (e && e.originalEvent) { st.zoomWant = map.getZoom(); st.zoomWantAt = Date.now(); } });
     map.on('zoomend', () => { if (tr.gest) { tr.gest = false; tr.zoom = map.getZoom(); kick(); } });
     ['dragend', 'rotateend', 'pitchend'].forEach(ev => map.on(ev, e => { if (e && e.originalEvent) kick(); }));
+    /* 手指一碰到地图：先暂停跟车（跟车每一帧都会重新对准车子，会把拖动 / 双指缩放打断，以前要连按两下才拖得动），
+       放开后：有拖动就照旧 5 秒后回到跟车；只是点一下就马上继续 */
+    const cont = map.getCanvasContainer();
+    const holdOn = () => { tr.hold = true; };
+    const holdOff = e => { if (!tr.hold || (e && e.touches && e.touches.length)) return; tr.hold = false; kick(); };
+    cont.addEventListener('touchstart', holdOn, { passive: true }); cont.addEventListener('mousedown', holdOn);
+    ['touchend', 'touchcancel', 'mouseup'].forEach(ev => window.addEventListener(ev, holdOff, { passive: true }));
 
     /* ----- 想要的远近：手动缩放过（20 秒内）就用你的；否则按车速 + 快到转弯时拉近 ----- */
     function wantZoom() {
@@ -624,7 +631,7 @@
       if (!st.follow && (st.navTilt || (env.followDrive() && f.v * 3.6 > 8)) && Date.now() - st.userMoved > 5000) { st.follow = true; tr.zoom = map.getZoom(); onButtons(st); }
       // 还要不要继续画：车在动、位置还没追上、或方向还在转（停车时方向不更新，就不算「在转」—— 以前这里会让停着的车一直每秒画 60 次）
       let moving = (f.v > 0.6 && age < 1.6) || dist(tr.pos, target) > 0.3 || (turning && Math.abs(angDiff(tr.hdg, thdg)) > 0.5);
-      if (st.follow && !tr.gest && Date.now() - st.userMoved > 600) {
+      if (st.follow && !tr.gest && !tr.hold && Date.now() - st.userMoved > 600) {
         const h = holder.clientHeight || 600, pz = wantZoom(), pp = wantPitch();
         if (tr.zoom == null) tr.zoom = map.getZoom();
         tr.zoom = lerp(tr.zoom, pz, kz); tr.pitch = lerp(tr.pitch, pp, kz);
