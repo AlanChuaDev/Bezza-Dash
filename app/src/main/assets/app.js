@@ -4184,6 +4184,66 @@ var AIGlow = {
   speakDone() { if (this.st === 'speak') this.set(''); }
 };
 
+/* =====================================================================
+   车里常说的话（voice-phrases.js，一千多条）：你说的话先跟词库比对 ——
+   一模一样 → 直接用；带歌名 / 地点 / app 名的说法（「来点周杰伦的歌」「载我去 KLCC」）→ 抓出名字；
+   听错一两个字也认得（相似度 82% 以上）。对上了就换成标准指令执行，不用问 AI；交给 AI 时也挑最像的几条给它当例子
+   ===================================================================== */
+var Phrases = {
+  exact: null, tpl: null, flat: null,
+  norm(x) { return String(x || '').toLowerCase().replace(/[，。！？、,.!?；;：:\s'"“”‘’（）()]/g, ''); },
+  grams(s) { const g = new Set(); if (s.length < 2) g.add(s); for (let i = 0; i < s.length - 1; i++) g.add(s.slice(i, i + 2)); return g; },
+  /* 编辑距离（超过 max 就提早停） */
+  lev(a, b, max) {
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i]; let lo = i;
+      for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < lo) lo = cur[j]; }
+      if (lo > max) return 99; prev = cur;
+    }
+    return prev[b.length];
+  },
+  sim(a, b) { let n = 0; a.forEach(x => { if (b.has(x)) n++; }); return 2 * n / ((a.size + b.size) || 1); },
+  init() {
+    if (this.exact) return;
+    this.exact = new Map(); this.tpl = []; this.flat = [];
+    const esc = c => c.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+    for (const [p, c] of (window.VOICE_PHRASES || [])) {
+      const m = p.match(/\{([span])\}/);
+      if (m) {
+        const [pre, post] = p.split(m[0]), lit = s => [...s].filter(ch => !/\s/.test(ch)).map(esc).join('\\s*');
+        this.tpl.push({ re: new RegExp('^\\s*' + lit(pre) + '\\s*(.+?)\\s*' + lit(post) + '\\s*$', 'i'), c, slot: m[1], len: p.length });
+      } else { const k = this.norm(p); if (!this.exact.has(k)) this.exact.set(k, c); this.flat.push([k, c, this.grams(k), p]); }
+    }
+    this.tpl.sort((a, b) => b.len - a.len);                         // 字多的模板先比（比较具体）
+  },
+  /* 找对应的标准指令；对不上回 null */
+  match(raw) {
+    this.init();
+    const t = this.norm(raw); if (!t) return null;
+    if (this.exact.has(t)) return this.exact.get(t);
+    const lite = String(raw).replace(/[，。！？、,.!?；;：:"“”‘’]/g, ' ').replace(/\s+/g, ' ').trim();   // 保留大小写（KLCC、Mid Valley 搜得准）
+    for (const T of this.tpl) {
+      const m = lite.match(T.re); if (!m) continue;
+      let v = m[1].trim().replace(/^(一下|一首|首|点)\s*/, '').replace(/\s*(的歌|歌曲|这首|那首|吧|好吗|一下)$/, '').trim();
+      if (!v || (T.slot !== 'n' && this.norm(v).length < 2) || (T.slot === 'n' && !/^\d{1,3}$/.test(v))) continue;
+      if (this.exact.has(this.norm(v))) continue;                    // 抓出来的「名字」其实是另一句指令：不算
+      return T.c.replace(/\{[span]\}/, v);
+    }
+    if (t.length >= 4) {                                             // 听错字：差几个字（5 个字以内差 1 个、10 个字差 2 个）也算
+      const allow = t.length >= 10 ? 2 : t.length >= 5 ? 1 : 0; let best = null, bd = 99;
+      if (allow) for (const f of this.flat) { if (Math.abs(f[0].length - t.length) > allow || f[0].length < 4) continue; const d = this.lev(t, f[0], allow); if (d < bd) { bd = d; best = f; } }
+      if (best && bd <= allow) return best[1];
+    }
+    return null;
+  },
+  /* 给 AI 的例子：和这句话最像的 n 条 */
+  examples(q, n) {
+    this.init();
+    const g = this.grams(this.norm(q));
+    return this.flat.map(f => [this.sim(g, f[2]), f]).filter(x => x[0] >= 0.25).sort((a, b) => b[0] - a[0]).slice(0, n || 12).map(x => '「' + x[1][3] + '」→ CMD: ' + x[1][1]);
+  }
+};
 const Voice = {
   hideT: null, pending: null,
   /* AI 答完（读完）自动再听几秒，可以直接追问，不用按麦克风；没说话就安静地关掉 */
@@ -4257,6 +4317,12 @@ const Voice = {
     const pre = /^(请问|问一下|问问|问车子?|车子|我想问)[，,\s]*/;
     if (pre.test(raw.trim())) { const q = raw.trim().replace(pre, ''); if (q) { CarAsk.ask(q, raw); return; } }
     for (const c of cands) if (this.tryCmd(c)) return;
+    // 车里常说的话（词库）：对上了就换成标准指令执行
+    for (const c of cands) {
+      const m = Phrases.match(c); if (!m) continue;
+      if (this.tryCmd(m)) { try { NavLog.add('say', '词库：「' + c + '」→ ' + m); } catch (e) {} return; }
+      const la2 = LocalAns.answer(m); if (la2) { this.box('「' + raw + '」', la2, false, 7000); this.speak(la2); return; }
+    }
     { const la = LocalAns.answer(raw); if (la) { if (LocalAns.greet(raw)) this.follow = { at: Date.now(), greet: true }; this.box('「' + raw + '」', la, false, LocalAns.greet(raw) ? 2500 : 7000); this.speak(la); return; } }   // app 自己有的资料：马上答，不问 AI
     for (const c of cands) if (this.tryTap(c)) return;
     // 不是指令：有 Gemini 密钥就一律问 AI（日常问题也行，车子的问题会参考手册）；没密钥只有像问题的才查小百科
@@ -7989,6 +8055,7 @@ var CarAsk = {
       + '\nCMD: 标准指令（要做两件事就用「；」隔开，例如 CMD: 回家；附近油站）'
       + '\n标准指令只能用下面这些写法（尖括号换成实际内容）：' + this.CMDS
       + '\n例子：「来点周杰伦的歌」→ CMD: 播放 周杰伦；「我想听彩虹那首」→ CMD: 播放 彩虹；「好闷，放点轻松的」→ CMD: 播放 轻松的歌；「声音太小了听不到」→ CMD: 音量大；「我要去 KLCC」→ CMD: 导航去 KLCC；「肚子饿了」→ CMD: 附近餐厅；「车快没油了」→ CMD: 附近油站；「锁一下车」→ CMD: 锁车'
+      + '\n车主平常的说法（和这句最像的几条）：' + Phrases.examples(q, 12).join('；')
       + '\n只有明确要做事才用 CMD；问问题、聊天、要建议就照常用文字回答，不要加 CMD。'
       + '\n\n【现况】' + this.ctx(q);
   },
