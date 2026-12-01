@@ -63,7 +63,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
@@ -4190,8 +4190,9 @@ const Voice = {
   onTtsDone() {
     const f = this.follow; this.follow = null;
     if (!f || Date.now() - f.at > 120000 || $('voiceBox').classList.contains('listen') || this.hook) return;
+    if (CFG.voiceFollow === false || MEDIA.playing) return;                // 关掉了「继续听」，或正在放歌：不打断
     if ((window.ChatBox && ChatBox.open) || $('askBox').classList.contains('show')) return;
-    setTimeout(() => { this.followOn = true; this.start('还有问题吗？', '直接说就可以，不用按麦克风'); }, 350);
+    setTimeout(() => { this.followOn = true; this.start(f.greet ? '请说…' : '继续听你说…', '直接说就可以，不用按麦克风；不说话会自己关掉'); }, 350);
   },
   start(title, hint) {
     const b = BRIDGE();
@@ -4242,13 +4243,21 @@ const Voice = {
     this.run(txt, e.texts || [txt]);
   },
   /* 把听到的话变成动作。先比对指令表（同一个功能好几种说法），没有就去画面上找写着这几个字的按钮点下去 */
+  /* 去掉客气话：「帮我播放彩虹好吗」→「播放彩虹」；「播放一下彩虹」→「播放彩虹」 */
+  plain(x) {
+    let t = String(x || '').trim().replace(/[，。！？、,.!?]+$/g, '');
+    for (let k = 0; k < 3; k++) t = t.replace(/^(请|麻烦(你)?|帮我|帮忙|你(可以|能)?(帮我)?|可以|能不能|能否|可不可以|给我|小车|嘿|喂)\s*/, '');
+    for (let k = 0; k < 3; k++) t = t.replace(/\s*(吗|好吗|好不好|可以吗|行吗|一下下?|给我听|听听|谢谢|啦|吧|呗)$/, '');
+    return t.replace(/^(播放|放|播)一下/, '播放').replace(/^(?!播放)(播|放)(?!大|小|一下)(.{2,})$/, (m, a, b) => '播放' + b);
+  },
   run(raw, alts) {
-    const cands = [raw].concat((alts || []).filter(x => x && x !== raw)).slice(0, 3);
+    const pl = this.plain(raw);
+    const cands = [raw].concat(pl && pl !== raw ? [pl] : [], (alts || []).filter(x => x && x !== raw)).slice(0, 4);
     // 「问一下 / 请问 / 问车子 …」开头 = 问车子的问题
     const pre = /^(请问|问一下|问问|问车子?|车子|我想问)[，,\s]*/;
     if (pre.test(raw.trim())) { const q = raw.trim().replace(pre, ''); if (q) { CarAsk.ask(q, raw); return; } }
     for (const c of cands) if (this.tryCmd(c)) return;
-    { const la = LocalAns.answer(raw); if (la) { if (LocalAns.greet(raw)) this.follow = { at: Date.now() }; this.box('「' + raw + '」', la, false, LocalAns.greet(raw) ? 2500 : 7000); this.speak(la); return; } }   // app 自己有的资料：马上答，不问 AI
+    { const la = LocalAns.answer(raw); if (la) { if (LocalAns.greet(raw)) this.follow = { at: Date.now(), greet: true }; this.box('「' + raw + '」', la, false, LocalAns.greet(raw) ? 2500 : 7000); this.speak(la); return; } }   // app 自己有的资料：马上答，不问 AI
     for (const c of cands) if (this.tryTap(c)) return;
     // 不是指令：有 Gemini 密钥就一律问 AI（日常问题也行，车子的问题会参考手册）；没密钥只有像问题的才查小百科
     if (aiOn() && CarAsk.worth(raw)) { CarAsk.ask(raw, raw, cands.slice(1)); return; }
@@ -6887,6 +6896,7 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="log"><h3>问车子（AI + 小百科）</h3>'
       + '<div class="sline"><div class="lb">车子小百科<small>从车主手册整理：保险丝、警告灯、保养、胎压、机油…不用网络。语音说「请问 冷气不冷怎么办」也会来这里找</small></div><div class="row"><button class="pbtn" id="kbOpen">打开</button></div></div>'
+      + sw('voiceFollow', 'AI 答完继续听', 'AI 回答完自动再听几秒，可以直接追问；放歌、导航这些指令之后不会；正在放歌时也不会')
       + tx('geminiKey', 'Google Gemini 免费密钥', '填了就用 AI 回答（参考你的车主手册），没网或额度用完自动改用小百科。到 aistudio.google.com 用 Google 账号免费申请', 'AIza…')
       + tx('groqKey', 'Groq 密钥（备用 AI）', 'Gemini 额度用完、太忙或出错时自动改问 Groq，你不会感觉到切换。console.groq.com → API Keys → Create', 'gsk_…')
       + tx('ghKey', 'GitHub token（备用 AI，免费）', 'Gemini 3 秒还没开始回答、额度用完或出错时，自动改问 GitHub 的 AI，你不会感觉到切换。不用绑卡；每天有次数上限，用完当天就不用。github.com/settings/personal-access-tokens/new → Account permissions → Models 选 Read-only', 'github_pat_…')
@@ -7975,8 +7985,14 @@ var CarAsk = {
       + '\n\n【如果问的是车主这台车】2017 Perodua Bezza 1.3（1NR-VE）自排、智能钥匙、无 Eco Idle，在马来西亚。优先依照下面的车主手册资料回答，引用具体数字（保险丝号码和安培、容量、胎压等）。手册没写的，可以用一般汽车常识回答，但要说「手册没写，一般来说…」。涉及安全（煞车、红色警告灯、过热、机油压力）要先叫他停到安全地方。不确定就说不确定，建议去 Perodua 服务中心或修车师傅检查。不要编造手册没有的数字。'
       + '\n【如果问的是别的日常问题】（知识、翻译、算数、生活建议、马来文 / 英文 / 华文等）直接用你的知识回答，不用提手册。'
       + (secs.length ? '\n\n【车主手册里跟这个问题有关的部分】\n' + secs.map(s => '## ' + s.t + '\n' + s.x).join('\n') : carish ? '\n\n（手册里没有直接相关的部分，用一般汽车常识回答，并说明手册没写）' : '')
+      + '\n\n【你也可以直接操作车机】如果车主是要车机「做事」（放歌、切歌、音量、导航、找附近、路况、亮度、日夜模式、锁车开锁、尾箱、开 app 等），不要回答文字，只回一行：'
+      + '\nCMD: 标准指令（要做两件事就用「；」隔开，例如 CMD: 回家；附近油站）'
+      + '\n标准指令只能用下面这些写法（尖括号换成实际内容）：' + this.CMDS
+      + '\n例子：「来点周杰伦的歌」→ CMD: 播放 周杰伦；「我想听彩虹那首」→ CMD: 播放 彩虹；「好闷，放点轻松的」→ CMD: 播放 轻松的歌；「声音太小了听不到」→ CMD: 音量大；「我要去 KLCC」→ CMD: 导航去 KLCC；「肚子饿了」→ CMD: 附近餐厅；「车快没油了」→ CMD: 附近油站；「锁一下车」→ CMD: 锁车'
+      + '\n只有明确要做事才用 CMD；问问题、聊天、要建议就照常用文字回答，不要加 CMD。'
       + '\n\n【现况】' + this.ctx(q);
   },
+  CMDS: '播放 <歌名 歌手>｜播放｜暂停｜下一首｜上一首｜现在放的是什么歌｜音量调到 <0-100>｜音量大｜音量小｜静音｜导航去 <地点>｜回家｜去公司｜开始导航｜结束导航｜还要多久｜还有多远｜下一个路口怎么走｜全程路线｜避开收费｜走收费｜分享到达时间｜附近油站｜附近停车场｜附近餐厅｜附近咖啡｜附近酒店｜附近超市｜附近提款机｜路上加个油站｜目的地附近停车场｜我的车停在哪｜天气｜打开雨云｜关闭雨云｜打开路况｜关闭路况｜打开地图｜收起地图｜全屏地图｜放大地图｜缩小地图｜我的位置｜夜间模式｜白天模式｜屏幕亮一点｜屏幕暗一点｜回主页｜打开设置｜看行程｜倒车摄像头｜锁车｜开锁｜打开尾箱｜开灯｜风扇｜找车｜打开 <app 名字>｜记录坑洞｜记录警察｜检查更新',
   /* 免费 Gemini（填了密钥才用）；503 重试、换模型都在 gemCall 里；没网 / 没密钥 / 额度用完 → 退回小百科 */
   async ai(q, alts, onPart) {
     if (!aiOn()) return null;
@@ -8039,11 +8055,15 @@ var CarAsk = {
     try {
       r = await this.ai(q, alts, txt => {
         if (this.askN !== my) return;
+        const head = String(txt).trimStart();
+        if (head.length < 4 && /^C?M?D?$/i.test(head)) return;              // 还看不出是不是指令：先不念
+        if (/^CMD\s*[:：]/i.test(head)) return;                              // 是指令：不念出来
         if (!sp.n) { AIGlow.set('speak', 60000); Voice.box('「' + (raw || q) + '」', '正在回答… · 点答案就停', false); }
         sp.feed(txt, false);
       });
     } finally { this.streaming = false; }
     if (this.askN !== my) return;
+    if (r && r.text && /^\s*CMD\s*[:：]/i.test(r.text)) { this.runCmd(r.text, raw || q); return; }   // AI 说要做事：照标准指令执行
     if (r && r.text) {
       this.show(q, r.text, (carish ? 'AI 回答（参考车主手册）' : 'AI 回答') + (r.by === 'github' ? ' · GitHub' : r.by === 'groq' ? ' · Groq' : ''), carish ? '问车子' : '问 AI');
       Voice.follow = { at: Date.now() };
@@ -8058,6 +8078,14 @@ var CarAsk = {
       AIGlow.set('speak', 6000); sayNow(sn ? loc.t + '：' + sn : loc.t + '。' + loc.x.slice(0, 260)); Voice.box('「' + (raw || q) + '」', '找到：' + (sn || loc.t).slice(0, 40), false, 3500); return;
     }
     AIGlow.set(''); Voice.box('没找到答案', (r && r.err ? r.err + '；' : '') + (carish || !r ? '手册里没有「' + (raw || q) + '」，换个说法试试' : '稍后再问一次'), false, 4000);
+  },
+  /* 执行 AI 回的标准指令（用和语音指令同一套，锁车 / 开锁照样要你确认） */
+  runCmd(text, raw) {
+    AIGlow.set('');
+    const cmds = String(text).replace(/^\s*CMD\s*[:：]\s*/i, '').split(/[；;\n]+/).map(x => x.replace(/^CMD\s*[:：]\s*/i, '').trim()).filter(Boolean).slice(0, 3);
+    let ok = 0;
+    cmds.forEach((c, i) => setTimeout(() => { if (Voice.tryCmd(c)) ok++; else if (i === cmds.length - 1 && !ok) Voice.box('没听懂', '「' + raw + '」· 说「帮助」看能说什么', false, 3500); }, i * 900));
+    try { NavLog.add('say', 'AI 指令：' + cmds.join('；')); } catch (e) {}
   },
   show(q, text, src, title) {
     NavSheet.open('carkb', title || '问车子');
