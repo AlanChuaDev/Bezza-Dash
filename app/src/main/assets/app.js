@@ -4205,7 +4205,8 @@ var Phrases = {
   },
   sim(a, b) { let n = 0; a.forEach(x => { if (b.has(x)) n++; }); return 2 * n / ((a.size + b.size) || 1); },
   init() {
-    if (this.exact) return;
+    if (this.exact && (this.n || !window.VOICE_PHRASES)) return;     // 说法库是晚一点才载入的（defer）：还没到就先用空的，到了再建一次
+    this.n = (window.VOICE_PHRASES || []).length;
     this.exact = new Map(); this.tpl = []; this.flat = [];
     const esc = c => c.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
     for (const [p, c] of (window.VOICE_PHRASES || [])) {
@@ -7205,14 +7206,16 @@ addEventListener('resize', () => {
     Embed.placeFrame(o);
   }, 250);
 });
-/* 星点很慢，每秒画 30 次就够（看起来一样，省一半）；全屏地图页、白天、开车跟随时不画 */
-let bgOdd = false;
-(function bgLoop() {
-  requestAnimationFrame(bgLoop);
-  if ((bgOdd = !bgOdd)) return;
-  if (document.documentElement.dataset.theme === 'light' || Perf.isQuiet() || Heat.on || Idle.on || document.hidden || document.body.classList.contains('tracking') || document.body.dataset.page === 'map') return;
+/* 星点很慢，每秒画 20 次就够（看起来一样）；全屏地图页、白天、开车跟随、过热、闲置时不画，
+   而且不画的时候也不每帧醒来（以前即使不画也每秒被叫 60 次），改成每 0.6 秒看一下要不要恢复 */
+function bgSkip() { return document.documentElement.dataset.theme === 'light' || Perf.isQuiet() || Heat.on || Idle.on || document.hidden || document.body.classList.contains('tracking') || document.body.dataset.page === 'map'; }
+function bgDraw() {
   cx2.clearRect(0, 0, BW, BH); cx2.fillStyle = '#9cc9ff';
-  for (const p of PART) { p.y -= p.v * 2; if (p.y < 0) { p.y = 1; p.x = Math.random(); } cx2.globalAlpha = p.a; cx2.beginPath(); cx2.arc(p.x * BW, p.y * BH, p.r, 0, 6.283); cx2.fill(); }
+  for (const p of PART) { p.y -= p.v * 3; if (p.y < 0) { p.y = 1; p.x = Math.random(); } cx2.globalAlpha = p.a; cx2.beginPath(); cx2.arc(p.x * BW, p.y * BH, p.r, 0, 6.283); cx2.fill(); }
+}
+(function bgLoop() {
+  if (bgSkip()) { setTimeout(bgLoop, 600); return; }
+  requestAnimationFrame(bgDraw); setTimeout(bgLoop, 50);
 })();
 
 function tick() {

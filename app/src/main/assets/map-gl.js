@@ -647,7 +647,7 @@
       }
       // 车速快时藏 3D 建筑（高速上看不到细节，省显卡）
       const fast = f.v * 3.6 > 60; if (fast !== tr.fast && map.getLayer('bz-3d')) { tr.fast = fast; map.setLayoutProperty('bz-3d', 'visibility', fast ? 'none' : 'visible'); }
-      if (st.navTilt && tr.route && now - tr.doneAt > 500) { tr.doneAt = now; pushDone(); }
+      if (st.navTilt && tr.route && now - tr.doneAt > 1000) { tr.doneAt = now; pushDone(); }   // 走过的路变灰：每秒更新一次就够
       setTracking(moving && st.follow);
       if (moving) tr.raf = requestAnimationFrame(frame);
     }
@@ -656,7 +656,9 @@
     /* ----- 走过的路线变灰 ----- */
     function pushDone() {
       const s1 = map.getSource && map.getSource('bz-done'); if (!s1) return;
-      if (!tr.route || !st.navTilt || !tr.pos) { s1.setData(empty); return; }
+      if (!tr.route || !st.navTilt || !tr.pos) { tr.doneKey = null; s1.setData(empty); return; }
+      if (tr.doneKey === tr.route && tr.doneI === tr.segI && tr.donePos && dist(tr.donePos, tr.pos) < 3) return;   // 几乎没动：不用重新送整条线给地图
+      tr.doneKey = tr.route; tr.doneI = tr.segI; tr.donePos = tr.pos.slice();
       const pts = tr.route.slice(0, tr.segI + 1).concat([tr.pos]);
       s1.setData(pts.length > 1 ? { type: 'Feature', properties: {}, geometry: line(pts) } : empty);
     }
