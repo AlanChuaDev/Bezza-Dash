@@ -13,6 +13,10 @@
 
 </div>
 
+> [!WARNING]
+> **还在开发和优化中，可能还有不少 bug。** 这是我自己车上用的项目，功能会常常改动；遇到问题欢迎开 Issue 告诉我。
+> **Still in active development — expect bugs.** This is a personal project built for my own car and changes often. Issues and feedback are welcome.
+
 ## 功能 · Features
 
 | | |
