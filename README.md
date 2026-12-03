@@ -9,6 +9,8 @@
 ![platform](https://img.shields.io/badge/platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![language](https://img.shields.io/badge/UI-中文-8A2BE2?style=flat-square)
 
+[![Download APK](https://img.shields.io/github/v/release/AlanChuaDev/Bezza-Dash?style=for-the-badge&logo=android&logoColor=white&label=下载%20APK&color=3DDC84)](https://github.com/AlanChuaDev/Bezza-Dash/releases/latest/download/BezzaDash.apk)
+
 <img src="docs/screenshots/map.jpg" width="100%" alt="Map and dashboard" />
 
 </div>
@@ -16,6 +18,21 @@
 > [!WARNING]
 > **还在开发和优化中，可能还有不少 bug。** 这是我自己车上用的项目，功能会常常改动；遇到问题欢迎开 Issue 告诉我。
 > **Still in active development — expect bugs.** This is a personal project built for my own car and changes often. Issues and feedback are welcome.
+
+## 下载安装 · Download
+
+**[⬇️ 下载最新版 BezzaDash.apk](https://github.com/AlanChuaDev/Bezza-Dash/releases/latest/download/BezzaDash.apk)** · [所有版本 · All releases](https://github.com/AlanChuaDev/Bezza-Dash/releases)
+
+1. 用安卓平板或手机（Android 8.0 以上）打开上面的链接，下载 APK。
+2. 打开下载好的文件，如果提示"不允许安装未知来源的应用"，按提示允许浏览器安装。
+3. 装好后打开，之后有新版本时 app 会自己提示更新。
+
+1. On an Android 8.0+ tablet or phone, open the link above to download the APK.
+2. Open the file; if Android blocks "unknown apps", allow your browser to install it.
+3. The app will prompt you when a newer build is available.
+
+> 部分功能需要你自己在设置里填 API key，key 只存在平板上。
+> Some features need your own API keys, entered in Settings and stored only on the device.
 
 ## 功能 · Features
 
