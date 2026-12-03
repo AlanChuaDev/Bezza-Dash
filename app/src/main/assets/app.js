@@ -1990,9 +1990,18 @@ const GG = {
     if (!r.ok) throw new Error('G' + r.status); return r.json();
   },
   bias(ll, r) { return ll ? { circle: { center: { latitude: ll[0], longitude: ll[1] }, radius: r || 30000 } } : undefined; },
-  place(p) { const l = p.location || {}; return { name: (p.displayName || {}).text || '', sub: p.formattedAddress || '', ll: [+l.latitude, +l.longitude], info: { src: 'google', gid: p.id } }; },
+  place(p) {
+    const l = p.location || {}, h = p.currentOpeningHours || p.regularOpeningHours || {}, wh = this.hours(h);
+    return { name: (p.displayName || {}).text || '', sub: p.formattedAddress || '', ll: [+l.latitude, +l.longitude], info: {
+      src: 'google', gid: p.id, rating: p.rating, reviews: p.userRatingCount,
+      phone: p.nationalPhoneNumber || '', website: p.websiteUri || '',
+      category: (p.primaryTypeDisplayName || {}).text || '',
+      openNow: typeof h.openNow === 'boolean' ? h.openNow : null,
+      hoursText: wh && wh.text || ''
+    } };
+  },
   async text(q, signal) {   // 文字搜索（Pro 级别：只要名称、地址、坐标）
-    const j = await this.post('places:searchText', { textQuery: q, languageCode: 'zh-CN', regionCode: 'MY', maxResultCount: 10, locationBias: this.bias(here0()) }, 'places.id,places.displayName,places.formattedAddress,places.location', signal);
+    const j = await this.post('places:searchText', { textQuery: q, languageCode: 'zh-CN', regionCode: 'MY', maxResultCount: 10, locationBias: this.bias(here0()) }, 'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.nationalPhoneNumber,places.websiteUri,places.primaryTypeDisplayName,places.currentOpeningHours,places.regularOpeningHours', signal);
     return (j.places || []).map(p => this.place(p)).filter(p => p.name && isFinite(p.ll[0]));
   },
   async suggest(q, signal) {   // 边打边提示：有 session 的联想不另算钱，选了才查坐标
@@ -2412,7 +2421,19 @@ const Nav = {
   showResults(list, pending) {
     this.lastResults = list;
     $('results').classList.add('show');
-    $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + (p.ll ? '<button class="hidex" data-hx="' + i + '" aria-label="已经没了">✕</button>' : '') + (p.d != null ? '<span class="dist">' + fmtDist(p.d) + '</span>' : '') + srcTags(p) + esc(p.zh ? CnName.label(p.zh, p.name) : p.name) + '</b><span>' + esc(p.sub || '') + '</span></div>').join('')
+    $('results').innerHTML = list.map((p, i) => {
+      const x = p.info || {}, meta = [];
+      if (Number.isFinite(+x.rating) && x.rating !== '' && x.rating != null) meta.push('★ ' + (+x.rating).toFixed(1));
+      if (Number.isFinite(+x.reviews) && +x.reviews > 0) meta.push('(' + Math.round(+x.reviews).toLocaleString() + ' 条评价)');
+      if (x.category) meta.push(esc(x.category));
+      if (typeof x.openNow === 'boolean') meta.push(x.openNow ? '营业中' : '休息中');
+      if (x.hoursText) meta.push('营业时间：' + esc(x.hoursText));
+      const phone = String(x.phone || ''), tel = phone.replace(/[^0-9+*#;,.]/g, '');
+      if (tel) meta.push('<a data-place-link href="tel:' + esc(tel) + '">☎ ' + esc(phone) + '</a>');
+      const website = /^https?:\/\//i.test(String(x.website || '')) ? String(x.website) : '';
+      if (website) meta.push('<a data-place-link href="' + esc(website) + '" target="_blank" rel="noopener noreferrer">网站</a>');
+      return '<div class="it" data-i="' + i + '"><b>' + (p.ll ? '<button class="hidex" data-hx="' + i + '" aria-label="已经没了">✕</button>' : '') + (p.d != null ? '<span class="dist">' + fmtDist(p.d) + '</span>' : '') + srcTags(p) + esc(p.zh ? CnName.label(p.zh, p.name) : p.name) + '</b><span>' + esc(p.sub || '') + (meta.length ? ' · ' + meta.join(' · ') : '') + '</span></div>';
+    }).join('')
       + (pending ? '<div class="msg ld">还在找更多…</div>' : '');
   },
   /* 边打边搜：用 Photon（专门做输入联想的免费服务；Nominatim 条款不允许边打边搜，只在按「搜索」时用） */
@@ -5094,6 +5115,14 @@ $('q').addEventListener('input', () => {
 });
 $('qClr').addEventListener('click', () => { $('q').value = ''; clearTimeout(Nav._sugT); Places.showPanel(); $('q').focus(); });
 $('results').addEventListener('click', e => {
+  const placeLink = e.target.closest('a[data-place-link]');
+  if (placeLink) {                                                  // 电话 / 网站不能触发地点选择
+    e.preventDefault(); e.stopPropagation();                        // APK 里直接跟链接会把整个仪表盘换成网页，所以改用小窗口打开
+    const u = placeLink.getAttribute('href'), b = BRIDGE();
+    if (b && b.openUrlPopup) { try { b.openUrlPopup(u, ''); return; } catch (x) {} }
+    try { window.open(u, '_blank', 'noopener,noreferrer'); } catch (x) {}
+    return;
+  }
   const hx = e.target.closest('[data-hx],[data-hn]');
   if (hx) {                                                        // ✕：这个地方已经没了
     e.stopPropagation();
