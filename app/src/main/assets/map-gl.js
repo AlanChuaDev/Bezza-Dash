@@ -113,6 +113,28 @@
     return s;
   }
 
+  /* ---------- 车标（我的位置）：6 种样式，长按车标换；默认红色箭头 ---------- */
+  const PUCKS = [
+    { id: 'red', name: '红色箭头', sub: '特斯拉风格，立体红箭头', tall: false,
+      svg: '<svg viewBox="0 0 64 64"><defs><linearGradient id="$rL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff5a5f"/><stop offset="1" stop-color="#e8262d"/></linearGradient><linearGradient id="$rR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c41820"/><stop offset="1" stop-color="#9e0f16"/></linearGradient></defs><ellipse cx="32" cy="40" rx="20" ry="9" fill="rgba(0,0,0,.28)"/><path d="M32 4 L56 56 L32 44 L8 56 Z" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M32 4 L32 44 L8 56 Z" fill="url(#$rL)"/><path d="M32 4 L56 56 L32 44 Z" fill="url(#$rR)"/></svg>' },
+    { id: 'blue', name: '蓝色圆点', sub: '圆点 + 白箭头，大家最熟悉', tall: false,
+      svg: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="rgba(62,139,255,.18)"/><circle cx="32" cy="32" r="19" fill="#2f7bff" stroke="#fff" stroke-width="4"/><path d="M32 19 L42 42 L32 37 L22 42 Z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>' },
+    { id: 'neon', name: '霓虹箭头', sub: '青紫色发光，跟你主页同色系，夜间最好看', tall: false,
+      svg: '<svg viewBox="0 0 64 64"><defs><linearGradient id="$nG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7df9ff"/><stop offset="1" stop-color="#8a2be2"/></linearGradient><filter id="$nF" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><path d="M32 6 L54 54 L32 43 L10 54 Z" fill="rgba(10,14,40,.85)" stroke="url(#$nG)" stroke-width="3.5" stroke-linejoin="round" filter="url(#$nF)"/><path d="M32 18 L44 45 L32 39 L20 45 Z" fill="url(#$nG)" opacity=".9"/></svg>' },
+    { id: 'white', name: '白色简约', sub: '白箭头黑边，白天看得最清楚', tall: false,
+      svg: '<svg viewBox="0 0 64 64"><ellipse cx="32" cy="40" rx="19" ry="8" fill="rgba(0,0,0,.25)"/><path d="M32 5 L55 55 L32 43 L9 55 Z" fill="#fff" stroke="#1b2330" stroke-width="3.5" stroke-linejoin="round"/><path d="M32 5 L55 55 L32 43 Z" fill="#dfe5ee"/></svg>' },
+    { id: 'gold', name: '金色战机', sub: '尖头双翼，比较有个性', tall: false,
+      svg: '<svg viewBox="0 0 64 64"><defs><linearGradient id="$gG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e09b16"/></linearGradient></defs><ellipse cx="32" cy="42" rx="22" ry="8" fill="rgba(0,0,0,.28)"/><path d="M32 3 L38 30 L58 46 L58 52 L37 46 L35 58 L32 55 L29 58 L27 46 L6 52 L6 46 L26 30 Z" fill="url(#$gG)" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M32 3 L32 55 L29 58 L27 46 L6 52 L6 46 L26 30 Z" fill="rgba(255,255,255,.25)"/></svg>' },
+    { id: 'car', name: 'Bezza 车', sub: '你现在用的车，加了光影和车灯', tall: true,
+      svg: '<svg viewBox="0 0 40 72"><defs><linearGradient id="$cB" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5a3a31"/><stop offset=".5" stop-color="#8b6155"/><stop offset="1" stop-color="#5a3a31"/></linearGradient></defs><ellipse cx="20" cy="38" rx="18" ry="33" fill="rgba(0,0,0,.3)"/><path d="M20 3 C31 3 34 9 34.5 18 L35 54 C35 64 30 69 20 69 C10 69 5 64 5 54 L5.5 18 C6 9 9 3 20 3 Z" fill="url(#$cB)" stroke="#fff" stroke-width="1.8"/><path d="M9 22 Q20 16 31 22 L29.5 30 Q20 27 10.5 30 Z" fill="#14202c"/><path d="M11 23 Q16 20.5 20 20.5 L19 23 Z" fill="rgba(255,255,255,.35)"/><path d="M11 33 Q20 31 29 33 L29 47 Q20 49 11 47 Z" fill="#9a6f62"/><path d="M10.5 51 Q20 54 29.5 51 L30.5 57 Q20 61 9.5 57 Z" fill="#14202c"/><path d="M8 8 Q11 5 15 5 L14 8 Z M32 8 Q29 5 25 5 L26 8 Z" fill="#fff6d8"/><path d="M8 66 L13 67 L13 68.5 L8.5 67.5 Z M32 66 L27 67 L27 68.5 L31.5 67.5 Z" fill="#ff3b3b"/></svg>' }
+  ];
+  let puckSeq = 0;
+  function puckSvg(id, cls) {                                  // 每次生成独立的渐变 id，避免同一页面里互相干扰
+    const p = PUCKS.find(x => x.id === id) || PUCKS[0], u = 'pk' + (++puckSeq) + '_';
+    return p.svg.replace('<svg ', '<svg class="' + (cls || '') + '" ').replace(/\$/g, u);
+  }
+  window.BZ_PUCKS = { list: PUCKS, svg: puckSvg };
+
   window.makeGLMap = function (env) {
     const ml = window.maplibregl;
     if (!ml) return null;
@@ -144,15 +166,20 @@
 
     /* ----- 标记（我的位置 / 目的地 / 附近地点）----- */
     const meEl = document.createElement('div'); meEl.className = 'me-mk gl-me';
-    // 车标：Bezza 俯视图（车身颜色和照片一样的咖啡色），车头朝上，跟着行驶方向转
-    meEl.innerHTML = '<svg class="gl-car" viewBox="0 0 40 72">'
-      + '<ellipse cx="20" cy="37" rx="17" ry="33" fill="rgba(0,0,0,.35)"/>'
-      + '<path d="M20 3 C31 3 34 9 34.5 18 L35 54 C35 64 30 69 20 69 C10 69 5 64 5 54 L5.5 18 C6 9 9 3 20 3 Z" fill="#6e4b40" stroke="#fff" stroke-width="2"/>'
-      + '<path d="M9 22 Q20 16 31 22 L29.5 30 Q20 27 10.5 30 Z" fill="#1c2733"/>'
-      + '<path d="M11 33 Q20 31 29 33 L29 47 Q20 49 11 47 Z" fill="#8a6457"/>'
-      + '<path d="M10.5 51 Q20 54 29.5 51 L30.5 57 Q20 61 9.5 57 Z" fill="#1c2733"/>'
-      + '<path d="M8 8 Q11 5 15 5 L14 8 Z M32 8 Q29 5 25 5 L26 8 Z" fill="#fff6d8"/>'
-      + '</svg>';
+    function paintPuck(id) {
+      const p = PUCKS.find(x => x.id === id) || PUCKS[0];
+      meEl.innerHTML = puckSvg(p.id, p.tall ? 'gl-car' : 'gl-car gl-arrow'); meEl.dataset.puck = p.id;
+    }
+    paintPuck(env.puck ? env.puck() : 'red');
+    { // 长按车标 0.6 秒 → 换样式（手指移动超过 12px 就当成拖地图，不算）
+      let t = null, x0 = 0, y0 = 0;
+      const stop = () => { clearTimeout(t); t = null; };
+      meEl.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; stop();
+        t = setTimeout(() => { t = null; if (navigator.vibrate) try { navigator.vibrate(20); } catch (_) {} if (env.onPuckPress) env.onPuckPress(meEl); }, 600); });
+      meEl.addEventListener('pointermove', e => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 12) stop(); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(k => meEl.addEventListener(k, stop));
+      meEl.addEventListener('contextmenu', e => e.preventDefault());
+    }
     const meMk = new ml.Marker({ element: meEl, rotationAlignment: 'map', pitchAlignment: 'map' });
     const destEl = document.createElement('div'); destEl.className = 'dest-mk gl-dest';
     destEl.innerHTML = '<svg viewBox="0 0 36 48"><path d="M18 46 C18 46 3 28 3 17 a15 15 0 0 1 30 0 C33 28 18 46 18 46z" fill="#ff4d4f" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="17" r="5.5" fill="#fff"/></svg>';
@@ -672,6 +699,7 @@
       redraw() { applyTheme(true); },
       theme() { applyTheme(false); },
       zoom(d) { const z = clamp((st.zoomWant != null ? st.zoomWant : map.getZoom()) + d, 3, 19); st.zoomWant = z; st.zoomWantAt = Date.now(); map.easeTo({ zoom: z, duration: 250 }); kick(); },
+      setPuck(id) { paintPuck(id); },
       setMe(ll, hdg, speedKmh) {
         st.hasFix = true;
         const v = speedKmh != null && isFinite(speedKmh) ? Math.max(0, speedKmh / 3.6) : (tr.fix ? tr.fix.v : 0);
