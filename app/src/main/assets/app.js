@@ -1178,6 +1178,7 @@ var BackGuard = {
 function onMediaCardTap() {
   const b = BRIDGE(); let ok = true; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {}
   if (b && !ok && typeof Perm !== 'undefined') { Perm.later = false; Perm.render(); return; }
+  if (Embed.on) { Embed.close(false); return; }                     // YT 已经弹出来：再点一次封面 = 收起
   openApp(musicApp());
 }
 $('media').querySelector('.tt').addEventListener('click', () => {      // 歌名：不打开音乐 app（只有专辑封面才打开）；还没授权时照样弹授权引导
@@ -5851,7 +5852,12 @@ window.onEmbedState = (on, mode) => {
   const end = e => {
     if (!d || (e && e.pointerId !== d.id)) return;
     const was = d; d = null; c.classList.remove('drag'); h.style.transform = '';
-    if (was.on && e && e.type === 'pointerup' && e.clientX - was.x < -innerWidth * 0.04) Embed.close(false);   // 往左划 = 只收起 YT
+    if (was.on && e && e.type === 'pointerup' && e.clientX - was.x < -innerWidth * 0.04) { Embed.close(false); return; }   // 往左划 = 只收起 YT
+    // 挡板盖着音乐卡：点到封面那块 = 再点一次封面 → 收起 YT
+    if (!was.on && e && e.type === 'pointerup' && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 14) {
+      const r = $('media').querySelector('.art').getBoundingClientRect(), p = innerHeight * 0.01;
+      if (r.width > 0 && e.clientX >= r.left - p && e.clientX <= r.right + p && e.clientY >= r.top - p && e.clientY <= r.bottom + p) Embed.close(false);
+    }
   };
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end); c.addEventListener('lostpointercapture', end);
   addEventListener('resize', () => { if (document.body.classList.contains('overlaid')) Embed.placeCatch(); });
