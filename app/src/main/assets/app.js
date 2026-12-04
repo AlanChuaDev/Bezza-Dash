@@ -63,7 +63,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
@@ -1599,6 +1599,7 @@ if (CFG.mapEngine !== 'classic' && window.makeGLMap) {
       onFps: n => { if (CFG.showFps) { const e = $('fpsM'); if (!onFpsT || Date.now() - onFpsT > 500) { onFpsT = Date.now(); e.textContent = n + ' 帧/秒'; e.classList.toggle('low', n < 40); } } },
       onTracking: on => document.body.classList.toggle('tracking', on),
       markOk: ll => MarkNear.ok(ll),
+      puck: () => CFG.carPuck || 'red', onPuckPress: el => PuckPick.open(el),
       ttKey: () => CFG.tomtomKey || '', base: () => (CFG.mapBase === 'tomtom' && CFG.tomtomKey) ? 'tomtom' : 'ofm', poiDense: () => CFG.poiDense || 'more',
       onBaseFail: msg => toast('TomTom 地图载入不了（' + msg + '），先用 OpenFreeMap', 4000),
       onFail: e => { if (MapView && MapView.engine === 'gl') useClassicMap(navigator.onLine === false ? '没有网络' : '地图服务器连不上'); } });
@@ -1606,6 +1607,27 @@ if (CFG.mapEngine !== 'classic' && window.makeGLMap) {
 }
 if (MapView) { document.body.dataset.engine = 'gl'; $('tm').style.display = 'none'; $('attr').textContent = MapView.attr; MapView.setTilt(!!CFG.map3D); }   // 旧地图的空容器会盖住 3D 地图，藏起来
 else useClassicMap();
+
+/* 车标样式：长按地图上的车标（或 设置 → 地图 → 车标样式）弹出列表选 */
+const PuckPick = {
+  open(anchor) {
+    if (!window.BZ_PUCKS || !MapView || !MapView.setPuck) { toast('车标样式只在 3D 地图可以换', 2500); return; }
+    let m = $('puckPick');
+    if (!m) { m = document.createElement('div'); m.id = 'puckPick'; m.className = 'glass'; document.body.appendChild(m);
+      m.addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (!b) return; PuckPick.set(b.dataset.id); PuckPick.close(); }); }
+    const cur = CFG.carPuck || 'red';
+    m.innerHTML = '<h4>车标样式<small>长按车标可以随时换</small></h4><div class="pk-grid">' + BZ_PUCKS.list.map(p =>
+      '<button data-id="' + p.id + '" class="' + (p.id === cur ? 'on' : '') + '"><i class="' + (p.tall ? 'tall' : '') + '">' + BZ_PUCKS.svg(p.id) + '</i><b>' + esc(p.name) + '</b><small>' + esc(p.sub) + '</small></button>').join('') + '</div>';
+    m.classList.add('show');
+    const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null, mr = m.getBoundingClientRect();
+    const cx = r ? r.left + r.width / 2 : innerWidth / 2, cy = r ? r.top : innerHeight / 2;
+    m.style.left = Math.max(8, Math.min(innerWidth - mr.width - 8, cx - mr.width / 2)) + 'px';
+    m.style.top = Math.max(8, Math.min(innerHeight - mr.height - 8, cy - mr.height - 24)) + 'px';
+  },
+  set(id) { CFG.carPuck = id; saveCfg(); if (MapView && MapView.setPuck) MapView.setPuck(id); const p = BZ_PUCKS.list.find(x => x.id === id); if (p) toast('车标：' + p.name, 1500); },
+  close() { const m = $('puckPick'); if (m) m.classList.remove('show'); }
+};
+document.addEventListener('pointerdown', e => { const m = $('puckPick'); if (m && m.classList.contains('show') && !e.target.closest('#puckPick')) PuckPick.close(); }, true);
 
 /* 地图按钮 */
 /* 路况：TomTom 路况图块，每 2.5 分钟刷新；没填密钥就提示去设置 */
@@ -5558,6 +5580,7 @@ document.querySelectorAll('.dkslot').forEach(b => {
 document.addEventListener('click', e => {
   const p = e.target.closest('[data-dkp]'); if (p) { DockKeys.set(p.dataset.dkp); return; }
   if (e.target.id === 'navTestBtn') { NavTest.start(); return; }
+  if (e.target.id === 'puckBtn') { PuckPick.open(e.target); return; }
   if (e.target.id === 'offDl') { Offline.download(); return; }
   if (e.target.id === 'offTest') { Offline.test(); return; }
   if (e.target.id === 'offDel') { Offline.del(); return; }
@@ -6789,6 +6812,7 @@ const Settings = {
       + sl('mapProvider', '旧地图样式', [['osm', 'OpenStreetMap（夜间自动变深色）'], ['custom', '自定义瓦片地址']])
       + tx('customTiles', '自定义瓦片地址', '例如 MapTiler：https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=你的KEY', 'https://…/{z}/{x}/{y}.png')
       + sw('headingUp', '车头朝上', '关闭则固定北向朝上')
+      + '<div class="sline"><div class="lb">车标样式<small>地图上代表你的车的图案，6 种可以选；在地图上长按车标也能换</small></div><button class="pbtn" id="puckBtn">选择</button></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>定位 (GPS)</h3>'
       + '<div class="row"><button class="pbtn pri" id="gpsCheck">检测定位</button></div><div id="gpsOut"></div>'
