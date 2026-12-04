@@ -6392,6 +6392,17 @@ var OfflineTiles = {
     const mb = v => v >= 1073741824 ? (v / 1073741824).toFixed(1) + ' GB' : Math.round(v / 1048576) + ' MB';
     el.textContent = mb(i.size) + ' / ' + mb(i.limit) + (i.prefetch ? ' · 正在抓沿路地图（还有 ' + i.prefetch + ' 块）' : '') + (i.offline ? ' · 没网时用了 ' + i.offline + ' 次' : '');
   },
+  /* 地图停下来 1.5 秒后：把「缩小 1~4 级」会看到的图块先抓到平板里（已经有的跳过），缩小时就不用等网络
+     同一个地方、同一个远近只抓一次；没网、关了离线缓存就不做 */
+  _viewKey: '',
+  prefetchView() {
+    const b = BRIDGE(); if (!b || !b.tilePrefetch || CFG.tileCache === false || !MapView || !MapView.tileUrlsView || navigator.onLine === false || document.hidden) return;
+    const v = MapView.view; if (!v) return;
+    const key = Math.floor(v.z) + '|' + v.lat.toFixed(2) + '|' + v.lng.toFixed(2);              // 大约 1 公里内、同一级：不重抓
+    if (key === this._viewKey) return; this._viewKey = key;
+    const urls = MapView.tileUrlsView(4);
+    if (urls.length) try { b.tilePrefetch(JSON.stringify(urls)); } catch (e) {}
+  },
   prefetchRoute(pts) {
     const b = BRIDGE(); if (!b || !b.tilePrefetch || CFG.tileCache === false || !pts || pts.length < 2 || !MapView.tileUrls) return;
     const sm = []; let last = null;                                          // 沿路每 300 米取一个点
@@ -6401,6 +6412,10 @@ var OfflineTiles = {
     if (urls.length) try { b.tilePrefetch(JSON.stringify(urls)); } catch (e) {}
   }
 };
+/* 地图停下来 1.5 秒 / 开车跟车时每 20 秒：先抓缩小会用到的图块 */
+{ let t = 0; const go = () => { clearTimeout(t); t = setTimeout(() => { try { OfflineTiles.prefetchView(); } catch (e) {} }, 1500); };
+  try { if (MapView && MapView.map && MapView.tileUrlsView) MapView.map.on('moveend', go); } catch (e) {}
+  setInterval(() => { try { OfflineTiles.prefetchView(); } catch (e) {} }, 20000); }
 
 /* =====================================================================
    测速相机资料（补齐）：
