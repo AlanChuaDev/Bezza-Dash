@@ -692,6 +692,30 @@ body #navSheet .it .d{font-size:2.1vh}
 #tollCk .tcs input{flex:1;min-width:0;height:8vh;border-radius:1.6vh;font-size:4.2vh;text-align:center;background:var(--card2);border:1px solid var(--edge);color:var(--txt)}
 #askBox{position:fixed;left:50%;top:50%;z-index:71;width:min(56vh,92vw);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2.4vh 2.4vh 2vh;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
 #askBox.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
+/* 到达结算卡 */
+#doneCard{position:fixed;left:50%;top:50%;z-index:70;width:min(64vh,92vw);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2.4vh;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
+#doneCard.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
+#doneCard .ah{display:flex;align-items:center;gap:1.6vh;margin-bottom:1.8vh}
+#doneCard .flag{font-size:4.4vh;line-height:1}
+#doneCard .tt{min-width:0}
+#doneCard .tt small{display:block;font-size:1.5vh;color:var(--accent);font-weight:600;letter-spacing:.1em}
+#doneCard .tt b{display:block;font-size:2.5vh;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#doneCard .tt span{display:block;font-size:1.5vh;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#doneCard .ag{display:grid;grid-template-columns:repeat(4,1fr);gap:1vh;margin-bottom:1.6vh}
+#doneCard .ag div{background:var(--card2);border-radius:1.4vh;padding:1.2vh .6vh;text-align:center}
+#doneCard .ag b{display:block;font-size:2.6vh;font-weight:600;font-variant-numeric:tabular-nums}
+#doneCard .ag b small{font-size:1.3vh;font-weight:400;color:var(--dim);margin-left:.3vh}
+#doneCard .ag span{font-size:1.4vh;color:var(--dim)}
+#doneCard .al{display:flex;flex-direction:column;gap:.8vh;margin-bottom:2vh;font-size:1.8vh}
+#doneCard .al div{display:flex;align-items:center;gap:1vh}
+#doneCard .al i{font-style:normal;width:2.6vh;text-align:center}
+#doneCard .al .good{color:#3fb950}
+#doneCard .al .bad{color:#f0883e}
+#doneCard .abt{display:flex;gap:1vh}
+#doneCard .abt button{flex:1;min-height:5.6vh;border-radius:1.4vh;border:1px solid var(--line,rgba(127,127,127,.25));background:var(--card2);color:inherit;font:inherit;font-size:1.8vh}
+#doneCard .abt button.pri{background:var(--accent);border-color:transparent;color:#fff;font-weight:600}
+#doneCard .abt button.on{color:#e3b341}
+#doneCard #arrN{font-style:normal;opacity:.75;margin-left:.4vh;font-variant-numeric:tabular-nums}
 #askBox .ah b{display:block;font-size:2.2vh;font-weight:500;line-height:1.3}
 #askBox .ah span{display:block;font-size:1.5vh;color:var(--dim);margin-top:.6vh}
 #askImg{display:none;max-width:100%;max-height:34vh;margin:1.4vh auto 0;border-radius:1.4vh;object-fit:contain}#askImg.mv{max-height:16vh;filter:saturate(.9)}
@@ -1264,6 +1288,11 @@ body[data-page=map] .navcard{display:none}
 #rp .rp-bt .sp{flex:1}
 #rp .rp-bt button{font-size:2.2vh;padding:1.5vh 3vh;border-radius:1.4vh}
 #rp .rp-bt #rpGo{font-weight:600}
+/* 语音导航倒数：进度条在「开始导航」按钮里从左走到右 */
+#rpGo.cd,#pvGo.cd{position:relative;overflow:hidden;isolation:isolate}
+#rpGo.cd::after,#pvGo.cd::after{content:'';position:absolute;left:0;top:0;bottom:0;width:100%;background:rgba(255,255,255,.28);transform-origin:left;transform:scaleX(0);animation:goCd var(--cd,7s) linear forwards;z-index:-1;pointer-events:none}
+#pvGo.cd::after{background:rgba(74,163,255,.22)}
+@keyframes goCd{to{transform:scaleX(1)}}
 #rp .rp-bt button.sm{font-size:1.75vh;padding:1.2vh 1.7vh}
 #rp .rp-bt #rpAvoid.on{background:rgba(255,176,32,.18);border-color:#ffb020;color:#c27a00}
 #rp #rpFav{display:flex;align-items:center}
@@ -1675,6 +1704,7 @@ body[data-page=map] .navcard{display:none}
 <div id="lyrPop" class="glass"><div class="lh"><div><b id="lyrT"></b><small id="lyrA"></small></div><div class="lyroff" id="lyrOff"><button id="lyrSlow" aria-label="歌词慢一点">−0.5</button><span id="lyrOffV">对拍</span><button id="lyrFast" aria-label="歌词快一点">+0.5</button></div><button id="lyrKtvBtn" aria-label="KTV 模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><button id="lyrSync" aria-label="歌词对拍"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></button><button id="lyrX" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="lyrList"></div><div id="lyrKtv"><p class="k0"></p><p class="k1"></p></div></div>
 <div id="chatBox" class="glass"><div class="cbtop"><b id="cbT">消息</b><button id="cbClose" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cbList"></div><div class="cbbt"><button id="cbRead" class="pri">全部念出来</button><button id="cbReply">语音回复</button><button id="cbOpen">打开 WhatsApp</button></div></div>
 <div id="tollCk" class="glass"><div class="tc1"><small id="tcN"></small><b id="tcP"></b><span>价格准确吗？</span><div class="tcb"><button id="tcFar" style="display:none">长途（按距离收）</button><button id="tcNo">不对</button><button id="tcOk" class="pri">对</button></div></div><div class="tc2"><small>这个站实际收多少（RM）？</small><div class="tcs"><button id="tcMinus" aria-label="减少">−</button><input id="tcIn" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"><button id="tcPlus" aria-label="增加">+</button></div><div class="tcb"><button id="tcCancel">取消</button><button id="tcSave" class="pri">保存</button></div></div></div>
+<div id="doneCard" class="glass"><div class="ah"><span class="flag">🏁</span><div class="tt"><small>已到达</small><b id="arrName">--</b><span id="arrSub"></span></div></div><div class="ag" id="arrGrid"></div><div class="al" id="arrLines"></div><div class="abt"><button id="arrFav">☆ 收藏这里</button><button id="arrPark">🅿️ 附近停车</button><button class="pri" id="arrClose">关闭 <i id="arrN"></i></button></div></div>
 <div id="askBox" class="glass"><div class="ah"><b id="askT"></b><span id="askS"></span></div><img id="askImg" alt=""><div class="abt" id="askBtns"></div></div>
 <div id="voiceBox" class="glass"><span class="vdot"></span><span class="wave" id="vbWave"><i></i><i></i><i></i><i></i><i></i></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>
 <div id="photoBox"><img id="photoBig" alt=""><span id="photoSrc"></span></div>
