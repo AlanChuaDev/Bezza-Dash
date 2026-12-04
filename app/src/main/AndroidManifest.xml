@@ -36,6 +36,10 @@
         <intent>
             <action android:name="android.media.browse.MediaBrowserService" />
         </intent>
+        <!-- 不打开画面叫音乐 app 播放：像蓝牙耳机的播放键一样，直接发给它的「媒体按键」接收器 -->
+        <intent>
+            <action android:name="android.intent.action.MEDIA_BUTTON" />
+        </intent>
     </queries>
 
     <application

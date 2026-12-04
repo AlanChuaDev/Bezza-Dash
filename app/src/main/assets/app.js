@@ -1120,11 +1120,14 @@ function quickPlay() {
   clearTimeout(_quickT);
   // 每 0.3 秒看一次：开始播了就停。音乐 app 刚被叫醒就多等一会儿（最多 7 秒），中间再按一次播放；
   // 还是没播：只提示，不自动弹出音乐 app 的页面（要看页面就点专辑封面）
-  // 3 秒还没播：音乐 app 多半还没启动（YT Music 不让别的 app 在后台叫醒它）→ 自动把它打开、按播放，开始播了就收起窗口
+  // 同时像蓝牙耳机一样直接把播放键发给音乐 app（不打开它的画面）；它吃这一套的话，以后上车就不用先弹出来预启动
+  const keyN = MusicWake.key('play');
+  // 3 秒还没播：音乐 app 不吃播放键 → 自动把它打开、按播放，开始播了就收起窗口
   const t0 = Date.now();
   const tick = () => {
-    if (MEDIA.playing) return;
+    if (MEDIA.playing) { if (keyN && !MusicWake.warmed) MusicWake.learn(true); return; }   // 这次没预启动过还播得起来 = 播放键管用
     if (Date.now() - t0 < 3000) { _quickT = setTimeout(tick, 300); return; }
+    if (keyN && !MusicWake.warmed) MusicWake.learn(false);
     MusicWake.run(true);
   };
   _quickT = setTimeout(tick, 300);
@@ -1135,6 +1138,21 @@ function quickPlay() {
    · 你中途自己关掉窗口、或在里面换了别的 app，就不再动它 */
 const MusicWake = {
   busy: false,
+  /* 播放键直接发给音乐 app；返回找到几个接收器（0 = 不支持 / 旧 APK） */
+  key(cmd) { const b = BRIDGE(); try { return b && b.mediaButtonTo ? +b.mediaButtonTo(musicApp().pkg, cmd || 'play') || 0 : 0; } catch (e) { return 0; } },
+  /* 记住播放键管不管用：管用就不再上车预启动（不弹窗）；不管用就照旧 */
+  /* 设置 → 音乐 → 测试：先把 YT Music 划掉，再按这里，看它能不能不弹窗直接播 */
+  test() {
+    if (MEDIA.playing) { toast('先暂停音乐，并在「最近任务」把 ' + musicApp().name + ' 划掉，再按测试', 4000); return; }
+    const n = this.key('play');
+    if (!n) { this.learn(false); toast(BRIDGE() && BRIDGE().mediaButtonTo ? musicApp().name + ' 不接受后台播放键，只能用弹出的方式' : '要更新 APK 才能测试', 4000); return; }
+    toast('已发出播放键，等 6 秒看它会不会自己播…', 3000);
+    const t0 = Date.now(), w = setInterval(() => {
+      if (MEDIA.playing) { clearInterval(w); this.learn(true); toast('✓ 成功：' + musicApp().name + ' 不用弹出就能播，以后上车不会再弹窗', 4500); }
+      else if (Date.now() - t0 > 6000) { clearInterval(w); this.learn(false); toast('✗ ' + musicApp().name + ' 没反应：只能继续用弹出的方式（预启动照旧）', 4500); }
+    }, 300);
+  },
+  learn(ok) { if (CFG.ytKeyOk === ok) return; CFG.ytKeyOk = ok; saveCfg(); if (ok) toast(musicApp().name + ' 可以在后台直接播放，以后上车不用先弹出来了', 3500); },
   run(play) {
     const b = BRIDGE(); if (!b || !b.mediaCommand || this.busy) return;
     const app = musicApp();
@@ -1163,8 +1181,9 @@ const MusicWake = {
     setTimeout(() => {
       const b = BRIDGE();
       if (!b || !b.openAppEmbedded || MEDIA.has || Embed.on || document.hidden) return;
+      if (CFG.ytKeyOk === true) return;                                                          // 播放键叫得醒它：不用预启动，不弹窗
       if (typeof Nav !== 'undefined' && Nav.state === 'active') return;                          // 导航中不挡地图
-      this.run(false);
+      this.warmed = true; this.run(false);
     }, 6000);
   }
 };
@@ -5619,6 +5638,7 @@ document.addEventListener('click', e => {
   const p = e.target.closest('[data-dkp]'); if (p) { DockKeys.set(p.dataset.dkp); return; }
   if (e.target.id === 'navTestBtn') { NavTest.start(); return; }
   if (e.target.id === 'puckBtn') { PuckPick.open(e.target); return; }
+  if (e.target.id === 'ytKeyTest') { MusicWake.test(); return; }
   if (e.target.id === 'offDl') { Offline.download(); return; }
   if (e.target.id === 'offTest') { Offline.test(); return; }
   if (e.target.id === 'offDel') { Offline.del(); return; }
@@ -6958,6 +6978,7 @@ const Settings = {
       + '<div class="cardx card" data-tab="music"><h3>音乐</h3>'
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
       + sw('ytWarm', '上车时先启动 YT Music', '本 app 打开约 6 秒后，在左边把音乐 app 打开几秒再自动收起，之后第一次点 ▶ 就能马上播（导航中、或音乐 app 已经在跑就不会弹）')
+      + '<div class="sline"><div class="lb">测试不弹窗播放<small>先暂停音乐、在「最近任务」把 YT Music 划掉，再按测试。成功的话以后上车不会再弹出 YT 窗口</small></div><button class="pbtn" id="ytKeyTest">测试</button></div>'
       + '<div class="sline"><div class="lb">后台预热<small>本 app 打开时在后台连上音乐 app，第一次点 ▶ 就马上播；真的播不了才会打开它的页面</small></div><span class="badge" id="warmSt">--</span></div>'
       + sw('backGuard', '音乐 app 一全屏就自动返回', 'YT Music 变成全屏时马上替你按「返回」（嵌在左边时不动它）。同一个无障碍服务也负责打开 Maps、Waze 时自动进入平板分屏。要在系统「无障碍」里打开「Bezza Dash 防全屏」')
       + '<div class="sline"><div class="lb">无障碍服务「Bezza Dash 防全屏」<small id="bgState">—</small></div><div class="row"><button class="pbtn" id="bgGo">去打开</button><button class="pbtn" id="bgInfo">打不开？</button></div></div>'

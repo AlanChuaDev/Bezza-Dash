@@ -1901,6 +1901,35 @@ public class MainActivity extends Activity {
             audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
         }
 
+        /** 像蓝牙耳机按「播放」一样，直接把播放键发给音乐 app 的媒体按键接收器（不用打开它的画面）。
+         *  返回找到几个接收器：0 = 这个 app 不接受这种叫法 */
+        @JavascriptInterface
+        public int mediaButtonTo(String pkg, String cmd) {
+            int key;
+            switch (cmd == null ? "" : cmd) {
+                case "pause": key = KeyEvent.KEYCODE_MEDIA_PAUSE; break;
+                case "toggle": key = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE; break;
+                default: key = KeyEvent.KEYCODE_MEDIA_PLAY; break;
+            }
+            int n = 0;
+            try {
+                Intent q = new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg);
+                java.util.List<ResolveInfo> rs = getPackageManager().queryBroadcastReceivers(q, 0);
+                long now = android.os.SystemClock.uptimeMillis();
+                for (ResolveInfo r : rs) {
+                    if (r.activityInfo == null) continue;
+                    ComponentName cn = new ComponentName(r.activityInfo.packageName, r.activityInfo.name);
+                    for (int act : new int[]{ KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP }) {
+                        Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(cn);
+                        i.putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(now, now, act, key, 0));
+                        try { sendBroadcast(i); } catch (Exception ignored) { }
+                    }
+                    n++;
+                }
+            } catch (Exception ignored) { }
+            return n;
+        }
+
         @JavascriptInterface
         public void setMusicPackage(final String pkg) {
             runOnUiThread(() -> {
