@@ -1120,11 +1120,14 @@ function quickPlay() {
   clearTimeout(_quickT);
   // 每 0.3 秒看一次：开始播了就停。音乐 app 刚被叫醒就多等一会儿（最多 7 秒），中间再按一次播放；
   // 还是没播：只提示，不自动弹出音乐 app 的页面（要看页面就点专辑封面）
-  // 3 秒还没播：音乐 app 多半还没启动（YT Music 不让别的 app 在后台叫醒它）→ 自动把它打开、按播放，开始播了就收起窗口
+  // 同时像蓝牙耳机一样直接把播放键发给音乐 app（不打开它的画面）；它吃这一套的话，以后上车就不用先弹出来预启动
+  const keyN = MusicWake.key('play');
+  // 3 秒还没播：音乐 app 不吃播放键 → 自动把它打开、按播放，开始播了就收起窗口
   const t0 = Date.now();
   const tick = () => {
-    if (MEDIA.playing) return;
+    if (MEDIA.playing) { if (keyN && !MusicWake.warmed) MusicWake.learn(true); return; }   // 这次没预启动过还播得起来 = 播放键管用
     if (Date.now() - t0 < 3000) { _quickT = setTimeout(tick, 300); return; }
+    if (keyN && !MusicWake.warmed) MusicWake.learn(false);
     MusicWake.run(true);
   };
   _quickT = setTimeout(tick, 300);
@@ -1135,6 +1138,21 @@ function quickPlay() {
    · 你中途自己关掉窗口、或在里面换了别的 app，就不再动它 */
 const MusicWake = {
   busy: false,
+  /* 播放键直接发给音乐 app；返回找到几个接收器（0 = 不支持 / 旧 APK） */
+  key(cmd) { const b = BRIDGE(); try { return b && b.mediaButtonTo ? +b.mediaButtonTo(musicApp().pkg, cmd || 'play') || 0 : 0; } catch (e) { return 0; } },
+  /* 记住播放键管不管用：管用就不再上车预启动（不弹窗）；不管用就照旧 */
+  /* 设置 → 音乐 → 测试：先把 YT Music 划掉，再按这里，看它能不能不弹窗直接播 */
+  test() {
+    if (MEDIA.playing) { toast('先暂停音乐，并在「最近任务」把 ' + musicApp().name + ' 划掉，再按测试', 4000); return; }
+    const n = this.key('play');
+    if (!n) { this.learn(false); toast(BRIDGE() && BRIDGE().mediaButtonTo ? musicApp().name + ' 不接受后台播放键，只能用弹出的方式' : '要更新 APK 才能测试', 4000); return; }
+    toast('已发出播放键，等 6 秒看它会不会自己播…', 3000);
+    const t0 = Date.now(), w = setInterval(() => {
+      if (MEDIA.playing) { clearInterval(w); this.learn(true); toast('✓ 成功：' + musicApp().name + ' 不用弹出就能播，以后上车不会再弹窗', 4500); }
+      else if (Date.now() - t0 > 6000) { clearInterval(w); this.learn(false); toast('✗ ' + musicApp().name + ' 没反应：只能继续用弹出的方式（预启动照旧）', 4500); }
+    }, 300);
+  },
+  learn(ok) { if (CFG.ytKeyOk === ok) return; CFG.ytKeyOk = ok; saveCfg(); if (ok) toast(musicApp().name + ' 可以在后台直接播放，以后上车不用先弹出来了', 3500); },
   run(play) {
     const b = BRIDGE(); if (!b || !b.mediaCommand || this.busy) return;
     const app = musicApp();
@@ -1163,8 +1181,9 @@ const MusicWake = {
     setTimeout(() => {
       const b = BRIDGE();
       if (!b || !b.openAppEmbedded || MEDIA.has || Embed.on || document.hidden) return;
+      if (CFG.ytKeyOk === true) return;                                                          // 播放键叫得醒它：不用预启动，不弹窗
       if (typeof Nav !== 'undefined' && Nav.state === 'active') return;                          // 导航中不挡地图
-      this.run(false);
+      this.warmed = true; this.run(false);
     }, 6000);
   }
 };
@@ -3452,6 +3471,7 @@ GPS.onFix(() => { try { Incidents.tick(); if (!Incidents.list.length || Nav.stat
 var Ask = {
   show(t, sub, btns) {
     this.stopCd();
+    const ai = $('askImg'); if (ai) { ai.removeAttribute('src'); ai.style.display = 'none'; }
     $('askT').textContent = t; $('askS').textContent = sub || ''; $('askS').style.whiteSpace = ''; $('askS').style.display = sub ? '' : 'none';
     const box = $('askBtns'); box.innerHTML = '';
     let row = null;
@@ -5619,6 +5639,7 @@ document.addEventListener('click', e => {
   const p = e.target.closest('[data-dkp]'); if (p) { DockKeys.set(p.dataset.dkp); return; }
   if (e.target.id === 'navTestBtn') { NavTest.start(); return; }
   if (e.target.id === 'puckBtn') { PuckPick.open(e.target); return; }
+  if (e.target.id === 'ytKeyTest') { MusicWake.test(); return; }
   if (e.target.id === 'offDl') { Offline.download(); return; }
   if (e.target.id === 'offTest') { Offline.test(); return; }
   if (e.target.id === 'offDel') { Offline.del(); return; }
@@ -6149,7 +6170,8 @@ var Dim = {
 /* ---------- 开车时锁定设置页 ---------- */
 var DriveLock = {
   passUntil: 0,
-  check(v) { document.body.classList.toggle('drivelock', !!CFG.driveLock && (v || 0) > 15 && Date.now() > this.passUntil); }
+  v: 0,
+  check(v) { this.v = v || 0; document.body.classList.toggle('drivelock', !!CFG.driveLock && (v || 0) > 15 && Date.now() > this.passUntil); }
 };
 
 /* =====================================================================
@@ -6538,6 +6560,50 @@ setInterval(() => { try { DepRemind.check(); } catch (e) {} }, 30000);
    聊天消息卡片：WhatsApp / 微信 收到消息 → 先弹卡片问要不要念（不会直接念，旁边有人也不尴尬）
    → 念完问要不要回复（快速回复 / 用说的 / 不用）。卡片出现时语音自动听 30 秒，可以直接说「念」「不用」「回复」
    ===================================================================== */
+/* =====================================================================
+   WhatsApp 语音 / 图片（APK 从 WhatsApp 存在平板的资料夹拿，要「所有文件访问权限」）
+   · 语音：卡片 / 聊天框按 ▶ 播放，音乐先暂停，听完继续
+   · 图片：卡片里显示；车在动（> 15 km/h）只显示小图，停下来点一下看大图
+   ===================================================================== */
+var ChatM = {
+  cur: null, _cb: null,
+  can() { const b = BRIDGE(); return !!(b && b.chatMediaInfo); },
+  info(id) { const b = BRIDGE(); try { return JSON.parse(b.chatMediaInfo(id) || '{}'); } catch (e) { return {}; } },
+  noPerm() { toast('要先允许「所有文件访问权限」才能看 WhatsApp 的照片、听语音', 4000); if (typeof Perm !== 'undefined') { Perm.later = false; Perm.render(true); } },
+  /* 图片：最多等 20 秒（WhatsApp 还在下载）；拿到就回调 data: 网址 */
+  image(o, cb) {
+    let n = 0; const go = () => {
+      const r = this.info(o.id);
+      if (r.perm === false) return;                                   // 没权限：卡片照样只显示文字
+      if (r.ready && r.img) { cb(r.img); return; }
+      if (++n < 14) setTimeout(go, 1500);
+    }; go();
+  },
+  big(src) { if (!src) return; if (DriveLock.v > 15) { toast('车在动：停下来再看大图', 2500); return; } $('photoBig').src = src; $('photoSrc').textContent = 'WhatsApp'; $('photoBox').classList.add('show'); },
+  /* 语音：没下载好就每 1.5 秒再试（最多 15 秒）；cb('wait' | 'play' | 'end' | 错误说明) */
+  play(o, cb) {
+    const b = BRIDGE(); if (!b || !b.chatVoicePlay) return;
+    this.stop(); this._cb = cb; let n = 0;
+    const go = () => {
+      const r = this.info(o.id);
+      if (r.perm === false) { this._cb = null; cb('没有「所有文件访问权限」'); this.noPerm(); return; }
+      if (!r.ready) { if (++n > 10) { this._cb = null; cb('找不到这条语音（WhatsApp 可能还没下载）'); return; } if (n === 1) cb('wait'); this._pt = setTimeout(go, 1500); return; }
+      let ok = false; try { ok = !!b.chatVoicePlay(o.id); } catch (e) {}
+      if (ok) this.cur = o.id; else { this._cb = null; cb('播不了这条语音'); }
+    }; go();
+  },
+  stop() { clearTimeout(this._pt); const b = BRIDGE(); if (this.cur && b && b.chatVoiceStop) try { b.chatVoiceStop(); } catch (e) {} this.cur = null; const cb = this._cb; this._cb = null; if (cb) try { cb('end'); } catch (e) {} }
+};
+window.onChatVoice = (id, st) => {
+  if (id !== ChatM.cur) return;
+  const cb = ChatM._cb;
+  if (/^play/.test(st)) { if (cb) cb('play'); return; }
+  ChatM.cur = null; ChatM._cb = null;
+  if (cb) cb(st === 'end' ? 'end' : '播放出错');
+  if (ChatBox.open) ChatBox.render();
+};
+$('askImg').addEventListener('click', e => ChatM.big(e.target.src));
+
 var ChatMsg = {
   q: [], cur: null, stage: '', draft: '',
   settingsHtml(sw, tx) {
@@ -6579,13 +6645,38 @@ var ChatMsg = {
   ask1() {
     const o = this.cur, vl = this.voiceLen(o.text); this.stage = 'ask';
     try { chime('turn'); } catch (e) {}
-    if (vl != null) {
+    if (vl != null || o.media === 'voice') {
+      if (ChatM.can() && o.media === 'voice') {
+        this.show(this.who(o) + ' 发来一条语音' + (vl ? '（' + vl + '）' : ''), this.more(), [
+          { t: '▶ 播放', keep: true, run: () => this.playVoice() }, { t: '打开 ' + this.app(o), run: () => openChat(o) }, { t: '不用', pri: true, auto: this.CD }]);
+        return;
+      }
       this.show(this.who(o) + ' 发来一条语音' + (vl ? '（' + vl + '）' : ''), '语音只能在 ' + this.app(o) + ' 里听' + (this.more() ? ' · ' + this.more() : ''), [
         { t: '打开 ' + this.app(o) + ' 听', run: () => openChat(o) }, { t: '不用', pri: true, auto: this.CD }]);
       return;
     }
+    if (o.media === 'image' && ChatM.can()) {
+      const cap = o.text.replace(/^\s*(📷|🖼)\s*/u, '').replace(/^(photo|照片|图片|圖片|相片|gambar|foto)$/i, '');
+      this.show(this.who(o) + ' 发来一张照片', (cap ? '「' + cap.slice(0, 60) + '」' : '') + (this.more() ? (cap ? ' · ' : '') + this.more() : ''), [
+        { t: '打开 ' + this.app(o), run: () => openChat(o) }, { t: '不用', pri: true, auto: 8000 }]);
+      ChatM.image(o, src => { if (this.cur !== o || this.stage !== 'ask') return; const im = $('askImg'); im.src = src; im.style.display = 'block'; im.classList.toggle('mv', DriveLock.v > 15); });
+      return;
+    }
     this.show(this.app(o) + ' · ' + this.who(o) + ' 发来消息', this.more(), [
       { t: '念出来', keep: true, run: () => this.read() }, { t: '不用', pri: true, auto: this.CD }]);
+  },
+  /* 播语音：在卡片上播，播完问要不要回复（跟「念出来」一样） */
+  playVoice() {
+    const o = this.cur; if (!o) return;
+    this.stage = 'reading';
+    this.swap('正在播放 · ' + this.who(o) + ' 的语音', '准备中…', [{ t: '停止', keep: true, run: () => { ChatM.stop(); this.afterRead(); } }], { stay: true });
+    ChatM.play(o, st => {
+      if (this.cur !== o || this.stage !== 'reading') return;
+      if (st === 'play') $('askS').textContent = '播放中（音乐先暂停，听完继续）';
+      else if (st === 'wait') $('askS').textContent = '语音还在下载，等一下…';
+      else if (st === 'end') this.afterRead();
+      else { $('askS').textContent = st; setTimeout(() => { if (this.cur === o && this.stage === 'reading') this.afterRead(); }, 3000); }
+    });
   },
   read() {
     const o = this.cur; if (!o) return;
@@ -6659,6 +6750,7 @@ var ChatBox = {
     if (this.recent.length < this.N) return false;
     // 第 3 条来了：之前那两条（卡片在弹 / 在排队）一起搬进聊天框
     this.msgs = []; this.recent.forEach(x => this.msgs.push(x.o));
+    this.msgs.forEach(m => { if (m.media === 'image' && !m._img) ChatM.image(m, src => { m._img = src; if (this.open) this.render(); }); });
     ChatMsg.q = [];
     if (ChatMsg.cur && ChatMsg.stage === 'ask') { ChatMsg._keep = true; Ask.hide(); ChatMsg.cur = null; ChatMsg.stage = ''; }
     this.show(); return true;
@@ -6679,12 +6771,12 @@ var ChatBox = {
     this.idle();
   },
   close() {
-    this.open = false; this.stopRead(); clearTimeout(this._it);
+    this.open = false; this.stopRead(); clearTimeout(this._it); if (ChatM.cur) ChatM.stop();
     $('chatBox').classList.remove('show'); this.msgs = []; this.recent = [];
     if (this._prevSplit != null && Nav.state === 'active') { const v = this._prevSplit; this._prevSplit = null; setTimeout(() => Split.temp(v), 250); }   // 关掉后地图回到原来的宽度
   },
   idle() { clearTimeout(this._it); this._it = setTimeout(() => { if (!this.reading && !ChatMsg.cur) this.close(); else this.idle(); }, this.IDLE); },
-  add(o) { this.msgs.push(o); if (this.msgs.length > 60) this.msgs.shift(); this.render(); this.idle(); try { chime('turn'); } catch (e) {} },
+  add(o) { this.msgs.push(o); if (this.msgs.length > 60) this.msgs.shift(); if (o.media === 'image') ChatM.image(o, src => { o._img = src; if (this.open) this.render(); }); this.render(); this.idle(); try { chime('turn'); } catch (e) {} },
   render() {
     const L = this.msgs, o = this.last();
     $('cbT').textContent = (o ? (this.APP[o.app] || 'WhatsApp') : '') + ' · ' + L.length + ' 条新消息';
@@ -6692,7 +6784,9 @@ var ChatBox = {
     $('cbList').innerHTML = L.map((m, i) => {
       const vl = ChatMsg.voiceLen(m.text || ''), t = new Date(m.at || Date.now());
       const body = m.place ? '<span class="cbpl">📍 ' + esc(String(m.text).slice(0, 140)) + '</span><button class="pbtn pri" data-cbgo="' + i + '">看路线</button>'
+        : (vl != null || m.media === 'voice') && m.media === 'voice' && ChatM.can() ? '<span class="cbv">🎤 语音' + (vl ? ' ' + vl : '') + '</span><button class="pbtn pri" data-cbplay="' + i + '">' + (ChatM.cur === m.id ? '■ 停止' : '▶ 播放') + '</button>'
         : vl != null ? '<span class="cbv">🎤 语音' + (vl ? ' ' + vl : '') + '</span><button class="pbtn" data-cbopen="' + i + '">打开听</button>'
+        : m.media === 'image' && ChatM.can() ? (m._img ? '<img class="cbimg" data-cbimg="' + i + '" src="' + m._img + '">' : '<span class="cbv">📷 照片（载入中…）</span>') + (String(m.text).replace(/^\s*(📷|🖼)\s*(photo|照片|图片|圖片|相片)?\s*/iu, '') ? '<span>' + esc(String(m.text).replace(/^\s*(📷|🖼)\s*/u, '')) + '</span>' : '')
         : '<span>' + esc(String(m.text)) + '</span>';
       return '<div class="cbm' + (this.reading && this.ri - 1 === i ? ' rd' : '') + '"><div class="cbh"><b>' + esc(m.from || '有人') + (m.group ? '（' + esc(m.group) + '）' : '') + '</b><i>' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + '</i></div><div class="cbb">' + body + '</div></div>';
     }).join('');
@@ -6734,6 +6828,9 @@ $('cbList').addEventListener('click', e => {
   const g = e.target.closest('[data-cbgo]'), op = e.target.closest('[data-cbopen]');
   if (g) { const m = ChatBox.msgs[+g.dataset.cbgo]; ChatBox.close(); if (m) Share.fromText(m.text); }
   else if (op) { const m = ChatBox.msgs[+op.dataset.cbopen]; ChatBox.close(); if (m) openChat(m); }
+  const pl = e.target.closest('[data-cbplay]'), im = e.target.closest('[data-cbimg]');
+  if (pl) { const m = ChatBox.msgs[+pl.dataset.cbplay]; if (!m) return; if (ChatM.cur === m.id) ChatM.stop(); else { ChatBox.stopRead(); ChatM.play(m, st => { if (st === 'wait') toast('语音还在下载，等一下…', 2000); else if (st !== 'play' && st !== 'end') toast(st, 3500); ChatBox.render(); }); } ChatBox.render(); }
+  if (im) ChatM.big(im.src);
 });
 
 /* =====================================================================
@@ -6958,6 +7055,7 @@ const Settings = {
       + '<div class="cardx card" data-tab="music"><h3>音乐</h3>'
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
       + sw('ytWarm', '上车时先启动 YT Music', '本 app 打开约 6 秒后，在左边把音乐 app 打开几秒再自动收起，之后第一次点 ▶ 就能马上播（导航中、或音乐 app 已经在跑就不会弹）')
+      + '<div class="sline"><div class="lb">测试不弹窗播放<small>先暂停音乐、在「最近任务」把 YT Music 划掉，再按测试。成功的话以后上车不会再弹出 YT 窗口</small></div><button class="pbtn" id="ytKeyTest">测试</button></div>'
       + '<div class="sline"><div class="lb">后台预热<small>本 app 打开时在后台连上音乐 app，第一次点 ▶ 就马上播；真的播不了才会打开它的页面</small></div><span class="badge" id="warmSt">--</span></div>'
       + sw('backGuard', '音乐 app 一全屏就自动返回', 'YT Music 变成全屏时马上替你按「返回」（嵌在左边时不动它）。同一个无障碍服务也负责打开 Maps、Waze 时自动进入平板分屏。要在系统「无障碍」里打开「Bezza Dash 防全屏」')
       + '<div class="sline"><div class="lb">无障碍服务「Bezza Dash 防全屏」<small id="bgState">—</small></div><div class="row"><button class="pbtn" id="bgGo">去打开</button><button class="pbtn" id="bgInfo">打不开？</button></div></div>'
@@ -7482,25 +7580,36 @@ const Perm = {
   later: false,
   status() {
     const b = BRIDGE(); if (!b) return null;
-    let loc = true, ntf = true;
-    try { if (b.hasLocationPermission) loc = !!b.hasLocationPermission(); } catch (e) {}
-    try { if (b.hasNotificationAccess) ntf = !!b.hasNotificationAccess(); } catch (e) {}
-    return { loc, ntf };
+    const q = (f, d) => { try { return b[f] ? !!b[f]() : d; } catch (e) { return d; } };
+    return { loc: q('hasLocationPermission', true), ntf: q('hasNotificationAccess', true), mic: q('hasMicPermission', true), bt: q('hasBtPermission', true),
+      file: CFG.msgCards === false ? true : q('hasAllFiles', true), a11y: CFG.backGuard === false ? true : q('backGuardOn', true) };
   },
-  render() {
+  /* force = 别的地方要求马上显示（例如听语音时发现没权限） */
+  render(force) {
     const st = this.status(); if (!st) return;
     const set = (id, ok) => { $(id).classList.toggle('ok', ok); $(id).querySelector('.pms').textContent = ok ? '已打开 ✓' : '未打开'; };
-    set('pmLoc', st.loc); set('pmNtf', st.ntf);
-    $('pmTip').style.display = st.ntf ? 'none' : '';
-    const need = !st.loc || !st.ntf, shown = $('perm').classList.contains('show');
-    if (need && !this.later) $('perm').classList.add('show');
-    else if (shown) { $('perm').classList.remove('show'); if (!need) toast('权限都已打开'); }
+    set('pmLoc', st.loc); set('pmMic', st.mic); set('pmBt', st.bt); set('pmNtf', st.ntf); set('pmFile', st.file); set('pmA11y', st.a11y);
+    $('pmTip').style.display = st.ntf && st.a11y ? 'none' : '';
+    // 无障碍常被系统自己关掉：问过一次以后，只有它没开就不弹窗，改成打开 app 时提示 5 秒
+    const a11yAsk = !st.a11y && (!store.get('a11yAsked', false) || this.a11yHere);     // 这次弹窗里有它：还没开就留着让你点
+    const need = !st.loc || !st.mic || !st.bt || !st.ntf || !st.file || a11yAsk, shown = $('perm').classList.contains('show');
+    if (need && (!this.later || force)) { $('perm').classList.add('show'); if (!st.a11y) { store.set('a11yAsked', true); this.a11yHere = true; } }
+    else if (shown) { $('perm').classList.remove('show'); this.a11yHere = false; if (!need && st.a11y) toast('权限都已打开'); }
+  },
+  /* 打开 app 时：弹窗没出来、只有无障碍没开 → 提示 5 秒 */
+  boot() {
+    this.render();
+    const st = this.status();
+    if (st && !st.a11y && !$('perm').classList.contains('show')) toast('无障碍「Bezza Dash 防全屏」被系统关掉了：设置 → 无障碍 → 已安装的应用 → 打开它', 5000);
   }
 };
-$('pmLocBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.requestLocation) try { b.requestLocation(); } catch (e) {} });
+$('pmLocBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.requestRuntimePerms) { try { b.requestRuntimePerms(); } catch (e) {} } else if (b && b.requestLocation) try { b.requestLocation(); } catch (e) {} });
+document.querySelectorAll('[data-pmrt]').forEach(el => el.addEventListener('click', () => { const b = BRIDGE(); if (b && b.requestRuntimePerms) try { b.requestRuntimePerms(); } catch (e) {} }));
 $('pmNtfBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) { toast('找到「Bezza Dash」，打开开关后返回', 2600); try { b.openNotificationAccess(); } catch (e) {} } });
+$('pmFileBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openAllFilesAccess) { toast('打开「允许管理所有文件」后返回', 2600); try { b.openAllFilesAccess(); } catch (e) {} } else toast('要更新 APK 才有这个功能'); });
+$('pmA11yBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openAccessibilitySettings) { toast('已安装的应用 → Bezza Dash 防全屏 → 打开', 3000); try { b.openAccessibilitySettings(); } catch (e) {} } });
 $('pmInfo').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openAppDetails) { toast('右上角 ⋮ → 允许受限设置', 3000); try { b.openAppDetails(); } catch (e) {} } });
-$('pmLater').addEventListener('click', () => { Perm.later = true; $('perm').classList.remove('show'); toast('可以在 设置 → 关于 里再打开'); });
+$('pmLater').addEventListener('click', () => { Perm.later = true; Perm.a11yHere = false; $('perm').classList.remove('show'); toast('可以在 设置 → 关于 里再打开'); });
 /* 诊断：YT 没嵌进左边、变成全屏时，记下原因；回到本 app 时提示一次 */
 window.onEmbedFail = why => {
   const W = String(why || '');
@@ -8539,7 +8648,7 @@ setTimeout(() => { try { Hazards.paint(); Parked.paint(); Tolls.paint(); } catch
 Trip.renderStats(); applyKeepAwake();
 const _firstTap = () => { applyKeepAwake(); removeEventListener('pointerdown', _firstTap); }; addEventListener('pointerdown', _firstTap);
 applyMode(); boot();
-setTimeout(() => Perm.render(), 600);
+setTimeout(() => Perm.boot(), 600);
 GPS.start();
 GPS.refreshMode();
 $('homeMapSlot').appendChild($('mapEl')); document.body.dataset.page = 'home';

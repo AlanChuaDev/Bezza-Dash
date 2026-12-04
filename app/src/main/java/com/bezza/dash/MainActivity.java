@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_LOCATION = 77;
     private static final int REQ_BT = 88;
+    private static final int REQ_ALL = 89;
     /* 蓝牙：OBD 插头、胎压传感器 */
     private CarLink car;
     private boolean btHasPerm() {
@@ -866,6 +867,7 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_BT) { jsCall("onBtPerm", btHasPerm() ? "true" : "false"); return; }
+        if (requestCode == REQ_ALL) { if (hasLocationPermission()) startNativeLocation(); if (pageReady && web != null) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null); return; }
         if (requestCode == REQ_LOCATION && geoCallback != null) {
             boolean ok = hasLocationPermission();
             geoCallback.invoke(geoOrigin, ok, ok);          // 只记住「允许」，不记住「拒绝」
@@ -1901,6 +1903,35 @@ public class MainActivity extends Activity {
             audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
         }
 
+        /** 像蓝牙耳机按「播放」一样，直接把播放键发给音乐 app 的媒体按键接收器（不用打开它的画面）。
+         *  返回找到几个接收器：0 = 这个 app 不接受这种叫法 */
+        @JavascriptInterface
+        public int mediaButtonTo(String pkg, String cmd) {
+            int key;
+            switch (cmd == null ? "" : cmd) {
+                case "pause": key = KeyEvent.KEYCODE_MEDIA_PAUSE; break;
+                case "toggle": key = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE; break;
+                default: key = KeyEvent.KEYCODE_MEDIA_PLAY; break;
+            }
+            int n = 0;
+            try {
+                Intent q = new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg);
+                java.util.List<ResolveInfo> rs = getPackageManager().queryBroadcastReceivers(q, 0);
+                long now = android.os.SystemClock.uptimeMillis();
+                for (ResolveInfo r : rs) {
+                    if (r.activityInfo == null) continue;
+                    ComponentName cn = new ComponentName(r.activityInfo.packageName, r.activityInfo.name);
+                    for (int act : new int[]{ KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP }) {
+                        Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(cn);
+                        i.putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(now, now, act, key, 0));
+                        try { sendBroadcast(i); } catch (Exception ignored) { }
+                    }
+                    n++;
+                }
+            } catch (Exception ignored) { }
+            return n;
+        }
+
         @JavascriptInterface
         public void setMusicPackage(final String pkg) {
             runOnUiThread(() -> {
@@ -2384,6 +2415,38 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             });
         }
+
+        /* ---------- 权限一览（打开 app 时的权限引导用） ---------- */
+        @JavascriptInterface public boolean hasMicPermission() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
+        @JavascriptInterface public boolean hasBtPermission() { return Build.VERSION.SDK_INT < 31 || btHasPerm(); }
+        @JavascriptInterface public boolean hasAllFiles() { return ChatMedia.hasFiles(MainActivity.this); }
+        /** 一次问完还没给的「定位 / 麦克风 / 蓝牙」（系统会一个个弹） */
+        @JavascriptInterface
+        public void requestRuntimePerms() {
+            runOnUiThread(() -> {
+                java.util.ArrayList<String> want = new java.util.ArrayList<>();
+                if (!hasLocationPermission()) { want.add(Manifest.permission.ACCESS_FINE_LOCATION); want.add(Manifest.permission.ACCESS_COARSE_LOCATION); }
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) want.add(Manifest.permission.RECORD_AUDIO);
+                if (Build.VERSION.SDK_INT >= 31 && !btHasPerm()) { want.add(Manifest.permission.BLUETOOTH_CONNECT); want.add(Manifest.permission.BLUETOOTH_SCAN); }
+                if (Build.VERSION.SDK_INT < 30 && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) want.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+                if (!want.isEmpty()) requestPermissions(want.toArray(new String[0]), REQ_ALL);
+            });
+        }
+        @JavascriptInterface
+        public void openAllFilesAccess() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); } catch (Exception ignored) { } }
+            });
+        }
+
+        /* ---------- WhatsApp 语音 / 图片 ---------- */
+        @JavascriptInterface public String chatMediaInfo(String id) { return ChatMedia.info(MainActivity.this, id); }
+        @JavascriptInterface
+        public boolean chatVoicePlay(String id) {
+            return ChatMedia.play(MainActivity.this, id, (mid, state) -> jsCall("onChatVoice", JSONObject.quote(mid) + "," + JSONObject.quote(state)));
+        }
+        @JavascriptInterface public void chatVoiceStop() { ChatMedia.stop(MainActivity.this); }
 
         @JavascriptInterface
         public void openNotificationAccess() {
