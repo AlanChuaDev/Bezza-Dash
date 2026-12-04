@@ -123,9 +123,11 @@ public class MediaListener extends NotificationListenerService {
             long msgTime = 0;                                                   // 这条消息发出的时间：同样的内容再发一次，时间不同，就当成新的
             // 新版通知（MessagingStyle）：拿最后一条，也就是刚收到的那条
             Parcelable[] ms = x.getParcelableArray(Notification.EXTRA_MESSAGES);
+            String dataType = "", dataUri = "";                                 // 图片消息：通知里可能带一张预览（content:// 网址）
             if (ms != null && ms.length > 0 && ms[ms.length - 1] instanceof Bundle) {
                 Bundle m = (Bundle) ms[ms.length - 1];
                 msgTime = m.getLong("time", 0);
+                try { dataType = s(m.getString("type")); Object u = m.get("uri"); if (u != null) dataUri = u.toString(); } catch (Throwable ignored) { }
                 text = s(m.getCharSequence("text"));
                 from = s(m.getCharSequence("sender"));
                 if (from.isEmpty()) {
@@ -171,6 +173,8 @@ public class MediaListener extends NotificationListenerService {
                     o.put("id", id); o.put("app", pkg); o.put("from", from);
                     o.put("group", !convo.isEmpty() && !convo.equals(from) ? convo : "");
                     o.put("text", text); o.put("reply", ra != null); o.put("at", now0);
+                    String kind = ChatMedia.kind(text, dataType);
+                    if (!kind.isEmpty()) { o.put("media", kind); ChatMedia.remember(this, id, pkg, kind, msgTime > 0 ? msgTime : now0, dataType.startsWith("image/") ? dataUri : ""); }
                     MainActivity.chatMsg(o.toString());
                     note(pkg, "普通消息，交给消息卡片", "");
                     return;
