@@ -63,7 +63,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', ytWarm: true, map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
@@ -1120,16 +1120,54 @@ function quickPlay() {
   clearTimeout(_quickT);
   // 每 0.3 秒看一次：开始播了就停。音乐 app 刚被叫醒就多等一会儿（最多 7 秒），中间再按一次播放；
   // 还是没播：只提示，不自动弹出音乐 app 的页面（要看页面就点专辑封面）
+  // 3 秒还没播：音乐 app 多半还没启动（YT Music 不让别的 app 在后台叫醒它）→ 自动把它打开、按播放，开始播了就收起窗口
   const t0 = Date.now();
-  let again = false;
   const tick = () => {
     if (MEDIA.playing) return;
-    if (!again && Date.now() - t0 > 3000) { again = true; try { b.mediaCommand('play'); } catch (e) {} }
-    if (Date.now() - t0 < 7000) { _quickT = setTimeout(tick, 300); return; }
-    toast(musicApp().name + ' 没反应：点专辑封面打开它', 3500);
+    if (Date.now() - t0 < 3000) { _quickT = setTimeout(tick, 300); return; }
+    MusicWake.run(true);
   };
   _quickT = setTimeout(tick, 300);
 }
+/* 叫醒音乐 app：在左边打开它的窗口 →（要播的话）等它准备好按播放 → 开始播了 / 预热完就自己收起来，音乐照样在后面播
+   · play=true：按 ▶ 时用；最多等 15 秒，还没播就留着窗口让你自己点
+   · play=false：上车预热用；打开约 5 秒就收起（它准备好了，之后按 ▶ 就能直接播）
+   · 你中途自己关掉窗口、或在里面换了别的 app，就不再动它 */
+const MusicWake = {
+  busy: false,
+  run(play) {
+    const b = BRIDGE(); if (!b || !b.mediaCommand || this.busy) return;
+    const app = musicApp();
+    if (Embed.on) { if (play) { try { b.mediaCommand('play'); } catch (e) {} } return; }      // 窗口已经开着：直接按播放
+    this.busy = true; const t0 = Date.now(); let lastPlay = 0, seenOn = false;
+    if (play) toast('正在启动 ' + app.name + '…', 2500);
+    openApp(app);
+    const done = (close, msg) => {
+      clearInterval(this._t); this.busy = false;
+      if (msg) toast(msg, 3500);
+      if (close) setTimeout(() => { if (Embed.on && Embed.pkg === app.pkg) Embed.close(); }, play ? 1200 : 200);
+    };
+    this._t = setInterval(() => {
+      const el = Date.now() - t0;
+      if (Embed.on) seenOn = true;
+      if (seenOn && (!Embed.on || Embed.pkg !== app.pkg)) { done(false); return; }                // 你自己关掉了 / 换了别的
+      if (!play) { if (el > (MEDIA.has ? 2500 : 5000)) done(true); return; }
+      if (MEDIA.playing) { done(true); return; }
+      if (el > 1500 && Date.now() - lastPlay > 1500) { lastPlay = Date.now(); try { b.mediaCommand('play'); } catch (e) {} }
+      if (el > 15000) done(false, app.name + ' 还没开始播：在窗口里点一下播放');
+    }, 400);
+  },
+  /* 本 app 打开后约 6 秒：音乐 app 还没在跑，就先把它叫起来（设置 → 音乐 → 上车时先启动 YT Music） */
+  boot() {
+    if (CFG.ytWarm === false || this._booted) return; this._booted = true;
+    setTimeout(() => {
+      const b = BRIDGE();
+      if (!b || !b.openAppEmbedded || MEDIA.has || Embed.on || document.hidden) return;
+      if (typeof Nav !== 'undefined' && Nav.state === 'active') return;                          // 导航中不挡地图
+      this.run(false);
+    }, 6000);
+  }
+};
 /* 告诉 APK 音乐卡只连这个应用 */
 function syncMusicPkg() { const b = BRIDGE(); if (b && b.setMusicPackage) try { b.setMusicPackage(CFG.musicPkg || YTM_PKG); } catch (e) {} if (b && b.setExternalNavSplit) try { b.setExternalNavSplit(CFG.navSplit !== false); } catch (e) {} if (b && b.setBackGuard) try { b.setBackGuard(CFG.backGuard !== false); } catch (e) {} if (b && b.setChatPlaces) try { b.setChatPlaces(CFG.chatPlaces !== false); } catch (e) {} }
 /* 防全屏（无障碍服务）的状态 */
@@ -6904,6 +6942,7 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="music"><h3>音乐</h3>'
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
+      + sw('ytWarm', '上车时先启动 YT Music', '本 app 打开约 6 秒后，在左边把音乐 app 打开几秒再自动收起，之后第一次点 ▶ 就能马上播（导航中、或音乐 app 已经在跑就不会弹）')
       + '<div class="sline"><div class="lb">后台预热<small>本 app 打开时在后台连上音乐 app，第一次点 ▶ 就马上播；真的播不了才会打开它的页面</small></div><span class="badge" id="warmSt">--</span></div>'
       + sw('backGuard', '音乐 app 一全屏就自动返回', 'YT Music 变成全屏时马上替你按「返回」（嵌在左边时不动它）。同一个无障碍服务也负责打开 Maps、Waze 时自动进入平板分屏。要在系统「无障碍」里打开「Bezza Dash 防全屏」')
       + '<div class="sline"><div class="lb">无障碍服务「Bezza Dash 防全屏」<small id="bgState">—</small></div><div class="row"><button class="pbtn" id="bgGo">去打开</button><button class="pbtn" id="bgInfo">打不开？</button></div></div>'
@@ -8480,7 +8519,7 @@ var Parked = {
   }
 };
 
-renderApps(); updatePlaces(); syncMusicPkg(); renderMedia(); volInit();
+renderApps(); updatePlaces(); syncMusicPkg(); renderMedia(); volInit(); MusicWake.boot();
 setTimeout(() => { try { Hazards.paint(); Parked.paint(); Tolls.paint(); } catch (e) {} }, 1500);
 Trip.renderStats(); applyKeepAwake();
 const _firstTap = () => { applyKeepAwake(); removeEventListener('pointerdown', _firstTap); }; addEventListener('pointerdown', _firstTap);
