@@ -814,7 +814,7 @@
       /* 过热时降低地图清晰度（r = 每个 CSS 像素画几个点；不给 = 恢复原本的） */
       setPixelRatio(r) { try { map.setPixelRatio(r || window.devicePixelRatio || 1); } catch (e) {} },
       /* 路线沿途要用到的底图图块网址（给离线缓存先抓）：pts = [[lat,lng],…]，只算矢量底图，不含路况 */
-      tileUrls(pts, zmin, zmax) {
+      tileUrls(pts, zmin, zmax, pad) {
         const out = new Set(), tmpl = [];
         try {
           const srcs = map.getStyle().sources || {};
@@ -831,7 +831,7 @@
           let last = '';
           for (const p of pts) {
             const x = tx(p[1], z), y = ty(p[0], z), k = x + '/' + y; if (k === last) continue; last = k;
-            const rad = z >= 13 ? 1 : 0;                                   // 近的缩放：左右各多一块，转弯处不会缺
+            const rad = pad != null ? pad : (z >= 13 ? 1 : 0);             // 近的缩放：左右各多一块，转弯处不会缺
             for (let dx = -rad; dx <= rad; dx++) for (let dy = -rad; dy <= rad; dy++) {
               let u = T.t.replace('{z}', z).replace('{x}', x + dx).replace('{y}', y + dy);
               if (/^https:\/\/api\.tomtom\.com\//.test(u) && key && !/[?&]key=/.test(u)) u += (u.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key);
@@ -841,6 +841,28 @@
           }
         }
         return [...out];
+      },
+      /* 缩小时要用到的底图图块网址：现在画面中心往外，比现在远 1~kmax 级、每级盖住一整个画面（再多一圈），给离线缓存先抓
+         这样手指一缩小，图块已经在平板里，不用等网络 */
+      tileUrlsView(kmax) {
+        const out = [];
+        try {
+          const c = map.getCenter(), z0 = Math.floor(map.getZoom()), cv = map.getCanvas();
+          const w = cv.clientWidth || 800, h = cv.clientHeight || 600;
+          const hx = Math.ceil(w / 2 / 512) + 1, hy = Math.ceil(h / 2 / 512) + 1;   // 矢量图块 512px：半个画面要几块，再多一圈
+          const pts = [];
+          for (let k = 1; k <= (kmax || 4); k++) {
+            const z = z0 - k; if (z < 6) break;
+            const n = 1 << z, fx = (c.lng + 180) / 360 * n, r = c.lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n;
+            for (let dx = -hx; dx <= hx; dx++) for (let dy = -hy; dy <= hy; dy++) {
+              const x = Math.floor(fx) + dx, y = Math.floor(fy) + dy; if (x < 0 || y < 0 || x >= n || y >= n) continue;
+              const lng = (x + 0.5) / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI;
+              pts.push([z, lat, lng]);
+            }
+          }
+          for (const [z, lat, lng] of pts) for (const u of this.tileUrls([[lat, lng]], z, z, 0)) out.push(u);
+        } catch (e) {}
+        return [...new Set(out)];
       },
       setPoiMode(o) { o = o || {}; let ch = false; if (o.dense && o.dense !== st.poiDense) { st.poiDense = o.dense; ch = true; } if ('drive' in o && !!o.drive !== !!st.poiDrive) { st.poiDrive = !!o.drive; ch = true; } if (ch) applyPoiFilter(); },
       /* 底图：ofm = OpenFreeMap（免费）/ tomtom = TomTom（用自己的密钥） */
