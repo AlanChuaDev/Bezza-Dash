@@ -1295,8 +1295,27 @@ var Lyrics = {
   /* 样式：''=自动（主页=中间大字，其他页=顶栏）/ top 只要顶栏 / spot 只要主页大字 / card 只在音乐卡 / off 关掉 */
   MODES: [['', '自动', '主页中间大字，切到别的页就放顶栏'], ['top', '只要顶栏', '每一页最上面一条'], ['spot', '只要主页大字', '车子上方三行'], ['card', '只在音乐卡', '音乐卡歌名下面一行'], ['off', '关掉歌词', '']],
   mode() { return CFG.lyrMode || ''; },
+  /* 音乐卡右上角按钮：小屏幕图示 = 歌词出现在屏幕哪里 */
+  GLYPH: { '': '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 8h12" opacity=".55"/><path d="M7 13h10" stroke-width="2.6"/>',
+    top: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 8h12" stroke-width="2.6"/>',
+    spot: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 12h12" stroke-width="2.6"/>',
+    card: '<rect x="2" y="4" width="20" height="16" rx="3"/><rect x="6" y="13" width="12" height="4" rx="1.2" fill="currentColor" stroke="none"/>',
+    off: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M3 21L21 3"/>' },
+  SHORT: { '': '自动', top: '顶栏', spot: '大字', card: '卡片', off: '关' },
+  paintBtn() {
+    const m = this.mode(), b = $('mLyrBtn'); if (!b || b.dataset.m === m) return;
+    b.dataset.m = m; $('mLyrIc').innerHTML = this.GLYPH[m] || this.GLYPH['']; $('mLyrN').textContent = this.SHORT[m] || '自动'; b.classList.toggle('off', m === 'off');
+  },
+  /* 点一下：自动 → 顶栏 → 大字 → 卡片 → 关 → 自动… */
+  cycle() {
+    const order = this.MODES.map(x => x[0]), i = order.indexOf(this.mode()), m = order[(i + 1) % order.length];
+    this.setMode(m);
+    const d = this.MODES.find(x => x[0] === m);
+    toast('歌词：' + d[1] + (d[2] ? '（' + d[2] + '）' : '') + (m !== 'off' && MEDIA.has && !this.has() ? ' · 这首歌没找到歌词' : '') + ' · 再点换下一个');
+  },
   setMode(m) { CFG.lyrMode = m; saveCfg(); this.paint(true); if (window.Settings && Settings.refresh && Pages.cur === 'hub') try { Settings.refresh(); } catch (e) {} },
   place() {
+    this.paintBtn();
     const has = this.has(), m = this.mode(), home = Pages.cur === 'home', full = this.fullOn();
     const spot = has && !full && home && (m === '' || m === 'spot'), top = has && !full && (m === 'top' || (m === '' && !home)), card = has && m === 'card';
     document.body.classList.toggle('lyspot', spot);
@@ -1466,15 +1485,17 @@ var Lyrics = {
 function fmtMs(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + pad2(s % 60); }
 /* 歌词上的点 / 长按：点 = 停车时全屏、开车时小窗；长按 = 样式选单 */
 function lyrPress(el, onTap) {
-  let t = null, long = false;
-  el.addEventListener('pointerdown', () => { long = false; clearTimeout(t); t = setTimeout(() => { long = true; Lyrics.menu(); }, 550); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(t)));
+  let t = null, long = false;                                       // 长按到了先变一下，放开手指才出选单（不然放开那一下会点到选单里的按钮）
+  el.addEventListener('pointerdown', () => { long = false; clearTimeout(t); t = setTimeout(() => { long = true; el.classList.add('held'); try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} }, 500); });
+  el.addEventListener('pointerup', () => { clearTimeout(t); if (long) { el.classList.remove('held'); setTimeout(() => Lyrics.menu(), 60); } });
+  ['pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => { clearTimeout(t); if (long) { long = false; el.classList.remove('held'); } }));
   el.addEventListener('contextmenu', e => e.preventDefault());
   el.addEventListener('click', e => { e.stopPropagation(); if (long) { long = false; return; } onTap(); });
 }
 lyrPress($('mLyr'), () => Lyrics.tap());
 lyrPress($('lyrTop'), () => Lyrics.tap());
 lyrPress($('lyrSpot'), () => Lyrics.tap());
+lyrPress($('mLyrBtn'), () => Lyrics.cycle());
 $('lyrX').addEventListener('click', () => Lyrics.close());
 $('lyrSync').addEventListener('click', () => $('lyrPop').classList.toggle('sync'));
 $('lyrKtvBtn').addEventListener('click', () => Lyrics.setKtv(!$('lyrPop').classList.contains('ktv')));   // 右上角话筒：KTV 模式 ↔ 整页歌词
