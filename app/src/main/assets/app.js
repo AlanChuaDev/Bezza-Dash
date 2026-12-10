@@ -66,7 +66,7 @@ const DEFAULTS = {
   spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
-  fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
+  fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -1204,16 +1204,37 @@ setInterval(() => {                                               // 进度条�
    ===================================================================== */
 var Lyrics = {
   key: '', lines: null, plain: '', cur: -1, busy: false, cache: store.get('lyrCache', {}),
-  off: store.get('lyrOff', {}),                                     // 每首歌自己调过的快慢（秒）
-  now() { return MEDIA.position + (MEDIA.playing && MEDIA.posAt ? (Date.now() - MEDIA.posAt) / 1000 : 0) + (this.off[this.key] || 0); },
-  nudge(d) {
+  off: store.get('lyrOff', {}),                                     // 每首歌自己调过的快慢（秒）——手动的最优先
+  auto: store.get('lyrAuto', {}),                                   // 听歌声自动对准的结果（下次放同一首马上用）
+  raw() { return MEDIA.position + (MEDIA.playing && MEDIA.posAt ? (Date.now() - MEDIA.posAt) / 1000 : 0); },
+  /* 时长差：视频版比歌词库的版本长 3~25 秒，多半是 MV 前面多了一段 → 歌词整体往后挪 */
+  durOff() { const d = this.info && this.info.dur; if (!d || !(MEDIA.duration > 0)) return 0; const x = MEDIA.duration - d; return x >= 3 && x <= 25 ? -Math.round(x * 10) / 10 : 0; },
+  src() { return this.key in this.off ? 'hand' : this.auto[this.key] ? 'audio' : window.LyrSync && LyrSync.tmp != null && LyrSync.key === this.key ? 'tmp' : this.durOff() ? 'dur' : ''; },
+  offset() { const s = this.src(); return s === 'hand' ? this.off[this.key] : s === 'audio' ? this.auto[this.key].a : s === 'tmp' ? LyrSync.tmp : s === 'dur' ? this.durOff() : 0; },
+  now() { return this.raw() + this.offset(); },
+  setHand(v) {
     if (!this.key) return;
-    const v = Math.round(((this.off[this.key] || 0) + d) * 10) / 10;
-    if (Math.abs(v) < 0.05) delete this.off[this.key]; else this.off[this.key] = v;
+    this.off[this.key] = Math.round(v * 100) / 100;
     const ks = Object.keys(this.off); if (ks.length > 80) delete this.off[ks[0]];
-    store.set('lyrOff', this.off); this.showOff(); this.paint(true);
+    store.set('lyrOff', this.off); LyrSync.stop(); this.showOff(); this.paint(true);
   },
-  showOff() { const v = this.off[this.key] || 0, el = $('lyrOffV'); if (el) el.textContent = v ? (v > 0 ? '提早 ' : '延后 ') + Math.abs(v).toFixed(1) + ' 秒' : '对拍'; const b = $('lyrSync'); if (b) b.classList.toggle('adj', !!v); },
+  nudge(d) { this.setHand(this.offset() + d); },
+  reAuto() { delete this.off[this.key]; delete this.auto[this.key]; store.set('lyrOff', this.off); store.set('lyrAuto', this.auto); LyrSync.reset(); LyrSync.done = {}; this.showOff(); this.paint(true); toast('重新自动对拍：听歌声对准中…'); },
+  offText() {
+    const s = this.src(), v = this.offset(), sec = x => (x > 0 ? '提早 ' : '延后 ') + Math.abs(x).toFixed(1) + ' 秒';
+    if (s === 'hand') return '手动对拍' + (Math.abs(v) >= 0.05 ? ' · ' + sec(v) : '');
+    if (s === 'audio') return '已听歌声对准' + (Math.abs(v) >= 0.05 ? ' · ' + sec(v) : '');
+    if (s === 'tmp') return '听歌声对准中' + (Math.abs(v) >= 0.05 ? ' · 先' + sec(v) : '');
+    if (LyrSync.running && LyrSync.st === 'on') return '正在听歌声对拍…' + (s === 'dur' ? '（先按时长调了 ' + Math.abs(v).toFixed(1) + ' 秒）' : '');
+    if (s === 'dur') return '已按时长自动调 ' + Math.abs(v).toFixed(1) + ' 秒';
+    return '';
+  },
+  showOff() {
+    const v = this.offset(), el = $('lyrOffV'); if (el) el.textContent = Math.abs(v) >= 0.05 ? (v > 0 ? '提早 ' : '延后 ') + Math.abs(v).toFixed(1) + ' 秒' : '对拍';
+    const b = $('lyrSync'); if (b) b.classList.toggle('adj', this.src() === 'hand');
+    const t = this.offText(); if ($('lfSt')) $('lfSt').textContent = t;
+    if (t !== this._ot) { this._ot = t; const a = $('lsAut'); if (a) { a.textContent = t; clearTimeout(this._otT); this._otT = setTimeout(() => { a.textContent = ''; }, 6000); } }
+  },
   clean(t) {
     return String(t || '').replace(/[（(\[【《「『]?\s*(官方|官方版|完整版|高音質|高音质|動態歌詞|动态歌词|歌詞版|歌词版|歌詞|歌词|字幕|Lyrics?( Video)?|Official( Music)?( Video| MV| Audio)?|MV|HD|4K|Audio|Live|純音樂|纯音乐|Pinyin|拼音)\s*[）)\]】》」』]?/gi, ' ')
       .replace(/\s*[|｜]\s*.*$/, '').replace(/\s+/g, ' ').trim();
@@ -1221,7 +1242,7 @@ var Lyrics = {
   /* 从 YouTube 的标题 / 频道名猜出 [歌名, 歌手] 的几种组合，按顺序试 */
   guesses() {
     const T = this.clean(MEDIA.title), A = this.clean(MEDIA.artist).replace(/\s*-\s*Topic$/i, '').replace(/(VEVO|Official|官方频道|官方頻道)$/i, '').trim();
-    const g = [], cjk = x => /[\u3400-\u9fff]/.test(x) ? x.replace(/\s+[A-Za-z][A-Za-z .&']*$/, '').trim() : x;   // 「周杰倫 Jay Chou」→「周杰倫」
+    const g = [], cjk = x => /[㐀-鿿]/.test(x) ? x.replace(/\s+[A-Za-z][A-Za-z .&']*$/, '').trim() : x;   // 「周杰倫 Jay Chou」→「周杰倫」
     const add = (t, a) => { t = cjk((t || '').trim()); a = cjk((a || '').trim()); if (t && !g.some(x => x[0] === t && x[1] === a)) g.push([t, a]); };
     const br = T.match(/[【\[《「]([^】\]》」]+)[】\]》」]/), rest = T.replace(/[【\[《「][^】\]》」]*[】\]》」]/g, ' ').replace(/\s+/g, ' ').trim();
     const dash = T.split(/\s+[-–—]\s+/);
@@ -1232,10 +1253,10 @@ var Lyrics = {
     return g.slice(0, 4);
   },
   onMedia() {
-    if (!MEDIA.has || !MEDIA.title) return;
+    if (!MEDIA.has || !MEDIA.title) { this.paint(true); return; }
     const k = MEDIA.title + '|' + MEDIA.artist;
-    if (k === this.key) return;
-    this.key = k; this.lines = null; this.plain = ''; this.cur = -1; this.paint(true);
+    if (k === this.key) { this.paint(); return; }
+    this.key = k; this.lines = null; this.plain = ''; this.cur = -1; this.info = null; if (window.LyrSync) LyrSync.reset(); this.paint(true);
     if (this.cache[k]) { this.set(this.cache[k]); return; }
     clearTimeout(this.t); this.t = setTimeout(() => this.find(k), 600);          // 切歌很快时不要每首都查
   },
@@ -1253,12 +1274,12 @@ var Lyrics = {
           const sc = x => (x.syncedLyrics ? 0 : 1000) + (dur > 0 && x.duration ? Math.abs(x.duration - dur) : 30);
           const pick = arr.filter(x => x.syncedLyrics || x.plainLyrics).sort((x, y) => sc(x) - sc(y))[0];
           if (pick && (!best || sc(pick) < sc(best))) best = pick;
-          if (best && best.syncedLyrics && (!dur || Math.abs((best.duration || dur) - dur) < 8)) break;   // 够好了，不用再试
+          if (best && best.syncedLyrics && (!dur || Math.abs((best.duration || dur) - dur) < 3)) break;   // 够好了，不用再试
         }
       } catch (e) {}
     }
     if (k !== this.key) return;
-    const d = best ? { s: best.syncedLyrics || '', p: best.plainLyrics || '', n: best.trackName || '', a: best.artistName || '' } : { none: 1 };
+    const d = best ? { s: best.syncedLyrics || '', p: best.plainLyrics || '', n: best.trackName || '', a: best.artistName || '', dur: best.duration || 0 } : { none: 1 };
     this.cache[k] = d; const ks = Object.keys(this.cache); if (ks.length > 40) delete this.cache[ks[0]];
     try { store.set('lyrCache', this.cache); } catch (e) {}
     this.set(d);
@@ -1267,19 +1288,63 @@ var Lyrics = {
     this.info = d;
     this.lines = d.s ? d.s.split(/\n/).map(l => { const m = l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/); return m ? { t: +m[1] * 60 + +m[2], x: m[3] } : null; }).filter(x => x && x.x) : null;
     this.plain = !this.lines && d.p ? d.p : '';
-    this.cur = -1; this.paint(true); if (this.isOpen()) this.renderList();
+    this.cur = -1; this.showOff(); this.paint(true); if (this.isOpen()) this.renderList(); if (this.fullOn()) this.renderFull();
   },
+  has() { return !!(this.lines && this.lines.length) && MEDIA.has; },
   idx() { const L = this.lines; if (!L) return -1; const t = this.now() + 0.25; let i = -1; for (let k = 0; k < L.length && L[k].t <= t; k++) i = k; return i; },
+  /* 样式：''=自动（主页=中间大字，其他页=顶栏）/ top 只要顶栏 / spot 只要主页大字 / card 只在音乐卡 / off 关掉 */
+  MODES: [['', '自动', '主页中间大字，切到别的页就放顶栏'], ['top', '只要顶栏', '每一页最上面一条'], ['spot', '只要主页大字', '车子上方三行'], ['card', '只在音乐卡', '音乐卡歌名下面一行'], ['off', '关掉歌词', '']],
+  mode() { return CFG.lyrMode || ''; },
+  setMode(m) { CFG.lyrMode = m; saveCfg(); this.paint(true); if (window.Settings && Settings.refresh && Pages.cur === 'hub') try { Settings.refresh(); } catch (e) {} },
+  place() {
+    const has = this.has(), m = this.mode(), home = Pages.cur === 'home', full = this.fullOn();
+    const spot = has && !full && home && (m === '' || m === 'spot'), top = has && !full && (m === 'top' || (m === '' && !home)), card = has && m === 'card';
+    document.body.classList.toggle('lyspot', spot);
+    $('lyrTop').parentNode.classList.toggle('lyr', top);
+    $('lyrTop').classList.toggle('pause', !MEDIA.playing);
+    $('media').classList.toggle('haslyr', card);
+    this.vis = { spot, top, card };
+    if (spot && MEDIA.playing) this.fillLoop();
+  },
   paint(force) {
-    const el = $('mLyr'), has = !!(this.lines && this.lines.length) && MEDIA.has;
-    $('media').classList.toggle('haslyr', has);
-    if (!has) { el.textContent = ''; return; }
-    const i = this.idx();
+    this.place();
+    if (!this.has()) { $('mLyr').textContent = ''; this.cur = -1; return; }
+    const i = this.idx(), L = this.lines;
+    if (this.fullOn()) this.fullTick();
     if (i === this.cur && !force) return;
     this.cur = i;
-    const txt = i >= 0 ? this.lines[i].x : '♪ ' + this.lines[0].x;
-    el.classList.add('fade'); setTimeout(() => { el.textContent = txt; el.classList.remove('fade'); }, 120);
+    const txt = i >= 0 ? L[i].x : '♪ ' + L[0].x;
+    const els = [$('mLyr'), $('lyrTopL')];
+    els.forEach(el => el.classList.add('fade'));
+    $('lyrSpot').classList.add('fade');
+    clearTimeout(this._ft); this._ft = setTimeout(() => {
+      els.forEach(el => { el.textContent = txt; el.classList.remove('fade'); });
+      $('lsP0').textContent = i > 0 ? L[i - 1].x : '';
+      $('lsP1').textContent = txt; $('lsP1').style.setProperty('--p', '0%');
+      $('lsP2').textContent = L[i + 1] ? L[i + 1].x : '';
+      $('lyrSpot').classList.remove('fade');
+    }, 120);
+    const who = (this.info && this.info.n) || MEDIA.title, ar = (this.info && this.info.a) || MEDIA.artist;
+    $('lyrTopS').textContent = who; $('lsWho').textContent = '♪ ' + who + (ar ? ' · ' + ar : '');
+    const art = MEDIA.art || ''; if ($('lyrTopCv').dataset.a !== art) { $('lyrTopCv').dataset.a = art; $('lyrTopCv').style.backgroundImage = art ? 'url("' + art + '")' : ''; }
     if (this.isOpen()) this.hl();
+    if (this.fullOn()) this.hlFull();
+  },
+  /* 唱到哪个字：从左到右慢慢变蓝（没有逐字时间，就按这一句的长短平均分） */
+  prog() {
+    const L = this.lines, i = this.idx(); if (!L || i < 0) return 0;
+    const t0 = L[i].t, t1 = L[i + 1] ? L[i + 1].t : t0 + 5, dur = Math.max(0.6, Math.min(t1 - t0, 12) * 0.92);
+    return Math.max(0, Math.min(1, (this.now() - t0) / dur));
+  },
+  fillLoop() {
+    if (this._fl) return;
+    let last = 0;
+    const step = ts => {
+      if (!this.vis || !this.vis.spot || !MEDIA.playing || document.hidden) { this._fl = 0; return; }
+      if (ts - last > 50) { last = ts; $('lsP1').style.setProperty('--p', (this.prog() * 100).toFixed(1) + '%'); }
+      this._fl = requestAnimationFrame(step);
+    };
+    this._fl = requestAnimationFrame(step);
   },
   /* KTV 模式：两行交替（第 1 句在上左、第 2 句在下右…），唱到的字一点一点变蓝 */
   ktvOn() { return this.isOpen() && $('lyrPop').classList.contains('ktv'); },
@@ -1300,57 +1365,218 @@ var Lyrics = {
       if (this.ktvKey !== msg) { this.ktvKey = msg; P[0].textContent = msg; P[1].textContent = ''; P[0].className = 'k0 wait'; P[1].className = 'k1'; }
       return;
     }
-    const t = this.now(), i = this.idx(), cur = Math.max(0, i), nx = cur + 1;
+    const i = this.idx(), cur = Math.max(0, i), nx = cur + 1;
     const a = cur % 2, b = 1 - a, key = this.key + '#' + cur;
     if (this.ktvKey !== key) {
       this.ktvKey = key;
       P[a].textContent = L[cur].x; P[b].textContent = L[nx] ? L[nx].x : '';
       P[a].className = 'k' + a + ' on'; P[b].className = 'k' + b + ' wait';
     }
-    const t0 = L[cur].t, t1 = L[nx] ? L[nx].t : t0 + 5, dur = Math.max(0.6, Math.min(t1 - t0, 12) * 0.92);   // 句尾留一点空档
-    const p = i < 0 ? 0 : Math.max(0, Math.min(1, (t - t0) / dur));
-    P[a].style.setProperty('--p', (p * 100).toFixed(1) + '%');
+    P[a].style.setProperty('--p', (this.prog() * 100).toFixed(1) + '%');
   },
   isOpen() { return $('lyrPop').classList.contains('show'); },
-  open() {
+  open(ktv) {
     if (!MEDIA.has) return;
     $('lyrT').textContent = (this.info && this.info.n) || MEDIA.title; $('lyrA').textContent = (this.info && this.info.a) || MEDIA.artist;
     this.renderList(); this.showOff(); $('lyrPop').classList.add('show'); $('askBg').classList.add('show');
-    this.setKtv(!!store.get('lyrKtv', false));
+    this.setKtv(ktv != null ? ktv : !!store.get('lyrKtv', false));
     this.cur = -2; this.paint(true);
   },
   close() { $('lyrPop').classList.remove('show'); if (!$('askBox').classList.contains('show')) $('askBg').classList.remove('show'); },
-  renderList() {
-    const box = $('lyrList');
-    if (this.lines && this.lines.length) box.innerHTML = this.lines.map((l, i) => '<p data-li="' + i + '">' + esc(l.x) + '</p>').join('');
-    else if (this.plain) box.innerHTML = this.plain.split(/\n/).map(x => '<p>' + esc(x) + '</p>').join('');
-    else box.innerHTML = '<div class="msg">' + (this.info && this.info.none ? '暂无歌词' : '正在找歌词…') + '</div>';
-    this.hl(true);
+  listHtml() {
+    if (this.lines && this.lines.length) return this.lines.map((l, i) => '<p data-li="' + i + '">' + esc(l.x) + '</p>').join('');
+    if (this.plain) return this.plain.split(/\n/).map(x => '<p>' + esc(x) + '</p>').join('');
+    return '<div class="msg">' + (this.info && this.info.none ? '暂无歌词' : '正在找歌词…') + '</div>';
   },
+  renderList() { $('lyrList').innerHTML = this.listHtml(); this.hl(true); },
   hl(jump) {
     const box = $('lyrList'), ps = box.querySelectorAll('p[data-li]'); if (!ps.length) return;
     ps.forEach(p => p.classList.toggle('on', +p.dataset.li === this.cur));
     const p = ps[Math.max(0, this.cur)]; if (!p) return;
     const y = p.offsetTop - box.clientHeight / 2 + p.offsetHeight / 2;
     if (jump) { box.style.scrollBehavior = 'auto'; box.scrollTop = y; box.style.scrollBehavior = ''; } else if (!this.touching) box.scrollTop = y;
+  },
+  seek(t) {
+    const b = BRIDGE();
+    if (b && b.mediaSeek) { try { b.mediaSeek(Math.max(0, t)); MEDIA.position = Math.max(0, t); MEDIA.posAt = Date.now(); LyrSync.reset(); this.paint(true); } catch (err) {} }
+    else toast('需要 APK 桥接才能跳到那一句');
+  },
+  /* 点一句跳到那里唱：歌词时间要换回音乐 app 的时间（减掉对拍的偏移） */
+  seekLine(i) { if (this.lines && this.lines[i]) this.seek(this.lines[i].t - this.offset() + 0.05); },
+  /* ===== ⑤ 沉浸全屏（停车时） ===== */
+  moving() { try { return (currentSpeed().v || 0) > 5; } catch (e) { return false; } },
+  fullOn() { return $('lyrFull').classList.contains('show'); },
+  tap() {
+    if (!MEDIA.has) return;
+    if (this.moving()) this.open(); else this.openFull();
+  },
+  openFull() {
+    if (!MEDIA.has) return;
+    if (this.moving()) { toast('开车中不全屏，先给你小窗歌词'); this.open(); return; }
+    this.close(); $('lyrFull').classList.add('show'); this.renderFull(); this.place();
+  },
+  closeFull() { $('lyrFull').classList.remove('show'); this.place(); this.paint(true); },
+  renderFull() {
+    const art = MEDIA.art || '';
+    $('lfT').textContent = (this.info && this.info.n) || MEDIA.title || ''; $('lfA').textContent = (this.info && this.info.a) || MEDIA.artist || '';
+    ['lfArt', 'lfBg'].forEach(id => { if (art) $(id).src = art; else $(id).removeAttribute('src'); });
+    $('lfList').innerHTML = this.listHtml();
+    this.cur = -2; this.showOff(); this.fullTick(); this.paint(true); this.hlFull(true);
+  },
+  fullTick() {
+    const d = MEDIA.duration || 0, p = Math.min(d, this.raw());
+    $('lfProg').style.width = (d > 0 ? p / d * 100 : 0).toFixed(2) + '%';
+    $('lfPos').textContent = fmtMs(p); $('lfDur').textContent = fmtMs(d);
+    const pl = $('lfPlay').firstElementChild, ic = ICONS[MEDIA.playing ? 'pause' : 'play']; if (pl.dataset.i !== ic) { pl.dataset.i = ic; pl.innerHTML = ic; }
+    if (this.moving()) { this.closeFull(); toast('车子开动了，歌词收起来'); }
+  },
+  hlFull(jump) {
+    const box = $('lfList'), ps = box.querySelectorAll('p[data-li]'); if (!ps.length) return;
+    ps.forEach(p => { const k = +p.dataset.li; p.classList.toggle('on', k === this.cur); p.classList.toggle('n1', k === this.cur + 1); });
+    const p = ps[Math.max(0, this.cur)]; if (!p) return;
+    const y = p.offsetTop - box.clientHeight * 0.4;
+    if (jump) box.scrollTop = y; else if (!this.ftouch) box.scrollTo({ top: y, behavior: 'smooth' });
+  },
+  /* ===== 对拍：听到某一句开始唱时点一下 → 算出这首歌要提早 / 延后几秒 ===== */
+  tapOn() { return $('lyrTap').classList.contains('show'); },
+  startTap() {
+    if (!this.has()) { toast('这首歌没有带时间轴的歌词，对不了拍'); return; }
+    const L = this.lines, i = this.idx();
+    let k = Math.min(L.length - 1, Math.max(0, i + 1));
+    if (L[k] && L[k].t - this.now() < 1.2 && L[k + 1]) k++;            // 下一句马上就来：给多一句的时间
+    this.tapK = k; $('ltNext').textContent = '「' + L[k].x + '」'; $('lyrTap').classList.add('show');
+    clearTimeout(this._tapT); this._tapT = setTimeout(() => this.endTap(), 60000);
+  },
+  hitTap() {
+    const L = this.lines; if (!L || !L[this.tapK]) return this.endTap();
+    const v = L[this.tapK].t - (this.raw() - 0.08);                     // 人按下去通常慢一点点
+    this.endTap(); this.setHand(v);
+    toast('已对准：' + (Math.abs(v) < 0.05 ? '刚好' : (v > 0 ? '提早 ' : '延后 ') + Math.abs(v).toFixed(1) + ' 秒') + '（以后放这首都用这个）');
+  },
+  endTap() { clearTimeout(this._tapT); $('lyrTap').classList.remove('show'); },
+  /* 长按任何歌词：选样式 / 对拍 / 全屏 */
+  menu() {
+    const m = this.mode(), cur = this.MODES.find(x => x[0] === m);
+    const btns = this.MODES.map(x => ({ t: (x[0] === m ? '✓ ' : '') + x[1], sub: x[2], pri: x[0] === m, run: () => { this.setMode(x[0]); toast('歌词：' + x[1]); } }));
+    btns.push({ t: '🎯 对拍', row: true, run: () => this.startTap() }, { t: '⛶ 全屏', row: true, run: () => this.openFull() });
+    if (this.src() === 'hand') btns.push({ t: '↺ 清掉手动对拍，重新自动', run: () => this.reAuto() });
+    Ask.show('歌词样式', '现在：' + (cur ? cur[1] : '自动') + (this.offText() ? ' · ' + this.offText() : ''), btns);
   }
 };
-$('mLyr').addEventListener('click', e => { e.stopPropagation(); Lyrics.open(); });
+function fmtMs(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + pad2(s % 60); }
+/* 歌词上的点 / 长按：点 = 停车时全屏、开车时小窗；长按 = 样式选单 */
+function lyrPress(el, onTap) {
+  let t = null, long = false;
+  el.addEventListener('pointerdown', () => { long = false; clearTimeout(t); t = setTimeout(() => { long = true; Lyrics.menu(); }, 550); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(t)));
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  el.addEventListener('click', e => { e.stopPropagation(); if (long) { long = false; return; } onTap(); });
+}
+lyrPress($('mLyr'), () => Lyrics.tap());
+lyrPress($('lyrTop'), () => Lyrics.tap());
+lyrPress($('lyrSpot'), () => Lyrics.tap());
 $('lyrX').addEventListener('click', () => Lyrics.close());
 $('lyrSync').addEventListener('click', () => $('lyrPop').classList.toggle('sync'));
 $('lyrKtvBtn').addEventListener('click', () => Lyrics.setKtv(!$('lyrPop').classList.contains('ktv')));   // 右上角话筒：KTV 模式 ↔ 整页歌词
-$('lyrKtv').addEventListener('click', () => Lyrics.setKtv(false));   // 右上角小按钮：打开 / 收起「歌词快慢」
+$('lyrKtv').addEventListener('click', () => Lyrics.setKtv(false));
+$('lyrOffV').addEventListener('click', () => { Lyrics.close(); Lyrics.startTap(); });   // 点「对拍」字：用点一下的方式对准
 $('lyrSlow').addEventListener('click', () => Lyrics.nudge(-0.5));   // 歌词跑太快：往后拉
 $('lyrFast').addEventListener('click', () => Lyrics.nudge(0.5));    // 歌词跑太慢：往前推
 $('askBg').addEventListener('click', () => Lyrics.close());
-$('lyrList').addEventListener('click', e => {                     // 点一句：跳到那里唱
-  const p = e.target.closest('p[data-li]'); if (!p || !Lyrics.lines) return;
-  const t = Lyrics.lines[+p.dataset.li].t, b = BRIDGE();
-  if (b && b.mediaSeek) { try { b.mediaSeek(t); MEDIA.position = t; MEDIA.posAt = Date.now(); Lyrics.paint(true); } catch (err) {} }
-});
+$('lyrList').addEventListener('click', e => { const p = e.target.closest('p[data-li]'); if (p) Lyrics.seekLine(+p.dataset.li); });   // 点一句：跳到那里唱
 $('lyrList').addEventListener('pointerdown', () => { Lyrics.touching = true; clearTimeout(Lyrics.tt); });
 $('lyrList').addEventListener('pointerup', () => { clearTimeout(Lyrics.tt); Lyrics.tt = setTimeout(() => { Lyrics.touching = false; }, 3000); });
-setInterval(() => { if (MEDIA.playing && Lyrics.lines && !document.hidden) Lyrics.paint(); }, 250);
+$('lfList').addEventListener('click', e => { const p = e.target.closest('p[data-li]'); if (p) Lyrics.seekLine(+p.dataset.li); });
+$('lfList').addEventListener('pointerdown', () => { Lyrics.ftouch = true; clearTimeout(Lyrics.ftt); });
+$('lfList').addEventListener('pointerup', () => { clearTimeout(Lyrics.ftt); Lyrics.ftt = setTimeout(() => { Lyrics.ftouch = false; }, 3000); });
+$('lfBar').addEventListener('click', e => { const r = $('lfBar').getBoundingClientRect(); if (MEDIA.duration > 0) Lyrics.seek((e.clientX - r.left) / r.width * MEDIA.duration); });
+document.querySelectorAll('#lyrFull [data-lf]').forEach(b => b.addEventListener('click', () => { mediaCmd(b.dataset.lf); setTimeout(() => Lyrics.fullTick(), 300); }));
+$('lfX').addEventListener('click', () => Lyrics.closeFull());
+$('lfTap').addEventListener('click', () => Lyrics.startTap());
+$('lfKtv').addEventListener('click', () => { Lyrics.closeFull(); Lyrics.open(true); });
+$('lfMode').addEventListener('click', () => Lyrics.menu());
+$('ltHit').addEventListener('click', () => Lyrics.hitTap());
+$('ltCancel').addEventListener('click', () => Lyrics.endTap());
+setInterval(() => { if (!document.hidden && (MEDIA.playing || Lyrics.fullOn())) Lyrics.paint(); }, 250);
+
+/* =====================================================================
+   歌词自动对拍（听歌声）：
+   · APK 用系统的 Visualizer 听「正在放的声音」，每秒 20 次报人声频段（300–3400Hz）有多响 —— 不录音、不存档
+   · 每一句歌词开始的地方，人声通常会「突然变响」；把整首歌词前后挪 −10～+10 秒，看挪多少时这些「突然变响」最对得上
+   · 对得够明显（比随便挪的平均高出 3.8 个标准差、至少 6 句）才用；连续两次结果差不多 → 记住这首，停止听
+   · 你手动对过拍的歌不会被它改；平板不支持 / 不给权限就自动不用
+   ===================================================================== */
+var LyrSync = {
+  st: '', buf: [], key: '', running: false, last: 0, hits: [], done: {},
+  want() {
+    const L = Lyrics.lines;
+    return CFG.lyrAuto !== false && Lyrics.mode() !== 'off' && MEDIA.playing && Lyrics.has() && L.length >= 6
+      && !(Lyrics.key in Lyrics.off) && !Lyrics.auto[Lyrics.key] && !this.done[Lyrics.key] && !['fail', 'perm', 'nosig'].includes(this.st);
+  },
+  tick() {
+    const b = BRIDGE(); if (!b || !b.audioEnv) return;
+    const w = this.want();
+    if (w && !this.running) { this.running = true; this.t1 = Date.now(); try { b.audioEnv(true); } catch (e) { this.running = false; } Lyrics.showOff(); }
+    else if (!w && this.running) this.stop();
+  },
+  stop() { if (!this.running) return; this.running = false; const b = BRIDGE(); try { if (b && b.audioEnv) b.audioEnv(false); } catch (e) {} Lyrics.showOff(); },
+  reset() { this.buf = []; this.hits = []; this.tmp = null; this.last = Date.now(); this.key = Lyrics.key; },
+  on(o) {
+    if (!o) return;
+    if (o.st) {
+      this.st = o.st;
+      if (o.st === 'fail' || o.st === 'perm') { this.running = false; Lyrics.showOff(); if (o.st === 'perm') toast('没有允许「麦克风/音频」权限，歌词自动对拍关掉了（可手动对拍）'); }
+      return;
+    }
+    if (!this.running || !MEDIA.playing || !o.ts || !o.ts.length) return;
+    if (Lyrics.key !== this.key) this.reset();
+    const now = Date.now(), r0 = Lyrics.raw(), B = this.buf;
+    const add = o.ts.map((t, i) => [r0 - (now - (o.t0 + t)) / 1000, +o.e[i] || 0]);
+    if (B.length) { const lr = B[B.length - 1][0]; if (add[0][0] < lr - 0.6 || add[0][0] > lr + 3) this.reset(); }   // 跳过 / 拉回进度：重新收集
+    for (const x of add) this.buf.push(x);
+    const lo = r0 - 120; while (this.buf.length && this.buf[0][0] < lo) this.buf.shift();
+    const span = this.buf.length ? this.buf[this.buf.length - 1][0] - this.buf[0][0] : 0;
+    if (span > 8 && this.buf.every(x => !x[1])) { this.st = 'nosig'; this.stop(); return; }   // 一直是 0：这台平板不给听
+    if (span >= 20 && now - this.last > 10000) { this.last = now; this.solve(); }
+  },
+  /* 返回 { a: 最好的偏移, z: 有多明显, n: 用到几句 } */
+  score(buf, lines, prior) {
+    const n = buf.length; if (n < 40) return null;
+    const r = buf.map(x => x[0]), e = buf.map(x => x[1]), on = new Float64Array(n), cum = new Float64Array(n + 1);
+    let s = 0;
+    for (let i = 0; i < n; i++) { if (i >= 8) s -= e[i - 8]; const m = i ? s / Math.min(i, 8) : e[0]; on[i] = Math.max(0, e[i] - m); s += e[i]; }
+    for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + on[i];
+    const lb = t => { let a = 0, b = n; while (a < b) { const c = (a + b) >> 1; if (r[c] < t) a = c + 1; else b = c; } return a; };
+    const win = (t0, t1) => cum[lb(t1)] - cum[lb(t0)];
+    const rA = r[0] + 0.7, rB = r[n - 1] - 0.3, res = [];
+    let best = null;
+    for (let a = prior - 10; a <= prior + 10.001; a += 0.05) {
+      let sum = 0, cnt = 0;
+      for (const L of lines) { const p = L.t - a; if (p < rA || p > rB) continue; sum += win(p - 0.05, p + 0.3) - win(p - 0.5, p - 0.15); cnt++; }
+      const v = cnt >= 6 ? sum / cnt : null; res.push(v);
+      if (v != null && (!best || v > best.v)) best = { a: Math.round(a * 100) / 100, v, n: cnt };
+    }
+    const vs = res.filter(v => v != null); if (!best || vs.length < 40) return null;
+    const mu = vs.reduce((x, y) => x + y, 0) / vs.length, sd = Math.sqrt(vs.reduce((x, y) => x + (y - mu) * (y - mu), 0) / vs.length) || 1e-9;
+    return { a: best.a, z: (best.v - mu) / sd, n: best.n };
+  },
+  solve() {
+    const k = Lyrics.key, prior = Lyrics.durOff(), R = this.score(this.buf, Lyrics.lines, prior);
+    this.lastR = R;
+    if (!R || R.n < 6 || R.z < 3.8) return;
+    this.hits.push(R.a);
+    const h = this.hits;
+    if (this.tmp == null || Math.abs(R.a - this.tmp) >= 0.2) this.tmp = R.a;      // 先用着，改动太小就不跳来跳去
+    if (h.length >= 2 && Math.abs(h[h.length - 1] - h[h.length - 2]) <= 0.15) {       // 两次差不多：记住这首，不用再听
+      const a = Math.round((h[h.length - 1] + h[h.length - 2]) / 2 * 100) / 100;
+      this.done[k] = 1; this.tmp = null;
+      if (!(k in Lyrics.off)) { Lyrics.auto[k] = { a }; const ks = Object.keys(Lyrics.auto); if (ks.length > 200) delete Lyrics.auto[ks[0]]; store.set('lyrAuto', Lyrics.auto); }
+      this.stop(); Lyrics.showOff(); Lyrics.paint(true);
+    } else { Lyrics.showOff(); Lyrics.paint(true); }
+  }
+};
+window.onAudioEnv = o => { try { LyrSync.on(o); } catch (e) {} };
+setInterval(() => { try { LyrSync.tick(); } catch (e) {} }, 1000);
 
 /* ================= 音量 ================= */
 let volume = store.get('volume', 50), preMute = 0, _volT = null;
@@ -4493,6 +4719,10 @@ const Voice = {
       [/(我的)?车(子)?停在哪|找我的车|我停在哪/, () => { Parked.show(); D(Parked.d ? '车停在 ' + Parked.text() : '还没有记录停车位置'); }],
       [/取消途经|不去(那个|这)?(油站|途经)/, () => { if (N.via) { N.via = null; N.paintStops(); N.reroute(true); D('已取消途经点'); } else if (N.next) { N.next = null; N.paintStops(); D('已取消下一站'); } else D('没有途经点'); }],
       // ---- 音乐 ----
+      [/全屏歌词|歌词全屏|大歌词/, () => { Lyrics.openFull(); this.hide(); }],
+      [/(关闭|关掉|不要|隐藏|收起)(那个)?歌词/, () => { if (Lyrics.fullOn()) Lyrics.closeFull(); else Lyrics.setMode('off'); D('歌词已关'); }],
+      [/(打开|显示|开|看)(一下)?歌词/, () => { if (Lyrics.mode() === 'off') Lyrics.setMode(''); Lyrics.tap(); this.hide(); }],
+      [/歌词(不准|对不上|太快|太慢|快了|慢了|校准|对拍)|对拍/, () => { Lyrics.startTap(); this.hide(); }],
       [/^(下一首|下一曲|切歌|换一首|换首歌|跳过)/, () => { mediaCmd('next'); D('下一首'); }],
       [/^(上一首|上一曲|前一首)/, () => { mediaCmd('prev'); D('上一首'); }],
       [/暂停|别放了|停止播放|不要放|关掉音乐|停一下/, () => { if (MEDIA.playing) mediaCmd('pause'); D('已暂停'); }],
@@ -5669,6 +5899,7 @@ const Pages = {
     document.querySelectorAll('button[data-page]').forEach(b => b.classList.toggle('cur', b.dataset.page === p));
     if (p === 'home') setTimeout(() => Car3D.resize(), 60);
     placeNavcard(); if (window.Peek) Peek.update();
+    if (window.Lyrics) Lyrics.place();
   },
   sub(k) {
     if (k === 'trip' && window.Drives) setTimeout(() => Drives.render(), 30);
@@ -7164,6 +7395,9 @@ const Settings = {
       + '<div class="cardx card" data-tab="music"><h3>音乐</h3>'
       + tx('musicPkg', '音乐卡连接的应用', '音乐卡只显示和控制这个应用（填包名），空白时点 ▶ 会打开它播放', YTM_PKG)
       + '<div class="sline"><div class="lb">后台预热<small>本 app 打开时在后台连上音乐 app，第一次点 ▶ 就马上播；真的播不了才会打开它的页面</small></div><span class="badge" id="warmSt">--</span></div>'
+      + '<div class="sline"><div class="lb">歌词样式<small>自动 = 主页车子上方大字，切到别的页放顶栏。长按任何歌词也能换；点歌词：停车全屏、开车小窗</small></div><div class="seg" data-seg="lyrMode">'
+      + Lyrics.MODES.map(m => '<button data-v="' + m[0] + '">' + m[1].replace('只要', '').replace('只在', '').replace('关掉歌词', '关') + '</button>').join('') + '</div></div>'
+      + sw('lyrAuto', '歌词自动对拍（听歌声）', '一边放一边听人声什么时候开始唱，自动把歌词对准；对好了记住这首。要允许「麦克风」权限（只听响度，不录音）。你手动对过拍的歌不会被改')
       + sw('backGuard', '音乐 app 一全屏就自动返回', 'YT Music 变成全屏时马上替你按「返回」（嵌在左边时不动它）。同一个无障碍服务也负责打开 Maps、Waze 时自动进入平板分屏。要在系统「无障碍」里打开「Bezza Dash 防全屏」')
       + '<div class="sline"><div class="lb">无障碍服务「Bezza Dash 防全屏」<small id="bgState">—</small></div><div class="row"><button class="pbtn" id="bgGo">去打开</button><button class="pbtn" id="bgInfo">打不开？</button></div></div>'
       + '</div>'
@@ -7355,7 +7589,8 @@ const Settings = {
     $('notifBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) b.openNotificationAccess(); else toast('只有安装 APK 后才需要这一步'); });
   },
   apply(k) {
-    if (k === 'demo') { applyMode(); }
+    if (k === 'lyrMode' || k === 'lyrAuto') { if (k === 'lyrAuto' && CFG.lyrAuto) { LyrSync.st = ''; LyrSync.done = {}; } Lyrics.paint(true); LyrSync.tick(); }
+    else if (k === 'demo') { applyMode(); }
     else if (k === 'wsUrl' || k === 'token') { if (!CFG.demo) applyMode(); }
     else if (['theme', 'dayStart', 'nightStart'].includes(k)) Theme.apply();
     else if (k === 'tomtomKey') {
@@ -8147,7 +8382,7 @@ document.addEventListener('click', e => {
 document.querySelector('#hubSide [data-sub="trip"]').addEventListener('click', () => { Drives.tab = 'trip'; Drives.sel = null; setTimeout(() => Drives.render(), 50); });   // 进来默认「行程」、最新一趟
 $('dvBack').addEventListener('click', () => Drives.back());
 /* 平板返回键：正在看某趟的路线 → 回到行程页（同一趟、同一个分页） */
-window.onHwBack = () => { if (Pages.cur === 'map' && Drives.viewing) { Drives.back(); return true; } return false; };
+window.onHwBack = () => { if (Lyrics.tapOn()) { Lyrics.endTap(); return true; } if (Lyrics.fullOn()) { Lyrics.closeFull(); return true; } if (Pages.cur === 'map' && Drives.viewing) { Drives.back(); return true; } return false; };
 
 /* =====================================================================
    收费站改价（行程页）：改了以后经过这个站都用你的价格（Toll.chk，和经过时的弹窗共用）
