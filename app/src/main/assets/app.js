@@ -8088,7 +8088,7 @@ var Drives = {
   /* ---------- 看路线 / 返回 ---------- */
   view(id) {
     const c = this.get(id); if (!c || !c.pts.length) { toast('这一趟还没有轨迹'); return; }
-    this.backTo = { sel: this.sel, tab: this.tab, day: this.day, top: $('sub-trip') ? $('sub-trip').scrollTop : 0 };
+    this.backTo = { sel: this.sel, tab: this.tab, day: this.day, top: $('dvDet') ? $('dvDet').scrollTop : 0, ltop: $('dvList') ? $('dvList').scrollTop : 0 };
     Trip.showing = false; Pages.go('map'); this.viewing = true; document.body.classList.add('dvview');
     setTimeout(() => {
       MapView.setTrail(c.pts); MapView.fit(c.pts, 90);
@@ -8099,7 +8099,7 @@ var Drives = {
   },
   back() {
     const b = this.backTo; Pages.go('hub', 'trip');
-    if (b) { this.sel = b.sel; this.tab = b.tab; this.day = b.day; this.render(); setTimeout(() => { if ($('sub-trip')) $('sub-trip').scrollTop = b.top || 0; }, 40); }
+    if (b) { this.sel = b.sel; this.tab = b.tab; this.day = b.day; this.render(); setTimeout(() => { if ($('dvDet')) $('dvDet').scrollTop = b.top || 0; if ($('dvList')) $('dvList').scrollTop = b.ltop || 0; }, 40); }
     this.backTo = null;
   },
   /* ---------- 分享 / 导出 ---------- */
