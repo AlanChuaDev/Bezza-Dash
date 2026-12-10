@@ -624,8 +624,9 @@ body.lyspot .lyrspot{display:block}
 #lyrList p.on{color:var(--txt);font-weight:600;transform:scale(1.06)}
 /* KTV 模式：透明背景、屏幕下方两行，正在唱的那行跟着时间由左到右变色，下一句在另一行等着 */
 #lyrKtv{display:none}
-#lyrPop.ktv{top:auto;bottom:13vh;height:auto;width:min(150vh,94vw);transform:translate(-50%,2vh);background:transparent!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#lyrPop.ktv{top:auto;bottom:24vh;height:auto;width:min(150vh,94vw);transform:translate(-50%,2vh);background:transparent!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 #lyrPop.ktv.show{transform:translate(-50%,0)}
+#lyrPop.ktv.show{pointer-events:none}#lyrPop.ktv .lh button{pointer-events:auto}
 #lyrPop.ktv #lyrList{display:none}
 #lyrPop.ktv .lh{justify-content:flex-end}
 #lyrPop.ktv .lh>div:first-child{opacity:0;pointer-events:none}
@@ -1840,7 +1841,7 @@ body.dvview #dvBack{display:block}
     <div class="bt"><button data-lf="prev" aria-label="上一首"><svg class="ico" viewBox="0 0 24 24" data-ico="prev"></svg></button><button data-lf="toggle" id="lfPlay" aria-label="播放"><svg class="ico" viewBox="0 0 24 24" data-ico="play"></svg></button><button data-lf="next" aria-label="下一首"><svg class="ico" viewBox="0 0 24 24" data-ico="next"></svg></button></div>
     <div class="st" id="lfSt"></div></div>
   <div class="lf-r" id="lfList"></div>
-  <div class="lf-h"><button id="lfTap">🎯 对拍</button><button id="lfKtv">🎤 KTV</button><button id="lfMode">⋯ 样式</button><button id="lfX">✕ 收起</button></div>
+  <div class="lf-h"><button id="lfTap">🎯 对拍</button><button id="lfKtv">🎤 KTV</button><button id="lfMode">⇆ 换模式</button><button id="lfX">✕ 收起</button></div>
 </div>
 <!-- 对拍：听到下一句开始唱的那一刻点一下 -->
 <div id="lyrTap" class="glass"><small>听到这一句开始唱时，点一下</small><b id="ltNext"></b><div class="r"><button id="ltCancel">取消</button><button class="pri" id="ltHit">点这里</button></div></div>

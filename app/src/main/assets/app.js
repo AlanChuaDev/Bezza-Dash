@@ -1293,15 +1293,17 @@ var Lyrics = {
   has() { return !!(this.lines && this.lines.length) && MEDIA.has; },
   idx() { const L = this.lines; if (!L) return -1; const t = this.now() + 0.25; let i = -1; for (let k = 0; k < L.length && L[k].t <= t; k++) i = k; return i; },
   /* 样式：''=自动（主页=中间大字，其他页=顶栏）/ top 只要顶栏 / spot 只要主页大字 / card 只在音乐卡 / off 关掉 */
-  MODES: [['', '自动', '主页中间大字，切到别的页就放顶栏'], ['top', '只要顶栏', '每一页最上面一条'], ['spot', '只要主页大字', '车子上方三行'], ['card', '只在音乐卡', '音乐卡歌名下面一行'], ['off', '关掉歌词', '']],
+  MODES: [['', '自动', '主页中间大字，切到别的页就放顶栏'], ['top', '只要顶栏', '每一页最上面一条'], ['spot', '只要主页大字', '车子上方三行'], ['card', '只在音乐卡', '音乐卡歌名下面一行'], ['ktv', 'KTV', '底部两行大字，一左一右，唱到的字变蓝'], ['full', '全屏', '停车时整个屏幕都是歌词，开车自动收起，停下来又打开'], ['off', '关掉歌词', '']],
   mode() { return CFG.lyrMode || ''; },
   /* 音乐卡右上角按钮：小屏幕图示 = 歌词出现在屏幕哪里 */
   GLYPH: { '': '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 8h12" opacity=".55"/><path d="M7 13h10" stroke-width="2.6"/>',
     top: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 8h12" stroke-width="2.6"/>',
     spot: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 12h12" stroke-width="2.6"/>',
     card: '<rect x="2" y="4" width="20" height="16" rx="3"/><rect x="6" y="13" width="12" height="4" rx="1.2" fill="currentColor" stroke="none"/>',
+    ktv: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M5 12h9" stroke-width="2.4"/><path d="M10 16h9" stroke-width="2.4" opacity=".6"/>',
+    full: '<rect x="2" y="4" width="20" height="16" rx="3" fill="currentColor" fill-opacity=".35"/><path d="M6 10h12M6 14h9" stroke-width="2.2"/>',
     off: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M3 21L21 3"/>' },
-  SHORT: { '': '自动', top: '顶栏', spot: '大字', card: '卡片', off: '关' },
+  SHORT: { '': '自动', top: '顶栏', spot: '大字', card: '卡片', ktv: 'KTV', full: '全屏', off: '关' },
   paintBtn() {
     const m = this.mode(), b = $('mLyrBtn'); if (!b || b.dataset.m === m) return;
     b.dataset.m = m; $('mLyrIc').innerHTML = this.GLYPH[m] || this.GLYPH['']; $('mLyrN').textContent = this.SHORT[m] || '自动'; b.classList.toggle('off', m === 'off');
@@ -1311,12 +1313,21 @@ var Lyrics = {
     const order = this.MODES.map(x => x[0]), i = order.indexOf(this.mode()), m = order[(i + 1) % order.length];
     this.setMode(m);
     const d = this.MODES.find(x => x[0] === m);
+    if (m === 'full' && !this.moving() && this.has()) this.openFull();
     toast('歌词：' + d[1] + (d[2] ? '（' + d[2] + '）' : '') + (m !== 'off' && MEDIA.has && !this.has() ? ' · 这首歌没找到歌词' : '') + ' · 再点换下一个');
   },
-  setMode(m) { CFG.lyrMode = m; saveCfg(); this.paint(true); if (window.Settings && Settings.refresh && Pages.cur === 'hub') try { Settings.refresh(); } catch (e) {} },
+  setMode(m) {
+    const was = this.mode(); CFG.lyrMode = m; saveCfg(); this._still = 0;
+    if (was === 'ktv' && m !== 'ktv' && this.isOpen()) { this._quiet = 1; this.close(); this._quiet = 0; }
+    if (was === 'full' && m !== 'full' && this.fullOn()) { this._quiet = 1; this.closeFull(); this._quiet = 0; } this.paint(true); if (window.Settings && Settings.refresh && Pages.cur === 'hub') try { Settings.refresh(); } catch (e) {} },
   place() {
     this.paintBtn();
-    const has = this.has(), m = this.mode(), home = Pages.cur === 'home', full = this.fullOn();
+    const has = this.has(), m0 = this.mode(), home = Pages.cur === 'home', full = this.fullOn();
+    if (m0 === 'ktv' && has && !this.isOpen() && !full) { this._quiet = 1; this.open(true); this._quiet = 0; }   // KTV 模式：每一页都在底部
+    if (m0 === 'full' && has && !full) {                           // 全屏模式：停下来 3 秒就打开（开车时先像「自动」那样显示）
+      if (this.moving()) this._still = 0; else if (!this._still) this._still = Date.now(); else if (Date.now() - this._still > 3000) { this._still = 0; this.openFull(); return; }
+    }
+    const m = m0 === 'full' ? '' : m0;
     const spot = has && !full && home && (m === '' || m === 'spot'), top = has && !full && (m === 'top' || (m === '' && !home)), card = has && m === 'card';
     document.body.classList.toggle('lyspot', spot);
     $('lyrTop').parentNode.classList.toggle('lyr', top);
@@ -1401,7 +1412,9 @@ var Lyrics = {
     this.setKtv(ktv != null ? ktv : !!store.get('lyrKtv', false));
     this.cur = -2; this.paint(true);
   },
-  close() { $('lyrPop').classList.remove('show'); if (!$('askBox').classList.contains('show')) $('askBg').classList.remove('show'); },
+  close() {
+    if (this.mode() === 'ktv' && !this._quiet && this.isOpen()) { CFG.lyrMode = ''; saveCfg(); toast('歌词：自动（KTV 关掉了）'); }   // 自己关掉 KTV = 不要这个模式
+    $('lyrPop').classList.remove('show'); if (!$('askBox').classList.contains('show')) $('askBg').classList.remove('show'); },
   listHtml() {
     if (this.lines && this.lines.length) return this.lines.map((l, i) => '<p data-li="' + i + '">' + esc(l.x) + '</p>').join('');
     if (this.plain) return this.plain.split(/\n/).map(x => '<p>' + esc(x) + '</p>').join('');
@@ -1434,7 +1447,9 @@ var Lyrics = {
     if (this.moving()) { toast('开车中不全屏，先给你小窗歌词'); this.open(); return; }
     this.close(); $('lyrFull').classList.add('show'); this.renderFull(); this.place();
   },
-  closeFull() { $('lyrFull').classList.remove('show'); this.place(); this.paint(true); },
+  closeFull(user) {
+    if (user && this.mode() === 'full') { CFG.lyrMode = ''; saveCfg(); toast('歌词：自动（全屏关掉了）'); }
+    $('lyrFull').classList.remove('show'); this.place(); this.paint(true); },
   renderFull() {
     const art = MEDIA.art || '';
     $('lfT').textContent = (this.info && this.info.n) || MEDIA.title || ''; $('lfA').textContent = (this.info && this.info.a) || MEDIA.artist || '';
@@ -1512,10 +1527,10 @@ $('lfList').addEventListener('pointerdown', () => { Lyrics.ftouch = true; clearT
 $('lfList').addEventListener('pointerup', () => { clearTimeout(Lyrics.ftt); Lyrics.ftt = setTimeout(() => { Lyrics.ftouch = false; }, 3000); });
 $('lfBar').addEventListener('click', e => { const r = $('lfBar').getBoundingClientRect(); if (MEDIA.duration > 0) Lyrics.seek((e.clientX - r.left) / r.width * MEDIA.duration); });
 document.querySelectorAll('#lyrFull [data-lf]').forEach(b => b.addEventListener('click', () => { mediaCmd(b.dataset.lf); setTimeout(() => Lyrics.fullTick(), 300); }));
-$('lfX').addEventListener('click', () => Lyrics.closeFull());
+$('lfX').addEventListener('click', () => Lyrics.closeFull(true));
 $('lfTap').addEventListener('click', () => Lyrics.startTap());
 $('lfKtv').addEventListener('click', () => { Lyrics.closeFull(); Lyrics.open(true); });
-$('lfMode').addEventListener('click', () => Lyrics.menu());
+lyrPress($('lfMode'), () => Lyrics.cycle());
 $('ltHit').addEventListener('click', () => Lyrics.hitTap());
 $('ltCancel').addEventListener('click', () => Lyrics.endTap());
 setInterval(() => { if (!document.hidden && (MEDIA.playing || Lyrics.fullOn())) Lyrics.paint(); }, 250);
@@ -4741,7 +4756,7 @@ const Voice = {
       [/取消途经|不去(那个|这)?(油站|途经)/, () => { if (N.via) { N.via = null; N.paintStops(); N.reroute(true); D('已取消途经点'); } else if (N.next) { N.next = null; N.paintStops(); D('已取消下一站'); } else D('没有途经点'); }],
       // ---- 音乐 ----
       [/全屏歌词|歌词全屏|大歌词/, () => { Lyrics.openFull(); this.hide(); }],
-      [/(关闭|关掉|不要|隐藏|收起)(那个)?歌词/, () => { if (Lyrics.fullOn()) Lyrics.closeFull(); else Lyrics.setMode('off'); D('歌词已关'); }],
+      [/(关闭|关掉|不要|隐藏|收起)(那个)?歌词/, () => { if (Lyrics.fullOn()) Lyrics.closeFull(true); else Lyrics.setMode('off'); D('歌词已关'); }],
       [/(打开|显示|开|看)(一下)?歌词/, () => { if (Lyrics.mode() === 'off') Lyrics.setMode(''); Lyrics.tap(); this.hide(); }],
       [/歌词(不准|对不上|太快|太慢|快了|慢了|校准|对拍)|对拍/, () => { Lyrics.startTap(); this.hide(); }],
       [/^(下一首|下一曲|切歌|换一首|换首歌|跳过)/, () => { mediaCmd('next'); D('下一首'); }],
@@ -8403,7 +8418,7 @@ document.addEventListener('click', e => {
 document.querySelector('#hubSide [data-sub="trip"]').addEventListener('click', () => { Drives.tab = 'trip'; Drives.sel = null; setTimeout(() => Drives.render(), 50); });   // 进来默认「行程」、最新一趟
 $('dvBack').addEventListener('click', () => Drives.back());
 /* 平板返回键：正在看某趟的路线 → 回到行程页（同一趟、同一个分页） */
-window.onHwBack = () => { if (Lyrics.tapOn()) { Lyrics.endTap(); return true; } if (Lyrics.fullOn()) { Lyrics.closeFull(); return true; } if (Pages.cur === 'map' && Drives.viewing) { Drives.back(); return true; } return false; };
+window.onHwBack = () => { if (Lyrics.tapOn()) { Lyrics.endTap(); return true; } if (Lyrics.fullOn()) { Lyrics.closeFull(true); return true; } if (Pages.cur === 'map' && Drives.viewing) { Drives.back(); return true; } return false; };
 
 /* =====================================================================
    收费站改价（行程页）：改了以后经过这个站都用你的价格（Toll.chk，和经过时的弹窗共用）
