@@ -95,6 +95,54 @@ public class MainActivity extends Activity {
         return checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
     }
+    /* 歌词自动对拍：听正在放的声音（只算人声频段的响度），交给网页对齐歌词时间。不录音、不存档 */
+    private static final int REQ_VIZ = 91;
+    private android.media.audiofx.Visualizer viz;
+    private boolean vizWant = false;
+    private final StringBuilder vizTs = new StringBuilder(), vizE = new StringBuilder();
+    private long vizBatch = 0, vizBase = 0;
+    private void vizStart() {
+        if (viz != null) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            vizWant = true; requestPermissions(new String[]{ Manifest.permission.RECORD_AUDIO }, REQ_VIZ); return;
+        }
+        try {
+            android.media.audiofx.Visualizer v = new android.media.audiofx.Visualizer(0);
+            int[] rng = android.media.audiofx.Visualizer.getCaptureSizeRange();
+            v.setCaptureSize(Math.max(rng[0], Math.min(1024, rng[1])));
+            int rate = Math.min(android.media.audiofx.Visualizer.getMaxCaptureRate(), 20000);   // 每秒 20 次
+            v.setDataCaptureListener(new android.media.audiofx.Visualizer.OnDataCaptureListener() {
+                @Override public void onWaveFormDataCapture(android.media.audiofx.Visualizer x, byte[] w, int sr) { }
+                @Override public void onFftDataCapture(android.media.audiofx.Visualizer x, byte[] fft, int sr) { vizSample(fft, sr); }
+            }, rate, false, true);
+            v.setEnabled(true);
+            viz = v; vizTs.setLength(0); vizE.setLength(0); vizBatch = 0;
+            jsCall("onAudioEnv", "{\"st\":\"on\"}");
+        } catch (Throwable e) {
+            viz = null;
+            jsCall("onAudioEnv", "{\"st\":\"fail\",\"err\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}");
+        }
+    }
+    private void vizStop() {
+        try { if (viz != null) { viz.setEnabled(false); viz.release(); } } catch (Throwable ignored) { }
+        viz = null; vizTs.setLength(0); vizE.setLength(0);
+    }
+    private void vizSample(byte[] fft, int sr) {
+        if (fft == null || fft.length < 8) return;
+        int n = fft.length; double hz = sr / 1000.0 / n, sum = 0;          // 第 k 格 = k × 采样率 / 点数
+        int k0 = Math.max(1, (int) Math.ceil(300 / hz)), k1 = Math.min(n / 2 - 1, (int) Math.floor(3400 / hz));
+        for (int k = k0; k <= k1; k++) { double re = fft[2 * k], im = fft[2 * k + 1]; sum += re * re + im * im; }
+        long now = System.currentTimeMillis();
+        if (vizBatch == 0) { vizBatch = now; vizBase = now; }
+        if (vizTs.length() > 0) { vizTs.append(','); vizE.append(','); }
+        vizTs.append(now - vizBase); vizE.append(Math.round(Math.log10(1 + sum) * 1000) / 1000.0);
+        if (now - vizBatch >= 1000) {
+            String js = "{\"t0\":" + vizBase + ",\"ts\":[" + vizTs + "],\"e\":[" + vizE + "]}";
+            vizTs.setLength(0); vizE.setLength(0); vizBatch = 0;
+            jsCall("onAudioEnv", js);
+        }
+    }
+
     private void jsCall(String fn, String json) {
         final String js = "window." + fn + "&&window." + fn + "(" + json + ")";
         runOnUiThread(() -> { if (web != null && pageReady) web.evaluateJavascript(js, null); });
@@ -875,6 +923,11 @@ public class MainActivity extends Activity {
             geoCallback = null;
         }
         if (pageReady && web != null) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
+        if (requestCode == REQ_VIZ) {
+            boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (ok && vizWant) vizStart(); else if (!ok) jsCall("onAudioEnv", "{\"st\":\"perm\"}");
+            vizWant = false; return;
+        }
         if (requestCode == REQ_MIC) {                     // 刚允许麦克风：直接开始听
             boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             if (ok && voiceWant) voiceStart(); else if (!ok) voiceJs("{\"error\":\"perm\"}");
@@ -1532,6 +1585,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (live == this) live = null;
         if (car != null) car.shutdown();
+        vizStop();
         dropWarm();
         try { if (recog != null) recog.destroy(); } catch (Exception ignored) { }
         try { if (overlayWatch != null) overlayWatch.cancel(null); } catch (Throwable ignored) { }
@@ -1622,6 +1676,10 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        /** 歌词自动对拍：开 / 关「听声音的响度」。结果用 window.onAudioEnv 回传 */
+        @JavascriptInterface
+        public void audioEnv(boolean on) { runOnUiThread(() -> { if (on) vizStart(); else vizStop(); }); }
+
         /** 异步列出平板上所有可启动的应用，结果通过 window.onInstalledApps(json) 回传。 */
         @JavascriptInterface
         public void requestInstalledApps() {

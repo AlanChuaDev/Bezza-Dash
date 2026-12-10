@@ -546,6 +546,67 @@ body[data-page=map] .mo-lim.on{display:flex}
 #lyrPop.sync .lh #lyrSync,#lyrPop .lh #lyrSync.adj{color:var(--accent)}
 #lyrPop .lh .lyroff button{width:auto;height:auto;padding:.8vh 1.4vh;border-radius:1vh;background:var(--card2);border:1px solid var(--edge);font-size:1.45vh;color:var(--fg)}
 #lyrPop .lyroff span{min-width:9vh;text-align:center}
+/* ===== 歌词三种样式 ===== */
+.media .tt .lyr{font-size:2.1vh;font-weight:600}
+/* ⑥ 顶栏歌词 */
+.lyrtop{display:none;align-items:center;gap:1vh;height:4vh;max-width:min(62vw,96vh);padding:0 1.8vh 0 .5vh;border-radius:99px;background:var(--card);border:1px solid var(--edge);box-shadow:0 .4vh 1.6vh rgba(0,0,0,.12);cursor:pointer;min-width:0}
+.tc.lyr{opacity:1}.tc.lyr .brand{display:none}.tc.lyr .pills{opacity:.7}.tc.lyr .lyrtop{display:flex}
+.lyrtop .cv{flex:none;width:3vh;height:3vh;border-radius:50%;background:linear-gradient(135deg,#f6a5c0,#7b8cff) center/cover}
+.lyrtop .eq{flex:none;display:flex;gap:.2vh;align-items:flex-end;height:1.4vh}
+.lyrtop .eq i{width:.3vh;height:40%;background:var(--accent);border-radius:1px;animation:lyEq 1s ease-in-out infinite}
+.lyrtop .eq i:nth-child(2){animation-delay:-.35s}.lyrtop .eq i:nth-child(3){animation-delay:-.7s}
+.lyrtop.pause .eq i{animation:none;height:30%}
+@keyframes lyEq{0%,100%{height:30%}50%{height:100%}}
+.lyrtop p{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:1.75vh;color:var(--txt)}
+.lyrtop p b{font-weight:600;transition:opacity .2s}.lyrtop p b.fade{opacity:.2}
+.lyrtop p small{font-size:1.3vh;color:var(--dim);margin-left:1vh}
+/* ③ 主页中间聚光 */
+.lyrspot{display:none;position:absolute;left:16%;right:16%;top:2.2vh;z-index:6;text-align:center;cursor:pointer;pointer-events:auto}
+body.lyspot .lyrspot{display:block}
+.lyrspot p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .25s}
+.lyrspot .p0{font-size:1.8vh;color:var(--dim);opacity:.55}
+.lyrspot .p1{font-size:clamp(2.4vh,3.4vh,6cqw);font-weight:700;margin:.5vh 0;padding:.2vh 0;background:linear-gradient(90deg,var(--accent) var(--p,0%),var(--txt) var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lyrspot .p2{font-size:1.7vh;color:var(--dim);opacity:.8}
+.lyrspot .who{margin-top:.6vh;font-size:1.3vh;color:var(--dim);letter-spacing:.1em}
+.lyrspot .aut{font-size:1.15vh;color:var(--accent);opacity:.8;margin-top:.3vh;min-height:1.4vh}
+.lyrspot.fade p{opacity:.2}
+/* ⑤ 沉浸全屏 */
+#lyrFull{position:fixed;inset:0;z-index:68;display:none;padding:9vh 7vh 7vh;gap:7vh;background:#120f1c;color:#fff;overflow:hidden}
+#lyrFull.show{display:flex}
+#lyrFull .bgi{position:absolute;inset:-10%;width:120%;height:120%;object-fit:cover;filter:blur(7vh) saturate(1.4);opacity:.75}
+#lyrFull .bgi:not([src]),#lyrFull .bgi[src=""]{display:none}
+#lyrFull .sh{position:absolute;inset:0;background:radial-gradient(90vh 60vh at 20% 30%,rgba(122,78,143,.55),transparent 60%),radial-gradient(90vh 70vh at 90% 90%,rgba(30,90,138,.55),transparent 60%),rgba(0,0,0,.35)}
+#lyrFull>*:not(.bgi):not(.sh):not(.lf-h){position:relative}
+#lyrFull .lf-l{flex:none;width:min(46vh,36vw);display:flex;flex-direction:column;justify-content:center}
+#lyrFull .cv{width:100%;aspect-ratio:1;border-radius:2.6vh;background:linear-gradient(135deg,#f6a5c0,#7b8cff 60%,#3dd9d6);box-shadow:0 3vh 8vh rgba(0,0,0,.5);overflow:hidden;display:flex;align-items:center;justify-content:center}
+#lyrFull .cv img{width:100%;height:100%;object-fit:cover}#lyrFull .cv img:not([src]),#lyrFull .cv img[src=""]{display:none}
+#lyrFull .cv .ico{width:30%;height:30%;color:rgba(255,255,255,.8)}#lyrFull .cv img[src]:not([src=""])+.ico{display:none}
+#lyrFull .lf-l b{display:block;font-size:3vh;margin-top:2.6vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lyrFull .lf-l small{font-size:1.8vh;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lyrFull .bar{height:.6vh;background:rgba(255,255,255,.2);border-radius:.3vh;margin:2.4vh 0 .8vh;cursor:pointer;overflow:visible}
+#lyrFull .bar i{display:block;width:0;height:100%;background:#fff;border-radius:.3vh;transform:none;transition:none}
+#lyrFull .tm{display:flex;justify-content:space-between;font-size:1.4vh;opacity:.6}
+#lyrFull .bt{display:flex;justify-content:space-around;margin-top:2vh}
+#lyrFull .bt button{width:7vh;height:7vh;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff}
+#lyrFull .bt button .ico{width:3.6vh;height:3.6vh;fill:#fff;stroke:#fff}
+#lyrFull .bt #lfPlay{background:rgba(255,255,255,.16)}
+#lyrFull .st{margin-top:1.6vh;font-size:1.35vh;opacity:.6;text-align:center;min-height:2vh}
+#lyrFull .lf-r{flex:1;min-width:0;overflow-y:auto;scrollbar-width:none;-webkit-mask:linear-gradient(transparent,#000 18%,#000 75%,transparent);mask:linear-gradient(transparent,#000 18%,#000 75%,transparent);padding:30vh 0}
+#lyrFull .lf-r::-webkit-scrollbar{display:none}
+#lyrFull .lf-r p{font-size:3.2vh;font-weight:700;color:rgba(255,255,255,.3);margin:0 0 2.6vh;line-height:1.3;cursor:pointer;transition:color .3s,font-size .3s;transform-origin:left center}
+#lyrFull .lf-r p.on{color:#fff;font-size:4.2vh}#lyrFull .lf-r p.n1{color:rgba(255,255,255,.55)}
+#lyrFull .lf-r .msg{font-size:2.4vh;opacity:.6;padding-top:10vh}
+#lyrFull .lf-h{position:absolute;right:3vh;top:2.6vh;display:flex;gap:1vh}
+#lyrFull .lf-h button{color:#fff;font-size:1.6vh;background:rgba(255,255,255,.14);padding:1vh 1.8vh;border-radius:99px}
+#lyrFull .lf-h button.on{background:var(--accent)}
+/* 对拍 */
+#lyrTap{position:fixed;left:50%;bottom:14vh;z-index:76;width:min(70vh,92vw);transform:translate(-50%,4vh);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2vh 2.4vh;transition:opacity .2s,transform .25s;text-align:center}
+#lyrTap.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#lyrTap small{display:block;font-size:1.5vh;color:var(--dim)}
+#lyrTap b{display:block;font-size:3vh;margin:1vh 0 1.6vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lyrTap .r{display:grid;grid-template-columns:1fr 2.4fr;gap:1.2vh}
+#lyrTap button{padding:2vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:2vh}
+#lyrTap button.pri{background:var(--accent);color:#fff;border-color:transparent;font-size:2.4vh;font-weight:600}
 #lyrPop{position:fixed;left:50%;top:50%;z-index:72;width:min(64vh,92vw);height:min(62vh,80vh);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;border-radius:2.2vh;padding:2.2vh 2.4vh;display:flex;flex-direction:column;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
 #lyrPop.show{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
 #lyrPop .lh{display:flex;align-items:center;gap:1.2vh}#lyrPop .lh div{flex:1;min-width:0}
@@ -1450,6 +1511,7 @@ body.dvview #dvBack{display:block}
     <div class="tl"><span class="wx" id="wx" title=""><svg viewBox="0 0 24 24" id="wxIc"></svg><span id="wxT">--°C</span></span><span class="clock" id="clock">--:--</span></div>
     <div class="tc">
       <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
+      <div class="lyrtop" id="lyrTop"><i class="cv" id="lyrTopCv"></i><span class="eq"><i></i><i></i><i></i></span><p><b id="lyrTopL"></b><small id="lyrTopS"></small></p></div>
       <div class="pills">
         <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
         <div class="pill upd" id="updPill" style="display:none"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>有新版本</span></div>
@@ -1466,6 +1528,7 @@ body.dvview #dvBack{display:block}
       <button class="peektap" id="peekTap" aria-label="展开地图"></button>
       <div class="splitter" id="splitter"></div>
       <div class="carpanel rise" id="carPanel">
+        <div class="lyrspot" id="lyrSpot"><p class="p0" id="lsP0"></p><p class="p1" id="lsP1"></p><p class="p2" id="lsP2"></p><div class="who" id="lsWho"></div><div class="aut" id="lsAut"></div></div>
         <div class="spdrow">
           <div class="alert" id="alert"><svg viewBox="0 0 24 24" data-ico="warn"></svg><span id="alertText"></span></div>
           <div class="spd">
@@ -1764,6 +1827,17 @@ body.dvview #dvBack{display:block}
 <div id="arrCard" class="glass"><div class="ah"><b id="arrT">快到了</b><span id="arrS"></span><button id="arrX" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div class="ap" id="arrPh"></div></div>
 <div id="sugCard" class="glass"><div class="ic"><svg viewBox="0 0 24 24" id="sugIc"></svg></div><div class="tx"><b id="sugT"></b><span id="sugS"></span></div><button class="pri" id="sugGo">出发</button><button id="sugNo">不用</button></div>
 <div id="askBg"></div>
+<!-- 歌词全屏（停车时）：封面颜色当背景，左边播放、右边整页歌词 -->
+<div id="lyrFull"><img class="bgi" id="lfBg" alt=""><div class="sh"></div>
+  <div class="lf-l"><div class="cv"><img id="lfArt" alt=""><svg class="ico" viewBox="0 0 24 24" data-ico="music"></svg></div><b id="lfT"></b><small id="lfA"></small>
+    <div class="bar" id="lfBar"><i id="lfProg"></i></div><div class="tm"><span id="lfPos">0:00</span><span id="lfDur">0:00</span></div>
+    <div class="bt"><button data-lf="prev" aria-label="上一首"><svg class="ico" viewBox="0 0 24 24" data-ico="prev"></svg></button><button data-lf="toggle" id="lfPlay" aria-label="播放"><svg class="ico" viewBox="0 0 24 24" data-ico="play"></svg></button><button data-lf="next" aria-label="下一首"><svg class="ico" viewBox="0 0 24 24" data-ico="next"></svg></button></div>
+    <div class="st" id="lfSt"></div></div>
+  <div class="lf-r" id="lfList"></div>
+  <div class="lf-h"><button id="lfTap">🎯 对拍</button><button id="lfKtv">🎤 KTV</button><button id="lfMode">⋯ 样式</button><button id="lfX">✕ 收起</button></div>
+</div>
+<!-- 对拍：听到下一句开始唱的那一刻点一下 -->
+<div id="lyrTap" class="glass"><small>听到这一句开始唱时，点一下</small><b id="ltNext"></b><div class="r"><button id="ltCancel">取消</button><button class="pri" id="ltHit">点这里</button></div></div>
 <div id="lyrPop" class="glass"><div class="lh"><div><b id="lyrT"></b><small id="lyrA"></small></div><div class="lyroff" id="lyrOff"><button id="lyrSlow" aria-label="歌词慢一点">−0.5</button><span id="lyrOffV">对拍</span><button id="lyrFast" aria-label="歌词快一点">+0.5</button></div><button id="lyrKtvBtn" aria-label="KTV 模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><button id="lyrSync" aria-label="歌词对拍"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></button><button id="lyrX" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="lyrList"></div><div id="lyrKtv"><p class="k0"></p><p class="k1"></p></div></div>
 <div id="chatBox" class="glass"><div class="cbtop"><b id="cbT">消息</b><button id="cbClose" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cbList"></div><div class="cbbt"><button id="cbRead" class="pri">全部念出来</button><button id="cbReply">语音回复</button><button id="cbOpen">打开 WhatsApp</button></div></div>
 <div id="tollCk" class="glass"><div class="tc1"><small id="tcN"></small><b id="tcP"></b><span>价格准确吗？</span><div class="tcb"><button id="tcFar" style="display:none">长途（按距离收）</button><button id="tcNo">不对</button><button id="tcOk" class="pri">对</button></div></div><div class="tc2"><small>这个站实际收多少（RM）？</small><div class="tcs"><button id="tcMinus" aria-label="减少">−</button><input id="tcIn" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"><button id="tcPlus" aria-label="增加">+</button></div><div class="tcb"><button id="tcCancel">取消</button><button id="tcSave" class="pri">保存</button></div></div></div>
