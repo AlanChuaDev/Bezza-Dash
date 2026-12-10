@@ -1339,6 +1339,69 @@ body[data-page=map] .navcard{display:none}
 .limed .lc button{width:6vh;height:6vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:3vh}
 .limed .lc b{min-width:12vh;text-align:center;font-size:3vh;font-weight:600}
 .limed .lc b small{font-size:1.6vh;color:var(--dim);margin-left:.4vh;font-weight:400}
+
+/* ---------- 行程记录：左边列表 + 右边详情（行程 / 仪表数据） ---------- */
+.dvwrap{display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:1.6vh;margin-top:1.2vh;align-items:start}
+.dvlist .it{cursor:pointer;padding:1.1vh 1.2vh;border-radius:1.2vh;border:1px solid transparent;border-bottom:1px solid var(--edge)}
+.dvlist .it.sel{background:var(--card2);border-color:var(--accent)}
+.dvlist .it .tg{flex:none;font-size:1.15vh;padding:.2vh .7vh;border-radius:.6vh;background:rgba(255,90,95,.15);color:var(--bad);align-self:flex-start}
+.dvlist .it .tg.ok{background:rgba(52,211,153,.14);color:var(--ok)}
+.dvlist .old{margin-top:1.2vh;font-size:1.35vh;color:var(--dim)}
+.dvlist .old summary{cursor:pointer;padding:.6vh 0}
+.dvlist .old .it{cursor:default}
+.dvdet{position:sticky;top:0;min-width:0}
+.dvdet .empty{padding:4vh 0;text-align:center;color:var(--dim)}
+.dvh{display:flex;align-items:flex-start;gap:1.2vh;margin-bottom:1.2vh}
+.dvh .t{flex:1;min-width:0}.dvh .t b{display:block;font-size:2.1vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dvh .t small{display:block;font-size:1.3vh;color:var(--dim);margin-top:.3vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dvseg{display:flex;background:var(--card2);border-radius:1.3vh;padding:.4vh;gap:.4vh;margin-bottom:1.2vh}
+.dvseg button{flex:1;padding:1.1vh 0;border-radius:1vh;font-size:1.65vh;color:var(--dim);white-space:nowrap}
+.dvseg button.on{background:var(--accent);color:#fff;font-weight:500}
+.dvh .pbtn{padding:.9vh 1.4vh;font-size:1.45vh;white-space:nowrap}
+.dvk{display:grid;grid-template-columns:repeat(3,1fr);gap:.9vh;margin-bottom:1.2vh}
+.dvk div{background:var(--card2);border-radius:1.2vh;padding:.9vh 1.1vh;min-width:0}
+.dvk i{display:block;font-style:normal;font-size:1.2vh;color:var(--dim)}
+.dvk b{display:block;font-size:2.2vh;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dvk b small{font-size:1.25vh;color:var(--dim)}
+.dvbox{background:var(--card2);border-radius:1.2vh;padding:1.1vh 1.3vh;margin-bottom:1.2vh}
+.dvbox h4{font-size:1.45vh;font-weight:500;margin-bottom:.7vh}.dvbox h4 small{font-weight:400;color:var(--dim);font-size:1.2vh;margin-left:.8vh}
+.dvmap{display:block;width:100%;height:20vh;border-radius:1.2vh;background:var(--map-bg);cursor:pointer}
+.dvtr{display:flex;align-items:center;gap:1vh;padding:.8vh 0;border-bottom:1px solid var(--edge);font-size:1.5vh}
+.dvtr:last-child{border:0}.dvtr .n{flex:1;min-width:0}.dvtr .n small{display:block;font-size:1.2vh;color:var(--dim)}
+.dvtr .p{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dvtr .tg{font-size:1.1vh;padding:.1vh .6vh;border-radius:.5vh;margin-left:.6vh;font-weight:400}
+.tg.me{background:rgba(52,211,153,.15);color:var(--ok)}.tg.db{background:var(--card2);color:var(--dim)}.tg.q{background:rgba(255,176,32,.16);color:var(--warn)}
+.dvtr .pbtn{padding:.6vh 1.3vh;font-size:1.35vh}.dvtr .pbtn.q{border-color:var(--accent);color:var(--accent)}
+.dvev{display:flex;gap:1vh;padding:.5vh 0;font-size:1.4vh;border-bottom:1px dashed var(--edge)}
+.dvev:last-child{border:0}.dvev em{font-style:normal;color:var(--dim);width:5vh;flex:none;font-variant-numeric:tabular-nums}
+.dvev.bad{color:var(--bad)}
+.dvbar{display:flex;height:2vh;border-radius:.7vh;overflow:hidden;margin:.6vh 0;background:var(--edge)}
+.dvbar span{display:block;height:100%}
+.st-P{background:#8e99a6}.st-S{background:#b9c2cc}.st-I{background:#f2c94c}.st-C{background:#4aa3ff}.st-H{background:#1f6fd1}
+.dvlg{display:flex;flex-wrap:wrap;gap:.6vh 1.4vh;font-size:1.2vh;color:var(--dim)}
+.dvlg u{display:inline-block;width:1.1vh;height:1.1vh;border-radius:.3vh;margin-right:.4vh;vertical-align:-.1vh;text-decoration:none}
+.dvg{width:100%;border-collapse:collapse;font-size:1.45vh}
+.dvg th{font-size:1.15vh;color:var(--dim);font-weight:400;text-align:left;padding:.4vh .5vh;border-bottom:1px solid var(--edge)}
+.dvg td{padding:.6vh .5vh;border-bottom:1px solid var(--edge);font-variant-numeric:tabular-nums;vertical-align:top}
+.dvg tr:last-child td{border:0}.dvg td.n{white-space:nowrap}.dvg td small{display:block;font-size:1.15vh;color:var(--dim)}
+.dvg .hi,.dvk .hi{color:var(--bad)}.dvk .good{color:var(--ok)}
+.dvty{display:grid;grid-template-columns:1fr 1fr;gap:.7vh;font-size:1.35vh}
+.dvty div{background:var(--card2);border-radius:.9vh;padding:.6vh .9vh}.dvty div.hi{color:var(--bad)}
+.dvnote{font-size:1.2vh;color:var(--dim);margin-top:.6vh;line-height:1.5}
+#dvBack{position:absolute;left:50%;bottom:3vh;transform:translateX(-50%);z-index:30;display:none;padding:1.2vh 2.6vh;border-radius:99px;font-size:1.8vh;font-weight:500;color:var(--txt);border:1px solid var(--edge);box-shadow:var(--shadow)}
+body.dvview #dvBack{display:block}
+/* 收费站改价 */
+#teBg{position:fixed;inset:0;z-index:74;background:rgba(0,0,0,.4);display:none}
+#tollEd{position:fixed;left:50%;top:50%;z-index:75;width:min(60vh,92vw);transform:translate(-50%,-50%);border-radius:2.2vh;padding:2.4vh;display:none;background:var(--card)}
+#tollEd.show{display:block}#teBg.show{display:block}
+#tollEd>b{display:block;font-size:2.2vh;font-weight:500}#tollEd>p{font-size:1.35vh;color:var(--dim);margin:.5vh 0 1.4vh}
+.tein{display:flex;align-items:center;gap:1vh;border:2px solid var(--accent);border-radius:1.4vh;padding:1vh 1.4vh}
+.tein small{font-size:2vh;color:var(--dim)}.tein input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt);font-size:3.6vh;font-weight:600;font-variant-numeric:tabular-nums}
+.tein button{font-size:2.4vh;color:var(--dim);padding:0 .6vh}
+.teq{display:flex;gap:.7vh;margin:1.2vh 0}.teq button{flex:1;padding:1vh 0;border-radius:1vh;background:var(--card2);font-size:1.6vh;border:1px solid var(--edge)}
+.teo{display:flex;gap:1vh;align-items:flex-start;font-size:1.5vh;margin:.9vh 0;line-height:1.35}
+.teo input{width:2.2vh;height:2.2vh;flex:none;accent-color:var(--accent);margin-top:.1vh}
+.tebt{display:flex;justify-content:flex-end;gap:1vh;margin-top:1.6vh}
 </style>
 </head>
 <body>
@@ -1475,7 +1538,7 @@ body[data-page=map] .navcard{display:none}
     </div>
 
     <!-- 全屏地图 -->
-    <div class="page" id="pg-map"><div class="mapslot" id="fullMapSlot"></div></div>
+    <div class="page" id="pg-map"><div class="mapslot" id="fullMapSlot"></div><button class="glass" id="dvBack">‹ 返回行程</button></div>
 
     <!-- 车辆中心 -->
     <div class="page" id="pg-hub">
@@ -1544,23 +1607,16 @@ body[data-page=map] .navcard{display:none}
 
         <div class="sub" id="sub-trip" style="flex:1">
           <div class="tgrid">
-            <div class="stat"><div class="k">里程</div><div class="v"><span id="t-dist">0.0</span><small>km</small></div></div>
-            <div class="stat"><div class="k">行驶时长</div><div class="v"><span id="t-time">0:00</span><small>h:mm</small></div></div>
-            <div class="stat"><div class="k">平均速度</div><div class="v"><span id="t-avg">--</span><small>km/h</small></div></div>
-            <div class="stat"><div class="k">最高速度</div><div class="v"><span id="t-max">--</span><small>km/h</small></div></div>
+            <div class="stat"><div class="k">这一趟 · 里程</div><div class="v"><span id="t-dist">0.0</span><small>km</small></div></div>
+            <div class="stat"><div class="k">这一趟 · 行驶时长</div><div class="v"><span id="t-time">0:00</span><small>h:mm</small></div></div>
+            <div class="stat"><div class="k">这一趟 · 平均速度</div><div class="v"><span id="t-avg">--</span><small>km/h</small></div></div>
+            <div class="stat"><div class="k">这一趟 · 最高速度</div><div class="v"><span id="t-max">--</span><small>km/h</small></div></div>
           </div>
-          <div class="cardx card">
-            <div class="row">
-              <button class="pbtn pri" id="tripSave">保存并开始新行程</button>
-              <button class="pbtn dng" id="tripReset">重置</button>
-              <button class="pbtn" id="tripShow">在地图上查看本次轨迹</button>
-            </div>
-            <p class="note" id="tripNote">行程数据来自平板 GPS：车速超过 3 km/h 才计入里程和行驶时长，点太近的抖动点会被忽略。数据保存在平板本地。</p>
-          </div>
-          <div class="cardx card"><h3>行程记录<small style="font-size:1.3vh;color:var(--dim);font-weight:400;margin-left:1vh">自动记录，停车超过 10 分钟算一趟；不用导航也会记</small></h3>
+          <div class="cardx card"><h3>行程记录<small style="font-size:1.3vh;color:var(--dim);font-weight:400;margin-left:1vh">每趟自动记（停车超过 10 分钟算一趟）：路线、过路费、仪表数据</small></h3>
             <div class="sline" id="pkLine" style="display:none"><div class="lb">我的车停在<small id="pkT"></small></div><div class="row"><button class="pbtn" id="pkShow">看地图</button><button class="pbtn" id="pkSend">发到手机</button></div></div>
-            <div class="dvsum" id="dvSum"></div><div class="chips dvdays" id="dvDays"></div><div class="hist" id="dvList"></div></div>
-          <div class="cardx card"><h3>手动行程</h3><div class="hist" id="hist"></div></div>
+            <div class="dvsum" id="dvSum"></div><div class="chips dvdays" id="dvDays"></div>
+            <div class="dvwrap"><div class="hist dvlist" id="dvList"></div><div class="dvdet" id="dvDet"></div></div>
+          </div>
         </div>
 
         <div class="sub" id="sub-sentry" style="flex:1">
@@ -1704,6 +1760,15 @@ body[data-page=map] .navcard{display:none}
 <div id="lyrPop" class="glass"><div class="lh"><div><b id="lyrT"></b><small id="lyrA"></small></div><div class="lyroff" id="lyrOff"><button id="lyrSlow" aria-label="歌词慢一点">−0.5</button><span id="lyrOffV">对拍</span><button id="lyrFast" aria-label="歌词快一点">+0.5</button></div><button id="lyrKtvBtn" aria-label="KTV 模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><button id="lyrSync" aria-label="歌词对拍"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></button><button id="lyrX" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="lyrList"></div><div id="lyrKtv"><p class="k0"></p><p class="k1"></p></div></div>
 <div id="chatBox" class="glass"><div class="cbtop"><b id="cbT">消息</b><button id="cbClose" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cbList"></div><div class="cbbt"><button id="cbRead" class="pri">全部念出来</button><button id="cbReply">语音回复</button><button id="cbOpen">打开 WhatsApp</button></div></div>
 <div id="tollCk" class="glass"><div class="tc1"><small id="tcN"></small><b id="tcP"></b><span>价格准确吗？</span><div class="tcb"><button id="tcFar" style="display:none">长途（按距离收）</button><button id="tcNo">不对</button><button id="tcOk" class="pri">对</button></div></div><div class="tc2"><small>这个站实际收多少（RM）？</small><div class="tcs"><button id="tcMinus" aria-label="减少">−</button><input id="tcIn" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"><button id="tcPlus" aria-label="增加">+</button></div><div class="tcb"><button id="tcCancel">取消</button><button id="tcSave" class="pri">保存</button></div></div></div>
+<div id="teBg"></div>
+<div id="tollEd" class="glass"><b id="teN">改价</b><p id="teS"></p>
+  <div class="tein"><small>RM</small><input id="teIn" inputmode="numeric" autocomplete="off" value="0.00"><button id="teDel">⌫</button></div>
+  <div class="teq" id="teQ"></div>
+  <label class="teo"><input type="checkbox" checked disabled><span id="teO1">以后经过这个站都用这个价（估价、到达结算、过路费合计）</span></label>
+  <label class="teo"><input type="checkbox" id="teAll" checked><span id="teO2">也改正之前记录里这个站的价格</span></label>
+  <label class="teo"><input type="checkbox" id="teFar"><span>这个站是长途按距离收费，不用固定价（这次付的钱照记）</span></label>
+  <div class="tebt"><button class="pbtn" id="teCancel">取消</button><button class="pbtn pri" id="teSave">保存</button></div>
+</div>
 <div id="doneCard" class="glass"><div class="ah"><span class="flag">🏁</span><div class="tt"><small>已到达</small><b id="arrName">--</b><span id="arrSub"></span></div></div><div class="ag" id="arrGrid"></div><div class="al" id="arrLines"></div><div class="abt"><button id="arrFav">☆ 收藏这里</button><button id="arrPark">🅿️ 附近停车</button><button class="pri" id="arrClose">关闭 <i id="arrN"></i></button></div></div>
 <div id="askBox" class="glass"><div class="ah"><b id="askT"></b><span id="askS"></span></div><img id="askImg" alt=""><div class="abt" id="askBtns"></div></div>
 <div id="voiceBox" class="glass"><span class="vdot"></span><span class="wave" id="vbWave"><i></i><i></i><i></i><i></i><i></i></span><div class="vt"><b id="vbT">正在听…</b><span id="vbX"></span></div><div class="vbt" id="vbBtns"></div></div>

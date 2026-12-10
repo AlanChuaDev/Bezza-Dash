@@ -828,6 +828,7 @@ var Obd = {
   },
   onJob(o) {
     if (o.err) this.dtcTxt = '失败：' + o.err;
+    if (o.dtc) try { Drives.dtc(o.dtc); } catch (e) {}
     else if (o.dtc) this.dtcTxt = o.dtc.length ? o.dtc.map(c => c + ' ' + this.dtcName(c)).join('；') : '没有故障码 ✓';
     else if ('cleared' in o) this.dtcTxt = o.cleared ? '已清除故障码（问题没修好的话故障灯会再亮）' : '清除失败（车子没回应）';
     this.paint();
@@ -1891,17 +1892,15 @@ const Trip = {
     if (this.showing) MapView.setTrail(c.pts);
     this.renderStats();
   },
+  /* 行程页最上面四格：显示「这一趟」（自动行程记录正在记的那趟）；没在开车就是 0 */
   renderStats() {
-    const c = this.cur || this.fresh();
+    if (!$('t-dist')) return;
+    const c = (window.Drives && Drives.cur) || { dist: 0, moveMs: 0, max: 0 };
     $('t-dist').textContent = (c.dist / 1000).toFixed(1);
     const m = Math.round(c.moveMs / 60000); $('t-time').textContent = Math.floor(m / 60) + ':' + pad2(m % 60);
     const avg = c.moveMs > 5000 ? c.dist / (c.moveMs / 1000) * 3.6 : null;
     $('t-avg').textContent = avg == null ? '--' : Math.round(avg);
     $('t-max').textContent = c.max > 0 ? Math.round(c.max) : '--';
-    $('hist').innerHTML = this.hist.length ? this.hist.slice().reverse().map(h => {
-      const d = new Date(h.start), mm = Math.round(h.moveMs / 60000);
-      return '<div class="it"><div class="m">' + esc((d.getMonth() + 1) + '月' + d.getDate() + '日 ' + fmtClock(d)) + '<small>' + (h.dist / 1000).toFixed(1) + ' 公里 · ' + Math.floor(mm / 60) + ':' + pad2(mm % 60) + ' · 最高 ' + Math.round(h.max) + ' km/h</small></div></div>';
-    }).join('') : '<div class="empty">还没有保存的行程</div>';
   }
 };
 Trip.load();
@@ -5586,7 +5585,7 @@ NavSnd.paint();
 if ($('sndBtn')) $('sndBtn').addEventListener('click', () => NavSnd.next());
 NavMenu.add(() => ({ label: '导航提示', sub: { voice: '语音播报', chime: '提示音', mute: '静音' }[NavSnd.mode()], run() { NavSnd.next(); } }));
 $('ncSearch').addEventListener('click', () => { Pages.go('map'); setTimeout(() => $('q').focus(), 350); });
-$('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exit(); Pages.go('home'); });
+$('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exit(); if (window.Drives && Drives.viewing) { Drives.back(); return; } Pages.go('home'); });   // 正在看某趟路线：回行程页
 /* =====================================================================
    设置住宅 / 公司：输入地址（边打边出联想）或拖动地图把大头针对准，再点「确定」
    ===================================================================== */
@@ -5659,7 +5658,7 @@ const Pages = {
     if (p !== 'cam') this.prev = this.cur === 'cam' ? this.prev : this.cur;
     if (p !== 'map' && typeof PlacePick !== 'undefined' && PlacePick.kind) PlacePick.exit();   // 离开地图页 = 不设置了
     this.cur = p; document.body.dataset.page = p;
-    if (p !== 'map' && window.Drives && Drives.viewing) { Drives.viewing = false; MapView.setTrail(null); MapView.setPois(null); }   // 看完某趟行程的路线，离开地图就清掉
+    if (p !== 'map' && window.Drives && Drives.viewing) { Drives.viewing = false; document.body.classList.remove('dvview'); MapView.setTrail(null); MapView.setPois(null); }   // 看完某趟行程的路线，离开地图就清掉
     document.querySelectorAll('.page').forEach(el => el.classList.toggle('on', el.id === 'pg-' + p));
     // 地图在小地图 / 全屏地图之间搬家
     const slot = p === 'map' ? $('fullMapSlot') : $('homeMapSlot');
@@ -5684,6 +5683,7 @@ const Pages = {
 document.body.dataset.page = 'home';
 document.querySelectorAll('button[data-page]').forEach(b => b.addEventListener('click', () => {
   const p = b.dataset.page;
+  if (p === 'map' && Pages.cur === 'map' && window.Drives && Drives.viewing) { Drives.back(); return; }   // 看某趟路线时再点地图 = 回行程页
   if (p === 'hub' || p === 'apps' || p === 'map') Pages.go(Pages.cur === p ? 'home' : p);
   else Pages.go(p);
 }));
@@ -5835,17 +5835,6 @@ $('volDn').addEventListener('click', () => setVol(volume - 10));
   ic.addEventListener('pointerup', up); ic.addEventListener('pointercancel', up);
 })();
 $('sentryTog').addEventListener('click', () => { if ($('sentryTog').classList.contains('dis')) return; sendCommand('sentry', { on: !S.sentry.armed }); });
-$('tripSave').addEventListener('click', () => {
-  const c = Trip.cur; if (!c || c.dist < 100) { toast('这次行程太短（不到 100 米），没有保存'); return; }
-  Trip.hist.push({ start: c.start, dist: c.dist, moveMs: c.moveMs, max: c.max }); Trip.hist = Trip.hist.slice(-30); store.set('tripHist', Trip.hist);
-  Trip.cur = Trip.fresh(); Trip.save(); Trip.renderStats(); toast('已保存，开始新行程');
-});
-$('tripReset').addEventListener('click', () => { Trip.cur = Trip.fresh(); Trip.save(); Trip.renderStats(); Trip.showing = false; MapView.setTrail(null); toast('行程已重置'); });
-$('tripShow').addEventListener('click', () => {
-  const c = Trip.cur; if (!c || c.pts.length < 2) { toast('还没有轨迹，开车后才会记录'); return; }
-  Trip.showing = true; MapView.setTrail(c.pts); Pages.go('map'); setTimeout(() => MapView.fit(c.pts, 120), 450);
-});
-
 /* ---------- 应用 ---------- */
 function appIcon(a, cls) {
   if (a.icon) return '<div class="appic img"><img src="' + a.icon + '" alt="" draggable="false"></div>';
@@ -7789,7 +7778,8 @@ setTimeout(() => FuelPrice.load(), 15000);
    ===================================================================== */
 var Drives = {
   list: store.get('drives', []), cur: store.get('driveCur', null), odo: store.get('odo', 0), last: null, parkLL: null, spd: null, day: null, _sv: 0,
-  STOP: 10 * 60e3,
+  sel: null, tab: 'trip', viewing: false, backTo: null,
+  STOP: 10 * 60e3, DETAIL: 60,                                    // 详细曲线 / 时间线只留最近 60 趟（其它的留总结）
   onFix(f) {
     const now = f.ts || Date.now(); if (f.accuracy != null && f.accuracy > 40) return;
     const ll = [f.lat, f.lng]; let v = f.speed != null && isFinite(f.speed) ? f.speed * 3.6 : null, d = 0, dt = 0;
@@ -7805,26 +7795,137 @@ var Drives = {
     const lp = c.pts[c.pts.length - 1];
     if ((!lp || haversine(lp, ll) >= 25) && v != null && v > 3) { c.pts.push([+ll[0].toFixed(5), +ll[1].toFixed(5)]); if (c.pts.length > 3000) c.pts = c.pts.filter((p, i) => i % 2 === 0); }
     this.speeding(c, v, ll, now);
+    try { this.rec(c, v, ll, now, f); } catch (e) {}
     if (now - this._sv > 15000) { this._sv = now; store.set('driveCur', c); store.set('odo', Math.round(this.odo)); }
     if (Pages.cur === 'hub' && $('sub-trip').classList.contains('on') && now - (this._rt || 0) > 5000) { this._rt = now; this.render(); }
+    if (Pages.cur === 'hub') Trip.renderStats();
   },
   /* 超速：比限速快 5 km/h 以上、持续 4 秒才算一次（记下最快多少） */
   speeding(c, v, ll, now) {
     const lim = (Nav.state === 'active' && Nav.routeLimit) || SpeedLimit.cur;
     if (!lim || v == null) { this.spd = null; return; }
     if (v > lim + 5) { if (!this.spd) this.spd = { at: now, ll: [+ll[0].toFixed(5), +ll[1].toFixed(5)], lim, max: v }; else this.spd.max = Math.max(this.spd.max, v); return; }
-    if (this.spd && v <= lim + 2) { const s = this.spd; this.spd = null; if (now - s.at >= 4000 && c.speeding.length < 100) c.speeding.push({ ll: s.ll, lim: s.lim, kmh: Math.round(s.max), at: s.at }); }
+    if (this.spd && v <= lim + 2) { const s = this.spd; this.spd = null; if (now - s.at >= 4000 && c.speeding.length < 100) c.speeding.push({ ll: s.ll, lim: s.lim, kmh: Math.round(s.max), at: s.at, dur: Math.round((now - s.at) / 1000) }); }
   },
-  begin(ll, now) { try { Parked.clear(); } catch (e) {} this.cur = { id: 'd' + now, start: now, lastMove: now, startLL: [+ll[0].toFixed(5), +ll[1].toFixed(5)], endLL: null, dist: 0, moveMs: 0, max: 0, pts: [ll], speeding: [] }; store.set('driveCur', this.cur); },
+  /* ---------------------------------------------------------------
+     仪表数据：每次 GPS 更新（约 1 秒）记一次
+     · 每项最低 / 平均 / 最高，还有最高 / 最低那一刻的时间、地点、车速
+     · 状态：停车（熄火）/ 怠速（引擎开、车不动）/ 停着（没接 OBD 分不出）/ 市区 / 高速（> 80）
+     · 急刹 / 急加速（GPS 车速一秒变很多）、大力踩油门、水温过高、电压异常、收费站
+     --------------------------------------------------------------- */
+  GK: ['coolant', 'iat', 'volt', 'rpm', 'spd', 'fuel', 'throttle', 'load'],
+  rec(c, v, ll, now, f) {
+    if (v == null) return;
+    const t = c._t ? Math.min(5, Math.max(0, (now - c._t) / 1000)) : 0; c._t = now;
+    const o = typeof Obd !== 'undefined' && Obd.fresh() ? Obd.d : null, L = [+ll[0].toFixed(4), +ll[1].toFixed(4)];
+    const eng = o ? (o.rpm == null || o.rpm > 300) : (typeof Obd !== 'undefined' && Obd.st === 'idle' ? false : null);
+    const st = v < 3 ? (eng === true ? 'I' : eng === false ? 'P' : 'S') : v <= 80 ? 'C' : 'H';
+    c.g = c.g || {}; c.st = c.st || {}; c._pd = c._pd || {}; c.ev = c.ev || []; c.seg = c.seg || []; c.ser = c.ser || [];
+    // 时间：车子还会再动才算进去（最后停车那 10 分钟不算）
+    if (v > 5) { for (const k in c._pd) c.st[k] = (c.st[k] || 0) + c._pd[k]; c._pd = {}; c.st[st] = (c.st[st] || 0) + t; }
+    else c._pd[st] = (c._pd[st] || 0) + t;
+    // 时间线：同一个状态维持 8 秒以上才换段（红绿灯停几秒不会切成一堆小段）
+    const sec = Math.round((now - c.start) / 1000), last = c.seg[c.seg.length - 1];
+    if (!last) c.seg.push([0, st]);
+    else if (last[1] !== st) { if (!c._cs || c._cs[1] !== st) c._cs = [sec, st]; else if (sec - c._cs[0] >= 8 && c.seg.length < 400) { c.seg.push(c._cs); c._cs = null; } }
+    else c._cs = null;
+    // 每项最低 / 平均 / 最高
+    const gs = (k, x) => {
+      if (x == null || !isFinite(x)) return; x = +x; let g = c.g[k];
+      if (!g) g = c.g[k] = { n: 0, s: 0, lo: x, hi: x, lt: now, ht: now, lL: L, hL: L, lv: Math.round(v), hv: Math.round(v), ls: st, hs: st };
+      g.n++; g.s += x;
+      if (x < g.lo) Object.assign(g, { lo: x, lt: now, lL: L, lv: Math.round(v), ls: st });
+      if (x > g.hi) Object.assign(g, { hi: x, ht: now, hL: L, hv: Math.round(v), hs: st });
+    };
+    gs('spd', Math.round(v));
+    if (o) {
+      gs('coolant', o.coolant); gs('iat', o.iat); gs('volt', o.volt); if (eng) gs('rpm', o.rpm); gs('fuel', o.fuel); gs('throttle', o.throttle); gs('load', o.load);
+      if (o.fuel != null) { if (c.f0 == null) c.f0 = o.fuel; c.f1 = o.fuel; }
+      if (o.lph != null && isFinite(o.lph)) { c.L = (c.L || 0) + o.lph * t / 3600; c.Ls = (c.Ls || 0) + t; }
+      const hot = +CFG.obdHotC || 105;
+      if (o.coolant != null) { if (o.coolant >= hot && !c._hot) { c._hot = 1; this.ev(c, 'hot', '水温过高 ' + o.coolant + '°C' + (st === 'I' ? '（怠速中）' : ''), L, v); } else if (o.coolant < hot - 3) c._hot = 0; }
+      if (o.throttle != null) { if (o.throttle >= 75 && !c._th) { c._th = 1; c.hardT = (c.hardT || 0) + 1; } else if (o.throttle < 50) c._th = 0; }
+      if (eng && o.rpm >= (+CFG.limRpm || 5700) && now - (c._rpmAt || 0) > 60000) { c._rpmAt = now; this.ev(c, 'rpm', '转速 ' + Math.round(o.rpm) + '，接近红线', L, v); }
+    }
+    const vs = typeof Limits !== 'undefined' ? Limits.vState : '';
+    if (vs && vs !== c._vs) this.ev(c, 'volt', vs, L, v); c._vs = vs || '';
+    // 急刹 / 急加速：只用准的 GPS（误差 20 米内），间隔 0.5–2.5 秒
+    if (c._v != null && (f.accuracy == null || f.accuracy <= 20)) {
+      const dt = (now - c._vt) / 1000;
+      if (dt >= 0.5 && dt <= 2.5) {
+        const a = (v - c._v) / dt;
+        if (a <= -13 && now - (c._hbAt || 0) > 5000) { c._hbAt = now; c.hb = (c.hb || 0) + 1; this.ev(c, 'brake', '急刹车 ' + Math.round(c._v) + ' → ' + Math.round(v) + ' km/h', L, c._v); }
+        if (a >= 9 && now - (c._haAt || 0) > 5000) { c._haAt = now; c.ha = (c.ha || 0) + 1; }
+      }
+    }
+    c._v = v; c._vt = now;
+    // 胎压 / 胎温：每 30 秒
+    if (S.tires && now - (c._tpAt || 0) > 30000) {
+      c._tpAt = now; c.tp = c.tp || {};
+      const temp = {}; try { for (const id in Tpms.sensors) { const s = Tpms.sensors[id], w = Tpms.wheel(s); if (w && now - s.at < 3 * 3600e3) temp[w] = Math.round(s.c); } } catch (e) {}
+      for (const w of ['fl', 'fr', 'rl', 'rr']) {
+        const p = S.tires[w]; if (p == null) continue; const cc = temp[w] != null ? temp[w] : null; let x = c.tp[w];
+        if (!x) x = c.tp[w] = { p0: p, plo: p, phi: p, c0: cc, chi: cc };
+        x.p1 = p; x.plo = Math.min(x.plo, p); x.phi = Math.max(x.phi, p); if (cc != null) { x.c1 = cc; x.chi = Math.max(x.chi == null ? cc : x.chi, cc); if (x.c0 == null) x.c0 = cc; }
+      }
+    }
+    // 曲线：每 c.serI 秒（一开始 20 秒，太多就加倍）记一点：车速、水温
+    c.serI = c.serI || 20;
+    if (!c.ser.length || sec - c.ser[c.ser.length - 1][0] >= c.serI) {
+      c.ser.push([sec, Math.round(v), o && o.coolant != null ? Math.round(o.coolant) : null]);
+      if (c.ser.length > 360) { c.ser = c.ser.filter((p, i) => i % 2 === 0); c.serI *= 2; }
+    }
+  },
+  ev(c, k, txt, L, v) { c.ev = c.ev || []; if (c.ev.length < 80) c.ev.push([Date.now(), k, txt, L ? L[0] : null, L ? L[1] : null, v != null ? Math.round(v) : null]); },
+  /* 经过收费站（TollCheck 判断开过了）：记进这一趟，同一个站 5 分钟内只记一次 */
+  toll(z) {
+    const c = this.cur; if (!c || !z) return; c.tolls = c.tolls || [];
+    const now = Date.now(); if (c.tolls.some(x => x.id === z.id && now - x.t < 300000)) return;
+    const far = Toll.isFar(z), p = far ? null : Toll.price(z);
+    c.tolls.push({ id: z.id, n: z.name, r: z.ref || '', b: z.price != null ? z.price : null, p: p != null ? +p : null, far: far ? 1 : 0, t: now, ll: z.ll ? [+z.ll[0].toFixed(5), +z.ll[1].toFixed(5)] : null, me: Toll.chk[z.id] && Toll.chk[z.id].p != null ? 1 : 0 });
+    store.set('driveCur', c);
+  },
+  dtc(codes) { const c = this.cur; if (!c) return; c.dtc = codes.slice(0, 10); if (codes.length) this.ev(c, 'dtc', '故障码 ' + codes.join('、'), this.last ? this.last.ll : null, null); },
+  begin(ll, now) {
+    try { Parked.clear(); } catch (e) {}
+    this.cur = { id: 'd' + now, start: now, lastMove: now, startLL: [+ll[0].toFixed(5), +ll[1].toFixed(5)], endLL: null, dist: 0, moveMs: 0, max: 0, pts: [ll], speeding: [], g: {}, st: {}, ev: [], seg: [], ser: [], tolls: [] };
+    const o = typeof Obd !== 'undefined' && Obd.fresh() ? Obd.d : null;
+    this.ev(this.cur, 'start', '出发' + (o && o.volt != null ? ' · 电瓶 ' + (+o.volt).toFixed(1) + ' V' : '') + (o && o.coolant != null ? ' · 水温 ' + o.coolant + '°C' : ''), this.cur.startLL, null);
+    store.set('driveCur', this.cur);
+  },
   finish() {
     const c = this.cur; this.cur = null; store.set('driveCur', null); store.set('odo', Math.round(this.odo));
     if (!c || c.dist < 300) return;
-    c.end = c.lastMove; c.cost = Math.round(FuelPrice.cost(c.dist) * 100) / 100; c.price = FuelPrice.price();
+    c.end = c.lastMove; c.price = FuelPrice.price();
+    if (c.seg) { const e = Math.round((c.end - c.start) / 1000); c.seg = c.seg.filter(s => s[0] < e); }
+    if (c.ser) { const e = Math.round((c.end - c.start) / 1000); c.ser = c.ser.filter(s => s[0] <= e + 30); }
+    const useObd = c.L > 0.02 && c.Ls > c.moveMs / 1000 * 0.6;        // 六成以上时间有 OBD 油耗：用真的油耗算
+    c.fuelL = useObd ? Math.round(c.L * 100) / 100 : Math.round(c.dist / 1000 / 100 * (+CFG.fuelCons || 5.5) * 100) / 100; c.fuelObd = useObd ? 1 : 0;
+    c.cost = Math.round(c.fuelL * c.price * 100) / 100;
+    c.ev = c.ev || []; c.ev.push([c.end, 'park', '停车', c.endLL ? c.endLL[0] : null, c.endLL ? c.endLL[1] : null, null]);
+    Object.keys(c).forEach(k => { if (k[0] === '_') delete c[k]; });
+    c.score = this.score(c).v;
     this.list.push(c); if (this.list.length > 400) this.list.splice(0, this.list.length - 400);
-    store.set('drives', this.list);
+    const keep = this.list.length - this.DETAIL; this.list.forEach((x, i) => { if (i < keep) { delete x.ser; delete x.seg; } });
+    this.save();
     try { Parked.set(c.endLL || c.pts[c.pts.length - 1], this.known(c.endLL)); } catch (e) {}
     this.name(c).then(() => { try { if (Parked.d && c.endName && !Parked.d.name) { Parked.d.name = c.endName; store.set('parked', Parked.d); Parked.paint(); } } catch (e) {} });
   },
+  save() { store.set('drives', this.list); },
+  /* 驾驶评分：100 分起，超速、急刹、急加速、大力踩油门、怠速太久扣分 */
+  score(c) {
+    const idle = ((c.st && c.st.I) || 0) / 60, out = [];
+    const ded = (n, per, cap, why) => { const x = Math.min(cap, n * per); if (x > 0) out.push([why, -Math.round(x)]); return x; };
+    let v = 100;
+    v -= ded((c.speeding || []).length, 6, 36, '超速 ' + (c.speeding || []).length + ' 次');
+    v -= ded(c.hb || 0, 4, 20, '急刹 ' + (c.hb || 0) + ' 次');
+    v -= ded(c.ha || 0, 2, 10, '急加速 ' + (c.ha || 0) + ' 次');
+    v -= ded(c.hardT || 0, 1, 8, '大力踩油门 ' + (c.hardT || 0) + ' 次');
+    v -= ded(Math.max(0, idle - 5), 1, 10, '怠速 ' + Math.round(idle) + ' 分钟');
+    return { v: Math.max(0, Math.round(v)), out };
+  },
+  tollRM(c) { return (c.tolls || []).reduce((a, x) => a + (x.p || 0), 0); },
+  alerts(c) { return (c.speeding || []).length + (c.ev || []).filter(e => /hot|volt|dtc|brake|rpm/.test(e[1])).length; },
   /* 起点 / 终点名字：先看是不是住宅、公司、收藏，不是就问 OpenStreetMap */
   known(ll) {
     if (!ll) return '';
@@ -7832,56 +7933,266 @@ var Drives = {
     if (CFG.work && haversine(CFG.work.ll, ll) < 250) return '公司';
     const f = (Places.favs || []).find(x => haversine(x.ll, ll) < 150); return f ? f.name : '';
   },
+  async rev(ll) {
+    const j = await TT.get('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=zh-CN,en&lat=' + ll[0] + '&lon=' + ll[1], 8000);
+    const a = (j && j.address) || {}; return (j && j.name) || a.road || a.neighbourhood || a.suburb || a.town || a.city || '';
+  },
   async name(c) {
     for (const k of ['start', 'end']) {
       const ll = c[k + 'LL']; if (!ll || c[k + 'Name']) continue;
       c[k + 'Name'] = this.known(ll);
-      if (!c[k + 'Name']) try {
-        const j = await TT.get('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=zh-CN,en&lat=' + ll[0] + '&lon=' + ll[1], 8000);
-        const a = (j && j.address) || {}; c[k + 'Name'] = (j && j.name) || a.road || a.neighbourhood || a.suburb || a.town || a.city || '';
-        await new Promise(r => setTimeout(r, 1100));                        // Nominatim：每秒最多一次
-      } catch (e) {}
+      if (!c[k + 'Name']) try { c[k + 'Name'] = await this.rev(ll); await new Promise(r => setTimeout(r, 1100)); } catch (e) {}   // Nominatim：每秒最多一次
     }
-    store.set('drives', this.list); if (Pages.cur === 'hub') this.render();
+    this.save(); if (Pages.cur === 'hub') this.render();
+  },
+  /* 仪表最高 / 最低发生的地方：看详情时才慢慢查名字（一秒一个），查到存起来 */
+  places: store.get('dvPlaces', {}), _q: [], _qBusy: false,
+  placeOf(L) {
+    if (!L) return '';
+    const k = L[0].toFixed(3) + ',' + L[1].toFixed(3), kn = this.known(L);
+    if (kn) return kn; if (this.places[k] != null) return this.places[k];
+    if (!this._q.includes(k)) this._q.push(k); this.pump(); return '';
+  },
+  async pump() {
+    if (this._qBusy) return; this._qBusy = true;
+    while (this._q.length) {
+      const k = this._q.shift(), ll = k.split(',').map(Number);
+      try { this.places[k] = await this.rev(ll); } catch (e) { this.places[k] = ''; }
+      const ks = Object.keys(this.places); if (ks.length > 500) ks.slice(0, 100).forEach(x => delete this.places[x]);
+      store.set('dvPlaces', this.places);
+      if (Pages.cur === 'hub' && $('sub-trip').classList.contains('on')) this.renderDet();
+      await new Promise(r => setTimeout(r, 1100));
+    }
+    this._qBusy = false;
   },
   label(c, k) { return c[k + 'Name'] || this.known(c[k + 'LL']) || (c[k + 'LL'] ? c[k + 'LL'][0].toFixed(3) + ', ' + c[k + 'LL'][1].toFixed(3) : '?'); },
   dayKey(t) { const d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); },
+  dl(k) { if (k === this.dayKey(Date.now())) return '今天'; if (k === this.dayKey(Date.now() - 864e5)) return '昨天'; const d = new Date(k + 'T12:00'); return (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + '日一二三四五六'[d.getDay()]; },
+  get(id) { return id && this.cur && this.cur.id === id ? this.cur : this.list.find(x => x.id === id); },
   render() {
     if (!$('dvList')) return;
     const all = this.list.slice().sort((a, b) => b.start - a.start), now = new Date(), mon = all.filter(c => new Date(c.start).getMonth() === now.getMonth() && new Date(c.start).getFullYear() === now.getFullYear());
-    const sum = (a, k) => a.reduce((x, c) => x + (k === 'spd' ? c.speeding.length : c[k] || 0), 0);
-    $('dvSum').innerHTML = '<div><b>' + mon.length + '</b><span>本月趟数</span></div><div><b>' + (sum(mon, 'dist') / 1000).toFixed(0) + '</b><span>本月公里</span></div><div><b>RM ' + sum(mon, 'cost').toFixed(0) + '</b><span>本月油钱（估）</span></div><div><b>' + sum(mon, 'spd') + '</b><span>本月超速次数</span></div>';
+    const sum = (a, k) => a.reduce((x, c) => x + (k === 'spd' ? c.speeding.length : k === 'toll' ? this.tollRM(c) : c[k] || 0), 0);
+    $('dvSum').innerHTML = '<div><b>' + mon.length + '</b><span>本月趟数</span></div><div><b>' + (sum(mon, 'dist') / 1000).toFixed(0) + '</b><span>本月公里</span></div><div><b>RM ' + (sum(mon, 'cost') + sum(mon, 'toll')).toFixed(0) + '</b><span>本月油钱 + 过路费</span></div><div><b>' + sum(mon, 'spd') + '</b><span>本月超速次数</span></div>';
     const days = [...new Set(all.map(c => this.dayKey(c.start)))].slice(0, 30);
     if (this.day && !days.includes(this.day)) this.day = null;
-    const dl = k => { if (k === this.dayKey(Date.now())) return '今天'; if (k === this.dayKey(Date.now() - 864e5)) return '昨天'; const d = new Date(k + 'T12:00'); return (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + '日一二三四五六'[d.getDay()]; };
-    $('dvDays').innerHTML = '<button data-dvday=""' + (this.day ? '' : ' class="on"') + '>全部</button>' + days.map(k => '<button data-dvday="' + k + '"' + (this.day === k ? ' class="on"' : '') + '>' + dl(k) + '</button>').join('');
+    $('dvDays').innerHTML = '<button data-dvday=""' + (this.day ? '' : ' class="on"') + '>全部</button>' + days.map(k => '<button data-dvday="' + k + '"' + (this.day === k ? ' class="on"' : '') + '>' + this.dl(k) + '</button>').join('');
     const show = (this.day ? all.filter(c => this.dayKey(c.start) === this.day) : all).slice(0, 60);
-    const row = (c, live) => {
-      const mm = Math.round(c.moveMs / 60000), avg = c.moveMs > 30000 ? Math.round(c.dist / (c.moveMs / 1000) * 3.6) : null, sp = c.speeding.length;
-      return '<div class="it' + (live ? ' live' : '') + '"><div class="m"><b>' + (live ? '进行中 · ' : '') + esc(fmtClock(new Date(c.start)) + (live ? '' : ' – ' + fmtClock(new Date(c.end)))) + (this.day || live ? '' : ' · ' + dl(this.dayKey(c.start))) + '</b>'
-        + '<small>' + esc(this.label(c, 'start') + ' → ' + (live ? '…' : this.label(c, 'end'))) + '</small>'
-        + '<small>' + (c.dist / 1000).toFixed(1) + ' 公里 · ' + mm + ' 分钟' + (avg ? ' · 平均 ' + avg : '') + ' · 最高 ' + Math.round(c.max) + ' km/h' + (live ? '' : ' · 油钱约 RM ' + (c.cost != null ? c.cost : FuelPrice.cost(c.dist)).toFixed(2)) + (sp ? ' · <i>超速 ' + sp + ' 次</i>' : '') + '</small></div>'
-        + '<button class="pbtn" data-dvgo="' + c.id + '">看路线</button></div>';
+    const live = this.cur && !this.day ? this.cur : null;
+    if (!this.get(this.sel)) this.sel = live ? live.id : show.length ? show[0].id : null;
+    const row = (c, lv) => {
+      const mm = Math.round(((lv ? Date.now() : c.end) - c.start) / 60000), n = this.alerts(c);
+      return '<div class="it' + (lv ? ' live' : '') + (c.id === this.sel ? ' sel' : '') + '" data-dvsel="' + c.id + '"><div class="m"><b>' + (lv ? '进行中 · ' : '') + esc(fmtClock(new Date(c.start)) + (lv ? '' : ' – ' + fmtClock(new Date(c.end)))) + ' · ' + mm + ' 分钟' + (this.day || lv ? '' : ' · ' + this.dl(this.dayKey(c.start))) + '</b>'
+        + '<small>' + esc(this.label(c, 'start') + ' → ' + (lv ? '…' : this.label(c, 'end'))) + ' · ' + (c.dist / 1000).toFixed(1) + ' km</small></div>'
+        + (lv ? '' : '<span class="tg' + (n ? '' : ' ok') + '">' + (n ? n + ' 个提醒' : '正常') + '</span>') + '</div>';
     };
-    $('dvList').innerHTML = (this.cur && !this.day ? row(this.cur, true) : '') + (show.length ? show.map(c => row(c)).join('') : (this.cur ? '' : '<div class="empty">还没有记录。开车时 app 开着就会自动记</div>'));
+    let h = (live ? row(live, true) : '') + (show.length ? show.map(c => row(c)).join('') : (live ? '' : '<div class="empty">还没有记录。开车时 app 开着就会自动记</div>'));
+    if (Trip.hist && Trip.hist.length) h += '<details class="old"><summary>旧的手动行程（' + Trip.hist.length + ' 条）</summary>' + Trip.hist.slice().reverse().map(x => { const d = new Date(x.start), mm = Math.round(x.moveMs / 60000); return '<div class="it"><div class="m">' + esc((d.getMonth() + 1) + '月' + d.getDate() + '日 ' + fmtClock(d)) + '<small>' + (x.dist / 1000).toFixed(1) + ' 公里 · ' + Math.floor(mm / 60) + ':' + pad2(mm % 60) + ' · 最高 ' + Math.round(x.max) + ' km/h</small></div></div>'; }).join('') + '</details>';
+    const op = $('dvList').querySelector('details.old'); const wasOpen = op && op.open;
+    $('dvList').innerHTML = h; if (wasOpen) { const o2 = $('dvList').querySelector('details.old'); if (o2) o2.open = true; }
+    this.renderDet();
   },
+  /* ---------- 右边详情 ---------- */
+  renderDet() {
+    const box = $('dvDet'); if (!box) return;
+    const c = this.get(this.sel);
+    if (!c) { box.innerHTML = '<div class="empty">选左边一趟看详情</div>'; return; }
+    const lv = c === this.cur, end = lv ? Date.now() : c.end, d = new Date(c.start);
+    const head = '<div class="dvh"><div class="t"><b>' + esc(this.label(c, 'start') + ' → ' + (lv ? '（还在开）' : this.label(c, 'end'))) + '</b><small>' + esc(this.dl(this.dayKey(c.start)) + ' · ' + fmtClock(d) + ' – ' + (lv ? '现在' : fmtClock(new Date(c.end)))) + '</small></div>'
+      + '<button class="pbtn" data-dvgo="' + c.id + '">🗺 看路线</button><button class="pbtn" data-dvshare="' + c.id + '">📤 分享</button><button class="pbtn" data-dvcsv="1">⬇ 导出</button></div>'
+      + '<div class="dvseg"><button data-dvtab="trip"' + (this.tab === 'trip' ? ' class="on"' : '') + '>🗺 行程</button><button data-dvtab="data"' + (this.tab === 'data' ? ' class="on"' : '') + '>📊 仪表数据</button></div>';
+    box.innerHTML = head + (this.tab === 'data' ? this.detData(c, lv, end) : this.detTrip(c, lv, end));
+  },
+  fuelOf(c) { if (c.fuelL != null) return c.fuelL; return c.L > 0.02 && c.Ls > c.moveMs / 1000 * 0.6 ? c.L : c.dist / 1000 / 100 * (+CFG.fuelCons || 5.5); },
+  costOf(c) { return c.cost != null ? c.cost : this.fuelOf(c) * FuelPrice.price(); },
+  detTrip(c, lv, end) {
+    const mm = Math.round((end - c.start) / 60000), mv = Math.round(c.moveMs / 60000), avg = c.moveMs > 30000 ? Math.round(c.dist / (c.moveMs / 1000) * 3.6) : null;
+    const tl = c.tolls || [], trm = this.tollRM(c), unk = tl.some(x => x.p == null), cost = this.costOf(c);
+    const k = (i, b) => '<div><i>' + i + '</i><b>' + b + '</b></div>';
+    let h = '<div class="dvk">' + k('行驶距离', (c.dist / 1000).toFixed(1) + ' <small>km</small>') + k('总时间 / 移动', mm + ' <small>分 / ' + mv + ' 分</small>') + k('平均 / 最高', (avg != null ? avg : '--') + ' <small>/ ' + Math.round(c.max) + ' km/h</small>')
+      + k('油钱' + (c.fuelObd ? '（OBD 实测）' : '（估）'), 'RM ' + cost.toFixed(2)) + k('过路费', tl.length ? 'RM ' + trm.toFixed(2) + (unk ? ' <small>起</small>' : '') : '<small>没经过</small>') + k('这趟总花费', 'RM ' + (cost + trm).toFixed(2) + (unk ? ' <small>起</small>' : '')) + '</div>';
+    h += this.mini(c);
+    h += '<div class="dvbox"><h4>🛣 经过的收费站<small>点「改价」，以后都用你的价格</small></h4>' + (tl.length ? tl.map((x, i) => {
+      const tag = x.far ? '<span class="tg db">长途</span>' : x.p == null ? '<span class="tg q">待填</span>' : x.me ? '<span class="tg me">你改过</span>' : '<span class="tg db">资料库</span>';
+      return '<div class="dvtr"><div class="n">' + fmtClock(new Date(x.t)) + '　' + esc(x.n) + '<small>' + esc(x.r || (x.p == null && !x.far ? '没有价格资料' : '')) + '</small></div><div class="p">' + (x.p != null ? 'RM ' + x.p.toFixed(2) : '?') + tag + '</div><button class="pbtn' + (x.p == null ? ' q' : '') + '" data-dvtoll="' + c.id + ':' + i + '">' + (x.p == null ? '填价' : '改价') + '</button></div>';
+    }).join('') + (tl.length > 1 ? '<div class="dvtr"><div class="n"><b>合计</b></div><div class="p">RM ' + trm.toFixed(2) + (unk ? ' + ?' : '') + '</div></div>' : '') : '<div class="dvnote">这一趟没有经过收费站' + (lv ? '（经过时会自动记）' : '') + '</div>') + '</div>';
+    h += this.events(c, false);
+    return h;
+  },
+  /* 小地图：轨迹 + 收费站 + 超速的地方（点一下 = 看路线） */
+  mini(c) {
+    const P = c.pts || []; if (P.length < 2) return '';
+    let a = 90, b = -90, l = 200, r = -200; P.forEach(p => { a = Math.min(a, p[0]); b = Math.max(b, p[0]); l = Math.min(l, p[1]); r = Math.max(r, p[1]); });
+    const W = 600, H = 200, kx = Math.cos(a * D2R), sw = Math.max((r - l) * kx, 1e-4), sh = Math.max(b - a, 1e-4), s = Math.min((W - 40) / sw, (H - 30) / sh);
+    const X = p => (W - sw * s) / 2 + (p[1] - l) * kx * s, Y = p => H - ((H - sh * s) / 2 + (p[0] - a) * s);
+    const step = Math.max(1, Math.floor(P.length / 400)), path = P.filter((p, i) => i % step === 0 || i === P.length - 1).map(p => X(p).toFixed(1) + ',' + Y(p).toFixed(1)).join(' ');
+    let m = '<polyline points="' + path + '" fill="none" stroke="#4aa3ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>';
+    (c.speeding || []).forEach(x => { m += '<circle cx="' + X(x.ll).toFixed(1) + '" cy="' + Y(x.ll).toFixed(1) + '" r="6" fill="#ff5a5f" stroke="#fff" stroke-width="2"/>'; });
+    (c.tolls || []).forEach(x => { if (x.ll) m += '<rect x="' + (X(x.ll) - 7).toFixed(1) + '" y="' + (Y(x.ll) - 7).toFixed(1) + '" width="14" height="14" rx="3" fill="#f2c94c" stroke="#fff" stroke-width="2"/>'; });
+    m += '<circle cx="' + X(P[0]).toFixed(1) + '" cy="' + Y(P[0]).toFixed(1) + '" r="7" fill="#34d399" stroke="#fff" stroke-width="2"/>';
+    if (c !== this.cur) m += '<circle cx="' + X(P[P.length - 1]).toFixed(1) + '" cy="' + Y(P[P.length - 1]).toFixed(1) + '" r="7" fill="#ff5a5f" stroke="#fff" stroke-width="2"/>';
+    return '<div class="dvbox" style="padding:.6vh"><svg class="dvmap" data-dvgo="' + c.id + '" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet">' + m + '</svg><div class="dvlg" style="margin:.5vh .6vh 0"><span><u style="background:#34d399;border-radius:50%"></u>起点</span><span><u style="background:#ff5a5f;border-radius:50%"></u>终点 / 超速</span><span><u style="background:#f2c94c"></u>收费站</span><span style="margin-left:auto">点地图看完整路线</span></div></div>';
+  },
+  events(c, all) {
+    const E = (c.ev || []).map(e => ({ t: e[0], k: e[1], s: e[2] }));
+    (c.speeding || []).forEach(x => E.push({ t: x.at, k: 'spd', s: '超速 ' + x.kmh + ' / ' + x.lim + (x.dur ? ' · ' + x.dur + ' 秒' : '') }));
+    (c.tolls || []).forEach(x => E.push({ t: x.t, k: 'toll', s: '过收费站 ' + x.n + (x.p != null ? ' · RM ' + x.p.toFixed(2) : '') }));
+    const IC = { start: '🔑', park: '🅿', hot: '🌡', volt: '🔋', dtc: '🔧', brake: '🛑', rpm: '⚙', spd: '🚨', toll: '💳' };
+    const shown = E.filter(e => all || e.k !== 'toll').sort((a, b) => a.t - b.t);
+    let h = shown.map(e => '<div class="dvev' + (/hot|volt|dtc|brake|rpm|spd/.test(e.k) ? ' bad' : '') + '"><em>' + fmtClock(new Date(e.t)) + '</em><span>' + (IC[e.k] || '•') + ' ' + esc(e.s) + '</span></div>').join('');
+    if (all) h += '<div class="dvev"><em>—</em><span>' + (c.dtc ? (c.dtc.length ? '🔧 故障码：' + esc(c.dtc.join('、')) : '故障码：无 ✓') : '故障码：这趟没读（设置 → OBD → 读故障码）') + '</span></div>';
+    return '<div class="dvbox"><h4>' + (all ? '这一趟发生的事' : '这一趟') + '</h4>' + (h || '<div class="dvnote">没有特别的事</div>') + (all ? '' : '<div class="dvnote">想看水温、电压、胎压 → 切到「📊 仪表数据」</div>') + '</div>';
+  },
+  detData(c, lv, end) {
+    const g = c.g || {}, hasObd = !!(g.coolant || g.volt || g.rpm), sc = this.score(c), fuel = this.fuelOf(c), km = c.dist / 1000;
+    const k = (i, b, cl) => '<div><i>' + i + '</i><b' + (cl ? ' class="' + cl + '"' : '') + '>' + b + '</b></div>';
+    let h = '<div class="dvk">' + k('驾驶评分', sc.v + ' <small>/ 100</small>', sc.v >= 85 ? 'good' : sc.v < 60 ? 'hi' : '') + k('用油' + (c.fuelObd || (lv && c.L) ? '（OBD）' : '（估）'), fuel.toFixed(2) + ' <small>L</small>') + k('平均油耗', km > 0.5 ? (fuel / km * 100).toFixed(1) + ' <small>L/100km</small>' : '--') + '</div>';
+    if (sc.out.length) h += '<div class="dvnote" style="margin:-.6vh 0 1.2vh">评分扣分：' + sc.out.map(x => esc(x[0]) + ' ' + x[1]).join('，') + '</div>';
+    // 状态时间线
+    const tot = Math.max(1, Math.round((end - c.start) / 1000)), seg = c.seg || [], NM = { P: '停车', S: '停着', I: '怠速', C: '市区', H: '高速' };
+    if (seg.length) {
+      const bars = seg.map((s, i) => { const e = i + 1 < seg.length ? seg[i + 1][0] : tot; return '<span class="st-' + s[1] + '" style="width:' + Math.max(0, (e - s[0]) / tot * 100).toFixed(2) + '%" title="' + NM[s[1]] + '"></span>'; }).join('');
+      const st = c.st || {}, mins = ['P', 'S', 'I', 'C', 'H'].filter(x => st[x] > 30).map(x => NM[x] + ' ' + Math.round(st[x] / 60) + ' 分').join(' · ');
+      h += '<div class="dvbox"><h4>状态时间线<small>GPS 车速判断' + (mins ? ' · ' + mins : '') + '</small></h4><div class="dvbar">' + bars + '</div>' + this.chart(c, tot)
+        + '<div class="dvlg">' + ['P', 'S', 'I', 'C', 'H'].filter(x => seg.some(s => s[1] === x)).map(x => '<span><u class="st-' + x + '"></u>' + NM[x] + (x === 'I' ? '（引擎开、车不动）' : x === 'H' ? ' >80' : x === 'S' ? '（没接 OBD，分不出熄火）' : '') + '</span>').join('') + '<span style="margin-left:auto"><u style="background:#4aa3ff;height:.4vh"></u>车速</span>' + (c.ser && c.ser.some(p => p[2] != null) ? '<span><u style="background:#ff5a5f;height:.4vh"></u>水温</span>' : '') + '</div></div>';
+    } else h += '<div class="dvbox"><div class="dvnote">这一趟是旧记录（或太久以前），没有时间线和曲线，只有总结</div></div>';
+    // 仪表表格
+    const hot = +CFG.obdHotC || 105, R = [
+      ['coolant', '🌡 水温', '°C', 0, x => x >= hot], ['iat', '💨 进气温度', '°C', 0, x => x >= (+CFG.limIat || 60)], ['volt', '🔋 电压', ' V', 1, null, x => x < 11.5],
+      ['rpm', '⚙ 转速', '', 0, x => x >= (+CFG.limRpm || 5700)], ['spd', '🚗 车速 (GPS)', ' km/h', 0, x => c.speeding && c.speeding.length && x >= Math.min(...c.speeding.map(s => s.kmh))],
+      ['fuel', '⛽ 油量', '%', 0], ['throttle', '🦶 油门', '%', 0], ['load', '🔧 引擎负荷', '%', 0]];
+    const NMs = { P: '熄火', S: '停着', I: '怠速', C: '', H: '' }, at = (t, L, v, s) => fmtClock(new Date(t)) + ' · ' + (v < 3 ? '车速 0' + (NMs[s] ? ' · ' + NMs[s] : '') : '车速 ' + v + ' km/h') + (L ? '<small>📍 ' + esc(this.placeOf(L) || L[0].toFixed(3) + ', ' + L[1].toFixed(3)) + '</small>' : '');
+    const f = (x, dg) => dg ? (+x).toFixed(dg) : Math.round(x).toLocaleString();
+    const rows = R.filter(r => g[r[0]]).map(([key, n, u, dg, bad, badLo]) => {
+      const x = g[key], avg = x.s / x.n;
+      if (key === 'fuel') return '<tr><td class="n">' + n + '</td><td>' + f(x.lo, 0) + u + '</td><td>—</td><td>' + f(x.hi, 0) + u + '</td><td>' + (c.f0 != null && c.f1 != null ? '开始 ' + Math.round(c.f0) + '% → 现在 ' + Math.round(c.f1) + '%' : '') + '</td></tr>';
+      return '<tr><td class="n">' + n + '</td><td' + (badLo && badLo(x.lo) ? ' class="hi"' : '') + '>' + f(x.lo, dg) + u + (key === 'volt' && x.lv < 3 ? '<small>发动 / 停车时</small>' : '') + '</td><td>' + f(avg, dg) + u + '</td><td' + (bad && bad(x.hi) ? ' class="hi"' : '') + '>' + f(x.hi, dg) + u + '</td><td>' + at(x.ht, x.hL, x.hv, x.hs) + '</td></tr>';
+    }).join('');
+    h += '<div class="dvbox"><h4>仪表数据<small>最低 · 平均 · 最高，最高那一刻在哪里</small></h4>' + (rows ? '<table class="dvg"><tr><th>项目</th><th>最低</th><th>平均</th><th>最高</th><th>最高时</th></tr>' + rows + '</table>' : '<div class="dvnote">旧记录只有：最高 ' + Math.round(c.max) + ' km/h</div>')
+      + (hasObd ? '' : '<div class="dvnote">这一趟没有 OBD 资料，只有 GPS 车速。接上 OBD 插头（设置 → OBD）就会记水温、电压、转速、油耗。</div>')
+      + '<div class="dvnote">「油温」：一般 OBD 不提供机油温度，所以这里用水温（引擎温度）看引擎热不热。</div></div>';
+    // 胎压
+    const tp = c.tp, TN = { fl: '左前', fr: '右前', rl: '左后', rr: '右后' }, low = +CFG.tireLow || 30;
+    if (tp && Object.keys(tp).length) h += '<div class="dvbox"><h4>🛞 胎压 / 胎温<small>开始 → ' + (lv ? '现在' : '结束') + '（最高）</small></h4><div class="dvty">' + ['fl', 'fr', 'rl', 'rr'].filter(w => tp[w]).map(w => { const x = tp[w]; return '<div' + (x.plo < low ? ' class="hi"' : '') + '>' + TN[w] + ' ' + Math.round(x.p0) + ' → ' + Math.round(x.p1) + ' psi' + (x.c0 != null ? ' · ' + x.c0 + ' → ' + x.c1 + '°C（' + x.chi + '）' : '') + (x.plo < low ? ' ⚠ 偏低' : '') + '</div>'; }).join('') + '</div></div>';
+    h += this.events(c, true);
+    return h;
+  },
+  /* 车速（蓝）+ 水温（红虚线）曲线 */
+  chart(c, tot) {
+    const s = c.ser || []; if (s.length < 2) return '';
+    const W = 600, H = 60, vm = Math.max(60, ...s.map(p => p[1])), X = t => (t / tot * W).toFixed(1);
+    const sp = s.map(p => X(p[0]) + ',' + (H - 2 - p[1] / vm * (H - 6)).toFixed(1)).join(' ');
+    const cs = s.filter(p => p[2] != null), cl = cs.length > 1 ? '<polyline fill="none" stroke="#ff5a5f" stroke-width="1.6" stroke-dasharray="4 3" points="' + cs.map(p => X(p[0]) + ',' + (H - 2 - Math.max(0, Math.min(1, (p[2] - 30) / 90)) * (H - 6)).toFixed(1)).join(' ') + '"/>' : '';
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" style="display:block;width:100%;height:6vh;margin-bottom:.4vh"><polyline fill="none" stroke="#4aa3ff" stroke-width="2" points="' + sp + '"/>' + cl + '</svg>';
+  },
+  /* ---------- 看路线 / 返回 ---------- */
   view(id) {
-    const c = id === (this.cur && this.cur.id) ? this.cur : this.list.find(x => x.id === id); if (!c || !c.pts.length) return;
-    Trip.showing = false; Pages.go('map'); this.viewing = true;
+    const c = this.get(id); if (!c || !c.pts.length) { toast('这一趟还没有轨迹'); return; }
+    this.backTo = { sel: this.sel, tab: this.tab, day: this.day, top: $('sub-trip') ? $('sub-trip').scrollTop : 0 };
+    Trip.showing = false; Pages.go('map'); this.viewing = true; document.body.classList.add('dvview');
     setTimeout(() => {
       MapView.setTrail(c.pts); MapView.fit(c.pts, 90);
-      MapView.setPois(c.speeding.map(s => ({ ll: s.ll, label: s.kmh + ' km/h' })), ICONS.warn, i => { const s = c.speeding[i]; toast('超速：' + s.kmh + ' km/h（限速 ' + s.lim + '）· ' + fmtClock(new Date(s.at)), 3500); });
+      const P = c.speeding.map(s => ({ ll: s.ll, label: s.kmh + ' km/h' }));
+      MapView.setPois(P, ICONS.warn, i => { const s = c.speeding[i]; if (s) toast('超速：' + s.kmh + ' km/h（限速 ' + s.lim + '）· ' + fmtClock(new Date(s.at)), 3500); });
       toast((this.label(c, 'start') + ' → ' + (c.end ? this.label(c, 'end') : '…')) + (c.speeding.length ? ' · 橙色标记 = 超速的地方' : ''), 3500);
     }, 400);
+  },
+  back() {
+    const b = this.backTo; Pages.go('hub', 'trip');
+    if (b) { this.sel = b.sel; this.tab = b.tab; this.day = b.day; this.render(); setTimeout(() => { if ($('sub-trip')) $('sub-trip').scrollTop = b.top || 0; }, 40); }
+    this.backTo = null;
+  },
+  /* ---------- 分享 / 导出 ---------- */
+  text(c) {
+    const lv = c === this.cur, end = lv ? Date.now() : c.end, g = c.g || {}, trm = this.tollRM(c), cost = this.costOf(c);
+    const L = ['Bezza Dash 行车记录', this.dl(this.dayKey(c.start)) + ' ' + fmtClock(new Date(c.start)) + ' – ' + (lv ? '现在' : fmtClock(new Date(c.end))), this.label(c, 'start') + ' → ' + (lv ? '…' : this.label(c, 'end')),
+      (c.dist / 1000).toFixed(1) + ' 公里 · ' + Math.round((end - c.start) / 60000) + ' 分钟 · 最高 ' + Math.round(c.max) + ' km/h',
+      '油钱 RM ' + cost.toFixed(2) + (trm ? ' · 过路费 RM ' + trm.toFixed(2) : '') + ' · 总共 RM ' + (cost + trm).toFixed(2), '驾驶评分 ' + this.score(c).v];
+    const add = (k, n, u, dg) => { const x = g[k]; if (x) L.push(n + ' 最低 ' + (+x.lo).toFixed(dg) + u + ' · 平均 ' + (x.s / x.n).toFixed(dg) + u + ' · 最高 ' + (+x.hi).toFixed(dg) + u + '（' + fmtClock(new Date(x.ht)) + '）'); };
+    add('coolant', '水温', '°C', 0); add('volt', '电压', 'V', 1); add('rpm', '转速', '', 0); add('iat', '进气温度', '°C', 0);
+    (c.tolls || []).forEach(x => L.push('收费站 ' + x.n + (x.p != null ? ' RM ' + x.p.toFixed(2) : ' ?')));
+    (c.speeding || []).forEach(x => L.push('超速 ' + x.kmh + '/' + x.lim + ' ' + fmtClock(new Date(x.at))));
+    return L.join('\n');
+  },
+  share(id) {
+    const c = this.get(id); if (!c) return; const b = BRIDGE(), t = this.text(c);
+    if (b && b.shareText) { try { b.shareText('Bezza Dash 行车记录', t); return; } catch (e) {} }
+    try { navigator.clipboard.writeText(t); toast('已复制', 2000); } catch (e) { toast('这里不能分享'); }
+  },
+  csv() {
+    const q = x => { x = x == null ? '' : String(x); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+    const G = (c, k, w, dg) => { const x = (c.g || {})[k]; if (!x) return ''; const v = w === 'avg' ? x.s / x.n : x[w]; return dg != null ? (+v).toFixed(dg) : Math.round(v); };
+    const head = ['日期', '开始', '结束', '起点', '终点', '公里', '分钟', '移动分钟', '平均km/h', '最高km/h', '用油L', '油钱RM', '过路费RM', '收费站', '超速次数', '急刹', '驾驶评分', '水温最低', '水温平均', '水温最高', '电压最低', '电压最高', '转速最高', '进气温度最高', '怠速分钟'];
+    const rows = this.list.slice().sort((a, b) => a.start - b.start).map(c => [this.dayKey(c.start), fmtClock(new Date(c.start)), fmtClock(new Date(c.end)), this.label(c, 'start'), this.label(c, 'end'), (c.dist / 1000).toFixed(1), Math.round((c.end - c.start) / 60000), Math.round(c.moveMs / 60000),
+      c.moveMs > 30000 ? Math.round(c.dist / (c.moveMs / 1000) * 3.6) : '', Math.round(c.max), this.fuelOf(c).toFixed(2), this.costOf(c).toFixed(2), this.tollRM(c).toFixed(2), (c.tolls || []).map(x => x.n).join(' / '), (c.speeding || []).length, c.hb || 0, this.score(c).v,
+      G(c, 'coolant', 'lo'), G(c, 'coolant', 'avg'), G(c, 'coolant', 'hi'), G(c, 'volt', 'lo', 1), G(c, 'volt', 'hi', 1), G(c, 'rpm', 'hi'), G(c, 'iat', 'hi'), c.st && c.st.I ? Math.round(c.st.I / 60) : ''].map(q).join(','));
+    const txt = '﻿' + head.join(',') + '\n' + rows.join('\n'), b = BRIDGE();
+    if (!this.list.length) { toast('还没有记录可以导出'); return; }
+    if (b && b.saveText) { try { const r = b.saveText('BezzaDash-行车记录-' + this.dayKey(Date.now()) + '.csv', 'text/csv', txt); toast(/^错误/.test(r) ? r : '已存到 ' + r + '（' + this.list.length + ' 趟）', 4000); return; } catch (e) {} }
+    if (b && b.shareText) { try { b.shareText('Bezza Dash 行车记录.csv', txt); return; } catch (e) {} }
+    try { navigator.clipboard.writeText(txt); toast('已复制 CSV', 2000); } catch (e) { toast('这里不能导出'); }
   }
 };
 if (Drives.cur && Date.now() - Drives.cur.lastMove > Drives.STOP) Drives.finish();   // app 关着的时候停了车
 GPS.onFix(f => { try { Drives.onFix(f); } catch (e) {} });
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-dvgo]'); if (g) { Drives.view(g.dataset.dvgo); return; }
-  const d = e.target.closest('[data-dvday]'); if (d) { Drives.day = d.dataset.dvday || null; Drives.render(); }
+  const tl = e.target.closest('[data-dvtoll]'); if (tl) { const [id, i] = tl.dataset.dvtoll.split(':'); TollEd.open(id, +i); return; }
+  const sh = e.target.closest('[data-dvshare]'); if (sh) { Drives.share(sh.dataset.dvshare); return; }
+  if (e.target.closest('[data-dvcsv]')) { Drives.csv(); return; }
+  const tb = e.target.closest('[data-dvtab]'); if (tb) { Drives.tab = tb.dataset.dvtab; Drives.renderDet(); return; }
+  const s = e.target.closest('[data-dvsel]'); if (s) { Drives.sel = s.dataset.dvsel; Drives.render(); return; }
+  const d = e.target.closest('[data-dvday]'); if (d) { Drives.day = d.dataset.dvday || null; Drives.sel = null; Drives.render(); }
 });
-document.querySelector('#hubSide [data-sub="trip"]').addEventListener('click', () => setTimeout(() => Drives.render(), 50));
+document.querySelector('#hubSide [data-sub="trip"]').addEventListener('click', () => { Drives.tab = 'trip'; Drives.sel = null; setTimeout(() => Drives.render(), 50); });   // 进来默认「行程」、最新一趟
+$('dvBack').addEventListener('click', () => Drives.back());
+/* 平板返回键：正在看某趟的路线 → 回到行程页（同一趟、同一个分页） */
+window.onHwBack = () => { if (Pages.cur === 'map' && Drives.viewing) { Drives.back(); return true; } return false; };
+
+/* =====================================================================
+   收费站改价（行程页）：改了以后经过这个站都用你的价格（Toll.chk，和经过时的弹窗共用）
+   可以顺便改正之前记录里这个站的价格；长途按距离收的站标起来，以后不当固定价
+   ===================================================================== */
+var TollEd = {
+  d: null, i: 0,
+  open(id, i) {
+    const c = Drives.get(id), x = c && c.tolls && c.tolls[i]; if (!x) return;
+    this.d = c; this.i = i;
+    const others = Drives.list.concat(Drives.cur ? [Drives.cur] : []).filter(o => o !== c && (o.tolls || []).some(t => t.id === x.id)).length;
+    const cur = x.p != null ? x.p : x.b != null ? x.b : 0;
+    $('teN').textContent = (x.p == null ? '填价：' : '改价：') + x.n;
+    $('teS').textContent = [x.b != null ? '资料库写 RM ' + (+x.b).toFixed(2) : '资料库没有这个站的价格', Toll.chk[x.id] && Toll.chk[x.id].p != null ? '你上次改成 RM ' + Toll.chk[x.id].p.toFixed(2) : '', x.r].filter(Boolean).join(' · ');
+    $('teIn').value = (+cur).toFixed(2);
+    const q = [...new Set([x.b, x.p, 0.5, 1, 1.1, 1.3, 1.6, 2].filter(v => v != null && v > 0).map(v => (+v).toFixed(2)))].slice(0, 5).sort((a, b) => a - b);
+    $('teQ').innerHTML = q.map(v => '<button data-teq="' + v + '">' + v + '</button>').join('');
+    $('teAll').checked = !!others; $('teAll').disabled = !others; $('teO2').textContent = others ? '也改正之前记录里这个站的价格（另外 ' + others + ' 趟）' : '之前的记录没有经过这个站';
+    $('teFar').checked = !!x.far;
+    $('teBg').classList.add('show'); $('tollEd').classList.add('show');
+    setTimeout(() => { try { $('teIn').focus(); $('teIn').select(); } catch (e) {} }, 60);
+  },
+  close() { $('teBg').classList.remove('show'); $('tollEd').classList.remove('show'); this.d = null; },
+  save() {
+    const c = this.d, x = c && c.tolls[this.i]; if (!x) return;
+    const v = Math.round(parseFloat($('teIn').value) * 100) / 100;
+    if (!isFinite(v) || v < 0 || v > 99) { toast('价格不对，请输入 0 到 99'); return; }
+    const far = $('teFar').checked, all = $('teAll').checked && !$('teAll').disabled;
+    Toll.chk[x.id] = far ? { ok: 1, far: 1 } : { ok: 1, p: v }; Toll.saveChk();
+    let n = 0;
+    const fix = t => { t.p = v; t.me = far ? 0 : 1; t.far = far ? 1 : 0; };
+    fix(x);
+    if (all) Drives.list.concat(Drives.cur ? [Drives.cur] : []).forEach(o => (o.tolls || []).forEach(t => { if (t !== x && t.id === x.id) { fix(t); n++; } }));
+    Drives.save(); if (Drives.cur) store.set('driveCur', Drives.cur);
+    this.close(); Drives.render();
+    toast((far ? '记住了：' + x.n + ' 是长途按距离收费；这次记 RM ' + v.toFixed(2) : '以后 ' + x.n + ' 都用 RM ' + v.toFixed(2)) + (n ? '，也改了之前 ' + n + ' 次' : ''), 3500);
+  }
+};
+$('teCancel').addEventListener('click', () => TollEd.close());
+$('teBg').addEventListener('click', () => TollEd.close());
+$('teSave').addEventListener('click', () => TollEd.save());
+$('teDel').addEventListener('click', () => { const d = $('teIn').value.replace(/\D/g, '').slice(0, -1); $('teIn').value = (parseInt(d || '0', 10) / 100).toFixed(2); });
+$('teQ').addEventListener('click', e => { const b = e.target.closest('[data-teq]'); if (b) $('teIn').value = b.dataset.teq; });
+/* 输入像提款机：只打数字，最后两位是分（打 130 = 1.30） */
+$('teIn').addEventListener('input', () => { const d = $('teIn').value.replace(/\D/g, '').replace(/^0+/, '').slice(-4); $('teIn').value = (parseInt(d || '0', 10) / 100).toFixed(2); });
 
 /* =====================================================================
    保养和路税：机油按里程（GPS 累计）和月份；路税、保险按到期日；每天最多提醒一次，开车时不弹
@@ -8640,6 +8951,7 @@ var TollCheck = {
     try { NavLog.add('toll', '经过 ' + n.z.name + ' 没弹：最近 ' + Math.round(n.min) + ' 米' + (n.min > 110 ? '（超过 110 米，当作不是这条路）' : '')); } catch (e) {}
   },
   fire(z, min, sp, now) {
+    try { Drives.toll(z); } catch (e) {}                              // 每次经过都记进这一趟（弹不弹窗都记）
     const why = Toll.chk[z.id] ? (Toll.chk[z.id].far ? '标成长途' : '已核对过') : this.seen[z.id] && now - this.seen[z.id] < 300000 ? '5 分钟内弹过' : this.cur ? '另一个弹窗还开着' : sp < 3 ? '车停着' : '';
     if (why) { try { NavLog.add('toll', '经过 ' + z.name + ' 没弹：' + why + '（最近 ' + Math.round(min) + ' 米）'); } catch (e) {} return; }
     this.seen[z.id] = now; this.show(z);
