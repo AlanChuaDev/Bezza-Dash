@@ -1523,7 +1523,9 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         // 车机界面：返回键不退出（小浏览器开着时：能后退就后退，不能就关掉小浏览器）
-        if (shareBrowser != null) { if (shareBrowser.canGoBack()) shareBrowser.goBack(); else finishShareBrowser(null); }
+        if (shareBrowser != null) { if (shareBrowser.canGoBack()) shareBrowser.goBack(); else finishShareBrowser(null); return; }
+        // 交给网页：例如正在看某趟行程的路线 → 回到行程页；网页不处理就什么都不做（不退出）
+        if (web != null) try { web.evaluateJavascript("window.onHwBack&&window.onHwBack()", null); } catch (Exception ignored) { }
     }
 
     @Override
@@ -2176,6 +2178,22 @@ public class MainActivity extends Activity {
                 if (u == null) return "错误：系统不让建文件";
                 try (java.io.OutputStream o = getContentResolver().openOutputStream(u)) { if (o == null) return "错误：打不开文件"; o.write(json.getBytes(StandardCharsets.UTF_8)); }
                 return "下载/BezzaDash/" + name;
+            } catch (Exception e) { return "错误：" + e.getMessage(); }
+        }
+        /** 文字文件（例如行车记录 CSV）存到「下载/BezzaDash」，回传路径；失败回传「错误：…」 */
+        @JavascriptInterface
+        public String saveText(String name, String mime, String text) {
+            if (Build.VERSION.SDK_INT < 29) return "错误：要 Android 10 以上";
+            String safe = (name == null || name.isEmpty() ? "BezzaDash.txt" : name).replaceAll("[\\\\/:*?\"<>|]", "_");
+            try {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, safe);
+                v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime == null || mime.isEmpty() ? "text/plain" : mime);
+                v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/BezzaDash");
+                Uri u = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (u == null) return "错误：系统不让建文件";
+                try (java.io.OutputStream o = getContentResolver().openOutputStream(u)) { if (o == null) return "错误：打不开文件"; o.write((text == null ? "" : text).getBytes(StandardCharsets.UTF_8)); }
+                return "下载/BezzaDash/" + safe;
             } catch (Exception e) { return "错误：" + e.getMessage(); }
         }
         @JavascriptInterface
