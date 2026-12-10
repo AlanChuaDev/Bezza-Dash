@@ -45,6 +45,7 @@ body.ready .rise{opacity:1;transform:none}
 .bootfx.preview{z-index:400}
 .bootfx.hide{opacity:0;pointer-events:none}
 .bootfx .bv{display:none;text-align:center;position:relative}
+.boot-brand{text-transform:uppercase}
 .bootfx[data-s=line] .bv-line,.bootfx[data-s=lamp] .bv-lamp,.bootfx[data-s=beam] .bv-beam,.bootfx[data-s=gauge] .bv-gauge,.bootfx[data-s=fade] .bv-fade{display:block}
 .bwrap{text-align:center}
 /* ① 字幕扫光 */
@@ -1502,12 +1503,12 @@ body.dvview #dvBack{display:block}
   <div class="row" style="justify-content:space-between;margin-top:1.4vh"><button class="pbtn" id="pmInfo">应用信息</button><button class="pbtn" id="pmLater">以后再说</button></div>
 </div></div>
 <div id="boot" class="bootfx" data-s="line">
-  <div class="bv bv-line"><div class="blogo">BEZZA<span class="bl-shine"><span class="bl-txt">BEZZA</span></span></div><div class="bsub" id="bootSub">1.3 PREMIUM X</div><div class="bline"></div></div>
-  <div class="bv bv-lamp"><div class="lamp-car"><i class="lamp-halo"></i><img src="car-night.webp" alt=""></div><div class="lamp-name">BEZZA</div></div>
-  <div class="bv bv-beam"><i class="beam-dot"></i><i class="beam-line"></i><div class="beam-txt">BEZZA</div></div>
-  <div class="bv bv-gauge"><div class="g-dial"><svg viewBox="0 0 100 100"><circle class="g-ring" cx="50" cy="50" r="46"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(-120 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(-90 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(-60 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(-30 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(0 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(30 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(60 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(90 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(120 50 50)"/></svg><i class="g-needle"></i><i class="g-hub"></i></div><div class="g-txt">BEZZA</div></div>
-  <div class="bv bv-fade"><div class="fade-txt">BEZZA</div></div>
-  <div class="bhint">轻触跳过</div>
+  <div class="bv bv-line"><div class="blogo"><span class="boot-brand">BEZZA</span><span class="bl-shine"><span class="bl-txt boot-brand">BEZZA</span></span></div><div class="bsub" id="bootSub">1.3 PREMIUM X</div><div class="bline"></div></div>
+  <div class="bv bv-lamp"><div class="lamp-car"><i class="lamp-halo"></i><img src="car-night.webp" alt=""></div><div class="lamp-name boot-brand">BEZZA</div></div>
+  <div class="bv bv-beam"><i class="beam-dot"></i><i class="beam-line"></i><div class="beam-txt boot-brand">BEZZA</div></div>
+  <div class="bv bv-gauge"><div class="g-dial"><svg viewBox="0 0 100 100"><circle class="g-ring" cx="50" cy="50" r="46"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(-120 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(-90 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(-60 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(-30 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(0 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(30 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(60 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(90 50 50)"/><line class="g-tick" x1="50" y1="6" x2="50" y2="10" transform="rotate(120 50 50)"/></svg><i class="g-needle"></i><i class="g-hub"></i></div><div class="g-txt boot-brand">BEZZA</div></div>
+  <div class="bv bv-fade"><div class="fade-txt boot-brand">BEZZA</div></div>
+  <div class="bhint" data-i18n="skipBoot">轻触跳过</div>
 </div>
 <script>try { var _bc = JSON.parse(localStorage.getItem('bezzaDash.v4.settings') || '{}'); if (_bc.bootStyle) document.getElementById('boot').dataset.s = _bc.bootStyle; } catch (e) {}</script>
 </div>
@@ -1866,6 +1867,7 @@ body.dvview #dvBack{display:block}
 <div id="ovFrame"><div id="ovHead"><i></i><button id="ovClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div></div>
 <div id="embedBar" class="glass"><button id="ebMap"><svg viewBox="0 0 24 24" data-ico="map"></svg>地图</button><button id="ebClose" aria-label="关闭"><svg viewBox="0 0 24 24" data-ico="x"></svg></button></div>
 
+<script src="ui-language.js"></script>
 <script src="voice-phrases.js" defer></script>
 <script src="app.js"></script>
 </body>

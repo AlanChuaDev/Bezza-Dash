@@ -61,7 +61,7 @@ const APP_PRESETS = [
   { name: '电话', pkg: 'com.google.android.dialer', color: '#34a853' }
 ];
 const DEFAULTS = {
-  wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true,
+  wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true, uiLang: 'zh', bootBrand: 'BEZZA', bootBrandCustom: '',
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
@@ -6684,9 +6684,25 @@ function onGearChange(from, to) {
 var BootFx = {
   STYLES: [['line', '字幕扫光'], ['lamp', '车身亮起'], ['beam', '光线展开'], ['gauge', '仪表扫针'], ['fade', '淡入']],
   tpl: '',
+  brands: [
+    ['BEZZA', 'Bezza'], ['PERODUA', 'Perodua'], ['PROTON', 'Proton'], ['TOYOTA', 'Toyota'], ['HONDA', 'Honda'],
+    ['NISSAN', 'Nissan'], ['MAZDA', 'Mazda'], ['MITSUBISHI', 'Mitsubishi'], ['SUZUKI', 'Suzuki'], ['ISUZU', 'Isuzu'],
+    ['SUBARU', 'Subaru'], ['HYUNDAI', 'Hyundai'], ['KIA', 'Kia'], ['MERCEDES-BENZ', 'Mercedes-Benz'], ['BMW', 'BMW'],
+    ['VOLKSWAGEN', 'Volkswagen'], ['AUDI', 'Audi'], ['LEXUS', 'Lexus'], ['BYD', 'BYD'], ['TESLA', 'Tesla'], ['VOLVO', 'Volvo']
+  ],
+  brandName() {
+    return CFG.bootBrand === 'custom' ? (String(CFG.bootBrandCustom || '').trim() || 'BEZZA') : (CFG.bootBrand || 'BEZZA');
+  },
+  applyBrand(root) {
+    (root || document).querySelectorAll('.boot-brand').forEach(el => { el.textContent = this.brandName(); });
+  },
   settingsHtml() {
     return '<div class="sline"><div class="lb">样式<small>点一下就预览；开 app 时用选好的那款</small></div><div class="seg" data-seg="bootStyle">'
       + this.STYLES.map(s => '<button data-v="' + s[0] + '">' + s[1] + '</button>').join('') + '</div></div>'
+      + '<div class="sline"><div class="lb">开机品牌<small>选择品牌名称；也可以输入自定义名称</small></div><select data-in="bootBrand" id="bootBrandSelect">'
+      + this.brands.map(b => '<option value="' + b[0] + '">' + b[1] + '</option>').join('')
+      + '<option value="custom">自定义…</option></select></div>'
+      + '<div class="sline bootBrandCustom"><div class="lb">自定义名称<small>最多 18 个字母或汉字；会显示在开机动画中</small></div><input type="text" data-in="bootBrandCustom" maxlength="18" placeholder="输入品牌或车型" autocomplete="off"></div>'
       + '<div class="sline"><div class="lb">再看一次</div><button class="pbtn" id="bootPrev">预览</button></div>';
   },
   preview(style) {
@@ -6694,6 +6710,7 @@ var BootFx = {
     const old = document.querySelector('.bootfx.preview'); if (old) old.remove();
     const el = document.createElement('div');
     el.className = 'bootfx preview'; el.dataset.s = style || CFG.bootStyle || 'line'; el.innerHTML = this.tpl;
+    this.applyBrand(el); if (window.UI_LANG) UI_LANG.apply(el);
     document.body.appendChild(el);
     const close = () => { el.classList.add('hide'); setTimeout(() => el.remove(), 900); };
     el.addEventListener('click', close);
@@ -7304,6 +7321,9 @@ const Settings = {
       + plays.map(k => '<button class="play" data-play="' + k + '" aria-label="试听"><svg class="ico" viewBox="0 0 24 24">' + ICONS.play2 + '</svg></button>').join('') + (id ? '<div class="tog" data-tog="' + id + '"></div>' : '') + '</div></div>';
     el.innerHTML =
       '<div class="snav"><div class="ssearch"><svg class="ico" viewBox="0 0 24 24">' + ICONS.search + '</svg><input type="search" id="sSearch" placeholder="搜索设置" autocomplete="off" spellcheck="false"></div><div class="stabs">' + TABS.map(t => '<button data-stab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div></div><div class="sgrid"><div class="sempty" id="sEmpty" hidden>找不到这个设置</div>'
+      + '<div class="cardx card" data-tab="disp"><h3>语言</h3>'
+      + '<div class="sline"><div class="lb">界面语言<small>更改菜单、设置和状态提示语言；语音指令短语不变</small></div><select data-in="uiLang"><option value="zh">简体中文</option><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></div>'
+      + '</div>'
       + '<div class="cardx card" data-tab="disp"><h3>外观</h3>'
       + '<div class="sline"><div class="lb">日夜模式</div><div class="seg" data-seg="theme"><button data-v="light">白天</button><button data-v="dark">夜间</button><button data-v="system">跟随系统</button><button data-v="time">自定义时间</button></div></div>'
       + '<div class="sline"><div class="lb">车速显示大小<small>车速数字、KM/H、P R N D 一起放大缩小</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="70" max="150" step="10" data-in="spdScale" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="spdScaleV"></span></div></div>'
@@ -7582,6 +7602,7 @@ const Settings = {
       const u = e.target.closest('[data-appup]'); if (u) { const i = +u.dataset.appup; if (i > 0) { const a = CFG.apps; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCfg(); renderApps(); this.refresh(); } return; }
     });
     el.addEventListener('input', e => {
+      if (e.target.dataset && e.target.dataset.in === 'bootBrandCustom') { CFG.bootBrandCustom = e.target.value; BootFx.applyBrand(); }
       if (e.target.dataset && e.target.dataset.in === 'spdScale') { CFG.spdScale = +e.target.value; applySpdScale(); }
       if (e.target.dataset && e.target.dataset.in === 'dimLevel') { CFG.dimLevel = +e.target.value; $('dimLevelV').textContent = CFG.dimLevel + '%'; Dim.apply(true); }
       if (e.target.dataset && e.target.dataset.in === 'manualBright') { CFG.manualBright = +e.target.value; Dim.apply(true); }
@@ -7668,6 +7689,11 @@ const Settings = {
     else if (k === 'tireLow') { saveCfg(); Tires.render(); }
     else if (k === 'musicPkg' || k === 'backGuard') { syncMusicPkg(); renderMedia(); if (k === 'backGuard' && CFG.backGuard !== false && !BackGuard.on()) toast('还要在系统「无障碍」里打开「Bezza Dash 防全屏」，点下面的「去打开」', 3500); }
     else if (k === 'camUrl') $('camUrlShow').textContent = CFG.camUrl || '未设置';
+    else if (k === 'uiLang') { if (window.UI_LANG) UI_LANG.set(CFG.uiLang); }
+    else if (k === 'bootBrand' || k === 'bootBrandCustom') {
+      BootFx.applyBrand();
+      const row = document.querySelector('.bootBrandCustom'); if (row && k === 'bootBrand') row.hidden = CFG.bootBrand !== 'custom';
+    }
     render();
   },
   chatDbg() { const b = BRIDGE(), el = $('chatDbg'); if (!el) return; let t = '只有安装 APK 后才能用'; try { if (b && b.chatDebug) t = b.chatDebug(); } catch (e) {} el.textContent = t; },
@@ -7690,6 +7716,9 @@ const Settings = {
     el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', (CFG[g.dataset.seg] || '') === b.dataset.v)));
     el.querySelectorAll('.themetime').forEach(r => r.style.display = CFG.theme === 'time' ? '' : 'none');
     el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
+    const brandCustom = CFG.bootBrand === 'custom';
+    el.querySelectorAll('.bootBrandCustom').forEach(row => { row.hidden = !brandCustom; });
+    BootFx.applyBrand();
     $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button class="embtn' + (a.embed || (a.open || 'split') === 'split' ? ' on' : '') + '" data-appemb="' + i + '">' + (a.embed || EMBED_DEFAULT_PKGS.includes(a.pkg) || a.pkg === (CFG.musicPkg || YTM_PKG) ? '嵌入' : (a.open || 'split') === 'split' ? '分屏' : '全屏') + '</button><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
     $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
     { const b = BRIDGE(); let ok = null; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {} $('aboutNotif').textContent = ok === null ? '仅 APK' : ok ? '已授权' : '未授权'; }
@@ -7739,6 +7768,7 @@ function reveal() {
 }
 function boot() {
   BootFx.tpl = $('boot').innerHTML.replace(/<div class="bhint">[^<]*<\/div>/, '');
+  BootFx.applyBrand($('boot'));
   document.querySelectorAll('.rise').forEach((e, i) => e.style.setProperty('--d', (0.5 + i * 0.07) + 's'));
   const replay = store.get('replayBoot', 0); if (replay) store.set('replayBoot', 0);
   if (!CFG.boot && !replay) { $('boot').remove(); Car3D.reveal(); document.body.classList.add('ready'); revealed = true; document.querySelectorAll('.rise').forEach(e => e.classList.remove('rise')); return; }
