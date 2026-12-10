@@ -1341,7 +1341,14 @@ body[data-page=map] .navcard{display:none}
 .limed .lc b small{font-size:1.6vh;color:var(--dim);margin-left:.4vh;font-weight:400}
 
 /* ---------- 行程记录：左边列表 + 右边详情（行程 / 仪表数据） ---------- */
-.dvwrap{display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:1.6vh;margin-top:1.2vh;align-items:start}
+/* 行程页：整页不滚，左边列表和右边详情各滚各的（滚到底也不会带动另一边） */
+#sub-trip.on{display:flex;flex-direction:column;overflow:hidden}
+#sub-trip>.tgrid{flex:none}
+#sub-trip>.cardx{flex:1;min-height:0;display:flex;flex-direction:column;margin-bottom:0;padding-bottom:1.2vh}
+#sub-trip>.cardx>*{flex:none}
+.dvwrap{flex:1!important;min-height:0;display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:1.6vh;margin-top:1.2vh}
+.dvwrap>div{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.dvwrap>div::-webkit-scrollbar{width:0}
 .dvlist .it{cursor:pointer;padding:1.1vh 1.2vh;border-radius:1.2vh;border:1px solid transparent;border-bottom:1px solid var(--edge)}
 .dvlist .it.sel{background:var(--card2);border-color:var(--accent)}
 .dvlist .it .tg{flex:none;font-size:1.15vh;padding:.2vh .7vh;border-radius:.6vh;background:rgba(255,90,95,.15);color:var(--bad);align-self:flex-start}
@@ -1349,7 +1356,7 @@ body[data-page=map] .navcard{display:none}
 .dvlist .old{margin-top:1.2vh;font-size:1.35vh;color:var(--dim)}
 .dvlist .old summary{cursor:pointer;padding:.6vh 0}
 .dvlist .old .it{cursor:default}
-.dvdet{position:sticky;top:0;min-width:0}
+.dvdet{min-width:0;padding-right:.4vh}
 .dvdet .empty{padding:4vh 0;text-align:center;color:var(--dim)}
 .dvh{display:flex;align-items:flex-start;gap:1.2vh;margin-bottom:1.2vh}
 .dvh .t{flex:1;min-width:0}.dvh .t b{display:block;font-size:2.1vh;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
