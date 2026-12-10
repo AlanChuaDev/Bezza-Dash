@@ -1295,8 +1295,27 @@ var Lyrics = {
   /* 样式：''=自动（主页=中间大字，其他页=顶栏）/ top 只要顶栏 / spot 只要主页大字 / card 只在音乐卡 / off 关掉 */
   MODES: [['', '自动', '主页中间大字，切到别的页就放顶栏'], ['top', '只要顶栏', '每一页最上面一条'], ['spot', '只要主页大字', '车子上方三行'], ['card', '只在音乐卡', '音乐卡歌名下面一行'], ['off', '关掉歌词', '']],
   mode() { return CFG.lyrMode || ''; },
+  /* 音乐卡右上角按钮：小屏幕图示 = 歌词出现在屏幕哪里 */
+  GLYPH: { '': '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 8h12" opacity=".55"/><path d="M7 13h10" stroke-width="2.6"/>',
+    top: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 8h12" stroke-width="2.6"/>',
+    spot: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 12h12" stroke-width="2.6"/>',
+    card: '<rect x="2" y="4" width="20" height="16" rx="3"/><rect x="6" y="13" width="12" height="4" rx="1.2" fill="currentColor" stroke="none"/>',
+    off: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M3 21L21 3"/>' },
+  SHORT: { '': '自动', top: '顶栏', spot: '大字', card: '卡片', off: '关' },
+  paintBtn() {
+    const m = this.mode(), b = $('mLyrBtn'); if (!b || b.dataset.m === m) return;
+    b.dataset.m = m; $('mLyrIc').innerHTML = this.GLYPH[m] || this.GLYPH['']; $('mLyrN').textContent = this.SHORT[m] || '自动'; b.classList.toggle('off', m === 'off');
+  },
+  /* 点一下：自动 → 顶栏 → 大字 → 卡片 → 关 → 自动… */
+  cycle() {
+    const order = this.MODES.map(x => x[0]), i = order.indexOf(this.mode()), m = order[(i + 1) % order.length];
+    this.setMode(m);
+    const d = this.MODES.find(x => x[0] === m);
+    toast('歌词：' + d[1] + (d[2] ? '（' + d[2] + '）' : '') + (m !== 'off' && MEDIA.has && !this.has() ? ' · 这首歌没找到歌词' : '') + ' · 再点换下一个');
+  },
   setMode(m) { CFG.lyrMode = m; saveCfg(); this.paint(true); if (window.Settings && Settings.refresh && Pages.cur === 'hub') try { Settings.refresh(); } catch (e) {} },
   place() {
+    this.paintBtn();
     const has = this.has(), m = this.mode(), home = Pages.cur === 'home', full = this.fullOn();
     const spot = has && !full && home && (m === '' || m === 'spot'), top = has && !full && (m === 'top' || (m === '' && !home)), card = has && m === 'card';
     document.body.classList.toggle('lyspot', spot);
@@ -1466,15 +1485,17 @@ var Lyrics = {
 function fmtMs(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + pad2(s % 60); }
 /* 歌词上的点 / 长按：点 = 停车时全屏、开车时小窗；长按 = 样式选单 */
 function lyrPress(el, onTap) {
-  let t = null, long = false;
-  el.addEventListener('pointerdown', () => { long = false; clearTimeout(t); t = setTimeout(() => { long = true; Lyrics.menu(); }, 550); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(t)));
+  let t = null, long = false;                                       // 长按到了先变一下，放开手指才出选单（不然放开那一下会点到选单里的按钮）
+  el.addEventListener('pointerdown', () => { long = false; clearTimeout(t); t = setTimeout(() => { long = true; el.classList.add('held'); try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} }, 500); });
+  el.addEventListener('pointerup', () => { clearTimeout(t); if (long) { el.classList.remove('held'); setTimeout(() => Lyrics.menu(), 60); } });
+  ['pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => { clearTimeout(t); if (long) { long = false; el.classList.remove('held'); } }));
   el.addEventListener('contextmenu', e => e.preventDefault());
   el.addEventListener('click', e => { e.stopPropagation(); if (long) { long = false; return; } onTap(); });
 }
 lyrPress($('mLyr'), () => Lyrics.tap());
 lyrPress($('lyrTop'), () => Lyrics.tap());
 lyrPress($('lyrSpot'), () => Lyrics.tap());
+lyrPress($('mLyrBtn'), () => Lyrics.cycle());
 $('lyrX').addEventListener('click', () => Lyrics.close());
 $('lyrSync').addEventListener('click', () => $('lyrPop').classList.toggle('sync'));
 $('lyrKtvBtn').addEventListener('click', () => Lyrics.setKtv(!$('lyrPop').classList.contains('ktv')));   // 右上角话筒：KTV 模式 ↔ 整页歌词
@@ -9160,8 +9181,8 @@ GPS.onFix(() => { try { Tolls.refresh(); } catch (e) {} });
 var TollCheck = {
   cur: null, seen: {}, tm: null, v: 0,
   near: {},                                                        // 正在靠近的站：{ id: { min, z } }
+  no: store.get('tollNo', []),                                     // 你说「不是」的地方：[[lat,lng,方向,站id]]，同一条路同方向不再问
   onFix(f) {
-    if (f.dr) return;
     const sp = f.speed != null ? f.speed * 3.6 : 99;
     const here = [f.lat, f.lng], now = Date.now();
     // 真实位置（OpenStreetMap 收费亭）优先，表里的坐标当后备。
@@ -9171,15 +9192,33 @@ var TollCheck = {
     // 「靠近」按位置分开记，同一个站的两个点不会互相清掉
     for (const z of Toll.osmBooths()) {
       const key = z.id + '@' + z.ll[0].toFixed(4) + ',' + z.ll[1].toFixed(4);
-      if (Math.abs(z.ll[0] - here[0]) > 0.0025 || Math.abs(z.ll[1] - here[1]) > 0.0025) { if (this.near[key]) this.passed(key, now); continue; }
+      if (Math.abs(z.ll[0] - here[0]) > 0.004 || Math.abs(z.ll[1] - here[1]) > 0.004) { if (this.near[key]) this.passed(key, now); continue; }
       const d = haversine(here, z.ll), n = this.near[key];
-      if (d > 260) { if (n) this.passed(key, now); continue; }
-      if (!n) { this.near[key] = { min: d, z }; continue; }
+      if (d > 400) { if (n) this.passed(key, now); continue; }
+      if (!n) { this.near[key] = { min: d, z, prev: here }; continue; }
       if (d < n.min) n.min = d;
       if ((n.min <= 35 || (d > n.min + 12 && n.min <= 110)) && !n.done) { n.done = 1; this.fire(z, n.min, sp, now); }
+      else if (!n.done && sp >= 20) {
+        // 定位偏了：看车子有没有「穿过」收费站那条横线（站在车子前面 → 变成在后面），偏离 250 米内就问一下
+        const k = Math.cos(here[0] * D2R), P = n.prev, dx = (here[1] - P[1]) * 111320 * k, dy = (here[0] - P[0]) * 110540, L = Math.hypot(dx, dy);
+        if (L > 3 && L < 1500) {
+          const bx = (z.ll[1] - here[1]) * 111320 * k, by = (z.ll[0] - here[0]) * 110540, ux = dx / L, uy = dy / L;
+          const s1 = bx * ux + by * uy, s0 = s1 + L, cross = Math.abs(bx * uy - by * ux);
+          if (s0 > 0 && s1 <= 0 && cross > 110 && cross <= 250) { n.done = 1; this.maybe(z, cross, sp, now, here, Math.atan2(dx, dy) / D2R); }
+        }
+      }
+      n.prev = here;
     }
   },
-  /* 开过了一个站（离开 260 米外）：没弹窗的话在行车记录写原因，方便查 */
+  /* 离 110–250 米穿过：不确定是不是这条路，问你；说「不是」就记住这里（同方向）以后不再问 */
+  maybe(z, cross, sp, now, ll, hdg) {
+    const same = this.no.find(x => x[3] === z.id && haversine([x[0], x[1]], ll) < 400 && Math.abs(((x[2] - hdg + 540) % 360) - 180) < 50);
+    if (same || (this.seen[z.id] && now - this.seen[z.id] < 300000) || Toll.isFar(z)) return;
+    Ask.show('好像经过了 ' + z.name + '？', '定位偏了大约 ' + Math.round(cross) + ' 米，不确定你是不是开过这个收费站', [
+      { t: '是，经过了', pri: true, row: true, run: () => this.fire(z, cross, sp, Date.now()) },
+      { t: '不是', row: true, run: () => { this.no.push([+ll[0].toFixed(5), +ll[1].toFixed(5), Math.round(hdg), z.id]); if (this.no.length > 60) this.no.shift(); store.set('tollNo', this.no); toast('记住了：这条路这个方向不再问 ' + z.name); } }]);
+  },
+  /* 开过了一个站（离开 400 米外）：没弹窗的话在行车记录写原因，方便查 */
   passed(id, now) {
     const n = this.near[id]; delete this.near[id]; if (!n || n.done) return;
     if (this.seen[n.z.id] && now - this.seen[n.z.id] < 300000) return;          // 同一个站刚弹过（另一个位置）：不用记

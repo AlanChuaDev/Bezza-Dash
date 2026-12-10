@@ -82,11 +82,30 @@ jobs:
         run: cp app/build/outputs/apk/debug/app-debug.apk BezzaDash.apk
 
       - name: 发布到 Releases
+        id: rel
         if: steps.chk.outputs.ready == 'true'
+        continue-on-error: true                 # GitHub 偶尔 500：失败就交给下一步用 gh 重试
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
           name: Bezza Dash 构建 ${{ github.run_number }}
           files: BezzaDash.apk
           # 只有 main 分支的构建算「正式版」；其他分支标成预发布，App 内更新只看正式版
           prerelease: ${{ github.ref != 'refs/heads/main' }}
+      - name: 发布到 Releases（重试）
+        if: steps.chk.outputs.ready == 'true' && steps.rel.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.run_number }}
+          PRE: ${{ github.ref != 'refs/heads/main' && '--prerelease' || '' }}
+        run: |
+          for i in 1 2 3 4; do
+            sleep $((i * 20))
+            if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$TAG" BezzaDash.apk --clobber -R "$GITHUB_REPOSITORY" && exit 0
+            else
+              gh release create "$TAG" BezzaDash.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Bezza Dash 构建 ${{ github.run_number }}" $PRE && exit 0
+            fi
+          done
+          exit 1
