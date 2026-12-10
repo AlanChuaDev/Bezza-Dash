@@ -9181,8 +9181,8 @@ GPS.onFix(() => { try { Tolls.refresh(); } catch (e) {} });
 var TollCheck = {
   cur: null, seen: {}, tm: null, v: 0,
   near: {},                                                        // 正在靠近的站：{ id: { min, z } }
+  no: store.get('tollNo', []),                                     // 你说「不是」的地方：[[lat,lng,方向,站id]]，同一条路同方向不再问
   onFix(f) {
-    if (f.dr) return;
     const sp = f.speed != null ? f.speed * 3.6 : 99;
     const here = [f.lat, f.lng], now = Date.now();
     // 真实位置（OpenStreetMap 收费亭）优先，表里的坐标当后备。
@@ -9192,15 +9192,33 @@ var TollCheck = {
     // 「靠近」按位置分开记，同一个站的两个点不会互相清掉
     for (const z of Toll.osmBooths()) {
       const key = z.id + '@' + z.ll[0].toFixed(4) + ',' + z.ll[1].toFixed(4);
-      if (Math.abs(z.ll[0] - here[0]) > 0.0025 || Math.abs(z.ll[1] - here[1]) > 0.0025) { if (this.near[key]) this.passed(key, now); continue; }
+      if (Math.abs(z.ll[0] - here[0]) > 0.004 || Math.abs(z.ll[1] - here[1]) > 0.004) { if (this.near[key]) this.passed(key, now); continue; }
       const d = haversine(here, z.ll), n = this.near[key];
-      if (d > 260) { if (n) this.passed(key, now); continue; }
-      if (!n) { this.near[key] = { min: d, z }; continue; }
+      if (d > 400) { if (n) this.passed(key, now); continue; }
+      if (!n) { this.near[key] = { min: d, z, prev: here }; continue; }
       if (d < n.min) n.min = d;
       if ((n.min <= 35 || (d > n.min + 12 && n.min <= 110)) && !n.done) { n.done = 1; this.fire(z, n.min, sp, now); }
+      else if (!n.done && sp >= 20) {
+        // 定位偏了：看车子有没有「穿过」收费站那条横线（站在车子前面 → 变成在后面），偏离 250 米内就问一下
+        const k = Math.cos(here[0] * D2R), P = n.prev, dx = (here[1] - P[1]) * 111320 * k, dy = (here[0] - P[0]) * 110540, L = Math.hypot(dx, dy);
+        if (L > 3 && L < 1500) {
+          const bx = (z.ll[1] - here[1]) * 111320 * k, by = (z.ll[0] - here[0]) * 110540, ux = dx / L, uy = dy / L;
+          const s1 = bx * ux + by * uy, s0 = s1 + L, cross = Math.abs(bx * uy - by * ux);
+          if (s0 > 0 && s1 <= 0 && cross > 110 && cross <= 250) { n.done = 1; this.maybe(z, cross, sp, now, here, Math.atan2(dx, dy) / D2R); }
+        }
+      }
+      n.prev = here;
     }
   },
-  /* 开过了一个站（离开 260 米外）：没弹窗的话在行车记录写原因，方便查 */
+  /* 离 110–250 米穿过：不确定是不是这条路，问你；说「不是」就记住这里（同方向）以后不再问 */
+  maybe(z, cross, sp, now, ll, hdg) {
+    const same = this.no.find(x => x[3] === z.id && haversine([x[0], x[1]], ll) < 400 && Math.abs(((x[2] - hdg + 540) % 360) - 180) < 50);
+    if (same || (this.seen[z.id] && now - this.seen[z.id] < 300000) || Toll.isFar(z)) return;
+    Ask.show('好像经过了 ' + z.name + '？', '定位偏了大约 ' + Math.round(cross) + ' 米，不确定你是不是开过这个收费站', [
+      { t: '是，经过了', pri: true, row: true, run: () => this.fire(z, cross, sp, Date.now()) },
+      { t: '不是', row: true, run: () => { this.no.push([+ll[0].toFixed(5), +ll[1].toFixed(5), Math.round(hdg), z.id]); if (this.no.length > 60) this.no.shift(); store.set('tollNo', this.no); toast('记住了：这条路这个方向不再问 ' + z.name); } }]);
+  },
+  /* 开过了一个站（离开 400 米外）：没弹窗的话在行车记录写原因，方便查 */
   passed(id, now) {
     const n = this.near[id]; delete this.near[id]; if (!n || n.done) return;
     if (this.seen[n.z.id] && now - this.seen[n.z.id] < 300000) return;          // 同一个站刚弹过（另一个位置）：不用记
