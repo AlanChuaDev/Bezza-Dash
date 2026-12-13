@@ -1,4 +1,4 @@
-package com.alanchuadev.bezzacompanion
+package com.bezza.dash.companion
 
 import io.flutter.embedding.android.FlutterActivity
 
