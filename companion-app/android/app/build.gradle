@@ -13,7 +13,11 @@ if (localPropertiesFile.exists()) {
     }
 }
 
-def mapsApiKey = localProperties.getProperty("MAPS_API_KEY", "")
+
+// 固定签名（和车机同一份）：CI 把 BEZZA_KEYSTORE 解成 bezza-dash.keystore；没有就用 debug 签名
+def ksFile = file("bezza-dash.keystore")
+def ksPass = System.getenv("BEZZA_KS_PASS")
+def fixedSign = ksFile.exists() && ksPass
 
 android {
     namespace "com.bezza.dash.companion"
@@ -32,22 +36,33 @@ android {
         main.java.srcDirs += "src/main/kotlin"
     }
 
+    signingConfigs {
+        if (fixedSign) {
+            bezza {
+                storeFile ksFile
+                storePassword ksPass
+                keyAlias "bezza"
+                keyPassword ksPass
+            }
+        }
+    }
+
     defaultConfig {
         applicationId "com.bezza.dash.companion"
         minSdk 21
         targetSdk 34
-        versionCode 1
+        // 版本号 = GitHub 构建编号，App 内更新靠它判断有没有新版本
+        versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
         versionName "1.0.0"
         multiDexEnabled true
         manifestPlaceholders = [
-            MAPS_API_KEY: mapsApiKey,
             applicationName: "io.flutter.app.FlutterApplication"
         ]
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.debug
+            signingConfig fixedSign ? signingConfigs.bezza : signingConfigs.debug
             minifyEnabled false
             shrinkResources false
         }

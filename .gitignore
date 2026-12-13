@@ -18,3 +18,6 @@ app/bezza-dash.keystore
 .swarm/
 .claude-flow/cost/
 .claude-flow/protector-mod/ring.json
+
+# 编译时由 CI 生成（含 Firebase API Key）
+app/src/main/assets/firebase-config.js

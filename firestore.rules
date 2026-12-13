@@ -2,25 +2,67 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Vehicles: only the owner can read/write their vehicle data
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // 车辆资料的主人 = 手机 app 登录的账号（uid 就是 vehicleId）
+    function isOwner(vehicleId) {
+      return signedIn() && request.auth.uid == vehicleId;
+    }
+
+    // 车机用匿名身份登录，手机 app 配对时把它登记在 vehicles/{uid}/members/{车机uid}
+    function isMember(vehicleId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/vehicles/$(vehicleId)/members/$(request.auth.uid));
+    }
+
+    function canUse(vehicleId) {
+      return isOwner(vehicleId) || isMember(vehicleId);
+    }
+
     match /vehicles/{vehicleId} {
-      allow read, write: if request.auth != null && request.auth.uid == vehicleId;
+      allow read, write: if canUse(vehicleId);
+
+      // 只有主人能增减配对的车机
+      match /members/{memberId} {
+        allow read, write: if isOwner(vehicleId);
+      }
 
       match /status/{document=**} {
-        allow read, write: if request.auth != null && request.auth.uid == vehicleId;
+        allow read, write: if canUse(vehicleId);
       }
 
       match /trips/{tripId} {
-        allow read, write: if request.auth != null && request.auth.uid == vehicleId;
+        allow read, write: if canUse(vehicleId);
       }
 
       match /fuelRecords/{recordId} {
-        allow read, write: if request.auth != null && request.auth.uid == vehicleId;
+        allow read, write: if canUse(vehicleId);
       }
 
       match /maintenanceItems/{itemId} {
-        allow read, write: if request.auth != null && request.auth.uid == vehicleId;
+        allow read, write: if canUse(vehicleId);
       }
+    }
+
+    // 配对码：车机建立，手机输入后认领；5 分钟内有效，只能认领一次
+    match /pairings/{code} {
+      allow create: if signedIn()
+        && code.matches('^[0-9]{6}$')
+        && request.resource.data.carUid == request.auth.uid
+        && request.resource.data.status == 'waiting';
+
+      allow get: if signedIn();
+
+      allow update: if signedIn()
+        && resource.data.status == 'waiting'
+        && request.time < resource.data.expiresAt
+        && request.resource.data.status == 'claimed'
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.carUid == resource.data.carUid;
+
+      allow delete: if signedIn() && resource.data.carUid == request.auth.uid;
     }
   }
 }

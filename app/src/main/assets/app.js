@@ -65,7 +65,6 @@ const DEFAULTS = {
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
-  fbOn: false, fbProject: 'bezza-dash-8514b', fbKey: '', fbEmail: '', fbPass: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
@@ -5956,7 +5955,6 @@ document.querySelectorAll('button[data-page]').forEach(b => b.addEventListener('
   else Pages.go(p);
 }));
 $('hubSide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) Pages.sub(b.dataset.sub); });
-$('brand').addEventListener('click', () => Pages.go('home'));
 $('clock').addEventListener('click', () => Pages.go('home'));
 $('gpsPill').addEventListener('click', () => { Pages.go('hub', 'set'); });
 
@@ -7273,6 +7271,34 @@ var ErrLogUI = {
 };
 
 /* ---------- 设置页 ---------- */
+/* 设置页的「保存」：打字填的栏位（数字、文字、日期、时间）先放着，按「保存」才真的存；开关、选项、滑块照旧立刻生效 */
+var SaveBar = {
+  dirty: new Map(),
+  staged(i) { return i.tagName === 'INPUT' && ['text', 'number', 'date', 'time', 'password', 'search', 'email', 'url'].includes(i.type) && i.dataset.in !== 'bootBrandCustom'; },
+  el() {
+    let b = document.getElementById('saveBar');
+    if (!b) {
+      b = document.createElement('div'); b.id = 'saveBar';
+      b.innerHTML = '<span id="saveBarT"></span><button type="button" id="saveBarNo">放弃</button><button type="button" id="saveBarYes" class="pri">保存</button>';
+      ($('sub-set') || document.body).appendChild(b);
+      $('saveBarYes').addEventListener('click', () => this.save());
+      $('saveBarNo').addEventListener('click', () => this.discard());
+    }
+    return b;
+  },
+  mark(i) { this.dirty.set(i.dataset.in, i); this.paint(); },
+  paint() { const b = this.el(); b.classList.toggle('show', this.dirty.size > 0); $('saveBarT').textContent = '有 ' + this.dirty.size + ' 项修改还没保存'; },
+  save() {
+    let n = 0, auto = false;
+    this.dirty.forEach(i => {
+      if (i.dataset.in === 'fuelCons' && CFG.fuelAuto !== false) { CFG.fuelAuto = false; auto = true; }
+      if (Settings.commit(i)) n++;
+    });
+    this.dirty.clear(); this.paint(); Settings.refresh();
+    toast(auto ? '已保存。同时关了「油耗用 OBD 自动算」，不然开车后又会被自动改回去' : '已保存 ' + n + ' 项', auto ? 4200 : 1800);
+  },
+  discard() { this.dirty.clear(); this.paint(); Settings.refresh(); toast('已放弃修改'); }
+};
 const Settings = {
   /* 设置分类：左边竖排分类，右边一栏卡片 */
   tab(t) {
@@ -7504,14 +7530,6 @@ const Settings = {
       + '<div class="rawlog" id="tpmsRaw"></div>'
       + '<p class="note">你的标准胎压是 36 psi（前后一样）。传感器停着时大约每几分钟才送一次，车子开起来就会常常送。打气前要先把传感器拧下来。</p>'
       + '</div>'
-      + '<div class="cardx card" data-tab="car"><h3>手机伴侣</h3>'
-      + sw('fbOn', '和手机 app 同步', '把车的位置、胎压传到手机；手机发来的目的地会在这里弹出来确认。需要网络（平板的 SIM 或热点）')
-      + '<div class="sline"><div class="lb">状态</div><span class="badge" id="phoneState">--</span></div>'
-      + tx('fbEmail', '账号（邮箱）', '和手机 app 登录的是同一个邮箱，数据才会对上', 'name@example.com')
-      + '<div class="sline"><div class="lb">密码</div><input type="password" data-in="fbPass" placeholder="手机 app 注册时设的密码" autocomplete="off"></div>'
-      + tx('fbKey', 'Firebase API Key', '在 Firebase 的 google-services.json 里找 current_key（AIza 开头）', 'AIza…')
-      + tx('fbProject', 'Firebase 项目 ID', '一般不用改', 'bezza-dash-8514b')
-      + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>ESP32 连接</h3>'
       + tx('wsUrl', 'WebSocket 地址', '格式 ws://地址/ws', 'ws://192.168.4.1/ws')
       + tx('token', '配对密钥', '连上后先发送 {"auth":"密钥"}，ESP32 校验通过才接受指令；留空则不发送')
@@ -7611,6 +7629,7 @@ const Settings = {
       const u = e.target.closest('[data-appup]'); if (u) { const i = +u.dataset.appup; if (i > 0) { const a = CFG.apps; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCfg(); renderApps(); this.refresh(); } return; }
     });
     el.addEventListener('input', e => {
+      const si = e.target.closest && e.target.closest('[data-in]'); if (si && SaveBar.staged(si)) SaveBar.mark(si);
       if (e.target.dataset && e.target.dataset.in === 'bootBrandCustom') { CFG.bootBrandCustom = e.target.value; BootFx.applyBrand(); }
       if (e.target.dataset && e.target.dataset.in === 'spdScale') { CFG.spdScale = +e.target.value; applySpdScale(); }
       if (e.target.dataset && e.target.dataset.in === 'dimLevel') { CFG.dimLevel = +e.target.value; $('dimLevelV').textContent = CFG.dimLevel + '%'; Dim.apply(true); }
@@ -7619,9 +7638,8 @@ const Settings = {
     });   // 拖滑块时即时看到效果
     el.addEventListener('change', e => {
       const i = e.target.closest('[data-in]'); if (i) {
-        const k = i.dataset.in; let v = i.value;
-        if (i.type === 'number' || i.type === 'range' || k === 'embedShare') { v = parseFloat(v); if (!isFinite(v)) return; }
-        CFG[k] = v; saveCfg(); this.apply(k); return;
+        if (SaveBar.staged(i)) { SaveBar.mark(i); return; }
+        this.commit(i); return;
       }
       const a = e.target.closest('[data-appf]'); if (a) { const [idx, f] = a.dataset.appf.split('.'); CFG.apps[+idx][f] = a.value.trim(); saveCfg(); renderApps(); }
     });
@@ -7653,6 +7671,11 @@ const Settings = {
     $('tpmsDiag').addEventListener('click', () => Tpms.toggleDiag());
     $('tpmsList').addEventListener('click', e => { const b = e.target.closest('[data-tw]'); if (b) Tpms.assign(b.dataset.id, b.dataset.tw); });
     $('notifBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) b.openNotificationAccess(); else toast('只有安装 APK 后才需要这一步'); });
+  },
+  commit(i) {
+    const k = i.dataset.in; let v = i.value;
+    if (i.type === 'number' || i.type === 'range' || k === 'embedShare') { v = parseFloat(v); if (!isFinite(v)) return false; }
+    CFG[k] = v; saveCfg(); this.apply(k); return true;
   },
   apply(k) {
     if (k === 'lyrMode' || k === 'lyrAuto') { if (k === 'lyrAuto' && CFG.lyrAuto) { LyrSync.st = ''; LyrSync.done = {}; } Lyrics.paint(true); LyrSync.tick(); }
@@ -7724,7 +7747,7 @@ const Settings = {
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
     el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', (CFG[g.dataset.seg] || '') === b.dataset.v)));
     el.querySelectorAll('.themetime').forEach(r => r.style.display = CFG.theme === 'time' ? '' : 'none');
-    el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
+    el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i && !SaveBar.dirty.has(i.dataset.in)) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
     const brandCustom = CFG.bootBrand === 'custom';
     el.querySelectorAll('.bootBrandCustom').forEach(row => { row.hidden = !brandCustom; });
     BootFx.applyBrand();
