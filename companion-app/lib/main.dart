@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import 'services/firestore_service.dart';
+import 'services/reminder_service.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 
@@ -19,6 +20,7 @@ void main() async {
     _firebaseError = e.toString();
     debugPrint('Firebase init failed: $e');
   }
+  await ReminderService.init(); // 通知 + 后台检查（失败不影响启动）
   runApp(const BezzaCompanionApp());
 }
 

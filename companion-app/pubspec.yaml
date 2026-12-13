@@ -22,7 +22,14 @@ dependencies:
   # Phone location (nearest fuel station)
   geolocator: ^13.0.2
 
-  # Notifications
+  # Notifications (reminders)
+  flutter_local_notifications: 17.2.4
+  timezone: 0.9.4
+  workmanager: 0.5.2
+
+  # Profile avatar upload
+  image_picker: 1.0.8
+  image: 4.2.0
 
   # State management
   provider: ^6.1.1
@@ -46,6 +53,9 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+    - assets/avatars/
 
 dependency_overrides:
   geolocator_android: 4.6.1
+  # 新版 image_picker_android 需要更新的 androidx/AGP，固定到和 AGP 8.1 相符的版本
+  image_picker_android: 0.8.9

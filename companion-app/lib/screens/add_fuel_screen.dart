@@ -239,7 +239,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       return;
     }
     if (!mounted) return;
-    Navigator.pop(context, offline ? '没有网络，已记在手机上，联网后自动同步' : '已保存加油记录');
+    Navigator.pop(context, offline ? '没有网络，已记在手机上，联网后自动同步' : '已保存加油记录，车机会自动更新续航');
   }
 
   // ---- UI ----
