@@ -2901,12 +2901,13 @@ const Nav = {
     $('results').classList.remove('show'); $('q').blur();
     if (CnName.has(this._lastQ) && !CnName.has(p.name) && p.ll && (p.zh || p.cn)) CnName.learn(this._lastQ, p.name, p.ll);   // 中文搜过、选了这个：记住，下次一打就有
     this.preview(p.zh ? CnName.label(p.zh, p.name) : p.name, p.ll, p.sub, p.info);
+    try { Places.learn(p, this._lastQ); } catch (e) {}   // 学起来：这几个字 → 这个地方
   },
 
   /* ---------- 路线 ---------- */
   async preview(name, ll, sub, info) {
     GoCount.stop(); try { Arrive.close(); } catch (e) {}
-    Places.addRecent({ name, sub: sub || '', ll });
+    Places.addRecent({ name, sub: sub || '', ll }, info);
     const f = GPSS.fix; if (!f && !this.origin) { toast('还没有定位，无法规划路线'); return; }
     this.dest = { name, ll, sub: sub || '', info: info || null }; Places.renderFav(); this.setState('preview');
     PlaceCard.show(this.dest);
@@ -5922,32 +5923,49 @@ document.addEventListener('pointerdown', e => {
 const Places = {
   recent: store.get('recent', []), favs: store.get('favs', []),
   same(a, b) { return a && b && Math.abs(a.ll[0] - b.ll[0]) < 1e-4 && Math.abs(a.ll[1] - b.ll[1]) < 1e-4; },
-  addRecent(p) {
+  addRecent(p, info) {
     if (!p || !p.ll || !isFinite(p.ll[0])) return;
     this.recent = [{ name: p.name, sub: p.sub || '', ll: [+(+p.ll[0]).toFixed(6), +(+p.ll[1]).toFixed(6)] }].concat(this.recent.filter(x => !this.same(x, p))).slice(0, 20);
     store.set('recent', this.recent);
-    this.bump(p, 1);
+    this.bump(p, 1, !!(info && (info.src === 'here' || (info.srcs || []).includes('here'))));   // 用 HERE 找到的：永远记住
   },
   /* 常去的地方：搜过 / 导航 +1，真的开到 +2；越常去、越近期去的分数越高（60 天减半） */
   freq: (() => { const f = store.get('placeFreq', null); if (f) return f; const now = Date.now(); return store.get('recent', []).map((p, i) => ({ name: p.name, sub: p.sub || '', ll: p.ll, n: 1, t: now - i * 864e5 })); })(),
   near(a, b) { return !!(a && b && a.ll && b.ll && isFinite(a.ll[0]) && isFinite(b.ll[0]) && haversine(a.ll, b.ll) < 120); },
-  w(x) { return x.n * Math.pow(0.5, (Date.now() - x.t) / (60 * 864e5)); },
-  bump(p, k) {
+  w(x) { return x.keep ? x.n + 1 : x.n * Math.pow(0.5, (Date.now() - x.t) / (60 * 864e5)); },   // 永远记住的不随时间变淡
+  /* 排序后只留 150 个；「永远记住」的（HERE 找到的）不占这 150 个，最多另外 300 个 */
+  trim() {
+    this.freq.sort((a, b) => this.w(b) - this.w(a));
+    const keep = this.freq.filter(x => x.keep).slice(0, 300), rest = this.freq.filter(x => !x.keep).slice(0, 150);
+    this.freq = keep.concat(rest).sort((a, b) => this.w(b) - this.w(a));
+  },
+  /* 学起来：你打这几个字、选了这个地方 → 记住「这几个字 = 这个地方」，下次打同样的字它直接出现（最多记 6 种打法） */
+  learn(p, q) {
+    if (!p || !p.ll || !isFinite(p.ll[0])) return;
+    const nq = this.norm(q); if (nq.length < 2) return;
+    const x = this.freq.find(y => this.near(y, p)); if (!x) return;
+    x.al = (x.al || []).filter(a => a !== nq); x.al.unshift(nq); x.al.length = Math.min(x.al.length, 6);
+    store.set('placeFreq', this.freq);
+  },
+  bump(p, k, keep) {
     if (!p || !p.ll || !isFinite(p.ll[0])) return;
     let x = this.freq.find(y => this.near(y, p));
     if (!x) { x = { name: p.name, sub: p.sub || '', ll: [+(+p.ll[0]).toFixed(6), +(+p.ll[1]).toFixed(6)], n: 0, t: 0 }; this.freq.push(x); }
     else if (p.name) { x.name = p.name; if (p.sub) x.sub = p.sub; }
-    x.n = Math.min(500, x.n + k); x.t = Date.now();
-    this.freq.sort((a, b) => this.w(b) - this.w(a)); if (this.freq.length > 150) this.freq.length = 150;
+    x.n = Math.min(500, x.n + k); x.t = Date.now(); if (keep) x.keep = 1;
+    this.trim();
     store.set('placeFreq', this.freq);
   },
-  forget(p) { this.freq = this.freq.filter(x => !this.near(x, p)); store.set('placeFreq', this.freq); },
+  forget(p) {
+    this.freq = this.freq.filter(x => !this.near(x, p)); store.set('placeFreq', this.freq);
+    if (p && p.ll) { const g = store.get('freqGone', []); g.push({ la: +p.ll[0], ln: +p.ll[1], t: Date.now() }); store.set('freqGone', g.slice(-100)); if (window.Phone && Phone.sync) Phone.sync(); }   // 记下来，同步时手机也删
+  },
   norm(x) { return (window.CnName ? CnName.t2s(String(x || '')) : String(x || '')).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ').trim(); },
   /* 打字时：名字 / 地址对得上的收藏和常去地点（本机就有，不用等网络），最多 4 个 */
   mine(q) {
     const nq = this.norm(q); if (!nq) return [];
     const ws = nq.split(' ').filter(Boolean);
-    const hit = p => { const n = this.norm(p.name) + ' ' + this.norm(p.sub); return ws.every(w => n.includes(w)); };
+    const hit = p => { const n = this.norm(p.name) + ' ' + this.norm(p.sub) + ' ' + (p.al || []).join(' '); return ws.every(w => n.includes(w)); };
     const out = [];
     this.favs.filter(hit).forEach(p => out.push({ name: p.name, sub: p.sub || '', ll: p.ll, info: { src: 'fav' }, _w: 1e6 }));
     this.freq.filter(hit).forEach(p => { if (!out.some(o => this.near(o, p))) out.push({ name: p.name, sub: p.sub || '', ll: p.ll, info: { src: 'mine' }, _w: this.w(p) }); });
@@ -5986,7 +6004,7 @@ const Places = {
   onClick(e) {
     const del = e.target.closest('[data-pdel]');
     if (del) { const k = del.dataset.pdel, i = +k.slice(1); if (k[0] === 'f') { this.favGone(this.favs[i]); this.favs.splice(i, 1); store.set('favs', this.favs); if (window.Phone && Phone.sync) Phone.sync(); } else { const r = this.recent.splice(i, 1)[0]; store.set('recent', this.recent); if (r) this.forget(r); } this.showPanel(); return true; }
-    if (e.target.closest('[data-pclr]')) { this.recent = []; store.set('recent', []); this.freq = []; store.set('placeFreq', []); this.showPanel(); return true; }
+    if (e.target.closest('[data-pclr]')) { this.recent = []; store.set('recent', []); this.freq = []; store.set('placeFreq', []); store.set('freqClr', Date.now()); if (window.Phone && Phone.sync) Phone.sync(); this.showPanel(); return true; }
     const qp = e.target.closest('[data-qp]');
     if (qp) { const k = qp.dataset.qp; $('results').classList.remove('show'); $('q').blur(); if (PlacePick.kind || !CFG[k]) PlacePick.start(k); else goPlace(k); return true; }
     const it = e.target.closest('[data-pk]');
