@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:latlong2/latlong.dart';
 
 /// Domain model for a single trip recorded by the head unit.
 ///
@@ -24,6 +25,9 @@ class Trip {
   final double? endLng;
   final int? driveScore;
 
+  /// Driven path, flat [lat, lng, lat, lng, ...] (empty when not sent).
+  final List<double> routePts;
+
   const Trip({
     required this.id,
     required this.startAddress,
@@ -40,6 +44,7 @@ class Trip {
     this.endLat,
     this.endLng,
     this.driveScore,
+    this.routePts = const [],
   });
 
   static double? _num(dynamic v) {
@@ -53,6 +58,23 @@ class Trip {
     }
     return null;
   }
+
+  static List<double> _list(dynamic v) {
+    if (v is! List) return const [];
+    final out = <double>[];
+    for (final e in v) {
+      final d = _num(e);
+      if (d == null) return const [];
+      out.add(d);
+    }
+    return out.length.isEven ? out : const [];
+  }
+
+  /// The driven path as map points.
+  List<LatLng> get route => [
+        for (var i = 0; i + 1 < routePts.length; i += 2)
+          LatLng(routePts[i], routePts[i + 1]),
+      ];
 
   static DateTime _date(dynamic v) {
     if (v is Timestamp) return v.toDate();
@@ -84,6 +106,7 @@ class Trip {
       endLat: _num(data['endLat']),
       endLng: _num(data['endLng']),
       driveScore: _num(data['driveScore'])?.round(),
+      routePts: _list(data['routePts']),
     );
   }
 
@@ -113,5 +136,6 @@ class Trip {
         if (endLat != null) 'endLat': endLat,
         if (endLng != null) 'endLng': endLng,
         if (driveScore != null) 'driveScore': driveScore,
+        if (routePts.isNotEmpty) 'routePts': routePts,
       };
 }

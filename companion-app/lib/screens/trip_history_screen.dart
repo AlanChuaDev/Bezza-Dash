@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/trip.dart';
 import '../services/firestore_service.dart';
 import '../services/trip_service.dart';
+import 'trip_route_screen.dart';
 
 const Color _kCard = Color(0xFF1A1A1A);
 const Color _kBorder = Color(0xFF2A2A2A);
@@ -410,6 +411,17 @@ class _TripDetail extends StatelessWidget {
             _endpoint(context, Icons.trip_origin, '起点', trip.startAddress),
             const SizedBox(height: 10),
             _endpoint(context, Icons.place, '终点', trip.endAddress),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => TripRouteScreen(trip: trip)),
+                ),
+                icon: const Icon(Icons.map_outlined),
+                label: const Text('查看路线'),
+              ),
+            ),
             const Divider(height: 28, color: _kBorder),
             for (final r in rows)
               Padding(
