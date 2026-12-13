@@ -14,7 +14,7 @@ var Phone = (function () {
   let link = store.get('phoneLink', null);        // { refresh, uid（车机自己）, owner（手机账号 uid，配对后才有）}
   let sess = null, mode = link && link.owner ? 'connecting' : 'out';
   let pair = null, pairTimer = 0, cdTimer = 0, sheetOpen = false, menuOpen = false, confirmOff = 0;
-  let lastOk = 0, failN = 0, err = '', busy = false;
+  let lastOk = 0, failN = 0, err = '';
   let lastLoc = null, lastLocAt = 0, lastTires = '', lastTiresAt = 0, handledSent = '';
 
   const linked = () => !!(link && link.owner);
@@ -91,7 +91,7 @@ var Phone = (function () {
       link.owner = f.ownerUid.stringValue; save();
       docs('DELETE', 'pairings/' + pair.code).catch(() => {});
       stopPair(); pair = null; sheetOpen = false; mode = 'connecting'; lastOk = 0; failN = 0; err = '';
-      toast('已和手机配对');
+      toast('已和手机配对'); fireReady();
     } catch (e) { err = friendly(e); }
     paint();
   }
@@ -110,6 +110,7 @@ var Phone = (function () {
   const status = name => 'vehicles/' + link.owner + '/status/' + name;
 
   function synced(fn) {
+    let busy = false;
     return async function () {
       if (!linked() || busy) return;
       busy = true;
@@ -159,6 +160,54 @@ var Phone = (function () {
     if (Nav.state === 'active') Ask.show('手机发来目的地', dest.name + '\n正在导航中，要改去这里吗？', [{ t: '继续现在的导航', pri: true }, { t: '改去这里', run: go }]);
     else Ask.show('手机发来目的地', dest.name, [{ t: '导航', pri: true, run: go }, { t: '忽略' }]);
   });
+
+
+  /* ---------- 给其它功能文件（phone-trips.js、phone-fuel.js、phone-maint.js …）用的接口 ---------- */
+  const readyCbs = [];
+  function fireReady() { readyCbs.forEach(fn => { try { fn(api); } catch (e) { console.error('Phone.ready', e); } }); }
+
+  // JS 值 ⇄ Firestore REST 的 fields 格式。Date ⇄ timestampValue，整数 ⇄ integerValue
+  function enc(v) {
+    if (v === null || v === undefined) return { nullValue: null };
+    if (v instanceof Date) return { timestampValue: v.toISOString() };
+    if (typeof v === 'boolean') return { booleanValue: v };
+    if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+    if (typeof v === 'string') return { stringValue: v };
+    if (Array.isArray(v)) return { arrayValue: { values: v.map(enc) } };
+    const f = {}; Object.keys(v).forEach(k => { if (v[k] !== undefined) f[k] = enc(v[k]); });
+    return { mapValue: { fields: f } };
+  }
+  function dec(x) {
+    if ('stringValue' in x) return x.stringValue;
+    if ('integerValue' in x) return Number(x.integerValue);
+    if ('doubleValue' in x) return x.doubleValue;
+    if ('booleanValue' in x) return x.booleanValue;
+    if ('timestampValue' in x) return new Date(x.timestampValue);
+    if ('arrayValue' in x) return (x.arrayValue.values || []).map(dec);
+    if ('mapValue' in x) return decFields(x.mapValue.fields || {});
+    return null;
+  }
+  function decFields(f) { const o = {}; Object.keys(f).forEach(k => { o[k] = dec(f[k]); }); return o; }
+  const rel = p => 'vehicles/' + link.owner + '/' + p;
+
+  const api = {
+    linked,
+    owner: () => (link && link.owner) || null,
+    ready(fn) { readyCbs.push(fn); if (linked()) setTimeout(() => fn(api), 0); },
+    guard: synced,                                  // 包一层：记录连接状态、同一个功能不会同时发两次
+    // 读一份文件（path 相对于 vehicles/{手机账号}/），没有就回 null；回传 {id, ...栏位}
+    async get(path) { const d = await docs('GET', rel(path)); return d && d.fields ? Object.assign({ id: d.name.split('/').pop() }, decFields(d.fields)) : null; },
+    // 写一份文件。keys 只写这几个栏位（不给就整份覆盖）
+    async set(path, obj, keys) {
+      const k = keys || null, o = {}; Object.keys(obj).forEach(x => { if (!k || k.includes(x)) o[x] = obj[x]; });
+      await docs('PATCH', rel(path), { fields: enc(o).mapValue.fields }, k ? '?' + k.map(x => 'updateMask.fieldPaths=' + encodeURIComponent(x)).join('&') : '');
+    },
+    // 在集合里新增一份（id 自动产生，或自己指定）
+    async add(coll, obj, id) { const r = await docs('POST', rel(coll), { fields: enc(obj).mapValue.fields }, id ? '?documentId=' + encodeURIComponent(id) : ''); return r.name.split('/').pop(); },
+    // 列出集合（最多 pageSize 笔，默认 100），回传 [{id, ...栏位}]
+    async list(coll, pageSize) { const r = await docs('GET', rel(coll), null, '?pageSize=' + (pageSize || 100)); return (r && r.documents || []).map(d => Object.assign({ id: d.name.split('/').pop() }, decFields(d.fields || {}))); },
+    async del(path) { await docs('DELETE', rel(path)); }
+  };
 
   /* ---------- 界面：顶栏按钮 / 胶囊、账号卡、登录窗 ---------- */
   const ICON_USER = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>';
@@ -227,8 +276,9 @@ var Phone = (function () {
     setInterval(() => { if (linked()) { poll(); tiresTick(); } }, POLL_MS);
     setInterval(paint, 20000);
     paint();
+    if (linked()) fireReady();
   }
 
-  return { start };
+  return { start, api };
 })();
 Phone.start();
