@@ -1,17 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/tire_pressure.dart';
+import '../services/firestore_service.dart';
 
-/// TirePressureScreen — displays real-time tyre pressure readings
-/// (synced from the head unit via Firestore) with status alerts.
+enum _TireStatus { ok, low, high }
+
 class TirePressureScreen extends StatelessWidget {
   const TirePressureScreen({super.key});
-
-  // Placeholder values; will be replaced by Firestore real-time stream
-  static const Map<String, double> _pressures = {
-    'FL': 32.5, // Front Left  (psi)
-    'FR': 32.0, // Front Right
-    'RL': 31.5, // Rear Left
-    'RR': 32.5, // Rear Right
-  };
 
   static const double _minPsi = 28.0;
   static const double _maxPsi = 35.0;
@@ -19,34 +14,54 @@ class TirePressureScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fs = context.read<FirestoreService>();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('胎压监控'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              // TODO: refresh from Firestore
-            },
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            _buildCarDiagram(context),
-            const SizedBox(height: 24),
-            _buildPressureGrid(context),
-            const SizedBox(height: 24),
-            _buildInfoCard(context),
-          ],
-        ),
+      appBar: AppBar(title: const Text('胎压监控')),
+      body: StreamBuilder<TirePressureSnapshot?>(
+        stream: fs.tirePressureStream(),
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final data = snap.data;
+          final pressures = data != null
+              ? {
+                  'FL': data.frontLeftPsi,
+                  'FR': data.frontRightPsi,
+                  'RL': data.rearLeftPsi,
+                  'RR': data.rearRightPsi,
+                }
+              : const <String, double>{
+                  'FL': 0.0,
+                  'FR': 0.0,
+                  'RL': 0.0,
+                  'RR': 0.0,
+                };
+
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                if (data == null)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Text('等待车机数据…',
+                        style: TextStyle(color: Color(0xFF8A8A8A))),
+                  ),
+                _buildCarDiagram(context, pressures),
+                const SizedBox(height: 24),
+                _buildPressureGrid(context, pressures),
+                const SizedBox(height: 24),
+                _buildInfoCard(context),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildCarDiagram(BuildContext context) {
+  Widget _buildCarDiagram(BuildContext context, Map<String, double> pressures) {
     return Container(
       height: 180,
       decoration: BoxDecoration(
@@ -56,26 +71,26 @@ class TirePressureScreen extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          Center(
-            child: Icon(
-              Icons.directions_car,
-              size: 100,
-              color: const Color(0xFF333333),
-            ),
+          const Center(
+            child: Icon(Icons.directions_car, size: 100,
+                color: Color(0xFF333333)),
           ),
-          // Corner labels
-          _cornerLabel(context, 'FL', Alignment.topLeft, offset: const Offset(16, 16)),
-          _cornerLabel(context, 'FR', Alignment.topRight, offset: const Offset(-16, 16)),
-          _cornerLabel(context, 'RL', Alignment.bottomLeft, offset: const Offset(16, -16)),
-          _cornerLabel(context, 'RR', Alignment.bottomRight, offset: const Offset(-16, -16)),
+          _cornerLabel(context, 'FL', pressures,
+              Alignment.topLeft, const Offset(16, 16)),
+          _cornerLabel(context, 'FR', pressures,
+              Alignment.topRight, const Offset(-16, 16)),
+          _cornerLabel(context, 'RL', pressures,
+              Alignment.bottomLeft, const Offset(16, -16)),
+          _cornerLabel(context, 'RR', pressures,
+              Alignment.bottomRight, const Offset(-16, -16)),
         ],
       ),
     );
   }
 
-  Widget _cornerLabel(BuildContext context, String key, Alignment alignment,
-      {required Offset offset}) {
-    final psi = _pressures[key] ?? 0;
+  Widget _cornerLabel(BuildContext context, String key,
+      Map<String, double> pressures, Alignment alignment, Offset offset) {
+    final psi = pressures[key] ?? 0;
     final status = _getStatus(psi);
     return Positioned.fill(
       child: Align(
@@ -88,7 +103,8 @@ class TirePressureScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildPressureGrid(BuildContext context) {
+  Widget _buildPressureGrid(
+      BuildContext context, Map<String, double> pressures) {
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
@@ -96,7 +112,7 @@ class TirePressureScreen extends StatelessWidget {
       crossAxisSpacing: 12,
       mainAxisSpacing: 12,
       childAspectRatio: 2.2,
-      children: _pressures.entries
+      children: pressures.entries
           .map((e) => _TireCard(
                 position: _positionLabel(e.key),
                 psi: e.value,
@@ -126,6 +142,7 @@ class TirePressureScreen extends StatelessWidget {
   }
 
   _TireStatus _getStatus(double psi) {
+    if (psi <= 0) return _TireStatus.ok;
     if (psi < _minPsi) return _TireStatus.low;
     if (psi > _maxPsi) return _TireStatus.high;
     return _TireStatus.ok;
@@ -142,67 +159,47 @@ class TirePressureScreen extends StatelessWidget {
   }
 }
 
-enum _TireStatus { ok, low, high }
-
 class _TireCard extends StatelessWidget {
   final String position;
   final double psi;
   final _TireStatus status;
 
-  const _TireCard({
-    required this.position,
-    required this.psi,
-    required this.status,
-  });
-
-  Color get _statusColor {
-    switch (status) {
-      case _TireStatus.ok:
-        return const Color(0xFF4CAF50);
-      case _TireStatus.low:
-        return const Color(0xFFFF6B35);
-      case _TireStatus.high:
-        return const Color(0xFFFFB300);
-    }
-  }
+  const _TireCard(
+      {required this.position, required this.psi, required this.status});
 
   @override
   Widget build(BuildContext context) {
+    final color = status == _TireStatus.ok
+        ? const Color(0xFF34d399)
+        : const Color(0xFFff5a5f);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: const Color(0xFF1A1A1A),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _statusColor.withOpacity(0.4)),
+        border: Border.all(color: color.withOpacity(0.4)),
       ),
       child: Row(
         children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: _statusColor,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(position,
-                    style: Theme.of(context).textTheme.bodyMedium),
-                Text(
-                  '${psi.toStringAsFixed(1)} psi',
-                  style: TextStyle(
-                    color: _statusColor,
-                    fontSize: 15,
+          Icon(Icons.tire_repair, color: color, size: 22),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(position,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(fontSize: 11)),
+              Text(
+                psi > 0 ? '${psi.toStringAsFixed(1)} psi' : '—',
+                style: TextStyle(
+                    color: color,
                     fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+                    fontSize: 15),
+              ),
+            ],
           ),
         ],
       ),
@@ -219,8 +216,8 @@ class _PressureBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = status == _TireStatus.ok
-        ? const Color(0xFF4CAF50)
-        : const Color(0xFFFF6B35);
+        ? const Color(0xFF34d399)
+        : const Color(0xFFff5a5f);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -229,12 +226,8 @@ class _PressureBadge extends StatelessWidget {
         border: Border.all(color: color.withOpacity(0.5)),
       ),
       child: Text(
-        '${psi.toStringAsFixed(1)}',
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
+        psi > 0 ? psi.toStringAsFixed(1) : '—',
+        style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -250,14 +243,9 @@ class _InfoItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-            fontSize: 15,
-          ),
-        ),
+        Text(value,
+            style: const TextStyle(
+                color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
         const SizedBox(height: 2),
         Text(label, style: Theme.of(context).textTheme.bodyMedium),
       ],

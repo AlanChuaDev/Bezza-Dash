@@ -1,11 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// Domain model for a tyre pressure snapshot broadcast by the head unit.
 class TirePressureSnapshot {
-  /// Timestamp of the reading
   final DateTime recordedAt;
-
-  /// Pressures in psi keyed by wheel position: FL, FR, RL, RR
   final Map<String, double> pressuresPsi;
 
   const TirePressureSnapshot({
@@ -13,14 +9,20 @@ class TirePressureSnapshot {
     required this.pressuresPsi,
   });
 
+  double get frontLeftPsi => pressuresPsi['FL'] ?? 0;
+  double get frontRightPsi => pressuresPsi['FR'] ?? 0;
+  double get rearLeftPsi => pressuresPsi['RL'] ?? 0;
+  double get rearRightPsi => pressuresPsi['RR'] ?? 0;
+
   factory TirePressureSnapshot.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
+    final raw = data['pressuresPsi'] as Map<String, dynamic>? ?? {};
     return TirePressureSnapshot(
-      recordedAt: (data['recordedAt'] as Timestamp).toDate(),
-      pressuresPsi: Map<String, double>.from(
-        (data['pressuresPsi'] as Map<String, dynamic>)
-            .map((k, v) => MapEntry(k, (v as num).toDouble())),
-      ),
+      recordedAt: data['recordedAt'] != null
+          ? (data['recordedAt'] as Timestamp).toDate()
+          : DateTime.now(),
+      pressuresPsi:
+          raw.map((k, v) => MapEntry(k, (v as num).toDouble())),
     );
   }
 

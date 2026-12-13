@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:provider/provider.dart';
+import '../services/firestore_service.dart';
 
-/// FindCarScreen — shows the vehicle's last known location on a map
-/// and provides quick controls (flash lights, honk horn).
 class FindCarScreen extends StatefulWidget {
   const FindCarScreen({super.key});
 
@@ -12,55 +12,82 @@ class FindCarScreen extends StatefulWidget {
 
 class _FindCarScreenState extends State<FindCarScreen> {
   GoogleMapController? _mapController;
+  static const LatLng _defaultLocation = LatLng(3.1390, 101.6869);
 
-  // Placeholder location; will be replaced by Firestore-synced position
-  static const LatLng _vehicleLocation = LatLng(3.1390, 101.6869);
+  void _moveCameraTo(LatLng position) {
+    _mapController?.animateCamera(CameraUpdate.newLatLng(position));
+  }
 
   @override
   Widget build(BuildContext context) {
+    final fs = context.read<FirestoreService>();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('找我的车'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _refreshLocation,
-            tooltip: '刷新位置',
-          ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          GoogleMap(
-            onMapCreated: (controller) => _mapController = controller,
-            initialCameraPosition: const CameraPosition(
-              target: _vehicleLocation,
-              zoom: 16,
-            ),
-            markers: {
-              const Marker(
-                markerId: MarkerId('vehicle'),
-                position: _vehicleLocation,
-                infoWindow: InfoWindow(title: 'Bezza'),
+      appBar: AppBar(title: const Text('找我的车')),
+      body: StreamBuilder<Map<String, dynamic>?>(
+        stream: fs.locationStream(),
+        builder: (context, snap) {
+          final data = snap.data;
+          final pos = data != null
+              ? LatLng(
+                  (data['lat'] as num).toDouble(),
+                  (data['lng'] as num).toDouble(),
+                )
+              : _defaultLocation;
+
+          return Stack(
+            children: [
+              GoogleMap(
+                onMapCreated: (c) {
+                  _mapController = c;
+                  if (data != null) _moveCameraTo(pos);
+                },
+                initialCameraPosition:
+                    CameraPosition(target: pos, zoom: 16),
+                markers: {
+                  Marker(
+                    markerId: const MarkerId('vehicle'),
+                    position: pos,
+                    infoWindow: InfoWindow(
+                      title: 'Bezza',
+                      snippet: data != null ? '实时位置' : '最后已知位置',
+                    ),
+                  ),
+                },
+                myLocationEnabled: true,
+                myLocationButtonEnabled: false,
+                mapType: MapType.normal,
+                zoomControlsEnabled: false,
               ),
-            },
-            myLocationEnabled: true,
-            myLocationButtonEnabled: false,
-            mapType: MapType.normal,
-            zoomControlsEnabled: false,
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: _buildControlPanel(),
-          ),
-        ],
+              if (snap.connectionState == ConnectionState.waiting)
+                const Positioned(
+                  top: 16,
+                  left: 0,
+                  right: 0,
+                  child: Center(child: LinearProgressIndicator()),
+                ),
+              if (data == null && snap.connectionState != ConnectionState.waiting)
+                const Positioned(
+                  top: 16,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: _InfoChip(label: '车机离线，显示最后位置'),
+                  ),
+                ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _buildControlPanel(fs),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildControlPanel() {
+  Widget _buildControlPanel(FirestoreService fs) {
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -75,46 +102,58 @@ class _FindCarScreenState extends State<FindCarScreen> {
           _QuickAction(
             icon: Icons.lightbulb_outline,
             label: '闪灯',
-            onTap: () => _flashLights(),
+            onTap: () => _sendCommand(fs, 'flashLights'),
           ),
           _QuickAction(
             icon: Icons.volume_up_outlined,
             label: '鸣笛',
-            onTap: () => _honkHorn(),
+            onTap: () => _sendCommand(fs, 'honkHorn'),
           ),
           _QuickAction(
             icon: Icons.lock_outline,
             label: '锁车',
-            onTap: () => _lockCar(),
+            onTap: () => _sendCommand(fs, 'lockCar'),
           ),
           _QuickAction(
             icon: Icons.directions,
             label: '导航到车',
-            onTap: () => _navigateToCar(),
+            onTap: () {},
           ),
         ],
       ),
     );
   }
 
-  void _refreshLocation() {
-    // TODO: fetch latest vehicle position from Firestore
+  Future<void> _sendCommand(FirestoreService fs, String command) async {
+    await fs.sendCommand(command);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('指令已发送'),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
+}
 
-  void _flashLights() {
-    // TODO: send flash-lights command via Firestore
-  }
+class _InfoChip extends StatelessWidget {
+  final String label;
+  const _InfoChip({required this.label});
 
-  void _honkHorn() {
-    // TODO: send honk command via Firestore
-  }
-
-  void _lockCar() {
-    // TODO: send lock command via Firestore
-  }
-
-  void _navigateToCar() {
-    // TODO: launch turn-by-turn navigation to vehicle location
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1A1A),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFF2A2A2A)),
+      ),
+      child: Text(label,
+          style: const TextStyle(fontSize: 12, color: Color(0xFF8A8A8A))),
+    );
   }
 }
 
@@ -144,15 +183,12 @@ class _QuickAction extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: const Color(0xFF333333)),
             ),
-            child: Icon(icon, color: const Color(0xFFFF6B35), size: 24),
+            child: const Icon(Icons.bolt, color: Color(0xFFa78bfa), size: 24),
           ),
           const SizedBox(height: 6),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontSize: 11,
-                ),
-          ),
+          Text(label,
+              style:
+                  Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 11)),
         ],
       ),
     );

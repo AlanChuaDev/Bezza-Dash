@@ -119,3 +119,13 @@ class FirestoreService {
     }
   }
 }
+
+  // ---- Remote commands ----
+
+  /// Send a one-shot command to the head unit (flash lights, honk, lock).
+  Future<void> sendCommand(String command) =>
+      _vehicleDoc.collection('status').doc('commands').set({
+        'command': command,
+        'sentAt': FieldValue.serverTimestamp(),
+        'status': 'pending',
+      });

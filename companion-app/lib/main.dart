@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
+import 'firebase_options.dart';
+import 'services/firestore_service.dart';
 import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const BezzaCompanionApp());
 }
 
@@ -14,10 +19,25 @@ class BezzaCompanionApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Bezza Dash',
+      title: 'Bezza',
       debugShowCheckedModeBanner: false,
       theme: _buildDarkTheme(),
-      home: const HomeScreen(),
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const _SplashScreen();
+          }
+          if (snapshot.hasData && snapshot.data != null) {
+            return Provider<FirestoreService>(
+              create: (_) =>
+                  FirestoreService(vehicleId: snapshot.data!.uid),
+              child: const HomeScreen(),
+            );
+          }
+          return const LoginScreen();
+        },
+      ),
     );
   }
 
@@ -75,10 +95,7 @@ class BezzaCompanionApp extends StatelessWidget {
               fontWeight: FontWeight.w600,
             );
           }
-          return const TextStyle(
-            color: textSecondary,
-            fontSize: 11,
-          );
+          return const TextStyle(color: textSecondary, fontSize: 11);
         }),
         iconTheme: MaterialStateProperty.resolveWith((states) {
           if (states.contains(MaterialState.selected)) {
@@ -99,41 +116,33 @@ class BezzaCompanionApp extends StatelessWidget {
       ),
       textTheme: const TextTheme(
         headlineLarge: TextStyle(
-          color: textPrimary,
-          fontSize: 28,
-          fontWeight: FontWeight.w700,
-        ),
+            color: textPrimary, fontSize: 28, fontWeight: FontWeight.w700),
         headlineMedium: TextStyle(
-          color: textPrimary,
-          fontSize: 22,
-          fontWeight: FontWeight.w600,
-        ),
+            color: textPrimary, fontSize: 22, fontWeight: FontWeight.w600),
         titleLarge: TextStyle(
-          color: textPrimary,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-        ),
+            color: textPrimary, fontSize: 18, fontWeight: FontWeight.w600),
         titleMedium: TextStyle(
-          color: textPrimary,
-          fontSize: 16,
-          fontWeight: FontWeight.w500,
-        ),
-        bodyLarge: TextStyle(
-          color: textPrimary,
-          fontSize: 16,
-        ),
-        bodyMedium: TextStyle(
-          color: textSecondary,
-          fontSize: 14,
-        ),
+            color: textPrimary, fontSize: 16, fontWeight: FontWeight.w500),
+        bodyLarge: TextStyle(color: textPrimary, fontSize: 16),
+        bodyMedium: TextStyle(color: textSecondary, fontSize: 14),
         labelLarge: TextStyle(
-          color: accentPurple,
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-        ),
+            color: accentPurple, fontSize: 14, fontWeight: FontWeight.w600),
       ),
       dividerColor: const Color(0xFF2A2A2A),
       iconTheme: const IconThemeData(color: textSecondary),
+    );
+  }
+}
+
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(
+        child: CircularProgressIndicator(),
+      ),
     );
   }
 }

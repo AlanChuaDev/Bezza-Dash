@@ -1,75 +1,55 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/trip.dart';
+import '../services/firestore_service.dart';
 
-/// TripHistoryScreen — displays a chronological list of past trips
-/// synced from Firestore, with per-trip distance, duration, and fuel cost.
 class TripHistoryScreen extends StatelessWidget {
   const TripHistoryScreen({super.key});
 
-  // Placeholder data; will be replaced by Firestore stream
-  static final List<Trip> _trips = [
-    Trip(
-      id: '1',
-      startAddress: '家',
-      endAddress: 'KLCC',
-      date: DateTime(2026, 12, 12, 8, 30),
-      distanceKm: 12.4,
-      durationMinutes: 28,
-      fuelUsedLitres: 1.3,
-    ),
-    Trip(
-      id: '2',
-      startAddress: 'KLCC',
-      endAddress: '公司',
-      date: DateTime(2026, 12, 11, 17, 45),
-      distanceKm: 3.1,
-      durationMinutes: 14,
-      fuelUsedLitres: 0.4,
-    ),
-    Trip(
-      id: '3',
-      startAddress: '公司',
-      endAddress: '家',
-      date: DateTime(2026, 12, 11, 19, 00),
-      distanceKm: 11.8,
-      durationMinutes: 35,
-      fuelUsedLitres: 1.2,
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final fs = context.read<FirestoreService>();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('行程记录'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.filter_list),
-            onPressed: () {
-              // TODO: show filter sheet
-            },
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          _buildSummaryBar(context),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _trips.length,
-              itemBuilder: (context, index) =>
-                  _TripCard(trip: _trips[index]),
-            ),
-          ),
-        ],
+      appBar: AppBar(title: const Text('行程记录')),
+      body: StreamBuilder<List<Trip>>(
+        stream: fs.tripsStream(),
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final trips = snap.data ?? [];
+          if (trips.isEmpty) {
+            return const Center(
+              child: Text('暂无行程记录', style: TextStyle(color: Color(0xFF8A8A8A))),
+            );
+          }
+          return Column(
+            children: [
+              _SummaryBar(trips: trips),
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: trips.length,
+                  itemBuilder: (context, index) =>
+                      _TripCard(trip: trips[index]),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
+}
 
-  Widget _buildSummaryBar(BuildContext context) {
-    final totalKm = _trips.fold(0.0, (s, t) => s + t.distanceKm);
-    final totalFuel = _trips.fold(0.0, (s, t) => s + t.fuelUsedLitres);
+class _SummaryBar extends StatelessWidget {
+  final List<Trip> trips;
+  const _SummaryBar({required this.trips});
+
+  @override
+  Widget build(BuildContext context) {
+    final totalKm = trips.fold(0.0, (s, t) => s + t.distanceKm);
+    final totalFuel = trips.fold(0.0, (s, t) => s + t.fuelUsedLitres);
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -82,9 +62,8 @@ class TripHistoryScreen extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           _StatCell(label: '总行程', value: '${totalKm.toStringAsFixed(1)} km'),
-          _StatCell(label: '次数', value: '${_trips.length} 次'),
-          _StatCell(
-              label: '总油耗', value: '${totalFuel.toStringAsFixed(1)} L'),
+          _StatCell(label: '次数', value: '${trips.length} 次'),
+          _StatCell(label: '总油耗', value: '${totalFuel.toStringAsFixed(1)} L'),
         ],
       ),
     );
@@ -93,7 +72,6 @@ class TripHistoryScreen extends StatelessWidget {
 
 class _TripCard extends StatelessWidget {
   final Trip trip;
-
   const _TripCard({required this.trip});
 
   @override
@@ -107,11 +85,14 @@ class _TripCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.route, color: Color(0xFFFF6B35), size: 18),
+                const Icon(Icons.route, color: Color(0xFFa78bfa), size: 18),
                 const SizedBox(width: 8),
-                Text(
-                  '${trip.startAddress} → ${trip.endAddress}',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Expanded(
+                  child: Text(
+                    '${trip.startAddress} → ${trip.endAddress}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
@@ -128,10 +109,8 @@ class _TripCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(
-              _formatDate(trip.date),
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text(_formatDate(trip.date),
+                style: Theme.of(context).textTheme.bodyMedium),
           ],
         ),
       ),
@@ -159,20 +138,17 @@ class _TripCard extends StatelessWidget {
 class _StatCell extends StatelessWidget {
   final String label;
   final String value;
-
   const _StatCell({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(
-          value,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: const Color(0xFFFF6B35),
-                fontWeight: FontWeight.w700,
-              ),
-        ),
+        Text(value,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: const Color(0xFFa78bfa),
+                  fontWeight: FontWeight.w700,
+                )),
         const SizedBox(height: 2),
         Text(label, style: Theme.of(context).textTheme.bodyMedium),
       ],
