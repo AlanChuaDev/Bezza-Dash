@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../services/update_service.dart';
 import 'find_car_screen.dart';
 import 'send_destination_screen.dart';
 import 'trip_history_screen.dart';
@@ -15,6 +17,21 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  UpdateInfo? _update;
+
+  @override
+  void initState() {
+    super.initState();
+    UpdateService.check().then((u) {
+      if (mounted && u != null) setState(() => _update = u);
+    });
+  }
+
+  Future<void> _openUpdate() async {
+    final u = _update;
+    if (u == null) return;
+    await launchUrl(Uri.parse(u.url), mode: LaunchMode.externalApplication);
+  }
 
   static const List<_NavItem> _navItems = [
     _NavItem(
@@ -65,7 +82,40 @@ class _HomeScreenState extends State<HomeScreen> {
         index: _selectedIndex,
         children: _screens,
       ),
-      bottomNavigationBar: _buildBottomNav(),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_update != null) _buildUpdateBar(_update!),
+          _buildBottomNav(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUpdateBar(UpdateInfo u) {
+    return Material(
+      color: const Color(0xFF2D1B69),
+      child: InkWell(
+        onTap: _openUpdate,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              const Icon(Icons.system_update, color: Color(0xFFa78bfa), size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('有新版本（构建 ${u.build}），点这里下载更新',
+                    style: const TextStyle(color: Colors.white, fontSize: 13)),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.close, color: Colors.white54, size: 18),
+                onPressed: () => setState(() => _update = null),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

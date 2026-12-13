@@ -130,6 +130,39 @@ body.ready .rise{opacity:1;transform:none}
 .drv,.mp-trip{cursor:pointer}
 .wx svg{width:2.1vh;height:2.1vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--dim)}
 .tc{display:flex;align-items:center;gap:1.4vh;opacity:.7;min-width:0}
+/* 手机伴侣：顶栏登录按钮 / 胶囊 / 账号卡 / 配对码登录窗 */
+.phbtn{display:flex;align-items:center;gap:1vh;height:4.6vh;padding:0 2vh 0 1.4vh;border-radius:99px;border:1px solid var(--accent);background:var(--glass);color:var(--accent);font-size:1.7vh;font-weight:600;cursor:pointer;white-space:nowrap}
+.phbtn svg{width:2.2vh;height:2.2vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.phbtn.in{padding:0 1.8vh 0 .5vh;border-color:var(--edge);color:var(--txt);font-weight:400}
+.phbtn .av{width:3.6vh;height:3.6vh;border-radius:50%;background:linear-gradient(135deg,#4aa3ff,#8b7bff);display:flex;align-items:center;justify-content:center;color:#fff}
+.phbtn .av svg{width:2vh;height:2vh}
+.phbtn .tx{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;text-align:left}
+.phbtn .tx b{font-size:1.5vh;font-weight:600}
+.phbtn .tx>span{display:flex;align-items:center;gap:.6vh;font-size:1.2vh;color:var(--dim)}
+.phbtn .dot,#phSheet .dot{display:block;width:.8vh;height:.8vh;border-radius:50%;flex:none}
+@keyframes phpulse{0%,100%{opacity:1}50%{opacity:.35}}
+.phbtn .pulse,#phSheet .pulse{animation:phpulse 1.2s ease-in-out infinite}
+.tc.lyr .phbtn{display:none}
+#phMenu{position:fixed;left:50%;top:7.4vh;z-index:80;width:min(40vh,92vw);box-sizing:border-box;padding:2vh;border-radius:2.2vh;box-shadow:0 2vh 6vh rgba(0,0,0,.45);opacity:0;transform:translate(-50%,-1vh) scale(.98);pointer-events:none;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
+#phMenu.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#phMenu b{display:block;font-size:1.8vh;font-weight:600}
+#phMenu small{display:block;margin-top:.3vh;font-size:1.3vh;color:var(--dim)}
+#phMenu hr{border:0;height:1px;background:var(--edge);margin:1.4vh 0}
+#phMenu .r{display:flex;justify-content:space-between;font-size:1.5vh;padding:.5vh 0}
+#phMenu .r span:first-child{color:var(--dim)}
+#phMenu .e,#phSheet .e{margin:1vh 0 0;font-size:1.3vh;color:#ff6b6b;line-height:1.5}
+#phMenu .off{margin-top:1.4vh;width:100%;height:5vh;border-radius:1.2vh;border:1px solid var(--edge);background:var(--glass);color:#ff6b6b;font-size:1.6vh;cursor:pointer}
+#phSheet{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
+#phSheet.show{display:flex}
+#phSheet .card{width:min(66vh,92vw);box-sizing:border-box;padding:2.8vh 3.2vh 3vh;border-radius:2.6vh;box-shadow:0 3vh 8vh rgba(0,0,0,.45)}
+#phSheet .hd{display:flex;justify-content:space-between;align-items:center}
+#phSheet .hd b{font-size:2.4vh;font-weight:600}
+#phSheet .x{width:5vh;height:5vh;border-radius:50%;border:1px solid var(--edge);background:var(--glass);color:var(--txt);font-size:2.4vh;line-height:1;cursor:pointer}
+#phSheet .sub{margin:1.8vh 0 0;font-size:1.5vh;color:var(--dim)}
+#phSheet .code{margin-top:.8vh;font-size:7.4vh;font-weight:700;letter-spacing:.12em;font-variant-numeric:tabular-nums;text-align:center}
+#phSheet .wait{margin-top:.6vh;display:flex;align-items:center;justify-content:center;gap:.8vh;font-size:1.4vh;color:var(--dim)}
+#phSheet .how{margin-top:2vh;padding:1.6vh 1.8vh;border-radius:1.4vh;background:var(--glass);font-size:1.4vh;line-height:1.7;color:var(--dim)}
+#phSheet #phNew{margin-top:1.6vh;width:100%;height:5vh;border-radius:1.2vh;border:1px dashed var(--edge);background:transparent;color:var(--dim);font-size:1.4vh;cursor:pointer}
 .brand{cursor:pointer;white-space:nowrap}
 .brand b,.brand span{font-size:1.2vh;font-weight:400;letter-spacing:.45em;color:var(--dim)}
 .brand span{margin-left:.9em}
@@ -1233,7 +1266,7 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 #sub-set .sgrid .lb.cut::after{content:'?';position:absolute;right:0;top:.1vh;width:2.1vh;height:2.1vh;line-height:2.1vh;text-align:center;border-radius:50%;border:1px solid var(--edge);font-size:1.25vh;color:var(--dim)}
 .sline[hidden],.srch-off{display:none!important}
 .sline .seg{flex-shrink:0}
-input[data-in=tomtomKey]:not(:focus),input[data-in=mapillaryToken]:not(:focus),input[data-in=geminiKey]:not(:focus),input[data-in=fbKey]:not(:focus){-webkit-text-security:disc}   /* 密钥平时显示成圆点，点进去才看得到 */
+input[data-in=tomtomKey]:not(:focus),input[data-in=mapillaryToken]:not(:focus),input[data-in=geminiKey]:not(:focus){-webkit-text-security:disc}   /* 密钥平时显示成圆点，点进去才看得到 */
 .sline input[type=text],.sline input[type=number],.sline input[type=time],.sline select{background:var(--card2);border:1px solid var(--edge);border-radius:1.1vh;color:var(--txt);padding:1vh 1.2vh;font-size:1.6vh;min-width:0;width:26vh;font-family:inherit;outline:0}
 .sline input[type=color]{width:6vh;height:4vh;border:0;background:none;padding:0}
 .sline input[type=number]{width:11vh}
@@ -1518,7 +1551,7 @@ body.dvview #dvBack{display:block}
     <!-- 特斯拉式顶栏：左 = 室外天气 + 时间；中 = 标志和状态（小、淡）；右 = 平板电量 -->
     <div class="tl"><span class="wx" id="wx" title=""><svg viewBox="0 0 24 24" id="wxIc"></svg><span id="wxT">--°C</span></span><span class="clock" id="clock">--:--</span></div>
     <div class="tc">
-      <div class="brand" id="brand"><b>BEZZA</b><span>DASH</span></div>
+      <button class="phbtn" id="phBtn" type="button" aria-label="登录和手机连接"></button>
       <div class="lyrtop" id="lyrTop"><i class="cv" id="lyrTopCv"></i><span class="eq"><i></i><i></i><i></i></span><p><b id="lyrTopL"></b><small id="lyrTopS"></small></p></div>
       <div class="pills">
         <div class="pill" id="gpsPill"><svg viewBox="0 0 24 24" data-ico="target"></svg><span id="gpsText">GPS --</span></div>
@@ -1870,6 +1903,7 @@ body.dvview #dvBack{display:block}
 <script src="ui-language.js"></script>
 <script src="voice-phrases.js" defer></script>
 <script src="app.js"></script>
+<script src="firebase-config.js"></script>
 <script src="phone.js"></script>
 </body>
 </html>
