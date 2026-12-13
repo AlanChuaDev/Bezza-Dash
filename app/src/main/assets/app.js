@@ -2711,7 +2711,7 @@ const Nav = {
     const seq = this._sseq = (this._sseq || 0) + 1, parts = {};
     const src = { g: GG.on() && GG.can() ? () => GG.text(q) : null, tt: TT.on() ? () => TT.search(q, { limit: 10 }) : null, h: null, f: FSQ.on() ? () => FSQ.search(q) : null, osm: () => this.osmSearch(q),
       ph: () => this.photonSearch(q), nm: q.length >= 3 && CFG.nameSearch !== false ? () => this.nameSearch(q, 40000) : null };
-    this._lastQ = q;
+    this._lastQ = q; this._here = null; this._hereRun = null;
     // 中文：先换成英文名（学过的 / 对照表 / Gemini）再查，这些结果排最前面，显示「中文（英文）」
     if (CnName.has(q)) src.cn = async () => {
       const out = [], L = CnName.learned(q);
@@ -2728,7 +2728,7 @@ const Nav = {
       if (seq !== this._sseq) return;
       const list = Places.withMine(q, rankPlaces(q, this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm', 'ph', 'nm', 'vr'].map(k => parts[k] || []))));   // 最像你打的字的排最前面
       if (list.length) this.showResults(list.slice(0, 16), !final && keys.some(k => !parts[k]));
-      else if (final) box.innerHTML = '<div class="msg">' + (navigator.onLine === false ? '没有网络，检查手机热点' : '找不到「' + esc(q) + '」，试试换个写法或加上城市名') + '</div>';
+      else if (final) box.innerHTML = '<div class="msg">' + (navigator.onLine === false ? '没有网络，检查手机热点' : '找不到「' + esc(q) + '」，试试换个写法或加上城市名') + '</div>' + this.hereBar();
     };
     await Promise.all(keys.map(k => src[k]().then(r => { parts[k] = r || []; }, () => { parts[k] = []; }).then(() => render(false))));
     // 找到的太少（不到 3 个）：放宽再找一轮 —— 换写法（缩写展开、去门牌号和逗号后面的、拆词）+ 更大范围的名字搜索
@@ -2739,7 +2739,14 @@ const Nav = {
       keys.push('vr'); render(false);
       const vs = this.variants(q).slice(0, 3), jobs = [];
       vs.forEach(v => { jobs.push(this.osmSearch(v).catch(() => [])); jobs.push(this.photonSearch(v).catch(() => [])); if (TT.on()) jobs.push(TT.search(v, { limit: 6 }).catch(() => [])); });
-      if (HERE.on()) { parts.h = await HERE.search(q).catch(() => []); render(false); }     // HERE 只在别的来源没找到时才问（省次数）
+      if (HERE.on()) {          // HERE 不自动问：别的来源没找到时，出一个按钮，你按了才问一次（省次数）
+        this._here = { q, st: 'ask' };
+        this._hereRun = async () => {
+          this._here.st = 'busy'; render(false);
+          try { parts.h = await HERE.search(q); } catch (e) { parts.h = []; }
+          this._here.st = HERE.can() || (parts.h && parts.h.length) ? 'done' : 'ask'; render(true);
+        };
+      }
       if (CFG.nameSearch !== false) { jobs.push(this.nameSearch(q, 250000).catch(() => [])); vs.slice(0, 1).forEach(v => jobs.push(this.nameSearch(v, 250000).catch(() => []))); }
       parts.vr = [].concat(...await Promise.all(jobs));
     }
@@ -2831,15 +2838,25 @@ const Nav = {
     m.splice(0, m.length, ...m.filter(p => inMY(p.ll)));
     return m.filter(isG).concat(m.filter(p => !isG(p)).sort((a, b) => (a.d || 0) - (b.d || 0)));
   },
+  /* 没找到时的「用 HERE 再找一次」按钮（按了才问；今天或这个月用完了就变灰） */
+  hereBar() {
+    const h = this._here; if (!h || h.q !== this._lastQ) return '';
+    const d = HERE.use().n, m = HERE.useM().n, cd = +CFG.hereCap || 100, cm = +CFG.hereCapM || 2500;
+    if (h.st === 'busy') return '<div class="msg ld">正在问 HERE…</div>';
+    if (h.st === 'done') return '<div class="msg">已经用 HERE 问了 1 次（今天 ' + d + '/' + cd + '）</div>';
+    if (!HERE.can()) return '<div class="msg herefull">' + (d >= cd ? '今天 HERE 已用完（' + d + '/' + cd + '），明天再试' : '这个月 HERE 已用完（' + m + '/' + cm + '），下个月再试') + '</div>';
+    return '<button class="msg herebtn" data-here="1">还是没有？用 HERE 再找一次（今天 ' + d + '/' + cd + '）</button>';
+  },
   showResults(list, pending) {
     this.lastResults = list;
     $('results').classList.add('show');
     $('results').innerHTML = list.map((p, i) => '<div class="it" data-i="' + i + '"><b>' + (p.ll ? '<button class="hidex" data-hx="' + i + '" aria-label="已经没了">✕</button>' : '') + (p.d != null ? '<span class="dist">' + fmtDist(p.d) + '</span>' : '') + srcTags(p) + esc(p.zh ? CnName.label(p.zh, p.name) : p.name) + '</b><span>' + esc(p.sub || '') + '</span></div>').join('')
-      + (pending ? '<div class="msg ld">还在找更多…</div>' : '');
+      + (pending ? '<div class="msg ld">还在找更多…</div>' : '') + this.hereBar();
   },
   /* 边打边搜：用 Photon（专门做输入联想的免费服务；Nominatim 条款不允许边打边搜，只在按「搜索」时用） */
   _sugCtl: null,
   async suggest(q) {
+    this._here = null;
     if (this._sugCtl) this._sugCtl.abort();
     const ctl = new AbortController(); this._sugCtl = ctl;
     let url = PHOTON + '?limit=7&q=' + encodeURIComponent(q);
@@ -5761,6 +5778,7 @@ $('q').addEventListener('input', () => {
 });
 $('qClr').addEventListener('click', () => { $('q').value = ''; clearTimeout(Nav._sugT); Places.showPanel(); $('q').focus(); });
 $('results').addEventListener('click', e => {
+  if (e.target.closest('[data-here]')) { e.stopPropagation(); if (Nav._hereRun && HERE.can()) Nav._hereRun(); return; }
   const hx = e.target.closest('[data-hx],[data-hn]');
   if (hx) {                                                        // ✕：这个地方已经没了
     e.stopPropagation();
