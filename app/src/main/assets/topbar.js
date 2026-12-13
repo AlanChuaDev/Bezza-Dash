@@ -153,7 +153,7 @@ var TopBar = (function () {
     + '.tbsl{width:38px;height:38px;border-radius:50%;border:4px solid #e5383b;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;flex:none}.tbsq{width:42px;height:42px;border-radius:12px;background:rgba(74,163,255,.16);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none}.tbsq svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}'
     + '.tbbt{display:inline-block;width:34px;height:16px;border:2px solid var(--ok);border-radius:5px;position:relative;overflow:hidden}.tbbt i{position:absolute;left:0;top:0;bottom:0;background:var(--ok)}.tbana{width:44px;height:44px}'
     + '.rnw{position:relative;display:inline-block;text-transform:uppercase;vertical-align:middle;perspective:600px}.rnw .ly{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;white-space:nowrap}'
-    + '.tbsign{position:relative;border-radius:9px;padding:5px 14px;font-weight:700;letter-spacing:.05em;font-size:17px;color:#fff;display:inline-block;max-width:460px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 4px 14px rgba(0,0,0,.35)}.tbsign.g{background:#0b5d3b;border:2px solid #e8fff4}.tbsign.b{background:#1352a6;border:2px solid #fff}.tbsign:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0) 45%);pointer-events:none}'
+    + '.tbsign{position:relative;border-radius:6px;padding:3.5px 10px;font-weight:700;letter-spacing:.05em;font-size:12px;color:#fff;display:inline-block;max-width:322px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 3px 10px rgba(0,0,0,.35)}.tbsign.g{background:#0b5d3b;border:1.5px solid #e8fff4}.tbsign.b{background:#1352a6;border:1.5px solid #fff}.tbsign:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0) 45%);pointer-events:none}'
     + '.tbpill{display:flex;align-items:center;gap:8px;border:1px solid var(--edge);background:var(--glass);border-radius:99px;padding:8px 16px;font-weight:600;font-size:16px}.tbpill .tbi{width:18px;height:18px;color:var(--accent)}'
     + '@keyframes tbAo{to{transform:rotateX(-100deg);opacity:0}}@keyframes tbAn{from{transform:rotateX(100deg);opacity:0}to{transform:rotateX(0);opacity:1}}@keyframes tbCo{to{transform:translateY(-120%);opacity:0}}@keyframes tbCn{from{transform:translateY(120%);opacity:0}to{transform:none;opacity:1}}'
     + '@keyframes tbDo{to{transform:translateY(-140%);filter:blur(3px)}}@keyframes tbDn{0%{transform:translateY(140%);filter:blur(4px)}60%{filter:blur(0)}to{transform:none}}@keyframes tbEf{0%{transform:rotateX(0)}45%{transform:rotateX(-90deg)}55%{transform:rotateX(-90deg)}100%{transform:rotateX(0)}}'
@@ -168,7 +168,7 @@ var TopBar = (function () {
   const rnState = new WeakMap();
   function fitSign(w) {                                  // 路名太长：路牌先自动变宽（上限在 CSS），再缩小字
     const sp = w.firstChild; if (!sp || sp.nodeType !== 1) return;
-    const box = w.closest('.tbsign') || w.closest('.tbpill') || w.parentNode, maxW = box.classList.contains('tbsign') ? 460 - 32 : 340;
+    const box = w.closest('.tbsign') || w.closest('.tbpill') || w.parentNode, maxW = box.classList.contains('tbsign') ? 322 - 23 : 340;
     let fs = 100; sp.style.fontSize = '';
     w.style.width = ''; w.style.height = '';
     while (sp.offsetWidth > maxW && fs > 55) { fs -= 5; sp.style.fontSize = fs + '%'; }
