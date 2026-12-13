@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/maintenance_status.dart';
+import 'cache_status.dart';
 
 /// 车机「保养和路税」⇄ 手机：vehicles/{id}/status/maintenance
 /// 一律用栏位遮罩（mergeFields）写入，不会整份覆盖；手机写的都带 updatedBy:'phone'。
@@ -15,10 +16,20 @@ class MaintenanceService {
       .doc('maintenance');
 
   /// 文件还不存在（车机没同步过）时回 null。
-  Stream<MaintenanceStatus?> stream() => _doc.snapshots().map((s) {
+  Stream<MaintenanceStatus?> stream() => _doc
+          .snapshots(includeMetadataChanges: true)
+          .trackCache('maintenance')
+          .map((s) {
         final d = s.data();
         return d == null ? null : MaintenanceStatus.fromMap(d);
       });
+
+  /// One-off read (server, or the cache when offline); null when never synced.
+  Future<MaintenanceStatus?> fetch() async {
+    final s = await _doc.get().timeout(const Duration(seconds: 20));
+    final d = s.data();
+    return d == null ? null : MaintenanceStatus.fromMap(d);
+  }
 
   Future<void> _write(Map<String, Object?> data) {
     final fields = <String>[...data.keys, 'updatedAt', 'updatedBy'];

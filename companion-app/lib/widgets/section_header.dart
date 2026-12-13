@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 
 /// Reusable section header with an optional trailing action button.
 class SectionHeader extends StatelessWidget {
@@ -26,8 +27,8 @@ class SectionHeader extends StatelessWidget {
               onTap: onAction,
               child: Text(
                 actionLabel!,
-                style: const TextStyle(
-                  color: Color(0xFFFF6B35),
+                style: TextStyle(
+                  color: context.appColors.accent,
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),

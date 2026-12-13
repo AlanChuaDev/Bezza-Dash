@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../services/firestore_service.dart';
@@ -39,7 +40,7 @@ class _ConnectCarScreenState extends State<ConnectCarScreen> {
     } on PairingException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      if (mounted) setState(() => _error = '连接失败，请检查网络');
+      if (mounted) setState(() => _error = '网络不太好，连不上，请检查网络后再试');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -62,7 +63,7 @@ class _ConnectCarScreenState extends State<ConnectCarScreen> {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Icon(Icons.check_circle, size: 72, color: Color(0xFF2FD07A)),
+        Icon(Icons.check_circle, size: 72, color: context.appColors.success),
         const SizedBox(height: 20),
         Text('已连接车机',
             style: theme.textTheme.headlineMedium, textAlign: TextAlign.center),
@@ -98,18 +99,18 @@ class _ConnectCarScreenState extends State<ConnectCarScreen> {
             counterText: '',
             hintText: '000000',
             filled: true,
-            fillColor: const Color(0xFF1A1A1A),
+            fillColor: context.appColors.card,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: Color(0xFF2A2A2A)),
+              borderSide: BorderSide(color: context.appColors.border),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: Color(0xFF2A2A2A)),
+              borderSide: BorderSide(color: context.appColors.border),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: Color(0xFFa78bfa)),
+              borderSide: BorderSide(color: context.appColors.accent),
             ),
           ),
           onSubmitted: (_) => _busy ? null : _connect(),
@@ -118,7 +119,7 @@ class _ConnectCarScreenState extends State<ConnectCarScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 16),
             child: Text(_error!,
-                style: const TextStyle(color: Color(0xFFff5a5f)),
+                style: TextStyle(color: context.appColors.danger),
                 textAlign: TextAlign.center),
           ),
         const SizedBox(height: 24),

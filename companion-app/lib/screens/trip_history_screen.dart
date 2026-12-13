@@ -3,11 +3,8 @@ import 'package:provider/provider.dart';
 import '../models/trip.dart';
 import '../services/firestore_service.dart';
 import '../services/trip_service.dart';
-
-const Color _kCard = Color(0xFF1A1A1A);
-const Color _kBorder = Color(0xFF2A2A2A);
-const Color _kAccent = Color(0xFFa78bfa);
-const Color _kMuted = Color(0xFF8A8A8A);
+import '../theme/app_theme.dart';
+import '../widgets/state_views.dart';
 
 class TripHistoryScreen extends StatefulWidget {
   const TripHistoryScreen({super.key});
@@ -17,7 +14,10 @@ class TripHistoryScreen extends StatefulWidget {
 }
 
 class _TripHistoryScreenState extends State<TripHistoryScreen> {
+  // Only the month on screen is listened to; its stream is kept here so
+  // rebuilds never open a new query.
   Stream<List<Trip>>? _stream;
+  String? _vehicleId;
   late DateTime _month;
 
   @override
@@ -30,16 +30,21 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _stream ??= _open();
+    final id = context.read<FirestoreService>().vehicleId;
+    if (_stream == null || _vehicleId != id) {
+      _vehicleId = id;
+      _stream = _open();
+    }
   }
 
-  Stream<List<Trip>> _open() {
-    final vehicleId = context.read<FirestoreService>().vehicleId;
-    return TripService(vehicleId).tripsStream(limit: 200);
-  }
+  Stream<List<Trip>> _open() =>
+      TripService(_vehicleId!).monthStream(_month);
 
   void _shiftMonth(int delta) {
-    setState(() => _month = DateTime(_month.year, _month.month + delta));
+    setState(() {
+      _month = DateTime(_month.year, _month.month + delta);
+      _stream = _open();
+    });
   }
 
   bool _isCurrentMonth() {
@@ -55,35 +60,17 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         stream: _stream,
         builder: (context, snap) {
           if (snap.hasError) {
-            return _MessageView(
-              icon: Icons.cloud_off_outlined,
-              title: '行程读取失败',
-              message: '请检查网络后重试',
-              actionLabel: '重试',
-              onAction: () => setState(() => _stream = _open()),
+            return ErrorView(
+              error: snap.error,
+              onRetry: () => setState(() => _stream = _open()),
             );
           }
-          if (snap.connectionState == ConnectionState.waiting &&
-              !snap.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final all = snap.data ?? const <Trip>[];
-          if (all.isEmpty) {
-            return const _MessageView(
-              icon: Icons.route_outlined,
-              title: '暂无行程记录',
-              message: '开车后车机会自动上传行程，需要车机已连接手机',
-            );
-          }
-          final trips = all
-              .where((t) =>
-                  t.date.year == _month.year && t.date.month == _month.month)
-              .toList()
-            ..sort((a, b) => b.date.compareTo(a.date));
+          if (!snap.hasData) return const SkeletonList(count: 4);
+          final trips = snap.data!;
           final items = _buildItems(trips);
           return ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            itemCount: items.length + 1,
+            itemCount: items.length + 2,
             itemBuilder: (context, i) {
               if (i == 0) {
                 return _MonthSummary(
@@ -93,6 +80,18 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                   onPrev: () => _shiftMonth(-1),
                   onNext: () => _shiftMonth(1),
                 );
+              }
+              if (i == items.length + 1) {
+                return items.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.only(top: 48),
+                        child: EmptyView(
+                          icon: Icons.route_outlined,
+                          title: '这个月还没有行程',
+                          message: '开车后车机会自动上传行程，需要车机已连接手机',
+                        ),
+                      )
+                    : const SizedBox.shrink();
               }
               final item = items[i - 1];
               if (item is DateTime) return _DayHeader(day: item);
@@ -123,7 +122,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   void _showDetail(Trip trip) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: _kCard,
+      backgroundColor: context.appColors.card,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -179,6 +178,7 @@ class _MonthSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ac = context.appColors;
     final km = trips.fold<double>(0, (s, t) => s + t.distanceKm);
     final litres = trips.fold<double>(0, (s, t) => s + t.fuelUsedLitres);
     final cost = trips.fold<double>(0, (s, t) => s + (t.costRM ?? 0));
@@ -188,9 +188,9 @@ class _MonthSummary extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
       decoration: BoxDecoration(
-        color: _kCard,
+        color: ac.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _kBorder),
+        border: Border.all(color: ac.border),
       ),
       child: Column(
         children: [
@@ -246,6 +246,7 @@ class _StatCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ac = context.appColors;
     return Expanded(
       child: Column(
         children: [
@@ -254,7 +255,7 @@ class _StatCell extends StatelessWidget {
             child: Text(
               value,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: _kAccent,
+                    color: ac.accent,
                     fontWeight: FontWeight.w700,
                   ),
             ),
@@ -273,12 +274,13 @@ class _DayHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ac = context.appColors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
       child: Text(
         _dayLabel(day),
-        style: const TextStyle(
-            color: _kMuted, fontSize: 13, fontWeight: FontWeight.w600),
+        style: TextStyle(
+            color: ac.muted, fontSize: 13, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -291,11 +293,12 @@ class _TripTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ac = context.appColors;
     final style = Theme.of(context).textTheme.bodyMedium;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: _kCard,
+        color: ac.card,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -304,14 +307,14 @@ class _TripTile extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _kBorder),
+              border: Border.all(color: ac.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.route, color: _kAccent, size: 18),
+                    Icon(Icons.route, color: ac.accent, size: 18),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -330,12 +333,12 @@ class _TripTile extends StatelessWidget {
                   spacing: 14,
                   runSpacing: 4,
                   children: [
-                    _chip(Icons.straighten, '${trip.distanceKm.toStringAsFixed(1)} km', style),
-                    _chip(Icons.timer_outlined, '${trip.durationMinutes} 分钟', style),
-                    _chip(Icons.local_gas_station_outlined,
+                    _chip(ac, Icons.straighten, '${trip.distanceKm.toStringAsFixed(1)} km', style),
+                    _chip(ac, Icons.timer_outlined, '${trip.durationMinutes} 分钟', style),
+                    _chip(ac, Icons.local_gas_station_outlined,
                         '${trip.fuelUsedLitres.toStringAsFixed(2)} L', style),
                     if (trip.costRM != null)
-                      _chip(Icons.payments_outlined,
+                      _chip(ac, Icons.payments_outlined,
                           'RM ${trip.costRM!.toStringAsFixed(2)}', style),
                   ],
                 ),
@@ -347,11 +350,11 @@ class _TripTile extends StatelessWidget {
     );
   }
 
-  Widget _chip(IconData icon, String text, TextStyle? style) {
+  Widget _chip(AppColors ac, IconData icon, String text, TextStyle? style) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: const Color(0xFF666666)),
+        Icon(icon, size: 14, color: ac.subtle),
         const SizedBox(width: 4),
         Text(text, style: style),
       ],
@@ -365,6 +368,7 @@ class _TripDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ac = context.appColors;
     final d = trip.date;
     final end = d.add(Duration(minutes: trip.durationMinutes));
     final per100 = trip.litresPer100Km;
@@ -401,7 +405,7 @@ class _TripDetail extends StatelessWidget {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: _kBorder,
+                  color: ac.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -410,14 +414,14 @@ class _TripDetail extends StatelessWidget {
             _endpoint(context, Icons.trip_origin, '起点', trip.startAddress),
             const SizedBox(height: 10),
             _endpoint(context, Icons.place, '终点', trip.endAddress),
-            const Divider(height: 28, color: _kBorder),
+            Divider(height: 28, color: ac.border),
             for (final r in rows)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(r.key, style: const TextStyle(color: _kMuted)),
+                    Text(r.key, style: TextStyle(color: ac.muted)),
                     Flexible(
                       child: Text(
                         r.value,
@@ -435,64 +439,22 @@ class _TripDetail extends StatelessWidget {
   }
 
   Widget _endpoint(BuildContext context, IconData icon, String label, String text) {
+    final ac = context.appColors;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: _kAccent, size: 18),
+        Icon(icon, color: ac.accent, size: 18),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(color: _kMuted, fontSize: 12)),
+              Text(label, style: TextStyle(color: ac.muted, fontSize: 12)),
               Text(_place(text), style: Theme.of(context).textTheme.titleMedium),
             ],
           ),
         ),
       ],
-    );
-  }
-}
-
-class _MessageView extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String message;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  const _MessageView({
-    required this.icon,
-    required this.title,
-    required this.message,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 48, color: _kAccent),
-            const SizedBox(height: 12),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: _kMuted),
-            ),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 16),
-              OutlinedButton(onPressed: onAction, child: Text(actionLabel!)),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }

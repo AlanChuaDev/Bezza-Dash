@@ -3,11 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/fuel_record.dart';
 import '../services/fuel_service.dart';
 import '../services/station_finder.dart';
-
-const _accent = Color(0xFFa78bfa);
-const _card = Color(0xFF1A1A1A);
-const _field = Color(0xFF242424);
-const _muted = Color(0xFF8A8A8A);
+import '../theme/app_theme.dart';
 
 enum _Source { liters, total }
 
@@ -52,6 +48,9 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
   StationFailure _stationFail = StationFailure.none;
   List<FuelStation> _stations = const [];
   bool _disposed = false;
+  int _findGen = 0; // a newer search makes an older one's answer obsolete
+
+  AppColors get ac => context.appColors;
 
   @override
   void initState() {
@@ -73,6 +72,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
   // ---- stations ----
 
   Future<void> _findStations() async {
+    final gen = ++_findGen;
     setState(() {
       _phase = _Phase.locating;
       _locFail = LocationFailure.none;
@@ -80,7 +80,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       _stations = const [];
     });
     final pos = await StationFinder.locate();
-    if (_disposed) return;
+    if (_disposed || gen != _findGen) return;
     if (!pos.ok) {
       setState(() {
         _phase = _Phase.done;
@@ -90,7 +90,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
     }
     setState(() => _phase = _Phase.searching);
     final res = await StationFinder.nearby(pos.lat!, pos.lon!);
-    if (_disposed) return;
+    if (_disposed || gen != _findGen) return;
     setState(() {
       _phase = _Phase.done;
       _stations = res.stations;
@@ -235,7 +235,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      _toast('保存失败：$e');
+      _toast('保存失败了，请检查网络后再试');
       return;
     }
     if (!mounted) return;
@@ -266,10 +266,10 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
             onChanged: (_) => setState(_recompute),
           ),
           if (priceChanged)
-            const Padding(
-              padding: EdgeInsets.only(top: 6, left: 4),
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 4),
               child: Text('保存后新油价会同步到车机',
-                  style: TextStyle(color: _accent, fontSize: 12)),
+                  style: TextStyle(color: ac.accent, fontSize: 12)),
             ),
           const SizedBox(height: 20),
           _label('加了多少（填升数或金额，另一个自动算）'),
@@ -311,7 +311,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
           const SizedBox(height: 12),
           Container(
             decoration: BoxDecoration(
-              color: _card,
+              color: ac.card,
               borderRadius: BorderRadius.circular(14),
             ),
             child: Column(
@@ -320,16 +320,16 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
                   value: _fullTank,
                   onChanged: (v) => setState(() => _fullTank = v),
                   title: const Text('加满'),
-                  subtitle: const Text('加满的记录用来算油耗，也会让车机重新估算还能开多远',
-                      style: TextStyle(color: _muted, fontSize: 12)),
-                  activeColor: _accent,
+                  subtitle: Text('加满的记录用来算油耗，也会让车机重新估算还能开多远',
+                      style: TextStyle(color: ac.muted, fontSize: 12)),
+                  activeColor: ac.accent,
                 ),
-                const Divider(height: 1, color: Color(0xFF2A2A2A)),
+                Divider(height: 1, color: ac.border),
                 ListTile(
-                  leading: const Icon(Icons.schedule, color: _muted),
+                  leading: Icon(Icons.schedule, color: ac.muted),
                   title: const Text('时间'),
                   trailing: Text(_dateLabel,
-                      style: const TextStyle(color: _accent)),
+                      style: TextStyle(color: ac.accent)),
                   onTap: _pickDate,
                 ),
               ],
@@ -360,7 +360,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _card,
+        color: ac.card,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -377,7 +377,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
                 const SizedBox(width: 10),
                 Text(
                   _phase == _Phase.locating ? '正在定位…' : '正在找附近的加油站…',
-                  style: const TextStyle(color: _muted),
+                  style: TextStyle(color: ac.muted),
                 ),
               ],
             )
@@ -388,13 +388,13 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
               children: [
                 for (final s in _stations)
                   ActionChip(
-                    avatar: const Icon(Icons.local_gas_station,
-                        size: 16, color: _accent),
+                    avatar: Icon(Icons.local_gas_station,
+                        size: 16, color: ac.accent),
                     label: Text('${s.name} · ${s.distanceLabel}'),
-                    backgroundColor: _field,
+                    backgroundColor: ac.cardAlt,
                     side: BorderSide(
                       color: _station.text == s.name
-                          ? _accent
+                          ? ac.accent
                           : Colors.transparent,
                     ),
                     onPressed: () => setState(() => _station.text = s.name),
@@ -402,7 +402,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
               ],
             ),
           if (msg.isNotEmpty) ...[
-            Text(msg, style: const TextStyle(color: _muted, height: 1.4)),
+            Text(msg, style: TextStyle(color: ac.muted, height: 1.4)),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -427,7 +427,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
 
   Widget _label(String t) => Padding(
         padding: const EdgeInsets.only(bottom: 8, left: 2),
-        child: Text(t, style: const TextStyle(color: _muted, fontSize: 13)),
+        child: Text(t, style: TextStyle(color: ac.muted, fontSize: 13)),
       );
 
   Widget _input(
@@ -442,17 +442,17 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
     return TextField(
       controller: c,
       onChanged: onChanged,
-      style: const TextStyle(color: Colors.white),
+      style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       keyboardType: numeric
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: Color(0xFF666666), fontSize: 13),
-        prefixIcon: Icon(icon, color: const Color(0xFF666666), size: 20),
+        hintStyle: TextStyle(color: ac.subtle, fontSize: 13),
+        prefixIcon: Icon(icon, color: ac.subtle, size: 20),
         suffixText: suffix,
         filled: true,
-        fillColor: _field,
+        fillColor: ac.cardAlt,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
@@ -460,7 +460,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide:
-              BorderSide(color: highlight ? _accent : Colors.transparent),
+              BorderSide(color: highlight ? ac.accent : Colors.transparent),
         ),
       ),
     );

@@ -3,6 +3,7 @@ import '../models/trip.dart';
 import '../models/fuel_record.dart';
 import '../models/tire_pressure.dart';
 import '../models/maintenance_item.dart';
+import 'cache_status.dart';
 
 /// FirestoreService — single access point for all Firestore read/write operations.
 /// The head unit and companion app share the same document structure under
@@ -123,7 +124,12 @@ class FirestoreService {
 
   /// Stream of the most recent TPMS snapshot pushed by the head unit.
   Stream<TirePressureSnapshot?> tirePressureStream() =>
-      _vehicleDoc.collection('status').doc('tirePressure').snapshots().map(
+      _vehicleDoc
+          .collection('status')
+          .doc('tirePressure')
+          .snapshots(includeMetadataChanges: true)
+          .trackCache('tirePressure')
+          .map(
             (snap) =>
                 snap.exists ? TirePressureSnapshot.fromFirestore(snap) : null,
           );

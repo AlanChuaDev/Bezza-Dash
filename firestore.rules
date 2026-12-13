@@ -44,6 +44,11 @@ service cloud.firestore {
       match /maintenanceItems/{itemId} {
         allow read, write: if canUse(vehicleId);
       }
+
+      // 手机「常去的地方」（家、公司、常去的店）
+      match /places/{placeId} {
+        allow read, write: if canUse(vehicleId);
+      }
     }
 
     // 配对码：车机建立，手机输入后认领；5 分钟内有效，只能认领一次
