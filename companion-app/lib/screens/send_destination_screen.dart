@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../services/car_location.dart';
 import '../services/firestore_service.dart';
 import '../services/place_search.dart';
+import '../services/search_keys.dart';
 import '../services/search_country.dart';
 import '../services/recent_destinations.dart';
 import '../services/saved_places.dart';
@@ -30,7 +31,8 @@ class SendDestinationScreen extends StatefulWidget {
 
 class _SendDestinationScreenState extends State<SendDestinationScreen> {
   final TextEditingController _searchController = TextEditingController();
-  final PlaceSearch _search = PlaceSearch();
+  late final PlaceSearch _search;
+  final SearchKeys _keys = SearchKeys.instance;
   final RecentDestinations _recents = RecentDestinations();
   final SavedPlacesStore _saved = SavedPlacesStore.instance;
 
@@ -45,6 +47,11 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
   List<PlaceResult> _recent = [];
   PlaceResult? _selected;
 
+  String _lastQuery = '';
+  bool _hereBusy = false;
+  bool _hereDone = false;
+  String? _hereMsg;
+
   _SendState _sendState = _SendState.none;
   bool _slow = false;
 
@@ -55,14 +62,27 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
     super.initState();
     _saved.attach(context.read<FirestoreService>().vehicleId);
     _saved.load().then((_) => _saved.sync());
-    SearchCountry.instance.sync(FirestoreSearchRemote(context.read<FirestoreService>()));
+    final fsv = context.read<FirestoreService>();
+    final keysRemote = FirestoreSearchKeysRemote(fsv);
+    _search = PlaceSearch(remote: keysRemote);
+    SearchCountry.instance.sync(FirestoreSearchRemote(fsv));
+    _keys.addListener(_onKeys);
+    _keys.load().then((_) {
+      if (mounted) setState(() {});
+      _keys.sync(keysRemote);
+    });
     _recents.load().then((l) {
       if (mounted) setState(() => _recent = l);
     });
   }
 
+  void _onKeys() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _keys.removeListener(_onKeys);
     _debounce?.cancel();
     _slowTimer?.cancel();
     _destSub?.cancel();
@@ -89,6 +109,10 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
       if (!mounted || id != _requestId) return;
       setState(() {
         _results = r;
+        _lastQuery = q;
+        _hereBusy = false;
+        _hereDone = false;
+        _hereMsg = null;
         _searchState = r.isEmpty ? _SearchState.empty : _SearchState.results;
       });
     } catch (e) {
@@ -98,6 +122,76 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
         _searchState = _SearchState.error;
       });
     }
+  }
+
+  /// 「用 HERE 再找一次」：按了才问，每问一次记一次（手机和车机共用额度）。
+  Future<void> _askHere() async {
+    if (_hereBusy) return;
+    final q = _lastQuery;
+    setState(() {
+      _hereBusy = true;
+      _hereMsg = null;
+    });
+    try {
+      final r = await _search.hereSearch(q);
+      if (!mounted || q != _lastQuery) return;
+      setState(() {
+        _hereBusy = false;
+        _hereDone = true;
+        _results = PlaceSearch.mergePlaces([...r, ..._results]);
+        _searchState =
+            _results.isEmpty ? _SearchState.empty : _SearchState.results;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _hereBusy = false;
+        _hereMsg = e is PlaceSearchException ? e.message : 'HERE 连不上，稍后再试';
+      });
+    }
+  }
+
+  /// 没找到时的按钮；今天或这个月用完就变灰。
+  Widget _hereBar() {
+    if (!_keys.hasHere || _lastQuery.isEmpty) return const SizedBox.shrink();
+    if (!_hereDone && !PlaceSearch.needsMore(_lastQuery, _results)) {
+      return const SizedBox.shrink();
+    }
+    final used = _keys.hereToday;
+    final Widget child;
+    if (_hereDone) {
+      child = Text('已经用 HERE 问了 1 次（今天 $used/${SearchKeys.hereDayCap}）',
+          style: TextStyle(color: ac.muted, fontSize: 13));
+    } else if (!_keys.canHere) {
+      child = FilledButton(
+        onPressed: null,
+        child: Text(used >= SearchKeys.hereDayCap
+            ? '今天 HERE 已用完（$used/${SearchKeys.hereDayCap}），明天再试'
+            : '这个月 HERE 已用完，下个月再试'),
+      );
+    } else {
+      child = FilledButton(
+        onPressed: _hereBusy ? null : _askHere,
+        child: Text(_hereBusy
+            ? '正在问 HERE…'
+            : '还是没有？用 HERE 再找一次（今天 $used/${SearchKeys.hereDayCap}）'),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          child,
+          if (_hereMsg != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(_hereMsg!,
+                  style: TextStyle(color: ac.muted, fontSize: 13)),
+            ),
+        ],
+      ),
+    );
   }
 
   void _select(PlaceResult p) {
@@ -135,9 +229,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
       _sendState = _SendState.waiting;
     });
     // The car flips status to 'received' once it has picked the destination up.
-    _destSub = CarLocationService(fs.vehicleId)
-        .destinationStream()
-        .listen((d) {
+    _destSub = CarLocationService(fs.vehicleId).destinationStream().listen((d) {
       if (d == null || !mounted) return;
       final lat = d['lat'], lng = d['lng'];
       final same = lat is num &&
@@ -249,7 +341,8 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
                   avatar: Icon(Icons.bookmark, size: 16, color: ac.accent),
                   label: Text(p.name),
                   backgroundColor: ac.cardAlt,
-                  side: BorderSide(color: isSel ? ac.accent : Colors.transparent),
+                  side:
+                      BorderSide(color: isSel ? ac.accent : Colors.transparent),
                   onPressed: () => _select(p.toPlaceResult()),
                 );
               },
@@ -276,15 +369,25 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
           },
         );
       case _SearchState.empty:
-        return const EmptyView(
-            icon: Icons.search_off, message: '找不到这个地方，换个关键字试试');
+        return Column(
+          children: [
+            const Expanded(
+                child: EmptyView(
+                    icon: Icons.search_off, message: '找不到这个地方，换个关键字试试')),
+            _hereBar(),
+          ],
+        );
       case _SearchState.results:
-        return _placeList(_results);
+        return Column(
+          children: [
+            Expanded(child: _placeList(_results)),
+            _hereBar(),
+          ],
+        );
       case _SearchState.idle:
         if (_recent.isEmpty) {
           return const EmptyView(
-              icon: Icons.place_outlined,
-              message: '输入地点名称或地址，\n选好后一键发到车机导航');
+              icon: Icons.place_outlined, message: '输入地点名称或地址，\n选好后一键发到车机导航');
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -292,8 +395,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('最近目的地',
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text('最近目的地', style: Theme.of(context).textTheme.titleMedium),
                 TextButton(
                   onPressed: () async {
                     await _recents.clear();
@@ -344,6 +446,21 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: ac.muted, fontSize: 12)),
+          trailing: p.source.isEmpty
+              ? null
+              : Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: ac.accent.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(p.source,
+                      style: TextStyle(
+                          color: ac.accent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700)),
+                ),
           onTap: () => _select(p),
         );
       },
@@ -384,8 +501,8 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
                       width: 40,
                       height: 40,
                       alignment: Alignment.topCenter,
-                      child: Icon(Icons.location_on,
-                          color: ac.accent, size: 40),
+                      child:
+                          Icon(Icons.location_on, color: ac.accent, size: 40),
                     ),
                   ]),
                   osmAttribution(),
@@ -449,9 +566,8 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
             Expanded(
               child: Text(
                 _slow ? '车机还没收到，可能没开机或没联网（开机后会自动收到）' : '已发送，等待车机接收…',
-                style: TextStyle(
-                    color: _slow ? ac.warn : ac.muted,
-                    fontSize: 12),
+                style:
+                    TextStyle(color: _slow ? ac.warn : ac.muted, fontSize: 12),
               ),
             ),
           ]),
@@ -461,8 +577,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
           Row(children: [
             Icon(Icons.check_circle, color: ac.success, size: 16),
             const SizedBox(width: 6),
-            Text('车机已收到',
-                style: TextStyle(color: ac.success, fontSize: 13)),
+            Text('车机已收到', style: TextStyle(color: ac.success, fontSize: 13)),
           ]),
         ],
         if (_sendState == _SendState.failed) ...[

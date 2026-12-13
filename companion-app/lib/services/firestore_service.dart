@@ -193,6 +193,11 @@ class FirestoreService {
       .set({'country': country, 'updatedAt': at}, SetOptions(merge: true))
       .timeout(writeWait);
 
+  /// 搜索密钥（TomTom、HERE）和 HERE 的用量，手机和车机共用。
+  Future<void> saveSearchKeys(Map<String, dynamic> data) => _statusDoc('searchkeys')
+      .set(data, SetOptions(merge: true))
+      .timeout(writeWait);
+
   Stream<CarProfile> profileStream() =>
       _statusDoc('profile').snapshots().map((s) => CarProfile.fromMap(s.data()));
 
