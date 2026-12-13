@@ -64,7 +64,7 @@ const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true, uiLang: 'zh', bootBrand: 'BEZZA', bootBrandCustom: '',
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, country: 'my', countryAt: 0, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
-  googleKey: '', googleCap: '150', fsqKey: '', hereKey: '',
+  googleKey: '', googleCap: '150', fsqKey: '', hereKey: '', hereCap: '300', hereSuggest: false,
   tbAutoNext: false, carBtOn: false, carBtAddr: '', carBtName: '', obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
@@ -2381,8 +2381,12 @@ const FSQ = {
 const HERE = {
   on() { return !!String(CFG.hereKey || '').trim(); },
   k() { return encodeURIComponent(String(CFG.hereKey).trim()); },
+  /* 每天最多问 HERE 几次（本机算，设置里改；到了当天就不再问，免得超出免费额度） */
+  use() { const d = new Date().toDateString(); let u = store.get('hUse', null); if (!u || u.d !== d) u = { d, n: 0 }; return u; },
+  can() { return this.use().n < (+CFG.hereCap || 300); },
+  count() { const u = this.use(); u.n++; store.set('hUse', u); },
   item(x) { const p = x.position || x.access && x.access[0] || {}; return { name: x.title || '', sub: (x.address || {}).label || '', ll: [+p.lat, +p.lng], info: { src: 'here', phone: (((x.contacts || [])[0] || {}).phone || [{}])[0].value || '', hoursText: ((x.openingHours || [])[0] || {}).text ? x.openingHours[0].text.join('、') : '' } }; },
-  async get(url, signal) { const r = await xfetch(url + '&apiKey=' + this.k(), { signal, ms: 8000 }); if (!r.ok) throw new Error('H' + r.status); return r.json(); },
+  async get(url, signal) { if (!this.can()) throw new Error('cap'); this.count(); const r = await xfetch(url + '&apiKey=' + this.k(), { signal, ms: 8000 }); if (!r.ok) throw new Error('H' + r.status); return r.json(); },
   at() { const h = here0() || [3.139, 101.6869]; return h[0].toFixed(5) + ',' + h[1].toFixed(5); },
   async search(q, signal) { const j = await this.get('https://discover.search.hereapi.com/v1/discover?at=' + this.at() + '&limit=10&lang=zh-CN&q=' + encodeURIComponent(q), signal); return (j.items || []).map(x => this.item(x)).filter(p => p.name && isFinite(p.ll[0])); },
   async suggest(q, signal) { const j = await this.get('https://autosuggest.search.hereapi.com/v1/autosuggest?at=' + this.at() + '&limit=6&lang=zh-CN&q=' + encodeURIComponent(q), signal); return (j.items || []).filter(x => x.position).map(x => this.item(x)).filter(p => p.name); },
@@ -2843,7 +2847,7 @@ const Nav = {
       const to = setTimeout(() => ctl.abort(), 8000);
       const ttP = TT.on() && q.length >= 3 ? TT.search(q, { limit: 6, typeahead: true, signal: ctl.signal, ms: 6000 }).catch(() => []) : Promise.resolve([]);
       const gP = GG.on() && GG.can() && q.length >= 2 ? GG.suggest(q, ctl.signal).catch(() => []) : Promise.resolve([]);
-      const hP = HERE.on() && q.length >= 2 ? HERE.suggest(q, ctl.signal).catch(() => []) : Promise.resolve([]);
+      const hP = HERE.on() && CFG.hereSuggest === true && q.length >= 2 ? HERE.suggest(q, ctl.signal).catch(() => []) : Promise.resolve([]);
       let j = {};
       try { const r = await fetch(url, { signal: ctl.signal }); j = await r.json(); } catch (e) { if (ctl.signal.aborted && ctl !== this._sugCtl) return; }
       clearTimeout(to);
@@ -7760,6 +7764,9 @@ const Settings = {
       + '<p class="note" style="margin-top:0">填了密钥才会用：搜索和附近会和 TomTom、OpenStreetMap 一起查，重复的合并，旁边标出来源。没填就照旧。</p>'
       + tx('googleKey', 'Google 地点密钥（要绑卡，每天最多用 150 次）', '搜不到的店再问 Google。console.cloud.google.com → 建项目 → 绑付款方式 → 启用 Places API (New) → 凭据 → 创建 API 密钥。不想绑卡就不填，用「贴 Google 地图分享链接」', '粘贴 Google API Key（AIza…）')
       + tx('hereKey', 'HERE 密钥', '搜地方、附近的店、路上的事故都会用。免费：developer.here.com → 注册 → 建 Project → Credentials → API Keys → Create API key（免费方案有每天或每月次数上限，用完就停）', '粘贴 HERE API Key')
+      + sl('hereCap', 'HERE 每天最多问几次<small id="hereUse"></small>', [['100', '100 次'], ['300', '300 次（一个月约 9000）'], ['500', '500 次'], ['1000', '1000 次']])
+      + sw('hereSuggest', '打字时也问 HERE（次数用得很快）', '默认关：只在按「搜索」时才问 HERE。打开后每打一个字都问一次')
+      + sl('googleCap', 'Google 每天最多问几次', [['50', '50 次'], ['100', '100 次'], ['150', '150 次（一个月约 4500）'], ['200', '200 次']])
       + tx('fsqKey', 'Foursquare 密钥', '餐厅、咖啡馆、店铺很多。foursquare.com/developers → 建 Project → Service API Key', '粘贴 Foursquare Service API Key')
       + '<div class="sline"><div class="lb">最近一次分享<small>分享来的地点放错位置时，按「查看」截图给我</small></div><button class="pbtn" id="lastShareBtn">查看</button></div>'
       + '<div class="sline"><div class="lb">搜索诊断<small>搜不到某个地方时：先在搜索框打好名字，再按「测试」，看每个来源有没有找到</small></div><button class="pbtn" id="srchDiag">测试</button></div><div id="srchDiagOut" class="note"></div>'
@@ -8128,6 +8135,7 @@ const Settings = {
     { const b = BRIDGE(), w = $('warmSt'); if (w) { let t = '没有 APK 桥接'; try { if (b && b.musicWarmState) t = b.musicWarmState(); } catch (e) {} w.textContent = t; } }
     BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
+    if ($('hereUse')) $('hereUse').textContent = '今天已经问了 ' + HERE.use().n + ' 次';
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';
       const rl = Service.rangeLeft(); $('fillState').textContent = window.FuelState ? FuelState.label() : rl == null ? '加满时点一下，回家路上油不多会提醒' : '加满后已开 ' + Math.round((Drives.odo - CFG.fillGps) / 1000) + ' 公里，估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里'; }
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
