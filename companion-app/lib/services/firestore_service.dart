@@ -188,6 +188,11 @@ class FirestoreService {
     return snap.data();
   }
 
+  /// 「搜索的国家」，手机和车机共用；updatedAt 是毫秒，谁晚听谁的。
+  Future<void> saveSearchCountry(String country, int at) => _statusDoc('search')
+      .set({'country': country, 'updatedAt': at}, SetOptions(merge: true))
+      .timeout(writeWait);
+
   Stream<CarProfile> profileStream() =>
       _statusDoc('profile').snapshots().map((s) => CarProfile.fromMap(s.data()));
 

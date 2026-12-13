@@ -159,10 +159,14 @@ class SavedPlacesStore extends ChangeNotifier {
   static final SavedPlacesStore instance = SavedPlacesStore();
 
   static const _key = 'saved_places_v1';
+  static const _seenKey = 'saved_places_seen_v1';
   static const maxPlaces = 50;
 
   PlacesRemote? _remote;
   List<SavedPlace> _places = const [];
+
+  /// 云端出现过的地点编号。以前在云端、现在不见了 = 在别处（车机）删掉了。
+  Set<String> _seen = {};
   bool _loaded = false;
   Future<void>? _loading;
 
@@ -186,6 +190,8 @@ class SavedPlacesStore extends ChangeNotifier {
           _places = list.map(SavedPlace.fromJson).whereType<SavedPlace>().toList();
         }
       }
+      final seen = prefs.getStringList(_seenKey);
+      if (seen != null) _seen = seen.toSet();
     } catch (_) {
       _places = const [];
     }
@@ -258,10 +264,20 @@ class SavedPlacesStore extends ChangeNotifier {
     await load();
     try {
       final theirs = await remote.fetch();
-      final result = mergePlaces(_places, theirs);
+      final theirIds = theirs.map((p) => p.id).toSet();
+      // 车机上删掉的：以前在云端、现在没有了，这里也删。
+      final kept = _places
+          .where((p) => !_seen.contains(p.id) || theirIds.contains(p.id))
+          .toList();
+      final result = mergePlaces(kept, theirs);
       final changed = result.merged.length != _places.length ||
           result.merged.any((m) => !_places.any((p) => p.id == m.id));
       _places = result.merged;
+      _seen = theirIds;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setStringList(_seenKey, _seen.toList());
+      } catch (_) {}
       if (changed) {
         notifyListeners();
         await _save();

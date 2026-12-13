@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../services/car_location.dart';
 import '../services/firestore_service.dart';
 import '../services/place_search.dart';
+import '../services/search_country.dart';
 import '../services/recent_destinations.dart';
 import '../services/saved_places.dart';
 import '../theme/app_theme.dart';
@@ -54,6 +55,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
     super.initState();
     _saved.attach(context.read<FirestoreService>().vehicleId);
     _saved.load().then((_) => _saved.sync());
+    SearchCountry.instance.sync(FirestoreSearchRemote(context.read<FirestoreService>()));
     _recents.load().then((l) {
       if (mounted) setState(() => _recent = l);
     });

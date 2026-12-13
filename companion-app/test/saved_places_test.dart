@@ -126,6 +126,26 @@ void main() {
       expect(remote.docs.keys.toSet(), {'c1', mine.id});
     });
 
+    test('a place deleted in the cloud (car) is dropped on the next sync', () async {
+      final remote = FakeRemote([sp('c1', '家', 3.10, 101.60, 1000), sp('c2', '公司', 3.15, 101.70, 2000)]);
+      final s = SavedPlacesStore(remote: remote);
+      await s.sync();
+      expect(s.places.length, 2);
+      remote.docs.remove('c1'); // deleted on the car
+      await s.sync();
+      expect(s.places.map((p) => p.id), ['c2']);
+    });
+
+    test('a place added only on the phone is not mistaken for a deletion', () async {
+      final remote = FakeRemote([sp('c1', '家', 3.10, 101.60, 1000)]);
+      final s = SavedPlacesStore(remote: remote);
+      await s.sync();
+      await s.add(klcc, name: '公司');
+      remote.docs.remove(s.places.firstWhere((p) => p.name == '公司').id); // push lost
+      await s.sync();
+      expect(s.places.map((p) => p.name).toSet(), {'家', '公司'});
+    });
+
     test('sync offline keeps the local list', () async {
       final remote = FakeRemote()..failFetch = true;
       final s = SavedPlacesStore(remote: remote);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/firestore_service.dart';
+import '../services/search_country.dart';
 import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/update_dialog.dart';
@@ -19,6 +20,51 @@ class MoreScreen extends StatefulWidget {
 
 class _MoreScreenState extends State<MoreScreen> {
   bool _checking = false;
+  final SearchCountry _country = SearchCountry.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _country.addListener(_onCountry);
+    _country.load().then((_) {
+      if (!mounted) return;
+      setState(() {});
+      _country.sync(FirestoreSearchRemote(context.read<FirestoreService>()));
+    });
+  }
+
+  @override
+  void dispose() {
+    _country.removeListener(_onCountry);
+    super.dispose();
+  }
+
+  void _onCountry() {
+    if (mounted) setState(() {});
+  }
+
+  /// 选搜索的国家：存在手机，同时送到云端，车机也跟着用同一个。
+  Future<void> _pickCountry() async {
+    final fs = context.read<FirestoreService>();
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('搜索的国家'),
+        children: [
+          for (final e in searchLands.entries)
+            ListTile(
+              title: Text(e.value.name),
+              trailing: e.key == _country.key
+                  ? Icon(Icons.check, color: context.appColors.accent)
+                  : null,
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || picked == _country.key) return;
+    await _country.choose(picked, FirestoreSearchRemote(fs));
+  }
 
   /// Routes do not sit under the Provider the home page created, so hand the
   /// service on explicitly (same as the find-car page does).
@@ -58,6 +104,8 @@ class _MoreScreenState extends State<MoreScreen> {
               () => _open(const StatsScreen())),
           _entry(Icons.bookmark_outline, '常去的地方', '家、公司、常去的店，一键发到车机',
               () => _open(const SavedPlacesScreen())),
+          _entry(Icons.public, '搜索的国家', '${_country.land.name} · 和车机同步',
+              _pickCountry),
           _entry(Icons.ios_share, '导出数据', '行程、加油、保养导出成 CSV',
               () => _open(const ExportScreen())),
           _entry(Icons.system_update, '检查更新', _checking ? '正在检查…' : '看看有没有新版本',

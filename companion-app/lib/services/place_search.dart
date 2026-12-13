@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'search_country.dart';
+
 /// One search hit.
 class PlaceResult {
   const PlaceResult({
@@ -47,18 +49,20 @@ class PlaceSearch {
   Future<List<PlaceResult>> search(String query) async {
     final q = query.trim();
     if (q.isEmpty) return const [];
+    await SearchCountry.instance.load();
+    final land = SearchCountry.instance.key;
 
     List<PlaceResult>? photon;
     Object? photonError;
     try {
-      photon = await _photon(q);
+      photon = await _photon(q, land);
     } catch (e) {
       photonError = e;
     }
     if (photon != null && photon.isNotEmpty) return photon;
 
     try {
-      return await _nominatim(q);
+      return await _nominatim(q, land);
     } catch (e) {
       // Photon answered (with nothing) while Nominatim is down: an empty
       // result is still the honest answer.
@@ -68,7 +72,7 @@ class PlaceSearch {
     }
   }
 
-  Future<List<PlaceResult>> _photon(String q) async {
+  Future<List<PlaceResult>> _photon(String q, String land) async {
     final uri = Uri.https('photon.komoot.io', '/api/', {
       'q': q,
       'limit': '8',
@@ -88,6 +92,9 @@ class PlaceSearch {
       final lat = coords[1];
       if (lat is! num || lng is! num) continue;
       String s(String k) => (props[k] ?? '').toString().trim();
+      final code = s('countrycode').toLowerCase();
+      if (code.isNotEmpty && !landOf(land).cc.contains(code)) continue;
+      if (!pointInLand(land, lat.toDouble(), lng.toDouble())) continue;
       final street = [s('housenumber'), s('street')]
           .where((e) => e.isNotEmpty)
           .join(' ');
@@ -116,10 +123,10 @@ class PlaceSearch {
     return out;
   }
 
-  Future<List<PlaceResult>> _nominatim(String q) async {
+  Future<List<PlaceResult>> _nominatim(String q, String land) async {
     final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
       'format': 'jsonv2',
-      'countrycodes': 'my',
+      'countrycodes': landOf(land).cc.join(','),
       'limit': '8',
       'q': q,
     });
@@ -131,6 +138,7 @@ class PlaceSearch {
       final lat = double.tryParse((r['lat'] ?? '').toString());
       final lng = double.tryParse((r['lon'] ?? '').toString());
       if (lat == null || lng == null) continue;
+      if (!pointInLand(land, lat, lng)) continue;
       final display = (r['display_name'] ?? '').toString();
       var name = (r['name'] ?? '').toString().trim();
       if (name.isEmpty) name = display.split(',').first.trim();

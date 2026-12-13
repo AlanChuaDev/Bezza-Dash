@@ -382,6 +382,53 @@ var Phone = (function () {
     } catch (e) { /* 失败静默，继续用缓存 */ }
   }
 
+  /* ---------- 手机 ⇄ 车机同步的设置和常去的地方 ---------- */
+  // 搜索的国家：vehicles/{uid}/status/search {country, updatedAt(毫秒)}，谁改得晚听谁的
+  async function syncCountry() {
+    if (!linked() || typeof SEARCH_LAND === 'undefined') return;
+    try {
+      const d = await api.get('status/search'), at = +CFG.countryAt || 0, ra = d ? +d.updatedAt || 0 : 0;
+      if (d && ra > at && SEARCH_LAND[d.country]) { CFG.country = d.country; CFG.countryAt = ra; saveCfg(); const sel = document.querySelector('select[data-in="country"]'); if (sel) sel.value = CFG.country; }
+      else if (at > ra) await api.set('status/search', { country: SEARCH_LAND[CFG.country] ? CFG.country : 'my', updatedAt: at });
+    } catch (e) { /* 没网络就下次再对 */ }
+  }
+  // 常去的地方（收藏）：和手机的 vehicles/{uid}/places 对齐。每个收藏记着云端编号 rid：
+  // 有 rid 但云端没有了 = 手机删了，这里也删；车机上删的先记在 favDel，下次同步时去云端删
+  let favBusy = false;
+  const sameSpot = (a, b) => Math.abs(a[0] - b[0]) < 5e-5 && Math.abs(a[1] - b[1]) < 5e-5;
+  async function syncFavs() {
+    if (!linked() || favBusy || typeof Places === 'undefined') return;
+    favBusy = true;
+    try {
+      const R = await api.list('places', 100), rmap = new Map(R.filter(r => isFinite(+r.lat) && isFinite(+r.lng)).map(r => [r.id, r]));
+      let dels = store.get('favDel', []); const left = [];
+      for (const id of dels) { try { await api.del('places/' + id); rmap.delete(id); } catch (e) { left.push(id); } }
+      if (dels.length) store.set('favDel', left);
+      const gone = new Set(left);
+      const favs = Places.favs; let changed = false;
+      for (let i = favs.length - 1; i >= 0; i--) if (favs[i].rid && !rmap.has(favs[i].rid)) { favs.splice(i, 1); changed = true; }   // 手机上删掉的
+      for (const f of favs) {
+        if (f.rid) { const r = rmap.get(f.rid); if (r && r.name && r.name !== f.name) { f.name = r.name; changed = true; } continue; }
+        const m = [...rmap.values()].find(r => sameSpot([+r.lat, +r.lng], f.ll));
+        if (m) f.rid = m.id;
+        else {
+          if (rmap.size >= 50) continue;
+          const id = 'c' + Date.now() + Math.floor(Math.random() * 1000);
+          await api.set('places/' + id, { id, name: String(f.name || '').slice(0, 60) || '未命名地点', address: String(f.sub || '').slice(0, 120), lat: +f.ll[0], lng: +f.ll[1], createdAt: Date.now() });
+          f.rid = id; rmap.set(id, { id });
+        }
+        changed = true;
+      }
+      for (const r of rmap.values()) {                                                 // 手机上新加的
+        if (gone.has(r.id) || !r.name || favs.some(f => f.rid === r.id)) continue;
+        favs.push({ name: String(r.name), sub: String(r.address || ''), ll: [+(+r.lat).toFixed(6), +(+r.lng).toFixed(6)], rid: r.id }); changed = true;
+      }
+      if (changed) { store.set('favs', favs); if (Places.renderFav) Places.renderFav(); }
+    } catch (e) { /* 没网络就下次再对 */ }
+    favBusy = false;
+  }
+  const syncShared = () => { syncCountry(); syncFavs(); };
+
   function paint() {
     if (!btn) return;
     if (!linked()) { btn.className = 'phbtn'; btn.innerHTML = ICON_USER + '登录'; }
@@ -439,10 +486,11 @@ var Phone = (function () {
     setInterval(() => { if (linked()) { poll(); tiresTick(); } }, POLL_MS);
     setInterval(paint, 20000);
     setInterval(loadProfile, 60000);
+    setInterval(syncShared, 60000);
     paint();
-    if (linked()) { fireReady(); loadProfile(); }
+    if (linked()) { fireReady(); loadProfile(); syncShared(); }
   }
 
-  return { start, api, carLeft: at => { if (linked()) parking.leave(at); } };
+  return { start, api, sync: syncShared, carLeft: at => { if (linked()) parking.leave(at); } };
 })();
 Phone.start();
