@@ -63,7 +63,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true, uiLang: 'zh', bootBrand: 'BEZZA', bootBrandCustom: '',
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, onlyMY: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, country: 'my', cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
   tbAutoNext: false, carBtOn: false, carBtAddr: '', carBtName: '', obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
@@ -2203,7 +2203,7 @@ const TT = {
   bias(ll) { ll = ll || this.here(); return ll ? '&lat=' + ll[0].toFixed(5) + '&lon=' + ll[1].toFixed(5) : ''; },
   async search(q, o) {
     o = o || {};
-    const j = await this.get(this.B + 'search/' + encodeURIComponent(q) + '.json?' + this.k() + '&limit=' + (o.limit || 8) + '&countrySet=' + (onlyMY() ? 'MY' : 'MY,SG,BN,TH') + '&language=en-GB&openingHours=nextSevenDays'
+    const j = await this.get(this.B + 'search/' + encodeURIComponent(q) + '.json?' + this.k() + '&limit=' + (o.limit || 8) + '&countrySet=' + searchCC().join(',').toUpperCase() + '&language=en-GB&openingHours=nextSevenDays'
       + (o.typeahead ? '&typeahead=true' : '') + this.bias(o.ll) + (o.radius ? '&radius=' + o.radius : ''), o.ms || 9000, { signal: o.signal });
     return (j.results || []).map(r => this.place(r)).filter(p => p.name && isFinite(p.ll[0]));
   },
@@ -2250,15 +2250,22 @@ function rankPlaces(q, list) {
     .sort((a, b) => b.s - a.s || a.k - b.k || a.d - b.d).map(x => x.p);
 }
 /* 多个来源的结果合并：同名且很近（或几乎同一点）算同一个地方，资料互相补；按离你远近排 */
-/* 「只搜马来西亚」：搜索时只留马来西亚的地方（新加坡、泰国、文莱、印尼的不要）；关掉就是马来西亚、新加坡、文莱、泰国 */
-function onlyMY() { return CFG.onlyMY !== false; }
+/* 搜索的国家（设置里选，默认马来西亚）：只留这个国家的结果；选「附近几国」就是马来西亚、新加坡、文莱、泰国都要 */
+const SEARCH_LAND = {
+  my: { n: '马来西亚', cc: ['my'], box: [0.8, 7.5, 99.5, 119.4], no: [[0, 1.46, 103.55, 104.1], [6.75, 90, 0, 103], [4.4, 5.05, 114.2, 115.1]] },
+  sg: { n: '新加坡', cc: ['sg'], box: [1.15, 1.48, 103.6, 104.1] },
+  th: { n: '泰国', cc: ['th'], box: [5.6, 20.6, 97.3, 105.7] },
+  bn: { n: '文莱', cc: ['bn'], box: [4.0, 5.1, 114.0, 115.4] },
+  id: { n: '印尼', cc: ['id'], box: null },
+  all: { n: '附近几国', cc: ['my', 'sg', 'bn', 'th'], box: null }
+};
+function searchLand() { return SEARCH_LAND[CFG.country] || SEARCH_LAND.my; }
+function searchCC() { return searchLand().cc; }
 function inMY(ll) {
-  if (!onlyMY() || !ll || !isFinite(ll[0]) || !isFinite(ll[1])) return true;
-  const la = +ll[0], ln = +ll[1];
-  if (la < 0.8 || la > 7.5 || ln < 99.5 || ln > 119.4) return false;                 // 大框之外
-  if (la < 1.46 && ln > 103.55 && ln < 104.1) return false;                           // 新加坡
-  if (la > 6.75 && ln < 103) return false;                                            // 泰国南部
-  return true;
+  const L = searchLand(); if (!L.box || !ll || !isFinite(ll[0]) || !isFinite(ll[1])) return true;
+  const la = +ll[0], ln = +ll[1], B = L.box;
+  if (la < B[0] || la > B[1] || ln < B[2] || ln > B[3]) return false;
+  return !(L.no || []).some(r => la >= r[0] && la <= r[1] && ln >= r[2] && ln <= r[3]);   // 例：马来西亚要扣掉新加坡、泰国南部那一块
 }
 function mergePlaces(lists, here, loose) {
   const out = [], norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
@@ -2320,12 +2327,12 @@ const GG = {
   bias(ll, r) { return ll ? { circle: { center: { latitude: ll[0], longitude: ll[1] }, radius: r || 30000 } } : undefined; },
   place(p) { const l = p.location || {}; return { name: (p.displayName || {}).text || '', sub: p.formattedAddress || '', ll: [+l.latitude, +l.longitude], info: { src: 'google', gid: p.id } }; },
   async text(q, signal) {   // 文字搜索（Pro 级别：只要名称、地址、坐标）
-    const j = await this.post('places:searchText', { textQuery: q, languageCode: 'zh-CN', regionCode: 'MY', maxResultCount: 10, locationBias: this.bias(here0()) }, 'places.id,places.displayName,places.formattedAddress,places.location', signal);
+    const j = await this.post('places:searchText', { textQuery: q, languageCode: 'zh-CN', regionCode: searchCC()[0].toUpperCase(), maxResultCount: 10, locationBias: this.bias(here0()) }, 'places.id,places.displayName,places.formattedAddress,places.location', signal);
     return (j.places || []).map(p => this.place(p)).filter(p => p.name && isFinite(p.ll[0]));
   },
   async suggest(q, signal) {   // 边打边提示：有 session 的联想不另算钱，选了才查坐标
     if (!this.sess) this.sess = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
-    const j = await this.post('places:autocomplete', { input: q, languageCode: 'zh-CN', includedRegionCodes: onlyMY() ? ['my'] : ['my', 'sg'], sessionToken: this.sess, locationBias: this.bias(here0()) }, '*', signal);
+    const j = await this.post('places:autocomplete', { input: q, languageCode: 'zh-CN', includedRegionCodes: searchCC(), sessionToken: this.sess, locationBias: this.bias(here0()) }, '*', signal);
     return (j.suggestions || []).map(x => x.placePrediction).filter(Boolean).map(p => ({ name: ((p.structuredFormat || {}).mainText || {}).text || (p.text || {}).text || '', sub: ((p.structuredFormat || {}).secondaryText || {}).text || '', ll: null, info: { src: 'google', gid: p.placeId } })).filter(p => p.name);
   },
   async locate(gid) {   // 选了联想结果：查坐标（结束这次 session）
@@ -2755,7 +2762,7 @@ const Nav = {
       const r = await fetch(url, { signal: ctl.signal }); const j = await r.json();
       return (j.features || []).map(ft => {
         const p = ft.properties || {}, c = (ft.geometry || {}).coordinates || [];
-        if (p.countrycode && !(onlyMY() ? /^MY$/i : /^(MY|SG|BN|TH|ID)$/i).test(p.countrycode)) return null;     // 只要这一带的
+        if (p.countrycode && !searchCC().includes(String(p.countrycode).toLowerCase())) return null;     // 只要这一带的
         const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || '';
         const sub = [p.name && p.street ? [p.housenumber, p.street].filter(Boolean).join(' ') : '', p.district || p.locality, p.city, p.state].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== name).join(', ');
         return { name, sub, ll: [+c[1], +c[0]], info: { src: 'osm' } };
@@ -2784,7 +2791,7 @@ const Nav = {
     }).filter(p => p.name && isFinite(p.ll[0]) && isFinite(p.ll[1])).map(p => Object.assign(p, { d: haversine([f.lat, f.lng], p.ll) })).sort((a, b) => a.d - b.d).slice(0, 12);
   },
   async osmSearch(q) {
-    let url = NOMINATIM + '?format=jsonv2&limit=7&addressdetails=0&extratags=1&countrycodes=' + (onlyMY() ? 'my' : 'my,sg,bn,th') + '&accept-language=zh-CN,en&q=' + encodeURIComponent(q);
+    let url = NOMINATIM + '?format=jsonv2&limit=7&addressdetails=0&extratags=1&countrycodes=' + searchCC().join(',') + '&accept-language=zh-CN,en&q=' + encodeURIComponent(q);
     const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] });
     if (f) url += '&viewbox=' + [f.lng - 1, f.lat + 1, f.lng + 1, f.lat - 1].join(',');
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
@@ -7695,7 +7702,7 @@ const Settings = {
       + sw('findTt', '② TomTom 按地名查（比较准）', '要填 TomTom 密钥')
       + sw('findFsq', '③ Foursquare 按地名查', '要在上面填 Foursquare 密钥')
       + sw('findOsm', '④ OpenStreetMap 按地名查', '免费，不用密钥')
-      + sw('onlyMY', '只搜马来西亚', '搜索结果只留马来西亚的地方；去新加坡、泰国、文莱要用的时候关掉')
+      + sl('country', '搜索的国家<small>搜地方只显示这个国家的；去别的国家玩的时候换一下</small>', Object.keys(SEARCH_LAND).map(k => [k, SEARCH_LAND[k].n]))
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>中文地名</h3>'
       + '<p class="note" style="margin-top:0">地图资料库里马来西亚的地方几乎只有英文 / 马来文名。用中文搜（或朋友发来中文地名）时，先换成英文名再查，结果显示「中文（英文）」；你选过的会记住，下次一打就有、没网也行。</p>'
