@@ -9,7 +9,8 @@
 ![platform](https://img.shields.io/badge/platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![language](https://img.shields.io/badge/UI-中文-8A2BE2?style=flat-square)
 
-[![Download APK](https://img.shields.io/github/v/release/AlanChuaDev/Bezza-Dash?style=for-the-badge&logo=android&logoColor=white&label=下载%20APK&color=3DDC84)](https://github.com/AlanChuaDev/Bezza-Dash/releases/latest/download/BezzaDash.apk)
+[![下载车机 APK](https://img.shields.io/github/v/release/AlanChuaDev/Bezza-Dash?style=for-the-badge&logo=android&logoColor=white&label=车机%20BezzaDash&color=3DDC84)](https://github.com/AlanChuaDev/Bezza-Dash/releases/latest/download/BezzaDash.apk)
+[![下载手机 APK](https://img.shields.io/badge/手机%20BezzaCompanion-latest-a78bfa?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AlanChuaDev/Bezza-Dash/releases/latest/download/BezzaCompanion.apk)
 
 <img src="docs/screenshots/map.jpg" width="100%" alt="Map and dashboard" />
 
@@ -21,20 +22,44 @@
 
 ## 下载安装 · Download
 
-**[⬇️ 下载最新版 BezzaDash.apk](https://github.com/AlanChuaDev/Bezza-Dash/releases/latest/download/BezzaDash.apk)** · [所有版本 · All releases](https://github.com/AlanChuaDev/Bezza-Dash/releases)
+> [所有版本 · All releases](https://github.com/AlanChuaDev/Bezza-Dash/releases)
 
-1. 用安卓平板或手机（Android 8.0 以上）打开上面的链接，下载 APK。
-2. 打开下载好的文件，如果提示"不允许安装未知来源的应用"，按提示允许浏览器安装。
-3. 装好后打开，之后有新版本时 app 会自己提示更新。
+### 车机 · Car Tablet (BezzaDash)
 
-1. On an Android 8.0+ tablet or phone, open the link above to download the APK.
-2. Open the file; if Android blocks "unknown apps", allow your browser to install it.
-3. The app will prompt you when a newer build is available.
+**[⬇️ 下载 BezzaDash.apk](https://github.com/AlanChuaDev/Bezza-Dash/releases/latest/download/BezzaDash.apk)**
 
-> 部分功能需要你自己在设置里填 API key，key 只存在平板上。
-> Some features need your own API keys, entered in Settings and stored only on the device.
+装在车里的平板上。Android 8.0 以上，推荐平板（横屏）。
 
-## 功能 · Features
+1. 在平板上打开上面的链接，下载 APK。
+2. 如提示"不允许安装未知来源"，按提示允许浏览器安装。
+3. 装好后打开；之后有新版本时 app 会自动提示更新。
+4. 进设置填入 TomTom / Gemini / Groq 等 API key（只存在平板上）。
+
+Install on the tablet in your car. Android 8.0+, landscape recommended.
+
+### 手机伴侣 · Phone Companion (BezzaCompanion)
+
+**[⬇️ 下载 BezzaCompanion.apk](https://github.com/AlanChuaDev/Bezza-Dash/releases/latest/download/BezzaCompanion.apk)**
+
+装在手机上，通过 Firebase 实时与车机同步。Android 5.0 以上。
+
+| 功能 | 说明 |
+|------|------|
+| 📍 **找车** | 查看车机实时位置，发送远程指令（闪灯、鸣笛、锁车）|
+| 🗺️ **发导航** | 在手机上搜地址，直接发到车机导航 |
+| 📋 **行程记录** | 查看历次行程里程、时间、油耗统计 |
+| ⛽ **加油记录** | 记录每次加油，计算每升价格和平均油耗 |
+| 🔧 **保养提醒** | 按里程设定保养项目，到期自动提醒 |
+| 🔵 **胎压监控** | 实时查看四轮胎压（需车机接入 BLE 胎压传感器）|
+
+安装步骤与车机 app 相同；首次打开会自动匿名登录，无需注册。
+
+Install on your phone. First launch signs in anonymously — no registration needed.
+
+> 两个 app 通过同一个 Firebase 项目同步，`vehicleId` = 匿名 uid，数据只有本人可读写。
+> Both apps sync via the same Firebase project; data is owner-only by Firestore rules.
+
+## 功能 · Features (车机 BezzaDash)
 
 | | |
 |:---|:---|
@@ -64,12 +89,16 @@
 - `app/src/main/assets/voice-phrases.js`：语音说法库 · voice phrase library
 - `app/src/main/java/com/bezza/dash/MainActivity.java`：原生部分（GPS、OBD、蓝牙胎压、小窗口）· native side
 - `app/src/main/java/btools/`、`assets/brouter/`：离线路线（BRouter）· offline routing
+- `companion-app/`：手机伴侣 app（Flutter）· phone companion app
 - `docs/bezza-manual.md`：车主手册重点 · owner's manual notes
 
 ## 编译 · Build
 
-推到 GitHub 后由 `.github/workflows/build.yml` 自动编译 APK；平板上的 app 会提示新版本。
-Pushing to GitHub builds the APK automatically; the app on the tablet offers the update.
+推到 GitHub 后自动编译：
+- `.github/workflows/build.yml` → 车机 APK（`BezzaDash.apk`）
+- `.github/workflows/companion.yml` → 手机 APK（`BezzaCompanion.apk`），同时把最新的 `BezzaDash.apk` 一起打包进 Release 方便下载
+
+Pushing to GitHub builds both APKs automatically. The companion release bundles `BezzaDash.apk` too for one-stop download.
 
 API 密钥（TomTom、Gemini、Groq 等）只在平板的设置里填，不放进仓库。
 API keys are entered on the tablet only and never committed.
