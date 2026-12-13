@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../services/car_location.dart';
 import '../services/firestore_service.dart';
+import '../services/frequent_places.dart';
 import '../services/place_search.dart';
 import '../services/search_keys.dart';
 import '../services/search_country.dart';
@@ -33,6 +34,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
   final TextEditingController _searchController = TextEditingController();
   late final PlaceSearch _search;
   final SearchKeys _keys = SearchKeys.instance;
+  final FrequentPlaces _freq = FrequentPlaces.instance;
   final RecentDestinations _recents = RecentDestinations();
   final SavedPlacesStore _saved = SavedPlacesStore.instance;
 
@@ -66,6 +68,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
     final keysRemote = FirestoreSearchKeysRemote(fsv);
     _search = PlaceSearch(remote: keysRemote);
     SearchCountry.instance.sync(FirestoreSearchRemote(fsv));
+    _freq.load().then((_) => _freq.sync(FirestoreFrequentRemote(fsv)));
     _keys.addListener(_onKeys);
     _keys.load().then((_) {
       if (mounted) setState(() {});
@@ -195,6 +198,15 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
   }
 
   void _select(PlaceResult p) {
+    // 学起来：打过的字 → 这个地方；用 HERE 找到的永远记住（也同步给车机）
+    if (_lastQuery.isNotEmpty && _searchState == _SearchState.results) {
+      final remote = FirestoreFrequentRemote(context.read<FirestoreService>());
+      final q = _lastQuery;
+      _freq.bump(p, 1, keep: p.source == 'HERE').then((_) {
+        _freq.learn(p, q);
+        _freq.sync(remote);
+      });
+    }
     FocusScope.of(context).unfocus();
     _destSub?.cancel();
     _slowTimer?.cancel();
@@ -222,6 +234,9 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
       if (mounted) setState(() => _sendState = _SendState.failed);
       return;
     }
+    _freq.bump(place, 2).then((_) {
+      if (mounted) _freq.sync(FirestoreFrequentRemote(fs));
+    });
     final updated = await _recents.add(place);
     if (!mounted) return;
     setState(() {

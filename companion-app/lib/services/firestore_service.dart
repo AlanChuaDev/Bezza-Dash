@@ -198,6 +198,10 @@ class FirestoreService {
       .set(data, SetOptions(merge: true))
       .timeout(writeWait);
 
+  /// 常去的地方（自动记的），手机和车机合并后共用。
+  Future<void> saveFrequent(Map<String, dynamic> data) =>
+      _statusDoc('freq').set(data).timeout(writeWait);
+
   Stream<CarProfile> profileStream() =>
       _statusDoc('profile').snapshots().map((s) => CarProfile.fromMap(s.data()));
 

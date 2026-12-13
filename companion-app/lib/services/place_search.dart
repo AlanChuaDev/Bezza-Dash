@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'frequent_places.dart';
 import 'search_country.dart';
 import 'search_keys.dart';
 
@@ -50,13 +51,16 @@ class PlaceSearch {
     Future<dynamic> Function(Uri uri)? getJson,
     SearchKeys? keys,
     SearchKeysRemote? remote,
+    FrequentPlaces? frequent,
   })  : _get = getJson,
+        _freq = frequent ?? FrequentPlaces.instance,
         _keys = keys ?? SearchKeys.instance,
         _remote = remote;
 
   final Future<dynamic> Function(Uri uri)? _get;
   final SearchKeys _keys;
   final SearchKeysRemote? _remote;
+  final FrequentPlaces _freq;
 
   static const _userAgent =
       'BezzaDashCompanion/1.0 (com.bezza.dash.companion; personal use)';
@@ -70,6 +74,7 @@ class PlaceSearch {
     if (q.isEmpty) return const [];
     await SearchCountry.instance.load();
     await _keys.load();
+    await _freq.load();
     final land = SearchCountry.instance.key;
 
     Object? error;
@@ -99,10 +104,12 @@ class PlaceSearch {
         error ??= e;
       }
     }
-    if (ok == 0) {
+    // 常去的、学过的先出来（不用等网络，也不花 HERE 次数）
+    final mine = _freq.mine(q);
+    if (ok == 0 && mine.isEmpty) {
       throw PlaceSearchException('搜索服务连不上（$error）');
     }
-    return rankPlaces(q, merged);
+    return mergePlaces([...mine, ...rankPlaces(q, merged)]);
   }
 
   /// 要不要出「用 HERE 再找一次」：没结果，或者结果里没有一个名字对得上。

@@ -447,7 +447,41 @@ var Phone = (function () {
       if (write) await api.set('status/searchkeys', { tomtomKey: CFG.tomtomKey || '', hereKey: CFG.hereKey || '', updatedAt: +CFG.keysAt || 0, hereDay: day, hereDayN: u.n, hereMonth: mon, hereMonthN: um.n });
     } catch (e) { /* 没网络就下次再对 */ }
   }
-  const syncShared = () => { syncCountry(); syncFavs(); syncKeys(); };
+  // 常去的地方（车机自己记的、按去的次数排）：vehicles/{uid}/status/freq {items, gone, clr}
+  // 两边合并：同一个地方次数取大、时间取新；「永远记住」(k) 的（用 HERE 找到的）有一边有就算；
+  // 删掉的记在 gone，清空记在 clr，免得被另一边又加回来
+  let freqBusy = false;
+  async function syncFreq() {
+    if (!linked() || freqBusy || typeof Places === 'undefined') return;
+    freqBusy = true;
+    try {
+      const d = await api.get('status/freq') || {}, clr = Math.max(+d.clr || 0, +store.get('freqClr', 0) || 0);
+      const gone = [];
+      [].concat(d.gone || [], store.get('freqGone', [])).forEach(g => { if (g && isFinite(+g.la) && isFinite(+g.ln)) { const o = gone.find(x => sameSpot([x.la, x.ln], [+g.la, +g.ln])); if (o) o.t = Math.max(o.t, +g.t || 0); else gone.push({ la: +g.la, ln: +g.ln, t: +g.t || 0 }); } });
+      gone.sort((a, b) => b.t - a.t); gone.length = Math.min(gone.length, 100);
+      const dead = x => x.t <= clr || gone.some(g => g.t >= x.t && sameSpot([g.la, g.ln], x.ll));
+      const out = [];
+      const add = x => {
+        if (!x || !x.ll || !isFinite(x.ll[0]) || !isFinite(x.ll[1]) || dead(x)) return;
+        const o = out.find(y => Places.near(y, x));
+        if (!o) { out.push({ name: x.name, sub: x.sub || '', ll: [x.ll[0], x.ll[1]], n: x.n, t: x.t, keep: x.keep ? 1 : 0, al: (x.al || []).slice(), t0: x.t }); return; }
+        if (x.t > o.t) { o.name = x.name; if (x.sub) o.sub = x.sub; o.ll = [x.ll[0], x.ll[1]]; }
+        o.n = Math.max(o.n, x.n); o.t = Math.max(o.t, x.t); if (x.keep) o.keep = 1;
+        o.al = (x.t > o.t0 ? (x.al || []).concat(o.al) : (o.al || []).concat(x.al || [])).filter((a, i, arr) => a && arr.indexOf(a) === i).slice(0, 6);
+      };
+      (d.items || []).forEach(r => add({ name: String(r.name || ''), sub: String(r.sub || ''), ll: [+r.la, +r.ln], n: Math.max(1, +r.n || 1), t: +r.t || 0, keep: +r.k ? 1 : 0, al: Array.isArray(r.a) ? r.a.map(String) : [] }));
+      Places.freq.forEach(x => add({ name: x.name, sub: x.sub, ll: x.ll, n: x.n, t: x.t, keep: x.keep, al: x.al }));
+      out.forEach(o => { delete o.t0; if (!o.al || !o.al.length) delete o.al; });
+      Places.freq = out; Places.trim(); store.set('placeFreq', Places.freq);
+      const items = Places.freq.map(x => ({ name: String(x.name || '').slice(0, 80), sub: String(x.sub || '').slice(0, 120), la: +x.ll[0], ln: +x.ll[1], n: Math.round(x.n * 100) / 100, t: Math.round(x.t), k: x.keep ? 1 : 0, a: (x.al || []).slice(0, 6) }));
+      const sig = JSON.stringify([items.map(i => [i.la, i.ln, i.n, i.t, i.k, (i.a || []).join('|')]), gone.map(g => [g.la, g.ln, g.t]), clr]);
+      const rsig = JSON.stringify([(d.items || []).map(i => [+i.la, +i.ln, +i.n, +i.t, +i.k ? 1 : 0, (Array.isArray(i.a) ? i.a : []).join('|')]), (d.gone || []).map(g => [+g.la, +g.ln, +g.t]), +d.clr || 0]);
+      store.set('freqGone', gone.filter(g => g.t > Date.now() - 864e5 * 30));
+      if (sig !== rsig) await api.set('status/freq', { items, gone, clr, updatedAt: Date.now() });
+    } catch (e) { /* 没网络就下次再对 */ }
+    freqBusy = false;
+  }
+  const syncShared = () => { syncCountry(); syncFavs(); syncKeys(); syncFreq(); };
 
   function paint() {
     if (!btn) return;
