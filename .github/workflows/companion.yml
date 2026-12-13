@@ -67,9 +67,23 @@ jobs:
         working-directory: companion-app
         run: flutter build apk --release --no-tree-shake-icons
 
-      - name: 整理 APK
+      - name: 整理 companion APK
         if: steps.chk.outputs.ready == 'true'
         run: cp companion-app/build/app/outputs/flutter-apk/app-release.apk BezzaCompanion.apk
+
+      - name: 下载最新车机 APK
+        if: steps.chk.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DASH_URL=$(gh api "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '[.[] | select(.tag_name | startswith("build-"))] | first | .assets[] | select(.name == "BezzaDash.apk") | .browser_download_url')
+          if [ -n "$DASH_URL" ]; then
+            curl -L -o BezzaDash.apk "$DASH_URL"
+            echo "BezzaDash.apk 已下载：$DASH_URL"
+          else
+            echo "未找到 BezzaDash.apk，跳过"
+          fi
 
       - name: 发布到 Releases
         id: rel
@@ -80,22 +94,33 @@ jobs:
           tag_name: companion-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           name: Bezza Companion 构建 ${{ github.run_number }}
-          files: BezzaCompanion.apk
-          prerelease: ${{ github.ref != 'refs/heads/main' }}
+          body: |
+            ## 下载 · Download
+
+            | 文件 | 说明 |
+            |------|------|
+            | **BezzaCompanion.apk** | 手机伴侣 app（Android 5.0+） |
+            | **BezzaDash.apk** | 车机 app（装在车内平板上） |
+
+            > 手机装 BezzaCompanion，平板装 BezzaDash，两者通过 Firebase 同步。
+          files: |
+            BezzaCompanion.apk
+            BezzaDash.apk
 
       - name: 发布到 Releases（重试）
         if: steps.chk.outputs.ready == 'true' && steps.rel.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: companion-${{ github.run_number }}
-          PRE: ${{ github.ref != 'refs/heads/main' && '--prerelease' || '' }}
         run: |
+          FILES="BezzaCompanion.apk"
+          [ -f BezzaDash.apk ] && FILES="$FILES BezzaDash.apk"
           for i in 1 2 3 4; do
             sleep $((i * 20))
             if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              gh release upload "$TAG" BezzaCompanion.apk --clobber -R "$GITHUB_REPOSITORY" && exit 0
+              gh release upload "$TAG" $FILES --clobber -R "$GITHUB_REPOSITORY" && exit 0
             else
-              gh release create "$TAG" BezzaCompanion.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Bezza Companion 构建 ${{ github.run_number }}" $PRE && exit 0
+              gh release create "$TAG" $FILES -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Bezza Companion 构建 ${{ github.run_number }}" && exit 0
             fi
           done
           exit 1

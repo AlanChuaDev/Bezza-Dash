@@ -15,3 +15,6 @@ app/bezza-dash.keystore
 .claude-flow/agents/
 .claude-flow/policy/
 .claude-flow/swarm/
+.swarm/
+.claude-flow/cost/
+.claude-flow/protector-mod/ring.json
