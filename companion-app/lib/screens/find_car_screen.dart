@@ -144,6 +144,7 @@ class _FindCarScreenState extends State<FindCarScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final fs = context.read<FirestoreService>();
     return Scaffold(
       appBar: AppBar(
         title: const Text('找我的车'),

@@ -126,7 +126,7 @@ var Phone = (function () {
   const LOC_MASK = ['lat', 'lng', 'speed', 'heading', 'accuracy', 'updatedAt', 'parked'];
 
   async function writeLoc(kind, f, parkedAt) {
-    if (!on()) return false;
+    if (!linked()) return false;
     try {
       const m = { lat: num(f.lat), lng: num(f.lng), speed: num(Math.max(0, f.speed || 0)), heading: num(f.heading || 0), updatedAt: ts(), parked: { booleanValue: kind === 'park' } };
       if (f.accuracy != null && isFinite(f.accuracy)) m.accuracy = num(f.accuracy);
@@ -246,8 +246,8 @@ var Phone = (function () {
     write: writeLoc
   });
 
-  function onFix(f) { if (on()) parking.onFix(f); }
-  setInterval(() => { if (on()) parking.tick(false); }, 5000);
+  function onFix(f) { if (linked()) parking.onFix(f); }
+  setInterval(() => { if (linked()) parking.tick(false); }, 5000);
 
   /* 胎压：车机 S.tires（psi，键 fl fr rl rr）→ 云端 status/tirePressure
      pressuresPsi {FL,FR,RL,RR}（psi）、temperaturesC {FL…}（有胎温才写）、lowPsi / highPsi（车机设置里的提醒线）、recordedAt */
