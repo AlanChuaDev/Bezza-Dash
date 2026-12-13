@@ -4,22 +4,19 @@ import 'package:provider/provider.dart';
 import '../models/maintenance_status.dart';
 import '../services/firestore_service.dart';
 import '../services/maintenance_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/state_views.dart';
 
-const _cGreen = Color(0xFF34d399);
-const _cOrange = Color(0xFFffb020);
-const _cRed = Color(0xFFff5a5f);
-const _cGrey = Color(0xFF8A8A8A);
-
-Color _levelColor(MaintLevel l) {
+Color _levelColor(AppColors c, MaintLevel l) {
   switch (l) {
     case MaintLevel.ok:
-      return _cGreen;
+      return c.success;
     case MaintLevel.warn:
-      return _cOrange;
+      return c.warn;
     case MaintLevel.bad:
-      return _cRed;
+      return c.danger;
     case MaintLevel.none:
-      return _cGrey;
+      return c.muted;
   }
 }
 
@@ -55,9 +52,11 @@ class MaintenanceScreen extends StatefulWidget {
 
 class _MaintenanceScreenState extends State<MaintenanceScreen> {
   late final MaintenanceService _svc;
-  late final Stream<MaintenanceStatus?> _stream;
+  late Stream<MaintenanceStatus?> _stream;
   Timer? _timer;
   bool _startBlank = false;
+
+  AppColors get ac => context.appColors;
 
   @override
   void initState() {
@@ -81,7 +80,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
       await job();
       messenger.showSnackBar(SnackBar(content: Text(ok)));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('保存失败：$e')));
+      messenger.showSnackBar(const SnackBar(content: Text('保存失败了，请检查网络后再试')));
     }
   }
 
@@ -93,15 +92,13 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
         stream: _stream,
         builder: (context, snap) {
           if (snap.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('读取失败：${snap.error}', style: const TextStyle(color: _cGrey)),
-              ),
+            return ErrorView(
+              error: snap.error,
+              onRetry: () => setState(() => _stream = _svc.stream()),
             );
           }
           if (snap.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const SkeletonList(count: 3, itemHeight: 150);
           }
           final s = snap.data ?? (_startBlank ? const MaintenanceStatus() : null);
           if (s == null) return _empty();
@@ -112,30 +109,12 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
   }
 
   Widget _empty() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.build_circle_outlined, size: 56, color: Color(0xFF333333)),
-            const SizedBox(height: 14),
-            const Text('车机还没有同步保养资料',
-                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            const Text(
-              '车机连上手机后，会把「设置 → 保养和路税」里的机油、路税、保险同步过来。\n也可以先在手机上填，车机连上后会自动套用。',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: _cGrey, fontSize: 13, height: 1.5),
-            ),
-            const SizedBox(height: 18),
-            OutlinedButton(
-              onPressed: () => setState(() => _startBlank = true),
-              child: const Text('先在手机上填'),
-            ),
-          ],
-        ),
-      ),
+    return EmptyView(
+      icon: Icons.build_circle_outlined,
+      title: '车机还没同步保养资料',
+      message: '车机连上手机后，会把「设置 → 保养和路税」里的机油、路税、保险同步过来。\n也可以先在手机上填，车机连上后会自动套用。',
+      actionLabel: '先在手机上填',
+      onAction: () => setState(() => _startBlank = true),
     );
   }
 
@@ -147,21 +126,21 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
       children: [
         Row(
           children: [
-            Icon(Icons.sync, size: 15, color: sync == null ? _cOrange : _cGrey),
+            Icon(Icons.sync, size: 15, color: sync == null ? ac.warn : ac.muted),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 sync == null ? '车机还没有同步过' : '车机最后同步 ${_ago(sync)}',
-                style: TextStyle(color: sync == null ? _cOrange : _cGrey, fontSize: 12),
+                style: TextStyle(color: sync == null ? ac.warn : ac.muted, fontSize: 12),
               ),
             ),
           ],
         ),
         if (s.pendingOnCar)
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
             child: Text('手机的修改在等车机套用（车机开着、有网络就会同步）',
-                style: TextStyle(color: _cOrange, fontSize: 12)),
+                style: TextStyle(color: ac.warn, fontSize: 12)),
           ),
         const SizedBox(height: 12),
         _oilCard(s, oilReport(s, now)),
@@ -189,7 +168,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
   // ---------- 机油 ----------
 
   Widget _oilCard(MaintenanceStatus s, OilReport r) {
-    final color = _levelColor(r.level);
+    final color = _levelColor(ac, r.level);
     String headline;
     if (!r.hasData) {
       headline = '还没有机油资料';
@@ -241,12 +220,12 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$label  $text', style: const TextStyle(color: Color(0xFFCCCCCC), fontSize: 12.5)),
+        Text('$label  $text', style: TextStyle(color: ac.muted, fontSize: 12.5)),
         const SizedBox(height: 6),
         LinearProgressIndicator(
           value: used == null ? 0 : used.clamp(0.0, 1.0),
-          backgroundColor: const Color(0xFF2A2A2A),
-          valueColor: AlwaysStoppedAnimation<Color>(used == null ? _cGrey : color),
+          backgroundColor: ac.border,
+          valueColor: AlwaysStoppedAnimation<Color>(used == null ? ac.muted : color),
           minHeight: 6,
           borderRadius: BorderRadius.circular(4),
         ),
@@ -258,7 +237,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
+        backgroundColor: ac.card,
         title: const Text('刚换了机油？'),
         content: const Text('会把上次换机油的日期设成今天，已开公里归零。车机连上网后会同步。'),
         actions: [
@@ -274,7 +253,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF1A1A1A),
+      backgroundColor: ac.card,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => _OilSheet(
         status: s,
@@ -295,7 +274,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
     required DateReport report,
     required Future<void> Function(DateTime?) onSave,
   }) {
-    final color = _levelColor(report.level);
+    final color = _levelColor(ac, report.level);
     final d = report.daysLeft;
     final headline = d == null
         ? '没填到期日'
@@ -316,7 +295,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
           onPressed: () => showModalBottomSheet<void>(
             context: context,
             isScrollControlled: true,
-            backgroundColor: const Color(0xFF1A1A1A),
+            backgroundColor: ac.card,
             shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
             builder: (ctx) => _DateSheet(title: '$title到期日', initial: date, onSave: onSave),
           ),
@@ -352,10 +331,11 @@ class _Shell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ac = context.appColors;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1A1A),
+        color: ac.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: color.withOpacity(0.35)),
       ),
@@ -384,7 +364,7 @@ class _Shell extends StatelessWidget {
           if (sub != null)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text(sub!, style: const TextStyle(color: _cGrey, fontSize: 12.5)),
+              child: Text(sub!, style: TextStyle(color: ac.muted, fontSize: 12.5)),
             ),
           if (children.isNotEmpty) ...[const SizedBox(height: 14), ...children],
           const SizedBox(height: 14),
@@ -430,6 +410,7 @@ class _DateField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ac = context.appColors;
     return InkWell(
       onTap: onTap,
       child: InputDecorator(
@@ -439,7 +420,7 @@ class _DateField extends StatelessWidget {
               ? IconButton(icon: const Icon(Icons.clear, size: 18), onPressed: onClear)
               : const Icon(Icons.calendar_today, size: 18),
         ),
-        child: Text(value == null ? '没填' : fmtDay(value!), style: TextStyle(color: value == null ? _cGrey : Colors.white)),
+        child: Text(value == null ? '没填' : fmtDay(value!), style: TextStyle(color: value == null ? ac.muted : Theme.of(context).colorScheme.onSurface)),
       ),
     );
   }
@@ -547,6 +528,7 @@ class _OilSheetState extends State<_OilSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final ac = context.appColors;
     return _sheetFrame(context, '机油设置', [
       TextField(
         controller: _km,
@@ -572,7 +554,7 @@ class _OilSheetState extends State<_OilSheet> {
       if (_err != null)
         Padding(
           padding: const EdgeInsets.only(top: 10),
-          child: Text(_err!, style: const TextStyle(color: _cRed, fontSize: 12.5)),
+          child: Text(_err!, style: TextStyle(color: ac.danger, fontSize: 12.5)),
         ),
       const SizedBox(height: 20),
       FilledButton(onPressed: _busy ? null : _save, child: const Text('保存')),

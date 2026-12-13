@@ -65,9 +65,10 @@ const DEFAULTS = {
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
-  tbAutoNext: true, carBtOn: false, carBtAddr: '', carBtName: '', obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
+  tbAutoNext: false, carBtOn: false, carBtAddr: '', carBtName: '', obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
+  fuelWarn1: 100, fuelWarn2: 50, license: '',
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
   apps: DEFAULT_APPS, home: null, work: null
@@ -2686,7 +2687,8 @@ const Nav = {
     this.lastSearch = Date.now();
     // 五个来源一起查（填了密钥的才查）：谁先回来先显示，重复的合并；Google 的排最前面，其它按距离
     const seq = this._sseq = (this._sseq || 0) + 1, parts = {};
-    const src = { g: GG.on() && GG.can() ? () => GG.text(q) : null, tt: TT.on() ? () => TT.search(q, { limit: 10 }) : null, h: HERE.on() ? () => HERE.search(q) : null, f: FSQ.on() ? () => FSQ.search(q) : null, osm: () => this.osmSearch(q) };
+    const src = { g: GG.on() && GG.can() ? () => GG.text(q) : null, tt: TT.on() ? () => TT.search(q, { limit: 10 }) : null, h: HERE.on() ? () => HERE.search(q) : null, f: FSQ.on() ? () => FSQ.search(q) : null, osm: () => this.osmSearch(q),
+      ph: () => this.photonSearch(q), nm: q.length >= 3 && CFG.nameSearch !== false ? () => this.nameSearch(q, 40000) : null };
     this._lastQ = q;
     // 中文：先换成英文名（学过的 / 对照表 / Gemini）再查，这些结果排最前面，显示「中文（英文）」
     if (CnName.has(q)) src.cn = async () => {
@@ -2702,15 +2704,68 @@ const Nav = {
     const keys = Object.keys(src).filter(k => src[k]);
     const render = final => {
       if (seq !== this._sseq) return;
-      const list = Places.withMine(q, rankPlaces(q, this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm'].map(k => parts[k] || []))));   // 最像你打的字的排最前面
+      const list = Places.withMine(q, rankPlaces(q, this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm', 'ph', 'nm', 'vr'].map(k => parts[k] || []))));   // 最像你打的字的排最前面
       if (list.length) this.showResults(list.slice(0, 16), !final && keys.some(k => !parts[k]));
       else if (final) box.innerHTML = '<div class="msg">' + (navigator.onLine === false ? '没有网络，检查手机热点' : '找不到「' + esc(q) + '」，试试换个写法或加上城市名') + '</div>';
     };
     await Promise.all(keys.map(k => src[k]().then(r => { parts[k] = r || []; }, () => { parts[k] = []; }).then(() => render(false))));
+    // 找到的太少（不到 3 个）：放宽再找一轮 —— 换写法（缩写展开、去门牌号和逗号后面的、拆词）+ 更大范围的名字搜索
+    const got = () => this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm', 'ph', 'nm'].map(k => parts[k] || [])).length;
+    if (seq === this._sseq && got() < 3) {
+      keys.push('vr'); render(false);
+      const vs = this.variants(q).slice(0, 3), jobs = [];
+      vs.forEach(v => { jobs.push(this.osmSearch(v).catch(() => [])); jobs.push(this.photonSearch(v).catch(() => [])); if (TT.on()) jobs.push(TT.search(v, { limit: 6 }).catch(() => [])); });
+      if (CFG.nameSearch !== false) { jobs.push(this.nameSearch(q, 250000).catch(() => [])); vs.slice(0, 1).forEach(v => jobs.push(this.nameSearch(v, 250000).catch(() => []))); }
+      parts.vr = [].concat(...await Promise.all(jobs));
+    }
     render(true);
   },
+  /* 换几种写法再找：马来文缩写展开、去掉门牌号 / 逗号后面的 / 括号、拆掉没用的词 */
+  variants(q) {
+    const ABBR = { jln: 'jalan', lrg: 'lorong', tmn: 'taman', lbh: 'lebuh', lbrh: 'lebuhraya', bdr: 'bandar', kg: 'kampung', sg: 'sungai', sj: 'subang jaya', pj: 'petaling jaya', kl: 'kuala lumpur', jb: 'johor bahru', rst: 'restoran', rest: 'restoran', hosp: 'hospital', sek: 'sekolah', mjd: 'masjid', plz: 'plaza' };
+    const base0 = String(q || '').replace(/[（(].*?[）)]/g, ' ').trim(), out = [];
+    const base = base0.replace(/^(no\.?|lot|unit|blok|block)\s*[\w-]+[,\s]+/i, '').trim() || base0;   // 先去掉门牌号
+    const add = x => { x = String(x || '').replace(/\s+/g, ' ').replace(/^[\s,，]+|[\s,，]+$/g, ''); if (x.replace(/[^A-Za-z\u00c0-\u024f\u4e00-\u9fff]/g, '').length >= 4 && x.toLowerCase() !== base0.toLowerCase() && !/^(kuala lumpur|selangor|johor bahru|penang|petaling jaya|malaysia|kl|pj|jb)$/i.test(x) && !out.some(o => o.toLowerCase() === x.toLowerCase())) out.push(x); };
+    add(base);
+    add(base.toLowerCase().replace(/\b([a-z]{2,5})\.?\b/g, (m, w) => ABBR[w] || m));   // jln→jalan …
+    add(base.split(/[,，]/)[0]);                                               // 逗号前面的
+    add(base.replace(/\b(restoran|restaurant|kedai makan|kedai|cafe|café|kopitiam|stall|gerai)\b/ig, ' '));  // 去掉店种
+    if (!CnName.has(base) && /\s/.test(base)) { const w = base.replace(/,/g, ' ').split(/\s+/).filter(Boolean); if (w.length >= 3) add(w.slice(-2).join(' ')); }
+    add(base.split(/[,，]/)[0] + ' Malaysia');
+    return out;
+  },
+  /* Photon（OpenStreetMap 的另一个搜索，打字联想用的那个）：按「搜索」时也一起查，容忍错字，偏向你身边 */
+  async photonSearch(q) {
+    const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] });
+    const url = PHOTON + '?limit=8&q=' + encodeURIComponent(q) + (f ? '&lat=' + f.lat.toFixed(4) + '&lon=' + f.lng.toFixed(4) + '&location_bias_scale=0.4' : '');
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal }); const j = await r.json();
+      return (j.features || []).map(ft => {
+        const p = ft.properties || {}, c = (ft.geometry || {}).coordinates || [];
+        if (p.countrycode && !/^(MY|SG|BN|TH|ID)$/i.test(p.countrycode)) return null;     // 只要这一带的
+        const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || '';
+        const sub = [p.name && p.street ? [p.housenumber, p.street].filter(Boolean).join(' ') : '', p.district || p.locality, p.city, p.state].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== name).join(', ');
+        return { name, sub, ll: [+c[1], +c[0]], info: { src: 'osm' } };
+      }).filter(x => x && x.name && isFinite(x.ll[0]) && isFinite(x.ll[1]));
+    } finally { clearTimeout(to); }
+  },
+  /* 名字里「包含」你打的字（OpenStreetMap 数据库直接查，半个名字、中间几个字都找得到；范围先 40 公里，不够再放大） */
+  async nameSearch(q, radius) {
+    const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] }); if (!f) return [];
+    const words = String(q || '').replace(/[^0-9A-Za-z\u00c0-\u024f\u4e00-\u9fff\s]/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 4);
+    if (!words.length || words.join('').length < 3) return [];
+    const re = words.join('.*').replace(/"/g, ''), at = '(around:' + radius + ',' + f.lat.toFixed(5) + ',' + f.lng.toFixed(5) + ')';
+    const els = await overpassQ('(nwr["name"~"' + re + '",i]' + at + ';nwr["name:zh"~"' + re + '"]' + at + ';nwr["alt_name"~"' + re + '",i]' + at + ';);out center 40;', 25000);
+    return (els || []).map(e => {
+      const t = e.tags || {}, c = e.center || e, ll = [+c.lat, +c.lon];
+      const name = t['name:zh'] && CnName.has(q) ? t['name:zh'] : (t.name || t['name:en'] || '');
+      const sub = [t['addr:street'] ? [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' ') : '', t['addr:suburb'] || t['addr:city'] || '', t.amenity || t.shop || t.tourism || t.leisure || ''].filter(Boolean).join(', ');
+      return { name, sub, ll, info: { src: 'osm', phone: t.phone || t['contact:phone'] || '', url: t.website || '', hoursText: t.opening_hours || '' } };
+    }).filter(p => p.name && isFinite(p.ll[0]) && isFinite(p.ll[1])).map(p => Object.assign(p, { d: haversine([f.lat, f.lng], p.ll) })).sort((a, b) => a.d - b.d).slice(0, 12);
+  },
   async osmSearch(q) {
-    let url = NOMINATIM + '?format=jsonv2&limit=7&addressdetails=0&extratags=1&accept-language=zh-CN,en&q=' + encodeURIComponent(q);
+    let url = NOMINATIM + '?format=jsonv2&limit=7&addressdetails=0&extratags=1&countrycodes=my,sg,bn,th&accept-language=zh-CN,en&q=' + encodeURIComponent(q);
     const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] });
     if (f) url += '&viewbox=' + [f.lng - 1, f.lat + 1, f.lng + 1, f.lat - 1].join(',');
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
@@ -4705,6 +4760,7 @@ const Voice = {
     // 「问一下 / 请问 / 问车子 …」开头 = 问车子的问题
     const pre = /^(请问|问一下|问问|问车子?|车子|我想问)[，,\s]*/;
     if (pre.test(raw.trim())) { const q = raw.trim().replace(pre, ''); if (q) { CarAsk.ask(q, raw); return; } }
+    for (const c of cands) if (this.tryPlaylist(c)) return;            // 「播放 中文歌曲」「放我的歌单 xx」：先看用户自己的歌单
     for (const c of cands) if (this.tryCmd(c)) return;
     // 车里常说的话（词库）：对上了就换成标准指令执行
     for (const c of cands) {
@@ -4860,8 +4916,15 @@ const Voice = {
      1. YT Music 有在播 / 暂停着：直接叫它「搜这首来播」（和 Android Auto 语音点歌一样，不开任何画面）
      2. YT Music 还没开：先在左边打开它，等它准备好再叫它播
      3. 7 秒后歌名没变 = 它没接受 → 退回旧办法：后台查影片编号，用「播放」链接打开 */
-  song(q, raw) {
+  song(q, raw, noFix) {
     q = q.trim(); if (!q) { mediaCmd('toggle'); this.done(raw, '播放音乐'); return; }
+    // 歌星 / 歌名纠错（voice-music.js）：听成同音字的歌手名改回词库里的写法；没把握不改。语音框里有「不对？」「我说的其实是…」
+    this._fix = null;
+    if (window.VoiceMusic) {
+      const q0 = q;
+      try { const f = noFix ? null : VoiceMusic.fixQuery(q); if (f) q = f.q; this._fix = { heard: q0, to: q, names: f && f.names, seg: f ? f.seg : '', changed: !!(f && f.fixed), raw }; } catch (e) { this._fix = null; }
+      if (!this._fix) this._fix = { heard: q0, to: q, names: '', seg: '', changed: false, raw };
+    }
     const b = BRIDGE();
     if (!b || (!b.playSong && !b.findSong)) { this.done(raw, '点歌要在平板 APK 里用'); return; }
     this._songQ = q; clearTimeout(this._songT); clearInterval(this._songW);
@@ -4873,7 +4936,7 @@ const Voice = {
   },
   watchSong(q, raw) {
     const before = MEDIA.title + '|' + MEDIA.artist;
-    this.box('正在播放', '「' + q + '」', false, 3500);
+    this.sbox('正在播放', '「' + q + '」', 3500);
     this._songT = setTimeout(() => {
       if (this._songQ !== q) return;
       if (MEDIA.has && MEDIA.playing && MEDIA.title + '|' + MEDIA.artist !== before) { this._songQ = null; this.hideAfter(q, before); return; }   // 换歌了 = 成功
@@ -4883,7 +4946,7 @@ const Voice = {
   findFlow(q, raw) {
     const b = BRIDGE();
     if (!b || !b.findSong) { this.searchPage(q, raw); return; }
-    this.box('正在找「' + q + '」', '', false);
+    this.sbox('正在找「' + q + '」', '');
     this._songQ = q; clearTimeout(this._songT);
     try { b.findSong(q); } catch (e) { this.searchPage(q, raw); return; }
     this._songT = setTimeout(() => { if (this._songQ === q) { this._songQ = null; this.searchPage(q, raw); } }, 10000);   // 10 秒没结果：退回搜索页
@@ -4895,7 +4958,7 @@ const Voice = {
     const title = String(r.title || '').replace(/\\"/g, '"').replace(/\\u0026/g, '&').replace(/\\\//g, '/');
     const before = MEDIA.title + '|' + MEDIA.artist;
     this.openedFor = r.q; openApp(Object.assign({}, musicApp(), { embed: true }), 'https://music.youtube.com/watch?v=' + r.id);
-    this.box('正在播放', title || r.q, false, 3500);
+    this.sbox('正在播放', title || r.q, 3500);
     this.hideAfter(r.q, before);
   },
   /* 语音点歌为了播歌才打开的 YT 窗口：歌一开始播就收起来（音乐照样在背后播），不挡地图 */
@@ -4913,7 +4976,79 @@ const Voice = {
     this.openedFor = null;
     const app = musicApp(), url = 'https://music.youtube.com/search?q=' + encodeURIComponent(q);
     openApp(Object.assign({}, app, { embed: true }), url);
-    this.box('「' + q + '」', '已在 YT Music 打开搜索结果，点第一首就能播', false, 4000);
+    this.sbox('「' + q + '」', '已在 YT Music 打开搜索结果，点第一首就能播', 4000);
+  },
+  /* 点歌过程中的语音框：被纠正过的写 ‹已识别为：XXX›，带「不对？」（还原，之后这个听到的不再改）和「我说的其实是…」（选正确的歌手，记住，下次直接用） */
+  sbox(t, x, ms) {
+    const f = this._fix;
+    if (!f) { this.box(t, x, false, ms); return; }
+    const btns = [];
+    if (f.changed) btns.push({ t: '不对？', run: () => this.fixUndo() });
+    btns.push({ t: '我说的其实是…', run: () => this.fixTeach() });
+    if (f.changed) this.box('已识别为：' + (f.names || f.to), '听到「' + f.heard + '」· ' + (/^正在找/.test(t) ? '正在找…' : /^正在播放/.test(t) ? '正在播放' : (x || '')), false, ms ? ms + 3000 : 0, btns);
+    else this.box(t, x, false, ms ? ms + 1500 : 0, btns);
+  },
+  fixUndo() {
+    const f = this._fix; if (!f) return;
+    try { VoiceMusic.reject(f.seg, f.heard); } catch (e) {}
+    toast('好，「' + (f.seg || f.heard) + '」以后不改了', 2500);
+    this.song(f.heard, f.raw, true);
+  },
+  fixTeach() {
+    const f = this._fix; if (!f || !window.VoiceMusic) return;
+    NavSheet.open('mfix', '我说的其实是…');
+    $('nsBody').innerHTML = '<div class="msg" style="white-space:normal">听到「' + esc(f.heard) + '」。输入或选一下正确的歌手，下次再听到就直接用</div>'
+      + '<div class="approw" style="grid-template-columns:1fr auto"><input id="mfIn" type="text" placeholder="歌手名（中文、英文都行）" autocomplete="off" spellcheck="false"><button class="embtn on" id="mfGo" style="width:auto;color:#fff">找</button></div><div id="mfList"></div>';
+    const list = () => {
+      const v = $('mfIn').value.trim(), r = v ? VoiceMusic.find(v, 8) : []; this._mf = r;
+      $('mfList').innerHTML = r.map((x, i) => '<div class="it" data-mfpick="' + i + '"><div class="tx"><b>' + esc(x.name) + '</b><span>' + esc(x.en) + '</span></div></div>').join('')
+        + (v ? '<div class="it" data-mfpick="-1"><div class="tx"><b>就用「' + esc(v) + '」</b><span>词库里没有也行</span></div></div>' : '');
+    };
+    $('mfIn').addEventListener('input', list); $('mfGo').addEventListener('click', list);
+    setTimeout(() => { try { $('mfIn').focus(); } catch (e) {} }, 250);
+  },
+  fixPick(i) {
+    const f = this._fix, v = ($('mfIn') && $('mfIn').value.trim()) || ''; if (!f || !window.VoiceMusic) return;
+    const name = i >= 0 ? (this._mf && this._mf[i] || {}).name : v; if (!name) return;
+    NavSheet.close();
+    let r = { seg: f.heard, rest: '' }; try { r = VoiceMusic.learnFrom(f.heard, name); } catch (e) {}
+    this.syncBias();
+    toast('记住了：「' + r.seg + '」= ' + name, 3000);
+    this.song((name + ' ' + (r.rest || '')).trim(), f.raw, true);
+  },
+  /* 识别器偏向词：热门歌星 + 自学过的名字 + 我的歌单名（≤300，API 33+ 才有用；旧 APK 没有这个桥接就不做） */
+  syncBias() {
+    const b = BRIDGE(); if (!b || !b.voiceBias || !window.VoiceMusic) return;
+    try { b.voiceBias(JSON.stringify(VoiceMusic.bias(PlayList.names()))); } catch (e) {}
+  },
+  /* 「播放 中文歌曲」「放我的歌单 xx」「play playlist xx」：先在自己的歌单名里找，找到就打开那个歌单；没有才按歌名去搜 */
+  tryPlaylist(c) {
+    const L = PlayList.list(); if (!L.length) return false;
+    const m = String(c || '').trim().replace(/[，。！？、,.!?]+$/g, '').match(/^(?:请|帮我|麻烦|给我)*\s*(?:(?:播放|放|播|我想听|我要听|想听|听|来点|来一首|点播)|(?:please\s+)?(?:play|put on|start)|(?:pasang|mainkan|nak dengar))\s*(?:返|一下|下)?\s*(.*)$/i);
+    if (!m) return false;
+    const explicit = /歌单|播放列表|playlist|senarai/i.test(m[1]);
+    const rest = m[1].replace(/(我的|我嘅|my)?\s*(歌单|播放列表|playlist|senarai\s*main|senarai)\s*/ig, ' ').trim();
+    if (!rest) {
+      if (!explicit) return false;
+      if (L.length === 1) { this.playPlaylist(L[0], c); return true; }
+      this.box('要放哪个歌单？', '', false, 9000, L.slice(0, 3).map(p => ({ t: p.n.slice(0, 10), run: () => this.playPlaylist(p, c) })).concat([{ t: '取消', run: () => this.hide() }]));
+      return true;
+    }
+    const pl = PlayList.find(rest, explicit);
+    if (!pl) return false;
+    this.playPlaylist(pl, c); return true;
+  },
+  playPlaylist(pl, raw) {
+    const b = BRIDGE(); this._fix = null; this._songQ = null; clearTimeout(this._songT); clearInterval(this._songW);
+    let u = String(pl.u || '').trim();
+    if (!u) { this.done(raw, '歌单「' + pl.n + '」还没有填链接', 3500); return; }
+    const m = u.match(/[?&]list=([\w-]+)/);
+    if (m) u = 'https://music.youtube.com/watch?list=' + m[1];       // 用「播放」链接：打开就自己从第一首开始播
+    else if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    const before = MEDIA.title + '|' + MEDIA.artist;
+    this.openedFor = pl.n; openApp(Object.assign({}, musicApp(), { embed: true }), u);
+    this.box('正在播放歌单', pl.n, false, 3500);
+    this.hideAfter(pl.n, before);
   },
   /* 画面上找写着这几个字的按钮（说「停车场」「ATM」「开始导航」「结束」都行）；找到多个就让你选 */
   tryTap(raw) {
@@ -4985,6 +5120,47 @@ window.onSongFound = r => { try { Voice.onSong(typeof r === 'string' ? JSON.pars
 window.onVoice = e => { try { Voice.onEvent(typeof e === 'string' ? JSON.parse(e) : e); } catch (_) {} };
 $('micBtn').addEventListener('click', () => { if ($('micBtn').classList.contains('on')) { const b = BRIDGE(); try { b && b.voiceStop && b.voiceStop(); } catch (e) {} Voice.hide(); } else Voice.start(); });
 $('vbBtns').addEventListener('click', e => { const b = e.target.closest('[data-vb]'); if (b) { const it = Voice._btns[+b.dataset.vb]; if (it && it.run) it.run(); } });
+$('nsBody').addEventListener('click', e => { const p = e.target.closest('[data-mfpick]'); if (p) Voice.fixPick(+p.dataset.mfpick); });
+window.addEventListener('load', () => setTimeout(() => { try { Voice.syncBias(); } catch (e) {} }, 1500));
+
+/* 我的歌单（设置 → 音乐）：CFG.playlists = [{n: 歌单名, u: YT Music 歌单链接}]；语音说名字就打开并播放 */
+var PlayList = {
+  list() { return (Array.isArray(CFG.playlists) ? CFG.playlists : []).filter(p => p && String(p.n || '').trim() && String(p.u || '').trim()); },
+  names() { return this.list().map(p => String(p.n).trim()); },
+  /* 听到的名字 → 最像的歌单：完全一样 / 互相包含 / 同音字 / 字面相似；explicit = 说了「歌单」，门槛放低一点 */
+  find(q, explicit) {
+    const L = this.list(); if (!L.length) return null;
+    const strip = x => x.replace(/(的)?(歌单|播放列表|歌曲|的歌|歌)$/, ''), qn = Phrases.norm(q), qs = strip(qn); let best = null;
+    for (const p of L) {
+      const nn = Phrases.norm(p.n), ns = strip(nn); let sc = 0;
+      for (const a of [qn, qs]) for (const b of [nn, ns]) {
+        if (!a || !b) continue;
+        if (a === b) sc = 1; else if (Math.min(a.length, b.length) >= 2 && (a.includes(b) || b.includes(a))) sc = Math.max(sc, 0.85);
+      }
+      if (sc < 0.85 && qs.length >= 2 && ns.length >= 2) {
+        try {
+          if (window.VoiceMusic && /[一-鿿]/.test(qs) && /[一-鿿]/.test(ns)) { const n = Math.min(qs.length, ns.length), d = VoiceMusic.pyDist(VoiceMusic.pyOf(qs), VoiceMusic.pyOf(ns)); if (d <= (n <= 2 ? 0.2 : n === 3 ? 0.5 : 0.8)) sc = Math.max(sc, 0.8); }
+        } catch (e) {}
+        const sm = Phrases.sim(Phrases.grams(qs), Phrases.grams(ns)); if (sm >= 0.6) sc = Math.max(sc, sm * 0.9);
+      }
+      if (sc && (!best || sc > best.sc)) best = { p, sc };
+    }
+    return best && best.sc >= (explicit ? 0.6 : 0.8) ? best.p : null;
+  },
+  render() {
+    const el = $('plEdit'); if (!el) return;
+    if (!Array.isArray(CFG.playlists)) CFG.playlists = [];
+    if (el.contains(document.activeElement) && el.querySelectorAll('.approw').length === CFG.playlists.length) return;       // 正在打字：别重画
+    el.innerHTML = CFG.playlists.length ? CFG.playlists.map((p, i) => '<div class="approw"><input data-plf="' + i + '.n" value="' + esc(p.n) + '" placeholder="歌单名（语音说这个）"><input data-plf="' + i + '.u" value="' + esc(p.u) + '" placeholder="YT Music 歌单链接" spellcheck="false" autocomplete="off"><button data-pldel="' + i + '" aria-label="删除">×</button></div>').join('')
+      : '<small style="display:block;font-size:1.3vh;color:var(--dim);margin-bottom:1vh">还没有歌单</small>';
+  },
+  bind() {
+    const el = $('plEdit'), add = $('plAdd'); if (!el || !add || el._bound) return; el._bound = true;
+    add.addEventListener('click', () => { if (!Array.isArray(CFG.playlists)) CFG.playlists = []; CFG.playlists.push({ n: '', u: '' }); saveCfg(); this.render(); });
+    el.addEventListener('change', e => { const a = e.target.closest('[data-plf]'); if (!a) return; const [i, f] = a.dataset.plf.split('.'), p = (CFG.playlists || [])[+i]; if (p) { p[f] = a.value.trim(); saveCfg(); try { Voice.syncBias(); } catch (_) {} } });
+    el.addEventListener('click', e => { const d = e.target.closest('[data-pldel]'); if (d) { CFG.playlists.splice(+d.dataset.pldel, 1); saveCfg(); this.render(); try { Voice.syncBias(); } catch (_) {} } });
+  }
+};
 
 /* =====================================================================
    开车中：主页的「本次行程」小卡 + 车图下路面光影流动
@@ -5088,7 +5264,7 @@ var CnName = {
     '文冬': 'Bentong', '彭亨': 'Pahang', '瓜拉登嘉楼': 'Kuala Terengganu', '哥打巴鲁': 'Kota Bharu', '亚庇': 'Kota Kinabalu', '山打根': 'Sandakan', '斗湖': 'Tawau', '古晋': 'Kuching', '诗巫': 'Sibu', '美里': 'Miri', '民都鲁': 'Bintulu',
     '麦当劳': "McDonald's", '肯德基': 'KFC', '星巴克': 'Starbucks', '必胜客': 'Pizza Hut', '汉堡王': 'Burger King', '达美乐': "Domino's", '赛百味': 'Subway', '旧街场': 'OldTown White Coffee',
     '永旺': 'AEON', '永旺商场': 'AEON Mall', '巨人': 'Giant', '莲花': "Lotus's", '屈臣氏': 'Watsons', '国油': 'Petronas', '壳牌': 'Shell', '加德士': 'Caltex', '优衣库': 'Uniqlo', '大众书局': 'Popular Bookstore',
-    '机场': 'Airport', '火车站': 'Railway Station', '巴士站': 'Bus Terminal', '捷运站': 'MRT Station', '轻快铁站': 'LRT Station', '医院': 'Hospital', '诊所': 'Clinic', '警察局': 'Police Station', '学校': 'School',
+    '茶室': 'Kopitiam', '嘛嘛档': 'Mamak', '嘛嘛': 'Mamak', '肉骨茶': 'Bak Kut Teh', '叻沙': 'Laksa', '海南鸡饭': 'Hainanese Chicken Rice', '福建面': 'Hokkien Mee', '炒粿条': 'Char Kuey Teow', '清真寺': 'Masjid', '佛寺': 'Temple', '庙': 'Temple', '华小': 'SJK(C)', '中学': 'SMK', '小学': 'Sekolah Rendah', '邮局': 'Pejabat Pos', '银行': 'Bank', '药房': 'Pharmacy', '药店': 'Pharmacy', '洗车': 'Car Wash', '修车': 'Workshop', '汽车维修': 'Car Workshop', '轮胎店': 'Tyre Shop', '厕所': 'Toilet', '休息站': 'R&R', '服务站': 'Service Area', '收费站': 'Toll Plaza', '99速惠': '99 Speedmart', '速惠': '99 Speedmart', '便利店': 'Convenience Store', '马来亚银行': 'Maybank', '联昌银行': 'CIMB Bank', '联昌': 'CIMB', '大众银行': 'Public Bank', '兴业银行': 'RHB Bank', '丰隆银行': 'Hong Leong Bank', '安联银行': 'AmBank', '国民银行': 'Bank Rakyat', '沙巴': 'Sabah', '砂拉越': 'Sarawak', '森州': 'Negeri Sembilan', '吉兰丹': 'Kelantan', '登嘉楼': 'Terengganu', '纳闽': 'Labuan', '新加坡': 'Singapore', '兰卡威': 'Langkawi', '刁曼岛': 'Pulau Tioman', '热浪岛': 'Pulau Redang', '停泊': 'Parking', '大学城': 'University Town', '市政厅': 'City Hall', '法院': 'Court', '移民局': 'Immigration Department', '路政局': 'JPJ', '车辆检验': 'Puspakom', '教育部': 'Ministry of Education', '消防局': 'Fire Station', '购物商场': 'Shopping Mall', '电影院': 'Cinema', '戏院': 'Cinema', '游乐场': 'Playground', '海滩': 'Beach', '瀑布': 'Waterfall', '森林': 'Forest', '国家公园': 'National Park', '动物园': 'Zoo', '水族馆': 'Aquarium', '美食广场': 'Food Court', '美食中心': 'Food Court', '大排档': 'Hawker Centre', '小贩中心': 'Hawker Centre', '咖啡店': 'Coffee Shop', '咖啡馆': 'Cafe', '餐厅': 'Restaurant', '饭店': 'Restaurant', '机场': 'Airport', '火车站': 'Railway Station', '巴士站': 'Bus Terminal', '捷运站': 'MRT Station', '轻快铁站': 'LRT Station', '医院': 'Hospital', '诊所': 'Clinic', '警察局': 'Police Station', '学校': 'School',
     '大学': 'University', '商场': 'Mall', '购物中心': 'Shopping Centre', '广场': 'Plaza', '夜市': 'Night Market', '巴刹': 'Pasar', '公园': 'Park', '酒店': 'Hotel', '油站': 'Petrol Station', '加油站': 'Petrol Station', '停车场': 'Parking'
   },
   has(q) { return /[一-鿿]/.test(String(q || '')); },
@@ -7302,11 +7478,12 @@ var SaveBar = {
 const Settings = {
   /* 设置分类：左边竖排分类，右边一栏卡片 */
   tab(t) {
-    const el = $('sub-set'); t = { about: 'sys' }[t] || t; if (!el.querySelector('[data-stab="' + t + '"]')) t = 'disp';
+    const el = $('sub-set'); t = { about: 'sys' }[t] || t; if (!el.querySelector('[data-stab="' + t + '"]')) t = 'fav';
     store.set('stab', t); this.cur = t;
     const q = $('sSearch'); if (q && q.value) q.value = '';
     el.querySelectorAll('[data-stab]').forEach(b => b.classList.toggle('on', b.dataset.stab === t));
-    el.querySelectorAll('.cardx[data-tab]').forEach(c => { c.hidden = c.dataset.tab !== t; });
+    el.querySelectorAll('.cardx[data-tab]').forEach(c => { c.hidden = c.dataset.tab !== t || (c.classList.contains('st-more') && !this.open[t]); });
+    this.foldPaint(t);
     el.querySelectorAll('.sline[hidden]').forEach(l => { l.hidden = false; });
     el.querySelectorAll('.srch-off').forEach(x => x.classList.remove('srch-off'));
     $('sEmpty').hidden = true;
@@ -7323,8 +7500,9 @@ const Settings = {
   /* 搜索：所有分类一起找，只留下有这个字的设置 */
   search(q) {
     const el = $('sub-set'); q = (q || '').trim().toLowerCase();
-    if (!q) { this.tab(this.cur || 'disp'); return; }
+    if (!q) { this.tab(this.cur || 'fav'); return; }
     el.querySelectorAll('[data-stab]').forEach(b => b.classList.remove('on'));
+    $('stFav').hidden = true; $('stMore').hidden = true; el.querySelector('.sgrid').classList.add('stfav-q');   // 搜索时折叠的设置也一起找
     let any = false;
     el.querySelectorAll('.cardx[data-tab]').forEach(c => {
       const h = (c.querySelector('h3') || {}).textContent || '', hit = h.toLowerCase().includes(q);
@@ -7337,17 +7515,107 @@ const Settings = {
     $('sEmpty').hidden = any;
     this.markCut();
   },
+  /* ---------- 分页：★常用首页 + 「更多设置」折叠（不碰卡片里面的内容，按卡片标题归类） ---------- */
+  MORE: {
+    disp: ['语言', '开机动画', '过热省电'],
+    map: ['离线地图', '地图资料和密钥', '找位置的方法', '中文地名', '离线路线', '测试和记录', 'Waze 警察提醒'],
+    nav: ['开车助手', '出门提醒'],
+    apps: ['嵌入应用'],
+    msg: ['朋友发地点', '手机分享到平板'],
+    car: ['OBD 引擎资料', '胎压传感器', 'ESP32 连接', '摄像头', '警告阈值'],
+    log: ['问车子'],
+    sys: ['错误记录', '关于']
+  },
+  open: {},                                                // 这次打开期间，哪些分页的折叠区是展开的
+  norm(s) { return String(s || '').replace(/[（(].*$/, '').replace(/\s+/g, ''); },
+  isMore(c) { const L = this.MORE[c.dataset.tab]; if (!L) return false; const h = this.norm((c.querySelector('h3') || {}).textContent); return L.some(n => this.norm(n) === h); },
+  fold() {
+    const el = $('sub-set'), cnt = {};
+    el.querySelectorAll('.cardx[data-tab]').forEach(c => { if (this.isMore(c)) { c.classList.add('st-more'); cnt[c.dataset.tab] = (cnt[c.dataset.tab] || 0) + 1; } });
+    this.moreN = cnt;
+    el.querySelectorAll('.stabs button').forEach(b => { b.classList.add('stfav-tb'); const n = cnt[b.dataset.stab]; if (n) b.insertAdjacentHTML('beforeend', '<small class="stfav-n">折叠 ' + n + '</small>'); });
+    const P = {
+      moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+      vol: '<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+      turn: '<path d="m15 14 5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>',
+      cam: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/>',
+      bt: '<path d="m7 7 10 10-5 5V2l5 5L7 17"/>',
+      tb: '<rect x="3" y="3" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="9" height="7" rx="1.5"/><rect x="16" y="14" width="5" height="7" rx="1.5"/>',
+      wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/>',
+      dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'
+    };
+    const T = [['theme', '外观', '#6366f1', 'moon', ''], ['bright', '亮度', '#f59e0b', 'sun', ''], ['vol', '提示音量', '#22c55e', 'vol', 'step'], ['voice', '导航语音', '#3b82f6', 'turn', 'sw'], ['cam', '测速相机提醒', '#ef4444', 'cam', 'sw'],
+      ['carbt', '上车蓝牙', '#0ea5e9', 'bt', 'sw'], ['tb', '顶栏', '#a855f7', 'tb', ''], ['maint', '保养', '#f97316', 'wrench', ''], ['upd', '软件更新', '#14b8a6', 'dl', '']];
+    $('stFav').innerHTML = T.map(t => '<div class="card stfav-t" data-fav="' + t[0] + '" role="button" tabindex="0"><div class="stfav-top"><span class="stfav-ic" style="background:linear-gradient(135deg,' + t[2] + ',' + t[2] + 'b8)"><svg viewBox="0 0 24 24">' + P[t[3]] + '</svg></span>'
+      + (t[4] === 'sw' ? '<i class="stfav-sw"></i>' : t[4] === 'step' ? '<span class="stfav-step"><button data-fav="vol-" aria-label="小声">−</button><button data-fav="vol+" aria-label="大声">+</button></span>' : '<i class="stfav-go">›</i>')
+      + '</div><b class="stfav-h">' + t[1] + '</b><span class="stfav-v">--</span></div>').join('');
+    el.addEventListener('click', e => {
+      if (e.target.closest('#stMore')) { const t = this.cur; this.open[t] = !this.open[t]; this.tab(t); return; }
+      const f = e.target.closest('[data-fav]'); if (f) { e.stopPropagation(); this.favTap(f.dataset.fav); }
+    });
+  },
+  /* 当前分页：显示 / 隐藏 常用页、折叠按钮 */
+  foldPaint(t) {
+    const g = $('sub-set').querySelector('.sgrid'), n = (this.moreN || {})[t] || 0;
+    if (g) g.classList.remove('stfav-q');
+    $('stFav').hidden = t !== 'fav';
+    const b = $('stMore'); b.hidden = !n; b.classList.toggle('on', !!this.open[t]);
+    b.textContent = this.open[t] ? '收起更多设置 ▴' : '更多设置 · ' + n + ' 项 ▾';
+    if (t === 'fav') this.favPaint();
+  },
+  /* 跳到某张卡片并闪一下（折叠着的会自动展开） */
+  goCard(name) {
+    const el = $('sub-set'), want = this.norm(name), c = [...el.querySelectorAll('.cardx[data-tab]')].find(x => this.norm((x.querySelector('h3') || {}).textContent) === want); if (!c) return;
+    const t = c.dataset.tab; if (c.classList.contains('st-more')) this.open[t] = true;
+    this.tab(t); this.refresh();
+    c.classList.remove('stfav-flash'); void c.offsetWidth; c.classList.add('stfav-flash');
+    try { c.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { c.scrollIntoView(); }
+    setTimeout(() => c.classList.remove('stfav-flash'), 2200);
+  },
+  favTap(id) {
+    const flip = k => { CFG[k] = !CFG[k]; saveCfg(); this.apply(k); this.refresh(); };
+    if (id === 'theme') { const night = document.documentElement.dataset.theme === 'dark'; CFG.theme = night ? 'light' : 'dark'; saveCfg(); this.apply('theme'); this.refresh(); }
+    else if (id === 'bright') { const L = ['auto', 'night', 'system', 'manual']; CFG.brightMode = L[(L.indexOf(Dim.mode()) + 1) % L.length]; saveCfg(); this.apply('brightMode'); this.refresh(); }
+    else if (id === 'vol-') setVol(volume - 10);
+    else if (id === 'vol+') setVol(volume + 10);
+    else if (id === 'vol') { if (volume > 0) { preMute = volume; setVol(0); } else setVol(preMute || 40); }
+    else if (id === 'voice') flip('voice');
+    else if (id === 'cam') flip('camAlert');
+    else if (id === 'carbt') { if (!CFG.carBtOn && !CFG.carBtAddr) { toast('先选一个蓝牙设备'); this.goCard('上车蓝牙'); return; } flip('carBtOn'); }
+    else if (id === 'tb') { if (confirm('顶栏恢复成默认布局？')) { store.set('topbar', {}); location.reload(); } }
+    else if (id === 'maint') this.goCard('保养和路税');
+    else if (id === 'upd') { if (Update.avail) Update.open(); else Update.check(true).then(() => this.favPaint()); }
+    this.favPaint();
+  },
+  favPaint() {
+    const p = $('stFav'); if (!p || !p.firstChild) return;
+    const set = (id, v, on, warn) => { const t = p.querySelector('.stfav-t[data-fav="' + id + '"]'); if (!t) return; t.querySelector('.stfav-v').textContent = v; t.classList.toggle('on', !!on); t.classList.toggle('warn', !!warn); };
+    const night = document.documentElement.dataset.theme === 'dark';
+    set('theme', (night ? '夜间' : '白天') + ({ system: ' · 跟随系统', time: ' · 定时' }[CFG.theme] || ''), false);
+    const bm = Dim.mode(); set('bright', { auto: '自适应', night: '晚上调暗 ' + (CFG.dimLevel || 40) + '%', system: '跟随系统', manual: '手动 ' + (CFG.manualBright || 60) + '%' }[bm] || '自适应', false);
+    set('vol', volume > 0 ? volume + '%' : '静音', volume > 0);
+    set('voice', CFG.voice ? '开' : '关', CFG.voice);
+    set('cam', CFG.camAlert ? '开' : '关', CFG.camAlert);
+    set('carbt', CFG.carBtOn ? (CFG.carBtName || '开') : (CFG.carBtAddr ? '关' : '还没选设备'), CFG.carBtOn);
+    set('tb', '恢复默认', false);
+    let m = '--', warn = false;
+    try { const km = window.Service ? Service.kmSinceOil() : null, left = (+CFG.oilEveryKm || 10000) - km; m = km == null ? '还没设置' : '还剩 ' + Math.max(0, Math.round(left)).toLocaleString() + ' km'; warn = km != null && left <= 500; } catch (e) {}
+    set('maint', m, false, warn);
+    let u = '点一下检查'; try { u = Update.busy ? '检查中…' : Update.avail ? '有新版本 · 点一下看' : Update.info ? '已是最新' : '点一下检查'; } catch (e) {}
+    set('upd', u, false, (window.Update || {}).avail);
+  },
   build() {
     const el = $('sub-set');
     const sw = (id, label, sub) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><div class="tog" data-tog="' + id + '"></div></div>';
     const tx = (id, label, sub, ph) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="text" data-in="' + id + '" placeholder="' + (ph || '') + '" autocomplete="off" spellcheck="false"></div>';
     const nm = (id, label, sub, step) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="number" data-in="' + id + '" step="' + (step || 1) + '"></div>';
     const sl = (id, label, opts) => '<div class="sline"><div class="lb">' + label + '</div><select data-in="' + id + '">' + opts.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select></div>';
-    const TABS = [['disp', '显示'], ['map', '地图'], ['nav', '导航与驾驶'], ['snd', '声音与语音'], ['music', '音乐'], ['msg', '消息与分享'], ['apps', '应用'], ['car', '车辆连接'], ['log', '用车记录'], ['sys', '系统']];
+    const TABS = [['fav', '★ 常用'], ['disp', '显示'], ['map', '地图'], ['nav', '导航与驾驶'], ['snd', '声音与语音'], ['music', '音乐'], ['msg', '消息与分享'], ['apps', '应用'], ['car', '车辆连接'], ['log', '用车记录'], ['sys', '系统']];
     const snd = (id, label, sub, plays) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><div class="sndr">'
       + plays.map(k => '<button class="play" data-play="' + k + '" aria-label="试听"><svg class="ico" viewBox="0 0 24 24">' + ICONS.play2 + '</svg></button>').join('') + (id ? '<div class="tog" data-tog="' + id + '"></div>' : '') + '</div></div>';
     el.innerHTML =
-      '<div class="snav"><div class="ssearch"><svg class="ico" viewBox="0 0 24 24">' + ICONS.search + '</svg><input type="search" id="sSearch" placeholder="搜索设置" autocomplete="off" spellcheck="false"></div><div class="stabs">' + TABS.map(t => '<button data-stab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div></div><div class="sgrid"><div class="sempty" id="sEmpty" hidden>找不到这个设置</div>'
+      '<div class="snav"><div class="ssearch"><svg class="ico" viewBox="0 0 24 24">' + ICONS.search + '</svg><input type="search" id="sSearch" placeholder="搜索设置" autocomplete="off" spellcheck="false"></div><div class="stabs">' + TABS.map(t => '<button data-stab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div></div><div class="sgrid"><div class="sempty" id="sEmpty" hidden>找不到这个设置</div><div class="stfav" id="stFav" hidden></div><button class="stfav-more" id="stMore" hidden></button>'
       + '<div class="cardx card" data-tab="disp"><h3>语言</h3>'
       + '<div class="sline"><div class="lb">界面语言<small>更改菜单、设置和状态提示语言；语音指令短语不变</small></div><select data-in="uiLang"><option value="zh">简体中文</option><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></div>'
       + '</div>'
@@ -7483,6 +7751,7 @@ const Settings = {
       + sw('lyrAuto', '歌词自动对拍（听歌声）', '一边放一边听人声什么时候开始唱，自动把歌词对准；对好了记住这首。要允许「麦克风」权限（只听响度，不录音）。你手动对过拍的歌不会被改')
       + sw('backGuard', '音乐 app 一全屏就自动返回', 'YT Music 变成全屏时马上替你按「返回」（嵌在左边时不动它）。同一个无障碍服务也负责打开 Maps、Waze 时自动进入平板分屏。要在系统「无障碍」里打开「Bezza Dash 防全屏」')
       + '<div class="sline"><div class="lb">无障碍服务「Bezza Dash 防全屏」<small id="bgState">—</small></div><div class="row"><button class="pbtn" id="bgGo">去打开</button><button class="pbtn" id="bgInfo">打不开？</button></div></div>'
+      + '<div class="sline"><div class="lb">我的歌单<small>加几个 YT Music 歌单链接（歌单页面「分享」→ 复制链接）。语音说「播放 歌单名」「放我的歌单 xx」「play playlist xx」就直接放；没有这个名字才会当歌名去搜</small></div></div><div id="plEdit"></div><div class="row"><button class="pbtn" id="plAdd">添加歌单</button></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="msg"><h3>聊天消息卡片</h3>'
       + ChatMsg.settingsHtml(sw, tx)
@@ -7509,7 +7778,7 @@ const Settings = {
       + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
       + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>顶栏</h3>'
-      + sw('tbAutoNext', '导航时自动显示下一步', '长按顶栏任意一块可以换成别的内容。打开后，导航中如果顶栏上没有「下一步」，中间右边那块会自动换成下一步指示')
+      + sw('tbAutoNext', '导航时自动显示下一步', '长按顶栏任意一块可以换成别的内容。默认关闭，你选什么就显示什么。打开后，导航中如果顶栏上没有「下一步」，中间右边那块会自动换成下一步指示')
       + '<div class="sline"><div class="lb">顶栏布局<small>恢复成：天气 · 时间 | 续航 · 登录 · 路牌 | 平板温度 · 电量</small></div><button class="pbtn" id="tbReset">恢复默认</button></div></div>'
       + '<div class="cardx card" data-tab="car"><h3>上车蓝牙（自动判断上下车）</h3>'
       + sw('carBtOn', '用蓝牙判断上下车', '选一个每次上车都会连上的蓝牙（车上音响）。连着 = 在车上；断开 45 秒 = 下车：自动结束行程和导航，并记下停车位置。没连着的时候不记行程。app 关着也有效')
@@ -7559,6 +7828,7 @@ const Settings = {
       + nm('oilSince', '换机油后已开（公里）', '看仪表板或上次的贴纸算一下；以后 app 会自己累计', 100)
       + '<div class="sline"><div class="lb">路税到期日<small>到期前 30 天开始提醒</small></div><input type="date" data-in="roadTax"></div>'
       + '<div class="sline"><div class="lb">保险到期日</div><input type="date" data-in="insurance"></div>'
+      + '<div class="sline"><div class="lb">驾照到期日<small>只记录，和手机同步</small></div><input type="date" data-in="license"></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="log"><h3>油耗和油钱</h3>'
       + '<div class="sline"><div class="lb">油价<small id="fpState">—</small></div><div class="seg" data-seg="fuelType"><button data-v="ron95">RON95</button><button data-v="ron97">RON97</button><button data-v="diesel">柴油</button></div></div>'
@@ -7567,7 +7837,10 @@ const Settings = {
       + '<div class="sline"><div class="lb">OBD 算出来的平均油耗<small id="fuelAvgInfo">—</small></div></div>'
       + nm('fuelCons', '油耗（升 / 100 公里）', '仪表板 AVG 是 km/L 的话：100 ÷ 那个数字 = 这里的数字；开了「自动算」会自己更新', 0.1)
       + nm('tankL', '油箱多少升', 'Bezza 36', 1)
-      + '<div class="sline"><div class="lb">加满油了<small id="fillState">加满时点一下，回家路上油不多会提醒</small></div><div class="row"><button class="pbtn" id="svcFill">刚加满油</button></div></div>'
+      + '<div class="sline"><div class="lb">现在还能跑多少公里<small id="fillState">看仪表板上的剩余里程，填进来按「设定」</small></div><div class="row"><input type="number" id="fsRange" inputmode="numeric" min="0" max="1000" step="1" placeholder="公里" style="width:14vh"><button class="pbtn" id="fsSet">设定</button></div></div>'
+      + nm('fuelWarn1', '第一次提醒（续航剩多少公里）', '续航低于这个数，响一次提醒；默认 100', 1)
+      + nm('fuelWarn2', '第二次提醒（续航剩多少公里）', '再低到这个数，再提醒一次；默认 50', 1)
+      + '<div class="sline"><div class="lb">加满油了<small>加满时点一下，续航从满箱重新算</small></div><div class="row"><button class="pbtn" id="svcFill">刚加满油</button></div></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="log"><h3>问车子（AI + 小百科）</h3>'
       + '<div class="sline"><div class="lb">车子小百科<small>从车主手册整理：保险丝、警告灯、保养、胎压、机油…不用网络。语音说「请问 冷气不冷怎么办」也会来这里找</small></div><div class="row"><button class="pbtn" id="kbOpen">打开</button></div></div>'
@@ -7598,7 +7871,8 @@ const Settings = {
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
 
-    this.tab(store.get('stab', 'disp'));
+    this.fold();
+    this.tab(store.get('stab', 'fav'));
     $('sSearch').addEventListener('input', e => this.search(e.target.value));
     el.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -7652,6 +7926,7 @@ const Settings = {
       const a = e.target.closest('[data-appf]'); if (a) { const [idx, f] = a.dataset.appf.split('.'); CFG.apps[+idx][f] = a.value.trim(); saveCfg(); renderApps(); }
     });
     $('appAdd').addEventListener('click', () => { CFG.apps.push({ name: '新应用', pkg: 'com.example.app', color: '#6b7280' }); saveCfg(); renderApps(); this.refresh(); });
+    if (window.PlayList) PlayList.bind();
     $('setHome').addEventListener('click', () => PlacePick.start('home'));
     $('setWork').addEventListener('click', () => PlacePick.start('work'));
     $('clrHome').addEventListener('click', () => { CFG.home = null; saveCfg(); updatePlaces(); toast('已清除住宅'); });
@@ -7754,7 +8029,7 @@ const Settings = {
     BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';
-      const rl = Service.rangeLeft(); $('fillState').textContent = rl == null ? '加满时点一下，回家路上油不多会提醒' : '加满后已开 ' + Math.round((Drives.odo - CFG.fillGps) / 1000) + ' 公里，估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里'; }
+      const rl = Service.rangeLeft(); $('fillState').textContent = window.FuelState ? FuelState.label() : rl == null ? '加满时点一下，回家路上油不多会提醒' : '加满后已开 ' + Math.round((Drives.odo - CFG.fillGps) / 1000) + ' 公里，估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里'; }
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
     el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', (CFG[g.dataset.seg] || '') === b.dataset.v)));
     el.querySelectorAll('.themetime').forEach(r => r.style.display = CFG.theme === 'time' ? '' : 'none');
@@ -7763,6 +8038,7 @@ const Settings = {
     el.querySelectorAll('.bootBrandCustom').forEach(row => { row.hidden = !brandCustom; });
     BootFx.applyBrand();
     $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button class="embtn' + (a.embed || (a.open || 'split') === 'split' ? ' on' : '') + '" data-appemb="' + i + '">' + (a.embed || EMBED_DEFAULT_PKGS.includes(a.pkg) || a.pkg === (CFG.musicPkg || YTM_PKG) ? '嵌入' : (a.open || 'split') === 'split' ? '分屏' : '全屏') + '</button><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
+    if (window.PlayList) PlayList.render();
     $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
     { const b = BRIDGE(); let ok = null; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {} $('aboutNotif').textContent = ok === null ? '仅 APK' : ok ? '已授权' : '未授权'; }
     $('camUrlShow').textContent = CFG.camUrl || '未设置';
@@ -7772,6 +8048,7 @@ const Settings = {
     if ($('brightBiasV')) $('brightBiasV').textContent = ((+CFG.brightBias || 0) > 0 ? '+' : '') + (+CFG.brightBias || 0);
     $('sub-set').dataset.bm = Dim.mode();
     if ($('updInfo')) Update.renderInfo();
+    this.favPaint();
     if ($('myCamN')) MyCams.save();
     { const b = BRIDGE(); let lv = ''; try { if (b && b.windowExtensionLevel) lv = ' · 扩展 ' + b.windowExtensionLevel() + ' 级'; } catch (e) {}
       $('embedSup').textContent = !b ? '仅 APK' : ({ overlay: '盖在地图上（特斯拉式）', split: '左右分屏', none: '不支持（普通打开）' }[Embed.sysMode()] || '') + lv; }
@@ -8572,8 +8849,8 @@ var Service = {
     $('askS').style.whiteSpace = 'pre-line';
   },
   oilDone() { CFG.oilGps = Math.round(Drives.odo); CFG.oilDate = Drives.dayKey(Date.now()); saveCfg(); toast('已记下：今天换了机油', 2500); if ($('svcState')) Settings.refresh(); },
-  fillDone() { CFG.fillGps = Math.round(Drives.odo); saveCfg(); toast('已记下：刚加满油', 2000); if ($('svcState')) Settings.refresh(); },
-  rangeLeft() { if (CFG.fillGps == null) return null; return (+CFG.tankL || 36) * 100 / (+CFG.fuelCons || 5.5) - (Drives.odo - CFG.fillGps) / 1000; }
+  fillDone() { if (window.FuelState) { if (FuelState.fill()) toast('已记下：刚加满油', 2000); return; } CFG.fillGps = Math.round(Drives.odo); saveCfg(); toast('已记下：刚加满油', 2000); if ($('svcState')) Settings.refresh(); },
+  rangeLeft() { if (window.FuelState) return FuelState.rangeKm(); if (CFG.fillGps == null) return null; return (+CFG.tankL || 36) * 100 / (+CFG.fuelCons || 5.5) - (Drives.odo - CFG.fillGps) / 1000; }
 };
 setTimeout(() => Service.check(), 12000); setInterval(() => Service.check(), 3 * 3600e3);
 
@@ -8678,7 +8955,7 @@ var HomeHint = {
     if (!CFG.home || !Nav.dest || haversine(Nav.dest.ll, CFG.home.ll) > 300) return;
     const msgs = [];
     const left = Service.rangeLeft();
-    if (left != null && left < 120) msgs.push('油可能不多了（加满后已开 ' + Math.round((Drives.odo - CFG.fillGps) / 1000) + ' 公里），路上的油站在地图上');
+    if (left != null && left < Math.max(+CFG.fuelWarn1 || 100, +CFG.fuelWarn2 || 50)) msgs.push('油可能不多了（估计还能开 ' + Math.max(0, Math.round(left)) + ' 公里），路上的油站在地图上');
     try {
       if (!WxPop.data || Date.now() - WxPop.data.at > 30 * 60e3) await WxPop.load();
       const D = WxPop.data && WxPop.data.j, H = D && D.hourly;
@@ -8689,7 +8966,7 @@ var HomeHint = {
     } catch (e) {}
     if (!msgs.length) return;
     toast(msgs.join('；'), 6000); Nav.say(msgs.join('，'));
-    if (left != null && left < 120 && !CFG.showFuel) FuelMap.refresh(true);
+    if (left != null && left < Math.max(+CFG.fuelWarn1 || 100, +CFG.fuelWarn2 || 50) && !CFG.showFuel) FuelMap.refresh(true);
   }
 };
 
@@ -8922,8 +9199,8 @@ var LocalAns = {
       let rl = null; try { rl = Service.rangeLeft(); } catch (e) {}
       const fp = Obd && Obd.fresh && Obd.fresh() && Obd.d && Obd.d.fuel != null ? Math.round(Obd.d.fuel) : null;
       if (fp != null) return '油箱大约还有百分之' + fp + (rl != null ? '，估计还能开' + Math.max(0, Math.round(rl)) + '公里' : '');
-      if (rl != null) return '按加满油后开的路程算，估计还能开' + Math.max(0, Math.round(rl)) + '公里';
-      return '还算不出来：加满油时在设置的「油耗和油钱」按一下「刚加满油」，之后就能估计';
+      if (rl != null) return '按开的路程算，估计还能开' + Math.max(0, Math.round(rl)) + '公里';
+      return '还算不出来：在设置的「油耗和油钱」填一下现在还能跑多少公里，或加满油时按「刚加满油」，之后就能估计';
     }
     if (/(下次|什么时候|几时|还有多久).*(保养|换机油|换油|路税|保险)|(保养|换机油|换油|路税|保险).*(什么时候|几时|还有多久|到期|还剩)/.test(t)) {
       try { return '保养状况：' + Service.status().replace(/[·｜|]/g, '，'); } catch (e) { return null; }
@@ -8989,7 +9266,7 @@ var CarAsk = {
     if (wantCar) try {
       out.push('GPS 累计里程 ' + Math.round(Drives.odo / 1000) + ' 公里（app 开着时才记，不等于仪表 ODO）');
       out.push('保养状况：' + Service.status());
-      const rl = Service.rangeLeft(); if (rl != null) out.push('加满油后估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里');
+      const rl = Service.rangeLeft(); if (rl != null) out.push('估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里');
       if (GPSS.fix && GPSS.fix.speed != null) out.push('现在车速 ' + Math.round(GPSS.fix.speed * 3.6) + ' km/h');
       if (S.volt != null) out.push('电瓶电压 ' + S.volt + ' V'); if (S.temp != null) out.push('车内温度 ' + S.temp + ' °C');
       if (S.tires) out.push('胎压 psi：' + JSON.stringify(S.tires));

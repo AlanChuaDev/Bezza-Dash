@@ -192,6 +192,8 @@ public class MainActivity extends Activity {
     // 开车噪音大：系统一直以为你还在说话。识别出的文字超过这么久没有变化，就主动叫它结束
     private static final long VOICE_SILENCE_MS = 1500;
     private String lastPartial = "";
+    // 识别偏向词（热门歌星名、用户自学过的名字、歌单名）：网页用 voiceBias(json) 交过来；API 33+ 才有用，旧系统忽略
+    private volatile ArrayList<String> voiceBiasList = new ArrayList<>();
     private final Runnable silenceStop = () -> { try { if (recog != null) recog.stopListening(); } catch (Exception ignored) { } };
     private void watchSilence(Bundle b) {
         try {
@@ -233,6 +235,10 @@ public class MainActivity extends Activity {
             i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             i.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             i.putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            if (Build.VERSION.SDK_INT >= 33) {
+                ArrayList<String> bias = voiceBiasList;
+                if (bias != null && !bias.isEmpty()) i.putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_BIASING_STRINGS, new ArrayList<>(bias));
+            }
             recog.startListening(i);
         } catch (Exception e) { voiceJs("{\"error\":\"start\"}"); }
     }
@@ -2322,6 +2328,21 @@ public class MainActivity extends Activity {
         /* 语音指令 */
         @JavascriptInterface
         public void voiceStart() { runOnUiThread(MainActivity.this::voiceStart); }
+
+        /* 识别偏向词：JSON 数组（字符串），最多 300 个；每个最多 40 字。API 33+ 的识别器会优先往这些词靠 */
+        @JavascriptInterface
+        public void voiceBias(String json) {
+            try {
+                JSONArray a = new JSONArray(json == null ? "[]" : json);
+                ArrayList<String> out = new ArrayList<>();
+                for (int k = 0; k < a.length() && out.size() < 300; k++) {
+                    String w = a.optString(k, "").trim();
+                    if (w.isEmpty() || w.length() > 40) continue;
+                    out.add(w);
+                }
+                voiceBiasList = out;
+            } catch (Exception ignored) { }
+        }
 
         @JavascriptInterface
         public void voiceStop() { runOnUiThread(() -> { try { if (recog != null) recog.stopListening(); } catch (Exception ignored) { } }); }

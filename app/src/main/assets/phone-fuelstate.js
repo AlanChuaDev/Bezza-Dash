@@ -1,0 +1,299 @@
+/* 油量状态（续航估计）· 车机 ⇄ 手机同步。
+   ① 本地模型（没配对、没网络也照常算，存在 CFG 里）：
+      CFG.fuelLitres  = 起点时油箱里有多少升        CFG.fuelRefOdo = 起点时的里程（Drives.odo，米）
+      CFG.fuelRefAt   = 起点时间（毫秒）              CFG.fuelBy / CFG.fuelUpAt = 谁改的 / 什么时候改的
+      CFG.fuelWarn1 / fuelWarn2 = 两次低油提醒的续航阈值（km，默认 100 / 50）
+      现在剩余升数 = max(0, 起点升数 − (现在里程 − 起点里程)/1000 × 油耗/100)；续航 = 剩余升数 / 油耗 × 100
+      老版本只有 CFG.fillGps（点过「刚加满油」）：第一次启动时当成「满箱起点」迁移过来。
+   ② 云端 vehicles/{手机账号}/status/…（用 Phone.api，配对好了才会执行）：
+      status/fuel   {tankL, consL100, litres, refAt(ms), refOdoM, warn1Km, warn2Km, by, updatedAt, setRangeKm?, setAt?}
+                    车机是唯一真相；手机想改续航就写 setRangeKm + setAt，车机处理后用栏位遮罩把 setRangeKm 删掉
+      status/range  {rangeKm, litres, pct, odoM, at(ms)}  车机约每 60 秒、或续航变化 ≥ 1 km 时写，手机只看
+      fuelRecords   手机记的加油：加满（fullTank===true）= 油箱满；没加满 = 现有升数 + 加的升数（不超过油箱）
+      status/docs   {roadTaxDate, insuranceDate, licenseDate, updatedAt}  ⇄ CFG.roadTax / insurance / license，以 updatedAt 新的为准
+   ③ 两次低油提醒：续航 ≤ 第一阈值响一次，≤ 第二阈值再响一次；续航回到阈值以上（加油 / 重设）自动重新生效
+   ④ 点顶栏上的续航（圆环、大数字…）→ 弹出输入框，直接改「现在还能跑多少公里」 */
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window.FuelState) return;
+
+  const PATH = 'status/fuel', RANGE_PATH = 'status/range', DOCS_PATH = 'status/docs', REC = 'fuelRecords';
+  const PULL_MS = 60000, WATCH_MS = 10000, ALERT_MS = 5000, RANGE_MS = 60000, FRESH_MS = 24 * 3600e3, KEEP_IDS = 400;
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  const DOC_CFG = { roadTaxDate: 'roadTax', insuranceDate: 'insurance', licenseDate: 'license' };
+
+  const now = () => Date.now();
+  const ms = v => v instanceof Date ? (isFinite(v.getTime()) ? v.getTime() : 0) : (isFinite(+v) ? +v : 0);
+  const round = (v, n) => { const k = Math.pow(10, n || 0); return Math.round(v * k) / k; };
+  const odoNow = () => (typeof Drives !== 'undefined' && isFinite(Drives.odo)) ? Drives.odo : 0;
+  const tankL = () => +CFG.tankL > 0 ? +CFG.tankL : 36;
+  const consL = () => +CFG.fuelCons > 0 ? +CFG.fuelCons : 5.5;
+  const w1 = () => { const a = +CFG.fuelWarn1, b = +CFG.fuelWarn2; return Math.max(a > 0 ? a : 100, b > 0 ? b : 50); };
+  const w2 = () => { const a = +CFG.fuelWarn1, b = +CFG.fuelWarn2; return Math.min(a > 0 ? a : 100, b > 0 ? b : 50); };
+
+  let st = store.get('fuelSt', null) || {};   // { sig 上次和云端对过的设置, sigAt, cloudAt, setKey, done[] 已处理的加油记录, dirty, al:{a,b} 提醒记号, docSig, docAt, docCloud, docInit }
+  const save = () => store.set('fuelSt', st);
+
+  /* ---------- ① 本地模型 ---------- */
+  const has = () => CFG.fuelRefOdo != null && CFG.fuelLitres != null && isFinite(+CFG.fuelRefOdo) && isFinite(+CFG.fuelLitres);
+
+  // 老版本迁移：点过「刚加满油」（fillGps）但还没有新状态 → 满箱起点
+  function migrate() {
+    if (has() || CFG.fillGps == null || !isFinite(+CFG.fillGps)) return;
+    CFG.fuelLitres = tankL(); CFG.fuelRefOdo = Math.round(+CFG.fillGps); CFG.fuelRefAt = now(); CFG.fuelBy = 'car'; CFG.fuelUpAt = 0;
+    saveCfg();
+  }
+
+  function litresNow(odo) {
+    if (!has()) return null;
+    const used = Math.max(0, ((odo == null ? odoNow() : odo) - (+CFG.fuelRefOdo)) / 1000 * consL() / 100);
+    return Math.min(tankL(), Math.max(0, +CFG.fuelLitres - used));
+  }
+  function rangeKm(odo) { const l = litresNow(odo); return l == null ? null : l / consL() * 100; }
+
+  function refresh() { try { if (typeof document !== 'undefined' && document.getElementById('svcState') && typeof Settings !== 'undefined') Settings.refresh(); } catch (e) {} }
+
+  // 改了油量状态之后：存起来、重新算提醒记号（不响）、通知云端
+  function commit(litres, by, quiet) {
+    CFG.fuelLitres = round(Math.min(tankL(), Math.max(0, litres)), 3); CFG.fuelRefOdo = Math.round(odoNow()); CFG.fuelRefAt = now();
+    CFG.fuelBy = by || 'car'; CFG.fuelUpAt = now(); saveCfg();
+    armSilently(); st.dirty = 1; save();
+    if (!quiet) { refresh(); kick(); }
+  }
+  function fill(quiet) {                                    // 加满了
+    const t = now();   // 刚加满（手机记录和「刚加满油」按钮几乎同时到）不重复处理
+    if (has() && +CFG.fuelLitres >= tankL() - 0.01 && CFG.fuelBy === 'car' && t - (+CFG.fuelRefAt || 0) < 90000 && Math.abs(odoNow() - CFG.fuelRefOdo) < 100) return false;
+    commit(tankL(), 'car', quiet); return true;
+  }
+  function setRange(km, by, quiet) {                       // 现在还能跑 km 公里
+    km = +km; if (!isFinite(km) || km < 0 || km > 1000) return false;
+    commit(km * consL() / 100, by || 'car', quiet); return true;
+  }
+  function refuel(liters, full, quiet) {                   // 加油记录：加满 = 满箱；没加满 = 现在剩余 + 加的升数
+    if (full) return fill(quiet);
+    liters = +liters; if (!isFinite(liters) || liters <= 0 || !has()) return false;   // 还不知道油箱里原来有多少：没加满的记录没法算
+    commit((litresNow() || 0) + liters, 'car', quiet); return true;
+  }
+
+  function label() {
+    if (!has()) return '还没设：填现在大概还能跑多少公里，按「设定」；或加满油时按「刚加满油」';
+    return '现在估计还能跑 ' + Math.max(0, Math.round(rangeKm())) + ' 公里 · 约 ' + round(litresNow(), 1) + ' 升';
+  }
+
+  /* ---------- ③ 两次低油提醒 ---------- */
+  const alarm = () => st.al || (st.al = { a: false, b: false });
+  const HYS = 5;     // 续航要回到阈值 + 5 km 以上才重新生效（油耗估计晃一下不会重复响）
+  function armSilently() {
+    const r = rangeKm(), a = alarm(); if (r == null) return;
+    a.a = r <= w1(); a.b = r <= w2(); save();
+  }
+  const cnNum = n => {
+    n = Math.max(0, Math.round(n)); const D = '零一二三四五六七八九';
+    if (n < 10) return D[n]; if (n < 20) return '十' + (n % 10 ? D[n % 10] : '');
+    if (n < 100) return D[Math.floor(n / 10)] + '十' + (n % 10 ? D[n % 10] : '');
+    const h = Math.floor(n / 100), r = n % 100; if (n >= 1000) return String(n);
+    return D[h] + '百' + (r === 0 ? '' : r < 10 ? '零' + D[r] : r < 20 ? '一十' + (r % 10 ? D[r % 10] : '') : D[Math.floor(r / 10)] + '十' + (r % 10 ? D[r % 10] : ''));
+  };
+  function warn(level, r) {
+    const th = level === 1 ? w1() : w2(), n = r >= th * 0.9 ? th : Math.max(0, Math.min(th, Math.ceil(round(r, 1) / 5) * 5)), txt = level === 1 ? '油量不多了，还能跑' + cnNum(n) + '公里' : '油量很少了，只能再跑' + cnNum(n) + '公里，快去加油';
+    try { Alert.show({ title: level === 1 ? '油量不多了' : '油量很少了', sub: '估计还能开 ' + Math.round(r) + ' 公里，找个油站吧', emoji: '⛽', kind: level === 1 ? 'warn' : 'danger', ms: 9000 }); } catch (e) {}
+    try { sayNow(txt); } catch (e) {}
+    return txt;
+  }
+  function checkAlarm() {
+    const r = rangeKm(); if (r == null) return null;
+    const a = alarm(), A = w1(), B = w2(); let fired = null;
+    if (r > A + HYS) a.a = false;
+    if (r > B + HYS) a.b = false;
+    if (r <= B && !a.b) { a.b = true; a.a = true; fired = warn(2, r); }
+    else if (r <= A && !a.a) { a.a = true; fired = warn(1, r); if (r <= B) a.b = true; }
+    save(); return fired;
+  }
+
+  /* ---------- ② 云端同步 ---------- */
+  let api = null, pushing = false, lastRangeAt = 0, lastRangeKm = null;
+  const settingsNow = () => ({ tankL: round(tankL(), 1), consL100: round(consL(), 2), warn1Km: Math.round(w1()), warn2Km: Math.round(w2()) });
+  const sigOf = s => JSON.stringify([s.tankL, s.consL100, s.warn1Km, s.warn2Km]);
+
+  function adopt(d) {                                       // 云端的设置比车机新：套用（先检查再套用）
+    const o = {};
+    if (isFinite(d.tankL) && d.tankL >= 5 && d.tankL <= 300) o.tankL = round(+d.tankL, 1);
+    if (isFinite(d.consL100) && d.consL100 >= 1 && d.consL100 <= 40) o.consL100 = round(+d.consL100, 2);
+    const a = isFinite(d.warn1Km) && d.warn1Km >= 5 && d.warn1Km <= 1000 ? Math.round(+d.warn1Km) : null, b = isFinite(d.warn2Km) && d.warn2Km >= 5 && d.warn2Km <= 1000 ? Math.round(+d.warn2Km) : null;
+    if (o.tankL != null) CFG.tankL = o.tankL; if (o.consL100 != null) CFG.fuelCons = o.consL100;
+    if (a != null) CFG.fuelWarn1 = a; if (b != null) CFG.fuelWarn2 = b;
+    saveCfg();
+  }
+
+  async function pushNow(clearSet) {
+    const at = now(), s = settingsNow();
+    const obj = { tankL: s.tankL, consL100: s.consL100, warn1Km: s.warn1Km, warn2Km: s.warn2Km, by: has() ? (CFG.fuelBy || 'car') : 'car', updatedAt: new Date(at) };
+    const keys = Object.keys(obj);
+    if (has()) { obj.litres = round(+CFG.fuelLitres, 2); obj.refAt = Math.round(+CFG.fuelRefAt || at); obj.refOdoM = Math.round(+CFG.fuelRefOdo); keys.push('litres', 'refAt', 'refOdoM'); }
+    if (clearSet) keys.push('setRangeKm');                  // 掩码里有、内容里没有 = 删掉
+    await api.set(PATH, obj, keys);
+    st.cloudAt = at; st.sig = sigOf(s); st.seen = st.sig; st.dirty = 0; save();
+  }
+
+  // 记下车机上设置是什么时候被改的（冲突时拿来和云端的 updatedAt 比谁新）
+  function noteLocal() {
+    const sg = sigOf(settingsNow()); if (sg !== st.seen) { st.seen = sg; if (st.sig !== undefined && sg !== st.sig) { st.localAt = now(); save(); } }
+    if (st.docInit) { const dg = docSig(docsNow()); if (dg !== st.docSeen) { st.docSeen = dg; if (st.docSig !== undefined && dg !== st.docSig) { st.docLocalAt = now(); save(); } } }
+  }
+
+  async function syncFuel() {
+    noteLocal();
+    const d = await api.get(PATH), s = settingsNow(), sg = sigOf(s);
+    if (!d) { await pushNow(false); return; }
+    const cAt = ms(d.updatedAt);
+    let push = !!st.dirty, clear = false, localChanged = sg !== st.sig;
+    if (cAt && cAt !== st.cloudAt) {                        // 云端有新的修改（用「不同」不是「更新」：不怕两边时钟差几分钟）
+      if (localChanged && (st.localAt || 0) > cAt) push = true;                         // 车机的改动更新：以车机为准
+      else { adopt(d); st.sig = sigOf(settingsNow()); st.cloudAt = cAt; localChanged = false; if (sigOf(settingsNow()) !== sg) { /* 设置变了，提醒记号重算 */ armSilently(); } }
+      if (!has() && isFinite(d.litres) && isFinite(d.refOdoM) && d.refOdoM <= odoNow() + 1000) {   // 新装 / 还原备份：把云端的油量状态接过来
+        CFG.fuelLitres = Math.min(tankL(), Math.max(0, +d.litres)); CFG.fuelRefOdo = Math.round(+d.refOdoM); CFG.fuelRefAt = ms(d.refAt) || now(); CFG.fuelBy = d.by || 'car'; CFG.fuelUpAt = cAt; saveCfg(); armSilently();
+      }
+    }
+    if (localChanged) push = true;
+    if (has() && (!isFinite(d.litres) || Math.abs(+d.litres - +CFG.fuelLitres) > 0.01 || Math.abs((+d.refOdoM || 0) - Math.round(+CFG.fuelRefOdo)) > 1)) push = true;   // 云端的油量和车机不一样：车机说了算
+    if (d.setRangeKm != null) {                             // 手机发来的「现在还能跑多少公里」
+      const sr = +d.setRangeKm, key = ms(d.setAt) + '|' + d.setRangeKm;
+      if (key === st.setKey) clear = true;                  // 上次处理过了但没清掉：再清一次
+      else if (isFinite(sr) && sr >= 0 && sr <= 1000) { setRange(sr, 'car', true); st.setKey = key; save(); clear = true; refresh(); }
+      else clear = true;                                    // 不合理的值：直接清掉
+    }
+    if (push || clear) await pushNow(clear);
+  }
+
+  async function syncRecords() {
+    const all = (await api.list(REC, 300)).filter(r => r && r.id), first = !Array.isArray(st.done), t0 = now();
+    const done = new Set(st.done || []);
+    const list = all.filter(r => !done.has(r.id)).map(r => ({ r, t: ms(r.createdAt) || ms(r.date) })).sort((a, b) => a.t - b.t);
+    if (!list.length) { if (first) { st.done = []; save(); } return; }
+    let n = 0;
+    list.forEach(x => {
+      const r = x.r; done.add(r.id);
+      if (r.source === 'car') return;                       // 车机自己记的，记的时候已经算过了
+      if (first && t0 - x.t > FRESH_MS) return;            // 第一次不翻旧账，只看最近一天内的
+      if (has() && x.t && x.t < (+CFG.fuelRefAt || 0) - 60000) return;   // 记的时间比车机上次重设还早：已经被后来的重设盖过了
+      if (refuel(r.liters, r.fullTank === true, true)) n++;
+    });
+    st.done = Array.from(done).slice(-KEEP_IDS); save();
+    if (n) { refresh(); await pushNow(false); }
+  }
+
+  /* ---- 证件到期日：status/docs ⇄ CFG.roadTax / insurance / license ---- */
+  const docsNow = () => { const o = {}; Object.keys(DOC_CFG).forEach(k => { const v = CFG[DOC_CFG[k]]; o[k] = ISO.test(v || '') ? v : ''; }); return o; };
+  const docSig = o => JSON.stringify(Object.keys(DOC_CFG).map(k => o[k]));
+  const isoOf = v => typeof v === 'string' ? (v === '' || ISO.test(v) ? v : null) : v instanceof Date && isFinite(v.getTime()) ? v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0') : null;
+
+  async function pushDocs() {
+    const at = now(), o = docsNow(), obj = Object.assign({}, o, { updatedAt: new Date(at) });
+    await api.set(DOCS_PATH, obj, Object.keys(obj));
+    st.docSig = docSig(o); st.docSeen = st.docSig; st.docCloud = at; st.docInit = 1; save();
+  }
+  async function syncDocs() {
+    noteLocal();
+    const d = await api.get(DOCS_PATH), mine = docsNow(), sg = docSig(mine);
+    if (!d) { if (Object.keys(mine).some(k => mine[k])) await pushDocs(); return; }
+    const cAt = ms(d.updatedAt), theirs = {}; Object.keys(DOC_CFG).forEach(k => { const v = isoOf(d[k]); if (v != null) theirs[k] = v; });
+    const localChanged = sg !== st.docSig;
+    if (!st.docInit) {                                      // 第一次对：两边谁有值用谁（云端有就用云端），都有以云端为准，只有车机有的补上去
+      let need = false; Object.keys(DOC_CFG).forEach(k => { const c = theirs[k] || '', m = mine[k]; if (c && c !== m) CFG[DOC_CFG[k]] = c; else if (!c && m) need = true; });
+      saveCfg(); st.docInit = 1; st.docCloud = cAt; st.docSig = docSig(docsNow()); save(); refresh();
+      if (need) await pushDocs();
+      return;
+    }
+    if (cAt && cAt !== st.docCloud && !(localChanged && (st.docLocalAt || 0) > cAt)) {   // 云端有新的修改：套用
+      Object.keys(theirs).forEach(k => { if (CFG[DOC_CFG[k]] !== theirs[k]) CFG[DOC_CFG[k]] = theirs[k]; });
+      saveCfg(); st.docCloud = cAt; st.docSig = docSig(docsNow()); save(); refresh();
+    } else if (localChanged) await pushDocs();
+  }
+
+  /* ---- 状态/续航：给手机看 ---- */
+  async function writeRange(force) {
+    const r = rangeKm(); if (r == null) return;
+    const t = now(); if (!force && lastRangeKm != null && Math.abs(r - lastRangeKm) < 1 && t - lastRangeAt < RANGE_MS) return;
+    if (!force && t - lastRangeAt < 10000) return;
+    const l = litresNow();
+    await api.set(RANGE_PATH, { rangeKm: round(r, 1), litres: round(l, 2), pct: Math.round(l / tankL() * 100), odoM: Math.round(odoNow()), at: t });
+    lastRangeAt = t; lastRangeKm = r;
+  }
+
+  let gFuel, gRecs, gDocs, gRange;
+  function kick() { if (gFuel) gFuel(); }                   // 车机这边刚改了：马上推上去
+  function tickAll() { return gFuel().then(() => gRecs()).then(() => gDocs()).then(() => gRange(true)); }
+  function watch() {
+    if (!api) return;
+    noteLocal();
+    const needFuel = st.dirty || sigOf(settingsNow()) !== st.sig, needDocs = st.docInit && docSig(docsNow()) !== st.docSig;
+    if (needFuel) gFuel(); if (needDocs) gDocs(); gRange(false);
+  }
+
+  if (typeof Phone !== 'undefined' && Phone.api) Phone.api.ready(function (a) {
+    if (api) return; api = a;                                // 配对多次也只启动一次
+    gFuel = a.guard(() => syncFuel()); gRecs = a.guard(() => syncRecords()); gDocs = a.guard(() => syncDocs()); gRange = a.guard(f => writeRange(f));
+    tickAll(); setInterval(tickAll, PULL_MS); setInterval(watch, WATCH_MS);
+  });
+
+  /* ---------- ④ 顶栏点续航：弹出输入框 ---------- */
+  function validKm(v) { const s = String(v == null ? '' : v).trim(); if (!/^\d+(\.\d+)?$/.test(s)) return null; const n = parseFloat(s); return n >= 0 && n <= 1000 ? n : null; }
+  function submit(v, from) {                               // 设置页和顶栏共用的「设定」
+    const n = validKm(v);
+    if (n == null) { toast('请输入 0–1000 之间的公里数', 2400); return false; }
+    const full = tankL() / consL() * 100;
+    setRange(n, 'car');
+    toast('已设定：现在还能跑 ' + Math.round(Math.min(n, full)) + ' 公里' + (n > full ? '（满箱最多 ' + Math.round(full) + '）' : ''), 2600);
+    return true;
+  }
+  let box = null;
+  function dialog() {
+    if (box) return box;
+    const css = document.createElement('style');
+    css.textContent = '#fsBg{position:fixed;inset:0;z-index:76;background:rgba(0,0,0,.4);display:none}#fsBox{position:fixed;left:50%;top:50%;z-index:77;transform:translate(-50%,-50%);width:min(52vh,92vw);border-radius:2.2vh;padding:2.4vh;display:none}'
+      + '#fsBox.show,#fsBg.show{display:block}#fsBox b{display:block;font-size:2.2vh;font-weight:500}#fsBox p{font-size:1.5vh;color:var(--dim);margin:.6vh 0 1.4vh}'
+      + '#fsBox .fin{display:flex;align-items:center;gap:1vh;border:2px solid var(--accent);border-radius:1.4vh;padding:1vh 1.4vh}#fsBox .fin input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt);font-size:3.6vh;font-weight:600;font-variant-numeric:tabular-nums}#fsBox .fin small{font-size:2vh;color:var(--dim)}'
+      + '#fsBox .fq{display:flex;gap:.7vh;margin:1.2vh 0}#fsBox .fq button{flex:1;padding:1vh 0;border-radius:1vh;background:var(--card2);font-size:1.6vh;border:1px solid var(--edge)}'
+      + '#fsBox .fb{display:grid;grid-template-columns:1fr 1fr;gap:1vh;margin-top:1.2vh}#fsBox .fb button{padding:1.5vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:1.8vh}#fsBox .fb .pri{background:var(--accent);color:#fff;border-color:transparent}';
+    document.head.appendChild(css);
+    const bg = document.createElement('div'); bg.id = 'fsBg'; document.body.appendChild(bg);
+    box = document.createElement('div'); box.id = 'fsBox'; box.className = 'glass';
+    box.innerHTML = '<b>现在还能跑多少公里？</b><p id="fsSub"></p><div class="fin"><input id="fsIn" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0–1000"><small>km</small></div><div class="fq" id="fsQ"></div><div class="fb"><button id="fsNo">取消</button><button class="pri" id="fsYes">设定</button></div>';
+    document.body.appendChild(box);
+    const close = () => { box.classList.remove('show'); bg.classList.remove('show'); };
+    bg.addEventListener('click', close);
+    box.querySelector('#fsNo').addEventListener('click', close);
+    box.querySelector('#fsYes').addEventListener('click', () => { if (submit(box.querySelector('#fsIn').value, 'top')) close(); });
+    box.querySelector('#fsIn').addEventListener('keydown', e => { if (e.key === 'Enter') box.querySelector('#fsYes').click(); });
+    box.querySelector('#fsQ').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) box.querySelector('#fsIn').value = b.dataset.v; });
+    box._close = close; return box;
+  }
+  function prompt() {
+    const b = dialog(), full = Math.round(tankL() / consL() * 100), r = rangeKm();
+    b.querySelector('#fsSub').textContent = (r == null ? '还没设过' : '现在估计还能跑 ' + Math.max(0, Math.round(r)) + ' 公里') + '。看仪表板上的剩余里程，填进来就准了';
+    b.querySelector('#fsQ').innerHTML = [full, 300, 200, 100, 50].filter((v, i, a) => v <= full && a.indexOf(v) === i).map(v => '<button data-v="' + v + '">' + (v === full ? '满箱 ' : '') + v + '</button>').join('');
+    const inp = b.querySelector('#fsIn'); inp.value = r == null ? '' : String(Math.max(0, Math.round(r)));
+    b.classList.add('show'); document.getElementById('fsBg').classList.add('show');
+    setTimeout(() => { try { inp.focus(); inp.select(); } catch (e) {} }, 60);
+  }
+  // 顶栏里点的是续航类的块（TopBar.state()[槽位] 以 range 开头，而且现在画的真的是它）
+  function onTop(e) {
+    const s = e.target && e.target.closest && e.target.closest('.top .tbs[data-k]'); if (!s || typeof TopBar === 'undefined' || !TopBar.state) return;
+    const k = s.dataset.k, id = TopBar.state()[k];
+    if (!/^range/.test(id || '') || !s.querySelector('.tbc') || (s._id && !/^range/.test(s._id))) return;
+    prompt();
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('click', onTop);              // 冒泡阶段：长按之后那一下 click 已被顶栏在捕获阶段吞掉，到不了这里
+    document.addEventListener('click', e => {               // 设置页「设定」按钮
+      const b = e.target && e.target.closest && e.target.closest('#fsSet'); if (!b) return;
+      const inp = document.getElementById('fsRange'); if (inp && submit(inp.value, 'set')) inp.value = '';
+    });
+  }
+
+  migrate(); armSilentlyIfNew();
+  function armSilentlyIfNew() { if (!st.al) armSilently(); }
+  setInterval(() => { try { checkAlarm(); } catch (e) { console.error('FuelState', e); } }, ALERT_MS);
+
+  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch };
+})();

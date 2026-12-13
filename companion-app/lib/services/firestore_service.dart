@@ -3,6 +3,10 @@ import '../models/trip.dart';
 import '../models/fuel_record.dart';
 import '../models/tire_pressure.dart';
 import '../models/maintenance_item.dart';
+import '../models/car_profile.dart';
+import '../models/range_status.dart';
+import '../models/vehicle_docs.dart';
+import 'cache_status.dart';
 
 /// FirestoreService — single access point for all Firestore read/write operations.
 /// The head unit and companion app share the same document structure under
@@ -123,7 +127,12 @@ class FirestoreService {
 
   /// Stream of the most recent TPMS snapshot pushed by the head unit.
   Stream<TirePressureSnapshot?> tirePressureStream() =>
-      _vehicleDoc.collection('status').doc('tirePressure').snapshots().map(
+      _vehicleDoc
+          .collection('status')
+          .doc('tirePressure')
+          .snapshots(includeMetadataChanges: true)
+          .trackCache('tirePressure')
+          .map(
             (snap) =>
                 snap.exists ? TirePressureSnapshot.fromFirestore(snap) : null,
           );
@@ -164,4 +173,84 @@ class FirestoreService {
         'sentAt': FieldValue.serverTimestamp(),
         'status': 'pending',
       });
+
+  // ---- 我的资料 / 续航 / 证件（手机 ⇄ 车机共用的 status 文件） ----
+
+  /// 写入等服务器确认；没网络时一直等不到，所以调用方在这个时间后就不等了（数据仍会在联网后送出）。
+  static const writeWait = Duration(seconds: 6);
+
+  DocumentReference<Map<String, dynamic>> _statusDoc(String name) =>
+      _vehicleDoc.collection('status').doc(name);
+
+  /// 读一次 status/{name}（后台检查用）；文件不存在回 null。
+  Future<Map<String, dynamic>?> statusDocOnce(String name) async {
+    final snap = await _statusDoc(name).get();
+    return snap.data();
+  }
+
+  Stream<CarProfile> profileStream() =>
+      _statusDoc('profile').snapshots().map((s) => CarProfile.fromMap(s.data()));
+
+  /// 手机写、车机读。内置头像时把旧的 avatarImg 清掉。
+  Future<void> saveProfile(CarProfile p) => _statusDoc('profile')
+      .set(
+        {
+          ...p.toMap(),
+          if (!p.isCustom) 'avatarImg': FieldValue.delete(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      )
+      .timeout(writeWait);
+
+  /// 车机约每分钟写一次的续航；还没写过回 null。
+  Stream<RangeStatus?> rangeStream() => _statusDoc('range')
+      .snapshots()
+      .map((s) => s.exists ? RangeStatus.fromMap(s.data()) : null);
+
+  Stream<FuelState> fuelStateStream() =>
+      _statusDoc('fuel').snapshots().map((s) => FuelState.fromMap(s.data()));
+
+  /// 「现在还能跑多少公里」：只发请求，由车机自己换算（不覆盖别的栏位）。
+  Future<void> setRangeKm(double km) => _statusDoc('fuel')
+      .set(
+        {
+          'setRangeKm': km,
+          'setAt': DateTime.now().millisecondsSinceEpoch,
+          'by': 'phone',
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      )
+      .timeout(writeWait);
+
+  /// 提醒阈值 / 油箱容量 / 平均油耗：只写传进来的栏位。
+  Future<void> saveFuelSettings({double? warn1Km, double? warn2Km, double? tankL, double? consL100}) =>
+      _statusDoc('fuel')
+          .set(
+            {
+              if (warn1Km != null) 'warn1Km': warn1Km,
+              if (warn2Km != null) 'warn2Km': warn2Km,
+              if (tankL != null) 'tankL': tankL,
+              if (consL100 != null) 'consL100': consL100,
+              'by': 'phone',
+              'updatedAt': FieldValue.serverTimestamp(),
+            },
+            SetOptions(merge: true),
+          )
+          .timeout(writeWait);
+
+  Stream<VehicleDocs> docsStream() =>
+      _statusDoc('docs').snapshots().map((s) => VehicleDocs.fromMap(s.data()));
+
+  /// field = 'roadTaxDate' | 'insuranceDate' | 'licenseDate'；date 为 null 表示清除。
+  Future<void> saveDocDate(String field, DateTime? date) => _statusDoc('docs')
+      .set(
+        {
+          ...VehicleDocs.fieldMap(field, date),
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      )
+      .timeout(writeWait);
 }

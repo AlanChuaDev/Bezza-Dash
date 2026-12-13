@@ -362,18 +362,39 @@ var Phone = (function () {
     return { t: '已连接', c: '#2fd07a' };
   }
 
+  /* 个人资料：手机 app 写在 vehicles/{uid}/status/profile，车机只读（启动读一次，之后每 60 秒），失败用缓存 */
+  let profile = store.get('profile', null);
+  function profView() {
+    const p = profile || {}, nm = Array.from(String(p.name == null ? '' : p.name).trim()).slice(0, 8).join('') || '车主';
+    let img = '';
+    const id = Math.round(+p.avatarId);
+    if (id >= 0 && id <= 9) img = 'avatars/av' + id + '.png';
+    else if (id === -1 && typeof p.avatarImg === 'string' && p.avatarImg.length > 0 && p.avatarImg.length <= 30000 && /^[A-Za-z0-9+\/=\s]+$/.test(p.avatarImg)) img = 'data:image/jpeg;base64,' + p.avatarImg.replace(/\s+/g, '');
+    return { name: nm, img };
+  }
+  async function loadProfile() {
+    if (!linked()) return;
+    try {
+      const d = await api.get('status/profile'); if (!d) return;
+      const n = { name: d.name, avatarId: d.avatarId, avatarImg: d.avatarImg, updatedAt: d.updatedAt };
+      if (JSON.stringify(n) === JSON.stringify(profile)) return;
+      profile = n; store.set('profile', n); paint();
+    } catch (e) { /* 失败静默，继续用缓存 */ }
+  }
+
   function paint() {
     if (!btn) return;
     if (!linked()) { btn.className = 'phbtn'; btn.innerHTML = ICON_USER + '登录'; }
     else {
       const s = stat();
       btn.className = 'phbtn in';
-      btn.innerHTML = '<span class="av">' + ICON_USER + '</span><span class="tx"><b>车主</b><span><i class="dot' + (s.pulse ? ' pulse' : '') + '" style="background:' + s.c + '"></i>' + esc(s.t) + '</span></span>';
+      const pv = profView();
+      btn.innerHTML = '<span class="av">' + (pv.img ? '<img src="' + esc(pv.img) + '" alt="">' : ICON_USER) + '</span><span class="tx"><b>' + esc(pv.name) + '</b><span><i class="dot' + (s.pulse ? ' pulse' : '') + '" style="background:' + s.c + '"></i>' + esc(s.t) + '</span></span>';
     }
     menu.classList.toggle('show', menuOpen && linked());
     if (menuOpen && linked()) {
       const s = stat();
-      menu.innerHTML = '<b>车主账号</b><small>已和手机 app 配对</small><hr>'
+      menu.innerHTML = '<b>' + esc(profView().name) + '</b><small>已和手机 app 配对</small><hr>'
         + '<div class="r"><span>连接</span><span>' + esc(s.t) + '</span></div>'
         + '<div class="r"><span>位置上次上传</span><span>' + (lastLocAt ? ago(lastLocAt) : '--') + '</span></div>'
         + '<div class="r"><span>胎压上次上传</span><span>' + (lastTiresAt ? ago(lastTiresAt) : '--') + '</span></div>'
@@ -417,8 +438,9 @@ var Phone = (function () {
     if (typeof GPS !== 'undefined') GPS.onFix(onFix);
     setInterval(() => { if (linked()) { poll(); tiresTick(); } }, POLL_MS);
     setInterval(paint, 20000);
+    setInterval(loadProfile, 60000);
     paint();
-    if (linked()) fireReady();
+    if (linked()) { fireReady(); loadProfile(); }
   }
 
   return { start, api, carLeft: at => { if (linked()) parking.leave(at); } };
