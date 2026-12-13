@@ -2711,7 +2711,9 @@ const Nav = {
     await Promise.all(keys.map(k => src[k]().then(r => { parts[k] = r || []; }, () => { parts[k] = []; }).then(() => render(false))));
     // 找到的太少（不到 3 个）：放宽再找一轮 —— 换写法（缩写展开、去门牌号和逗号后面的、拆词）+ 更大范围的名字搜索
     const got = () => this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm', 'ph', 'nm'].map(k => parts[k] || [])).length;
-    if (seq === this._sseq && got() < 3) {
+    const kw = q.toLowerCase().replace(/[^0-9a-z\u00c0-\u024f\u4e00-\u9fff\s]/g, ' ').split(/\s+/).filter(w => w.length > 1 && !/^(restoran|restaurant|resto|kedai|cafe|kopitiam|gerai|stall|the|jalan|jln|taman|tmn)$/.test(w));
+    const hit = () => !kw.length || this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm', 'ph', 'nm'].map(k => parts[k] || [])).some(p => kw.every(w => ((p.name || '') + ' ' + (p.zh || '')).toLowerCase().includes(w)));
+    if (seq === this._sseq && (got() < 3 || !hit())) {   // 太少，或者结果里没有一个名字真的对得上 → 放宽再找
       keys.push('vr'); render(false);
       const vs = this.variants(q).slice(0, 3), jobs = [];
       vs.forEach(v => { jobs.push(this.osmSearch(v).catch(() => [])); jobs.push(this.photonSearch(v).catch(() => [])); if (TT.on()) jobs.push(TT.search(v, { limit: 6 }).catch(() => [])); });
@@ -2753,10 +2755,17 @@ const Nav = {
   /* 名字里「包含」你打的字（OpenStreetMap 数据库直接查，半个名字、中间几个字都找得到；范围先 40 公里，不够再放大） */
   async nameSearch(q, radius) {
     const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] }); if (!f) return [];
-    const words = String(q || '').replace(/[^0-9A-Za-z\u00c0-\u024f\u4e00-\u9fff\s]/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 4);
+    const all = String(q || '').replace(/[^0-9A-Za-z\u00c0-\u024f\u4e00-\u9fff\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    // 「Restoran / Restaurant / Kedai …」这种店种词不一定写在店名里，先拿掉；剩下的词不管顺序，每个都要出现在名字里
+    const STOP = /^(restoran|restaurant|resto|kedai|kedai makan|cafe|café|kopitiam|gerai|stall|the|sdn|bhd)$/i;
+    let words = all.filter(w => !STOP.test(w)); if (!words.length) words = all;
+    words = words.slice(0, 4);
     if (!words.length || words.join('').length < 3) return [];
-    const re = words.join('.*').replace(/"/g, ''), at = '(around:' + radius + ',' + f.lat.toFixed(5) + ',' + f.lng.toFixed(5) + ')';
-    const els = await overpassQ('(nwr["name"~"' + re + '",i]' + at + ';nwr["name:zh"~"' + re + '"]' + at + ';nwr["alt_name"~"' + re + '",i]' + at + ';);out center 40;', 25000);
+    const at = '(around:' + radius + ',' + f.lat.toFixed(5) + ',' + f.lng.toFixed(5) + ')', clean = w => w.replace(/"/g, '');
+    const AND = (key, ci) => words.map(w => '["' + key + '"~"' + clean(w) + '"' + (ci ? ',i' : '') + ']').join('');
+    // 连在一起写的店名（MamaLove）也找：把词接起来再当一个词找
+    const glued = words.length > 1 ? 'nwr["name"~"' + clean(words.join('')) + '",i]' + at + ';' : '';
+    const els = await overpassQ('(nwr' + AND('name', 1) + at + ';nwr' + AND('name:zh', 0) + at + ';nwr' + AND('alt_name', 1) + at + ';' + glued + ');out center 40;', 25000);
     return (els || []).map(e => {
       const t = e.tags || {}, c = e.center || e, ll = [+c.lat, +c.lon];
       const name = t['name:zh'] && CnName.has(q) ? t['name:zh'] : (t.name || t['name:en'] || '');
