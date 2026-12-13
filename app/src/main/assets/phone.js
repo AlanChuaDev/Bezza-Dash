@@ -231,7 +231,9 @@ var Phone = (function () {
         if (since >= (moving ? 15000 : 300000) && (moving || moved > 30 || since >= 300000)) send('live');
       }
     }
-    return { onFix, tick, state: () => ({ parked: !!P.parked, sent: !!P.sent, resume: !!P.resume, parkedAt: P.parkedAt, lat: P.lat, lng: P.lng, acc: P.acc }) };
+    /* 下车（蓝牙断开）：马上按停车处理，位置用最近一次好的定位；还没有任何定位就算了 */
+    function leave(at) { if (P.parked || !last) return; park(env.now(), at || env.now()); }
+    return { onFix, tick, leave, state: () => ({ parked: !!P.parked, sent: !!P.sent, resume: !!P.resume, parkedAt: P.parkedAt, lat: P.lat, lng: P.lng, acc: P.acc }) };
   }
   /* PARK-END */
 
@@ -419,6 +421,6 @@ var Phone = (function () {
     if (linked()) fireReady();
   }
 
-  return { start, api };
+  return { start, api, carLeft: at => { if (linked()) parking.leave(at); } };
 })();
 Phone.start();

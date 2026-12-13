@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/fuel_record.dart';
 import '../services/fuel_service.dart';
 import '../services/station_finder.dart';
+import '../widgets/osm_layers.dart';
 
 const _accent = Color(0xFFa78bfa);
 const _card = Color(0xFF1A1A1A);
@@ -50,7 +54,10 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
   _Phase _phase = _Phase.locating;
   LocationFailure _locFail = LocationFailure.none;
   StationFailure _stationFail = StationFailure.none;
+  String _stationDetail = '';
   List<FuelStation> _stations = const [];
+  PhonePosition? _pos;
+  String? _selectedId;
   bool _disposed = false;
 
   @override
@@ -78,9 +85,11 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       _locFail = LocationFailure.none;
       _stationFail = StationFailure.none;
       _stations = const [];
+      _selectedId = null;
     });
     final pos = await StationFinder.locate();
     if (_disposed) return;
+    _pos = pos;
     if (!pos.ok) {
       setState(() {
         _phase = _Phase.done;
@@ -95,7 +104,161 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       _phase = _Phase.done;
       _stations = res.stations;
       _stationFail = res.failure;
+      _stationDetail = res.detail;
     });
+    _fillAddresses();
+  }
+
+  /// Stations whose map data has no street get one from a reverse lookup, one
+  /// by one (the free service allows about one request a second).
+  Future<void> _fillAddresses() async {
+    final ids = [for (final s in _stations) if (s.address.isEmpty) s.id];
+    for (final id in ids) {
+      if (_disposed) return;
+      final i = _stations.indexWhere((s) => s.id == id);
+      if (i < 0) continue;
+      final a = await StationFinder.reverse(_stations[i].lat, _stations[i].lon);
+      if (_disposed) return;
+      final j = _stations.indexWhere((s) => s.id == id);
+      if (a.isNotEmpty && j >= 0) {
+        setState(() {
+          final next = [..._stations];
+          next[j] = next[j].withAddress(a);
+          _stations = next;
+        });
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+    }
+  }
+
+  /// Name written to the record. Two "Shell" in the list get their street (or
+  /// distance) added so the history can tell them apart.
+  String _recordName(FuelStation s) {
+    final same = _stations.where((o) => o.name == s.name).length > 1;
+    if (!same) return s.name;
+    final road = s.address.split(',').first.trim();
+    return '${s.name} · ${road.isNotEmpty ? road : s.distanceLabel}';
+  }
+
+  void _pick(FuelStation s) => setState(() {
+        _selectedId = s.id;
+        _station.text = _recordName(s);
+      });
+
+  Future<void> _showMap(FuelStation s) async {
+    final me = _pos != null && _pos!.ok ? LatLng(_pos!.lat!, _pos!.lon!) : null;
+    final at = LatLng(s.lat, s.lon);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.of(ctx).size.height * 0.75,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.local_gas_station, color: _accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.name,
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w700)),
+                        Text(
+                          [if (s.address.isNotEmpty) s.address, '距你 ${s.distanceLabel}']
+                              .join(' · '),
+                          style: const TextStyle(color: _muted, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: FlutterMap(
+                options: MapOptions(
+                  initialCameraFit: me != null
+                      ? CameraFit.coordinates(
+                          coordinates: [me, at],
+                          padding: const EdgeInsets.all(60),
+                          maxZoom: 17,
+                        )
+                      : null,
+                  initialCenter: at,
+                  initialZoom: 16,
+                ),
+                children: [
+                  osmTileLayer(),
+                  MarkerLayer(markers: [
+                    if (me != null)
+                      Marker(
+                        point: me,
+                        width: 22,
+                        height: 22,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.blueAccent,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 3),
+                          ),
+                        ),
+                      ),
+                    Marker(
+                      point: at,
+                      width: 40,
+                      height: 40,
+                      child: const Icon(Icons.place, color: Colors.redAccent, size: 38),
+                    ),
+                  ]),
+                  osmAttribution(),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => launchUrl(
+                          Uri.parse(
+                              'https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        icon: const Icon(Icons.open_in_new, size: 18),
+                        label: const Text('在地图 app 打开'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          _pick(s);
+                          Navigator.pop(ctx);
+                        },
+                        icon: const Icon(Icons.check, size: 18),
+                        label: const Text('选这一个'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   String get _stationMessage {
@@ -117,7 +280,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       case StationFailure.empty:
         return '附近 2 公里内没有找到加油站。可以在下面直接填写名称。';
       case StationFailure.error:
-        return '加油站服务暂时没有回应。可以重试，或在下面直接填写名称。';
+        return '加油站服务暂时没有回应${_stationDetail.isEmpty ? '' : '（$_stationDetail）'}。可以重试，或在下面直接填写名称。';
       case StationFailure.none:
         return '';
     }
@@ -381,26 +544,17 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
                 ),
               ],
             )
-          else if (_stations.isNotEmpty)
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                for (final s in _stations)
-                  ActionChip(
-                    avatar: const Icon(Icons.local_gas_station,
-                        size: 16, color: _accent),
-                    label: Text('${s.name} · ${s.distanceLabel}'),
-                    backgroundColor: _field,
-                    side: BorderSide(
-                      color: _station.text == s.name
-                          ? _accent
-                          : Colors.transparent,
-                    ),
-                    onPressed: () => setState(() => _station.text = s.name),
-                  ),
-              ],
-            ),
+          else if (_stations.isNotEmpty) ...[
+            if (_pos != null && _pos!.ok && _pos!.accuracyM != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '按你现在的位置（误差约 ${_pos!.accuracyM!.round()} 米）找到 ${_stations.length} 个加油站，点一下选择：',
+                  style: const TextStyle(color: _muted, fontSize: 12.5),
+                ),
+              ),
+            for (final s in _stations) _stationTile(s),
+          ],
           if (msg.isNotEmpty) ...[
             Text(msg, style: const TextStyle(color: _muted, height: 1.4)),
             Align(
@@ -415,12 +569,62 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
           const SizedBox(height: 10),
           _input(
             _station,
-            hint: '加油站名称（点上面的可自动填入，也可以改）',
+            hint: '加油站名称（点上面的会自动填入，也可以改）',
             icon: Icons.store_outlined,
             numeric: false,
             onChanged: (_) => setState(() {}),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _stationTile(FuelStation s) {
+    final selected = _selectedId == s.id;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: _field,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: selected ? _accent : Colors.transparent, width: 1.5),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _pick(s),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          child: Row(
+            children: [
+              Icon(selected ? Icons.check_circle : Icons.local_gas_station,
+                  color: _accent, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.name,
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(
+                      s.address.isNotEmpty ? s.address : '正在查地址…',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _muted, fontSize: 12.5, height: 1.3),
+                    ),
+                    Text('距你 ${s.distanceLabel}',
+                        style: const TextStyle(color: _accent, fontSize: 12.5)),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: '看地图',
+                icon: const Icon(Icons.map_outlined),
+                onPressed: () => _showMap(s),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

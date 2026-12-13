@@ -47,7 +47,7 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
         android:label="Bezza Dash"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true"
@@ -144,5 +144,12 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- 上车蓝牙：连上 / 断开的时间由它记下，app 关着也会收到 -->
+        <receiver android:name=".CarBt" android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

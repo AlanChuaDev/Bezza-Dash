@@ -21,6 +21,16 @@ var PhoneTrips = (function () {
     return ll && fin(ll[0]) && fin(ll[1]) ? ll[0].toFixed(4) + ', ' + ll[1].toFixed(4) : '';
   }
 
+  /* 行驶轨迹：Drives 每 25 米记一个点 [lat,lng]。Firestore 不收数组套数组，所以摊平成 [lat,lng,lat,lng…]，最多 300 个点 */
+  function route(c) {
+    const a = (c.pts || []).filter(p => p && fin(p[0]) && fin(p[1]));
+    if (a.length < 2) return null;
+    const step = Math.max(1, Math.ceil(a.length / 300)), out = [];
+    for (let i = 0; i < a.length; i += step) out.push(r(a[i][0], 5), r(a[i][1], 5));
+    const z = a[a.length - 1]; if (out[out.length - 2] !== r(z[0], 5) || out[out.length - 1] !== r(z[1], 5)) out.push(r(z[0], 5), r(z[1], 5));
+    return out;
+  }
+
   /* 一趟行程 -> 要写进云端的栏位；数据不像一趟完整的行程就回 null */
   function map(c) {
     if (!c || !c.id || !fin(c.start) || !fin(c.dist) || c.dist <= 0) return null;
@@ -44,6 +54,7 @@ var PhoneTrips = (function () {
     o.endTime = new Date(end);
     o.fuelFromObd = !!c.fuelObd;
     if (fin(c.score)) o.driveScore = Math.round(c.score);
+    const rt = route(c); if (rt) o.routePts = rt;
     return o;
   }
 
@@ -73,14 +84,28 @@ var PhoneTrips = (function () {
   let api = null, failed = false, guarded = null;
   async function upload() {
     const owner = api.owner(), st = load(owner), todo = pending(st, Date.now()).slice(0, BATCH);
-    if (!todo.length) { save(st); return; }
+    if (!todo.length) { save(st); await backfill(st); return; }
     for (const c of todo) {
       try { await api.add('trips', map(c), c.id); }
       catch (e) {
         if (!/ALREADY_EXISTS/.test(String(e && e.message))) { save(st); failed = true; throw e; }   // guard 会记下连接状态；这里记失败，下一轮再试
       }
-      st.ids.push(c.id); save(st);                                                                  // 已经在云端 = 当作成功
+      st.ids.push(c.id); st.routed = st.routed || []; st.routed.push(c.id); save(st);              // 已经在云端 = 当作成功
     }
+    await backfill(st);
+  }
+
+  /* 旧版本已经上传过、但没有轨迹的行程：每轮补 5 趟（只写 routePts 这一栏） */
+  async function backfill(st) {
+    st.routed = st.routed || [];
+    const byId = {}; (typeof Drives !== 'undefined' && Drives.list || []).forEach(c => { if (c && c.id) byId[c.id] = c; });
+    const todo = st.ids.filter(id => st.routed.indexOf(id) < 0).slice(0, 5);
+    for (const id of todo) {
+      const c = byId[id], rt = c && route(c);
+      if (rt) { try { await api.set('trips/' + id, { routePts: rt }, ['routePts']); } catch (e) { if (!/NOT_FOUND/.test(String(e && e.message))) { failed = true; throw e; } } }
+      st.routed.push(id); save(st);
+    }
+    if (st.routed.length > SENT_CAP) { st.routed = st.routed.slice(-SENT_CAP); save(st); }
   }
 
   /* 每分钟一次。失败后退避：1、2、4、8、10 分钟，不会一直敲服务器 */
@@ -100,5 +125,5 @@ var PhoneTrips = (function () {
   }
 
   Phone.api.ready(start);
-  return { map, pending, tick, _state: () => ({ backoff, nextAt, seen }) };
+  return { map, route, pending, tick, _state: () => ({ backoff, nextAt, seen }) };
 })();
