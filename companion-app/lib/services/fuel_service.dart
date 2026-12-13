@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/fuel_record.dart';
+import 'cache_status.dart';
 
 /// The shared fuel price document: vehicles/{id}/status/vehicleSettings.
 class FuelPriceInfo {
@@ -36,11 +37,27 @@ class FuelService {
       _vehicle.collection('status').doc('vehicleSettings');
 
   Stream<List<FuelRecord>> recordsStream() =>
-      _records.orderBy('date', descending: true).snapshots().map(
+      _records
+          .orderBy('date', descending: true)
+          .snapshots(includeMetadataChanges: true)
+          .trackCache('fuelRecords')
+          .map(
             (snap) => snap.docs.map(FuelRecord.fromFirestore).toList(),
           );
 
-  Stream<FuelPriceInfo> priceStream() => _settings.snapshots().map((snap) {
+  /// One-off read of every record (server, or the cache when offline).
+  Future<List<FuelRecord>> fetchAll() async {
+    final snap = await _records
+        .orderBy('date')
+        .get()
+        .timeout(const Duration(seconds: 20));
+    return snap.docs.map(FuelRecord.fromFirestore).toList();
+  }
+
+  Stream<FuelPriceInfo> priceStream() => _settings
+          .snapshots(includeMetadataChanges: true)
+          .trackCache('fuelPrice')
+          .map((snap) {
         final d = snap.data();
         if (d == null) return const FuelPriceInfo();
         final p = d['fuelPrice'];

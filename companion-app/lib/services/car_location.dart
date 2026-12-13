@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'cache_status.dart';
+
 /// What we can honestly say about the car, judged from `status/location`.
 enum CarStatus {
   /// No location document (or no usable coordinates) at all.
@@ -123,7 +125,8 @@ class CarLocationService {
           .doc('destinationQueue');
 
   Stream<CarLocation?> locationStream() => _statusDoc
-      .snapshots()
+      .snapshots(includeMetadataChanges: true)
+      .trackCache('location')
       .map((s) => s.exists ? CarLocation.fromMap(s.data()) : null);
 
   /// Writes ONLY the `note` field (merge), so the car's own fields stay intact.

@@ -2,17 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../models/car_profile.dart';
 import '../models/maintenance_status.dart';
 import '../models/range_status.dart';
 import '../models/tire_pressure.dart';
+import '../theme/app_theme.dart';
 import '../services/car_location.dart';
 import '../services/firestore_service.dart';
 import '../services/maintenance_service.dart';
 import '../services/reminder_service.dart';
-import '../services/update_service.dart';
 import '../widgets/avatar_view.dart';
 import 'find_car_screen.dart';
 import 'fuel_record_screen.dart';
@@ -25,13 +24,21 @@ import 'send_destination_screen.dart';
 import 'tire_pressure_screen.dart';
 import 'trip_history_screen.dart';
 
-const _accent = Color(0xFFa78bfa);
-const _card = Color(0xFF1A1A1A);
-const _tile = Color(0xFF222222);
 const _muted = Color(0xFF8A8A8A);
 const _green = Color(0xFF4ADE80);
 const _amber = Color(0xFFFBBF24);
 const _red = Color(0xFFFF5A5F);
+
+/// 把写死的深色值换成当前主题的颜色（浅色主题下也看得清）。
+Color _res(BuildContext context, Color c) {
+  final ac = context.appColors;
+  if (c == _muted) return ac.muted;
+  if (c == _green) return ac.success;
+  if (c == _amber) return ac.warn;
+  if (c == _red) return ac.danger;
+  if (c == Colors.white) return Theme.of(context).colorScheme.onSurface;
+  return c;
+}
 
 /// 首页：「我的车」总览卡片 + 功能入口网格。
 class HomeScreen extends StatefulWidget {
@@ -45,7 +52,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final FirestoreService _fs;
   final _subs = <StreamSubscription<dynamic>>[];
   Timer? _clock;
-  UpdateInfo? _update;
 
   CarProfile _profile = const CarProfile();
   RangeStatus? _range;
@@ -80,9 +86,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (mounted) setState(() {});
     });
 
-    UpdateService.check().then((u) {
-      if (mounted && u != null) setState(() => _update = u);
-    });
     ReminderService.checkStatus(_fs.vehicleId); // 打开 app 时也查一次状态类提醒
   }
 
@@ -101,12 +104,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       s.cancel();
     }
     super.dispose();
-  }
-
-  Future<void> _openUpdate() async {
-    final u = _update;
-    if (u == null) return;
-    await launchUrl(Uri.parse(u.url), mode: LaunchMode.externalApplication);
   }
 
   /// 页面是从首页 push 出去的，要把 FirestoreService 一起带过去。
@@ -214,7 +211,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _entryGrid(),
         ],
       ),
-      bottomNavigationBar: _update == null ? null : SafeArea(child: _buildUpdateBar(_update!)),
     );
   }
 
@@ -222,9 +218,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _card,
+        color: context.appColors.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF2A2A2A)),
+        border: Border.all(color: context.appColors.border),
       ),
       child: Column(
         children: [
@@ -242,25 +238,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       Text(_profile.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 20, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
                       Row(children: [
                         Container(
                             width: 8,
                             height: 8,
-                            decoration: BoxDecoration(color: conn.color, shape: BoxShape.circle)),
+                            decoration: BoxDecoration(color: _res(context, conn.color), shape: BoxShape.circle)),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(conn.text,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: conn.color, fontSize: 12.5)),
+                              style: TextStyle(color: _res(context, conn.color), fontSize: 12.5)),
                         ),
                       ]),
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right, color: _muted),
+                Icon(Icons.chevron_right, color: context.appColors.muted),
               ],
             ),
           ),
@@ -283,7 +279,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _infoTile(IconData icon, String label, _Info info, VoidCallback onTap) {
     return Material(
-      color: _tile,
+      color: context.appColors.cardAlt,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -295,15 +291,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(children: [
-                Icon(icon, size: 15, color: _accent),
+                Icon(icon, size: 15, color: context.appColors.accent),
                 const SizedBox(width: 6),
-                Text(label, style: const TextStyle(color: _muted, fontSize: 12)),
+                Text(label, style: TextStyle(color: context.appColors.muted, fontSize: 12)),
               ]),
               const Spacer(),
               Text(info.text,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: info.color, fontSize: 14, fontWeight: FontWeight.w600, height: 1.25)),
+                  style: TextStyle(color: _res(context, info.color), fontSize: 14, fontWeight: FontWeight.w600, height: 1.25)),
             ],
           ),
         ),
@@ -332,7 +328,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       children: [
         for (final e in entries)
           Material(
-            color: _card,
+            color: context.appColors.card,
             borderRadius: BorderRadius.circular(16),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
@@ -340,9 +336,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(e.icon, color: _accent, size: 26),
+                  Icon(e.icon, color: context.appColors.accent, size: 26),
                   const SizedBox(height: 8),
-                  Text(e.label, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                  Text(e.label, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13)),
                 ],
               ),
             ),
@@ -351,32 +347,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildUpdateBar(UpdateInfo u) {
-    return Material(
-      color: const Color(0xFF2D1B69),
-      child: InkWell(
-        onTap: _openUpdate,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(
-            children: [
-              const Icon(Icons.system_update, color: Color(0xFFa78bfa), size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('有新版本（构建 ${u.build}），点这里下载更新',
-                    style: const TextStyle(color: Colors.white, fontSize: 13)),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.close, color: Colors.white54, size: 18),
-                onPressed: () => setState(() => _update = null),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _Conn {

@@ -10,12 +10,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/car_location.dart';
 import '../services/firestore_service.dart';
 import 'connect_car_screen.dart';
+import '../theme/app_theme.dart';
 import '../widgets/osm_layers.dart';
-
-const _accent = Color(0xFFa78bfa);
-const _card = Color(0xFF1A1A1A);
-const _border = Color(0xFF2A2A2A);
-const _muted = Color(0xFF8A8A8A);
 
 class FindCarScreen extends StatefulWidget {
   const FindCarScreen({super.key});
@@ -34,6 +30,8 @@ class _FindCarScreenState extends State<FindCarScreen> {
   bool _mapReady = false;
   bool _follow = true;
   LatLng? _lastPoint;
+
+  AppColors get c => context.appColors;
 
   @override
   void initState() {
@@ -204,8 +202,8 @@ class _FindCarScreenState extends State<FindCarScreen> {
   Widget _buildMap(CarLocation? car, CarStatus status, bool waiting) {
     final point = car == null ? _kualaLumpur : LatLng(car.lat, car.lng);
     final color = status == CarStatus.offline || status == CarStatus.none
-        ? _muted
-        : _accent;
+        ? c.muted
+        : c.accent;
     final acc = car?.accuracy;
     return Stack(
       children: [
@@ -294,10 +292,10 @@ class _FindCarScreenState extends State<FindCarScreen> {
   Widget _buildPanel(CarLocation? car, CarStatus status, DateTime now,
       bool waiting, bool hasError) {
     final (badge, badgeColor) = switch (status) {
-      CarStatus.driving => ('行驶中 · 实时', const Color(0xFF4ADE80)),
-      CarStatus.parked => ('已停车', _accent),
-      CarStatus.offline => ('车机离线', const Color(0xFFFBBF24)),
-      CarStatus.none => ('暂无车辆位置', _muted),
+      CarStatus.driving => ('行驶中 · 实时', c.success),
+      CarStatus.parked => ('已停车', c.accent),
+      CarStatus.offline => ('车机离线', c.warn),
+      CarStatus.none => ('暂无车辆位置', c.muted),
     };
 
     final lines = <String>[];
@@ -328,8 +326,8 @@ class _FindCarScreenState extends State<FindCarScreen> {
       }
     } else if (!waiting) {
       lines.add(hasError
-          ? '读取车辆位置失败，请检查网络'
-          : '车机还没有上传过位置。请先在车机的设置里连接手机，开车后会自动出现。');
+          ? '网络不太好，暂时读不到车的位置'
+          : '车机还没上传过位置：先在车机设置里连接手机，开车后就会出现');
     }
 
     final canNote =
@@ -340,9 +338,9 @@ class _FindCarScreenState extends State<FindCarScreen> {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _card,
+        color: c.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _border),
+        border: Border.all(color: c.border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -366,7 +364,7 @@ class _FindCarScreenState extends State<FindCarScreen> {
           ),
           for (final l in lines) ...[
             const SizedBox(height: 6),
-            Text(l, style: const TextStyle(color: _muted, fontSize: 13)),
+            Text(l, style: TextStyle(color: c.muted, fontSize: 13)),
           ],
           if (canNote) ...[
             const SizedBox(height: 12),
@@ -399,32 +397,33 @@ class _NoteRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final has = note.isNotEmpty;
+    final c = context.appColors;
     return InkWell(
       onTap: onEdit,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: const Color(0xFF242424),
+          color: c.cardAlt,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFF333333)),
+          border: Border.all(color: c.border),
         ),
         child: Row(
           children: [
-            const Icon(Icons.edit_note, color: _accent, size: 22),
+            Icon(Icons.edit_note, color: c.accent, size: 22),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 has ? note : '添加停车位置备注（如 B2 C区 柱15）',
                 style: TextStyle(
-                  color: has ? Colors.white : _muted,
+                  color: has ? Theme.of(context).colorScheme.onSurface : c.muted,
                   fontSize: has ? 15 : 13,
                   fontWeight: has ? FontWeight.w600 : FontWeight.normal,
                 ),
               ),
             ),
             Text(has ? '修改' : '添加',
-                style: const TextStyle(color: _accent, fontSize: 13)),
+                style: TextStyle(color: c.accent, fontSize: 13)),
           ],
         ),
       ),
@@ -441,13 +440,15 @@ class _MapButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.appColors;
     return Material(
-      color: _card,
-      shape: const CircleBorder(side: BorderSide(color: _border)),
+      color: c.card,
+      shape: CircleBorder(side: BorderSide(color: c.border)),
       child: IconButton(
         tooltip: tooltip,
         onPressed: onTap,
-        icon: Icon(icon, color: onTap == null ? _muted : Colors.white),
+        icon: Icon(icon,
+            color: onTap == null ? c.muted : Theme.of(context).colorScheme.onSurface),
       ),
     );
   }

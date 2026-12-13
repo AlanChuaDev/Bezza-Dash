@@ -4,11 +4,9 @@ import '../models/fuel_record.dart';
 import '../models/fuel_stats.dart';
 import '../services/firestore_service.dart';
 import '../services/fuel_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/state_views.dart';
 import 'add_fuel_screen.dart';
-
-const _accent = Color(0xFFa78bfa);
-const _card = Color(0xFF1A1A1A);
-const _muted = Color(0xFF8A8A8A);
 
 /// FuelRecordScreen — the fuel page: shared price, monthly summary and the
 /// fill-up history. Data lives in Firestore and is shared with the car.
@@ -26,6 +24,8 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
   FuelPriceInfo _priceInfo = const FuelPriceInfo();
   late DateTime _month;
   final Set<String> _deleted = {};
+
+  AppColors get ac => context.appColors;
 
   @override
   void initState() {
@@ -74,7 +74,7 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
     final v = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: _card,
+        backgroundColor: ac.card,
         title: const Text('油价（RM / 升）'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -88,8 +88,8 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
               decoration: const InputDecoration(hintText: '例如 1.99'),
             ),
             const SizedBox(height: 10),
-            const Text('手机和车机共用同一个油价，在哪边改都会同步。',
-                style: TextStyle(color: _muted, fontSize: 12)),
+            Text('手机和车机共用同一个油价，在哪边改都会同步。',
+                style: TextStyle(color: ac.muted, fontSize: 12)),
           ],
         ),
         actions: [
@@ -115,7 +115,7 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
       if (mounted) {
         _toast(e.toString().contains('Timeout')
             ? '没有网络，已记在手机上，联网后自动同步'
-            : '保存失败：$e');
+            : '保存失败了，请检查网络后再试');
       }
     }
   }
@@ -124,7 +124,7 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: _card,
+        backgroundColor: ac.card,
         title: const Text('删除这笔加油记录？'),
         content: Text('${_dateText(r.date)} · ${r.station}\n'
             '${r.liters.toStringAsFixed(1)} L · RM ${r.total.toStringAsFixed(2)}'),
@@ -134,7 +134,7 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
               child: const Text('取消')),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除', style: TextStyle(color: Colors.redAccent)),
+            child: Text('删除', style: TextStyle(color: ac.danger)),
           ),
         ],
       ),
@@ -150,7 +150,7 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
       if (!mounted) return;
       if (!e.toString().contains('Timeout')) {
         setState(() => _deleted.remove(r.id));
-        _toast('删除失败：$e');
+        _toast('删除失败了，请检查网络后再试');
       }
     }
   }
@@ -173,8 +173,8 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
                 onPressed: snap.hasData || snap.hasError
                     ? () => _add(records)
                     : null,
-                backgroundColor: _accent,
-                foregroundColor: Colors.black,
+                backgroundColor: ac.accent,
+                foregroundColor: ac.onAccent,
                 icon: const Icon(Icons.add),
                 label: const Text('加油'),
               ),
@@ -193,11 +193,9 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
         children: [
           _priceCard(),
           const SizedBox(height: 24),
-          _message(
-            Icons.cloud_off,
-            '读取加油记录失败',
-            '${snap.error}',
-            action: TextButton(onPressed: _retry, child: const Text('重试')),
+          SizedBox(
+            height: 240,
+            child: ErrorView(error: snap.error, onRetry: _retry),
           ),
         ],
       );
@@ -207,8 +205,7 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           _priceCard(),
-          const SizedBox(height: 48),
-          const Center(child: CircularProgressIndicator()),
+          const SizedBox(height: 220, child: SkeletonList(count: 3, itemHeight: 72)),
         ],
       );
     }
@@ -222,12 +219,18 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
         _monthCard(records, consumption),
         const SizedBox(height: 16),
         if (sorted.isEmpty)
-          _message(Icons.local_gas_station_outlined, '还没有加油记录',
-              '加油后点右下角的「加油」，记一笔。车机会自动同步。')
+          const SizedBox(
+            height: 260,
+            child: EmptyView(
+              icon: Icons.local_gas_station_outlined,
+              title: '还没有加油记录',
+              message: '加油后点右下角的「加油」记一笔，车机会自动同步',
+            ),
+          )
         else ...[
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 8),
-            child: Text('历史', style: TextStyle(color: _muted, fontSize: 13)),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text('历史', style: TextStyle(color: ac.muted, fontSize: 13)),
           ),
           for (final r in sorted) _historyItem(r, consumption[r.id]),
         ],
@@ -251,14 +254,14 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              const Icon(Icons.local_offer_outlined, color: _accent),
+              Icon(Icons.local_offer_outlined, color: ac.accent),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('当前油价',
-                        style: TextStyle(color: _muted, fontSize: 12)),
+                    Text('当前油价',
+                        style: TextStyle(color: ac.muted, fontSize: 12)),
                     const SizedBox(height: 2),
                     Text(
                       p == null ? '还没设置' : 'RM ${p.toStringAsFixed(2)} / 升',
@@ -267,14 +270,14 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
                     ),
                     if (by != null && at != null)
                       Text('${_dateText(at)} 由$by修改 · 手机和车机共用',
-                          style: const TextStyle(color: _muted, fontSize: 12))
+                          style: TextStyle(color: ac.muted, fontSize: 12))
                     else
-                      const Text('手机和车机共用，点这里修改',
-                          style: TextStyle(color: _muted, fontSize: 12)),
+                      Text('手机和车机共用，点这里修改',
+                          style: TextStyle(color: ac.muted, fontSize: 12)),
                   ],
                 ),
               ),
-              const Icon(Icons.edit_outlined, color: _muted, size: 20),
+              Icon(Icons.edit_outlined, color: ac.muted, size: 20),
             ],
           ),
         ),
@@ -338,10 +341,10 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
         child: Column(
           children: [
             Text(value,
-                style: const TextStyle(
-                    color: _accent, fontSize: 15, fontWeight: FontWeight.w700)),
+                style: TextStyle(
+                    color: ac.accent, fontSize: 15, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            Text(label, style: const TextStyle(color: _muted, fontSize: 12)),
+            Text(label, style: TextStyle(color: ac.muted, fontSize: 12)),
           ],
         ),
       );
@@ -362,10 +365,10 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
         padding: const EdgeInsets.only(right: 24),
         alignment: Alignment.centerRight,
         decoration: BoxDecoration(
-          color: Colors.redAccent.withOpacity(0.25),
+          color: ac.danger.withOpacity(0.25),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: const Icon(Icons.delete_outline, color: Colors.redAccent),
+        child: Icon(Icons.delete_outline, color: ac.danger),
       ),
       child: Card(
         margin: const EdgeInsets.only(bottom: 10),
@@ -382,10 +385,10 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: _accent.withOpacity(0.12),
+                    color: ac.accent.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.local_gas_station, color: _accent),
+                  child: Icon(Icons.local_gas_station, color: ac.accent),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -401,11 +404,11 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(line2,
-                          style: const TextStyle(color: _muted, fontSize: 12)),
+                          style: TextStyle(color: ac.muted, fontSize: 12)),
                       Text(
                         '${_dateText(r.date)}${r.fullTank ? '' : ' · 没加满'}'
                         '${r.source == 'car' ? ' · 车机记录' : ''}',
-                        style: const TextStyle(color: _muted, fontSize: 12),
+                        style: TextStyle(color: ac.muted, fontSize: 12),
                       ),
                     ],
                   ),
@@ -414,39 +417,19 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text('RM ${r.total.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                            color: _accent,
+                        style: TextStyle(
+                            color: ac.accent,
                             fontWeight: FontWeight.w700,
                             fontSize: 15)),
                     if (c != null)
                       Text('${c.lPer100Km.toStringAsFixed(1)} L/100km',
-                          style: const TextStyle(color: _muted, fontSize: 12)),
+                          style: TextStyle(color: ac.muted, fontSize: 12)),
                   ],
                 ),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _message(IconData icon, String title, String body, {Widget? action}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
-      child: Column(
-        children: [
-          Icon(icon, size: 48, color: _muted),
-          const SizedBox(height: 12),
-          Text(title,
-              style:
-                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          Text(body,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: _muted, height: 1.4)),
-          if (action != null) action,
-        ],
       ),
     );
   }

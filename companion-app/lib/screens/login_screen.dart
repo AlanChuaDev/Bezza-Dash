@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -48,7 +49,7 @@ class _LoginScreenState extends State<LoginScreen> {
             email: email, password: password);
       }
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = _messageFor(e));
+      if (mounted) setState(() => _error = _messageFor(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -67,7 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(content: Text('重设密码邮件已发送到 $email')),
       );
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = _messageFor(e));
+      if (mounted) setState(() => _error = _messageFor(e));
     }
   }
 
@@ -86,11 +87,11 @@ class _LoginScreenState extends State<LoginScreen> {
       case 'too-many-requests':
         return '尝试次数太多，请稍后再试';
       case 'network-request-failed':
-        return '网络连接失败';
+        return '网络不太好，连不上服务器';
       case 'operation-not-allowed':
         return 'Firebase 还没开启邮箱登录';
       default:
-        return e.message ?? '登录失败 (${e.code})';
+        return '登录没成功，请稍后再试（${e.code}）';
     }
   }
 
@@ -100,18 +101,18 @@ class _LoginScreenState extends State<LoginScreen> {
       prefixIcon: Icon(icon),
       suffixIcon: suffix,
       filled: true,
-      fillColor: const Color(0xFF1A1A1A),
+      fillColor: context.appColors.card,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFF2A2A2A)),
+        borderSide: BorderSide(color: context.appColors.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFF2A2A2A)),
+        borderSide: BorderSide(color: context.appColors.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFa78bfa)),
+        borderSide: BorderSide(color: context.appColors.accent),
       ),
     );
   }
@@ -127,8 +128,8 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.directions_car,
-                    size: 72, color: Color(0xFFa78bfa)),
+                Icon(Icons.directions_car,
+                    size: 72, color: context.appColors.accent),
                 const SizedBox(height: 24),
                 Text('Bezza',
                     style: theme.textTheme.headlineLarge,
@@ -167,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Text(_error!,
-                        style: const TextStyle(color: Color(0xFFff5a5f)),
+                        style: TextStyle(color: context.appColors.danger),
                         textAlign: TextAlign.center),
                   ),
                 ElevatedButton(
@@ -192,8 +193,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 if (!_isRegister)
                   TextButton(
                     onPressed: _loading ? null : _resetPassword,
-                    child: const Text('忘记密码',
-                        style: TextStyle(color: Color(0xFF8A8A8A))),
+                    child: Text('忘记密码',
+                        style: TextStyle(color: context.appColors.muted)),
                   ),
                 const SizedBox(height: 16),
                 Text(

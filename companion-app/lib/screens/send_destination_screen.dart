@@ -9,12 +9,10 @@ import '../services/car_location.dart';
 import '../services/firestore_service.dart';
 import '../services/place_search.dart';
 import '../services/recent_destinations.dart';
+import '../services/saved_places.dart';
+import '../theme/app_theme.dart';
 import '../widgets/osm_layers.dart';
-
-const _accent = Color(0xFFa78bfa);
-const _card = Color(0xFF1A1A1A);
-const _border = Color(0xFF2A2A2A);
-const _muted = Color(0xFF8A8A8A);
+import '../widgets/state_views.dart';
 
 enum _SearchState { idle, loading, results, empty, error }
 
@@ -33,6 +31,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
   final TextEditingController _searchController = TextEditingController();
   final PlaceSearch _search = PlaceSearch();
   final RecentDestinations _recents = RecentDestinations();
+  final SavedPlacesStore _saved = SavedPlacesStore.instance;
 
   Timer? _debounce;
   Timer? _slowTimer;
@@ -40,7 +39,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
   int _requestId = 0;
 
   _SearchState _searchState = _SearchState.idle;
-  String _searchError = '';
+  Object? _searchError;
   List<PlaceResult> _results = [];
   List<PlaceResult> _recent = [];
   PlaceResult? _selected;
@@ -48,9 +47,13 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
   _SendState _sendState = _SendState.none;
   bool _slow = false;
 
+  AppColors get ac => context.appColors;
+
   @override
   void initState() {
     super.initState();
+    _saved.attach(context.read<FirestoreService>().vehicleId);
+    _saved.load().then((_) => _saved.sync());
     _recents.load().then((l) {
       if (mounted) setState(() => _recent = l);
     });
@@ -89,7 +92,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
     } catch (e) {
       if (!mounted || id != _requestId) return;
       setState(() {
-        _searchError = e.toString();
+        _searchError = e;
         _searchState = _SearchState.error;
       });
     }
@@ -166,6 +169,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildSearchBar(),
+              _buildSaved(),
               const SizedBox(height: 16),
               Expanded(child: _buildBody()),
               if (_selected != null) ...[
@@ -195,48 +199,90 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
           _runSearch(v.trim());
         }
       },
-      style: const TextStyle(color: Colors.white),
+      style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       decoration: InputDecoration(
         hintText: '搜索地点、地址…',
-        hintStyle: const TextStyle(color: Color(0xFF666666)),
-        prefixIcon: const Icon(Icons.search, color: Color(0xFF666666)),
+        hintStyle: TextStyle(color: ac.subtle),
+        prefixIcon: Icon(Icons.search, color: ac.subtle),
         suffixIcon: _searchController.text.isEmpty
             ? null
             : IconButton(
-                icon: const Icon(Icons.close, color: Color(0xFF666666)),
+                icon: Icon(Icons.close, color: ac.subtle),
                 onPressed: () {
                   _searchController.clear();
                   _onQueryChanged('');
                 },
               ),
         filled: true,
-        fillColor: _card,
-        border: border(_border),
-        enabledBorder: border(_border),
-        focusedBorder: border(_accent),
+        fillColor: ac.card,
+        border: border(ac.border),
+        enabledBorder: border(ac.border),
+        focusedBorder: border(ac.accent),
       ),
+    );
+  }
+
+  /// 「常去」: a row of saved places under the search box; tap one to pick it.
+  Widget _buildSaved() {
+    return AnimatedBuilder(
+      animation: _saved,
+      builder: (context, _) {
+        final list = _saved.places;
+        if (list.isEmpty || _searchState != _SearchState.idle) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: SizedBox(
+            height: 38,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: list.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                final p = list[i];
+                final isSel = _selected != null &&
+                    sameSpot(_selected!.lat, _selected!.lng, p.lat, p.lng);
+                return ActionChip(
+                  avatar: Icon(Icons.bookmark, size: 16, color: ac.accent),
+                  label: Text(p.name),
+                  backgroundColor: ac.cardAlt,
+                  side: BorderSide(color: isSel ? ac.accent : Colors.transparent),
+                  onPressed: () => _select(p.toPlaceResult()),
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 
   Widget _buildBody() {
     switch (_searchState) {
       case _SearchState.loading:
-        return const Center(child: CircularProgressIndicator());
+        return const LoadingView();
       case _SearchState.error:
-        return _Message(
-          icon: Icons.cloud_off,
-          text: '搜索失败：$_searchError\n请检查网络后再试',
+        return ErrorView(
+          error: _searchError,
+          message: '搜索连不上，请检查网络后再试',
+          onRetry: () {
+            final q = _searchController.text.trim();
+            if (q.isEmpty) return;
+            setState(() => _searchState = _SearchState.loading);
+            _runSearch(q);
+          },
         );
       case _SearchState.empty:
-        return const _Message(
-            icon: Icons.search_off, text: '找不到这个地方，换个关键字试试');
+        return const EmptyView(
+            icon: Icons.search_off, message: '找不到这个地方，换个关键字试试');
       case _SearchState.results:
         return _placeList(_results);
       case _SearchState.idle:
         if (_recent.isEmpty) {
-          return const _Message(
+          return const EmptyView(
               icon: Icons.place_outlined,
-              text: '输入地点名称或地址，\n选好后一键发到车机导航');
+              message: '输入地点名称或地址，\n选好后一键发到车机导航');
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -264,7 +310,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
   Widget _placeList(List<PlaceResult> list, {bool recent = false}) {
     return ListView.separated(
       itemCount: list.length,
-      separatorBuilder: (_, __) => const Divider(color: _border, height: 1),
+      separatorBuilder: (_, __) => Divider(color: ac.border, height: 1),
       itemBuilder: (context, i) {
         final p = list[i];
         final selected = _selected != null &&
@@ -276,24 +322,26 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: selected ? const Color(0x26a78bfa) : const Color(0xFF242424),
+              color: selected ? ac.accent.withOpacity(0.15) : ac.cardAlt,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(recent ? Icons.history : Icons.place_outlined,
-                color: selected ? _accent : const Color(0xFF666666)),
+                color: selected ? ac.accent : ac.subtle),
           ),
           title: Text(p.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                  color: selected ? _accent : Colors.white,
+                  color: selected
+                      ? ac.accent
+                      : Theme.of(context).colorScheme.onSurface,
                   fontWeight: FontWeight.w600)),
           subtitle: p.address.isEmpty
               ? null
               : Text(p.address,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _muted, fontSize: 12)),
+                  style: TextStyle(color: ac.muted, fontSize: 12)),
           onTap: () => _select(p),
         );
       },
@@ -305,9 +353,9 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: _card,
+        color: ac.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _border),
+        border: Border.all(color: ac.border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -334,8 +382,8 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
                       width: 40,
                       height: 40,
                       alignment: Alignment.topCenter,
-                      child: const Icon(Icons.location_on,
-                          color: _accent, size: 40),
+                      child: Icon(Icons.location_on,
+                          color: ac.accent, size: 40),
                     ),
                   ]),
                   osmAttribution(),
@@ -347,15 +395,15 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
           Text(p.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  color: Colors.white,
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 16,
                   fontWeight: FontWeight.w600)),
           if (p.address.isNotEmpty)
             Text(p.address,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _muted, fontSize: 12)),
+                style: TextStyle(color: ac.muted, fontSize: 12)),
           const SizedBox(height: 10),
           _buildSendArea(),
         ],
@@ -374,11 +422,11 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
           child: ElevatedButton.icon(
             onPressed: sending ? null : _send,
             icon: sending
-                ? const SizedBox(
+                ? SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
+                        strokeWidth: 2, color: ac.onAccent),
                   )
                 : Icon(received ? Icons.refresh : Icons.send),
             label: Text(sending
@@ -400,7 +448,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
               child: Text(
                 _slow ? '车机还没收到，可能没开机或没联网（开机后会自动收到）' : '已发送，等待车机接收…',
                 style: TextStyle(
-                    color: _slow ? const Color(0xFFFBBF24) : _muted,
+                    color: _slow ? ac.warn : ac.muted,
                     fontSize: 12),
               ),
             ),
@@ -408,42 +456,19 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
         ],
         if (received) ...[
           const SizedBox(height: 8),
-          const Row(children: [
-            Icon(Icons.check_circle, color: Color(0xFF4ADE80), size: 16),
-            SizedBox(width: 6),
+          Row(children: [
+            Icon(Icons.check_circle, color: ac.success, size: 16),
+            const SizedBox(width: 6),
             Text('车机已收到',
-                style: TextStyle(color: Color(0xFF4ADE80), fontSize: 13)),
+                style: TextStyle(color: ac.success, fontSize: 13)),
           ]),
         ],
         if (_sendState == _SendState.failed) ...[
           const SizedBox(height: 8),
-          const Text('发送失败，请检查网络后再试',
-              style: TextStyle(color: Color(0xFFF87171), fontSize: 12)),
+          Text('没发出去，请检查网络后再试',
+              style: TextStyle(color: ac.danger, fontSize: 12)),
         ],
       ],
-    );
-  }
-}
-
-class _Message extends StatelessWidget {
-  const _Message({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 40, color: const Color(0xFF444444)),
-          const SizedBox(height: 12),
-          Text(text,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: _muted, fontSize: 13)),
-        ],
-      ),
     );
   }
 }

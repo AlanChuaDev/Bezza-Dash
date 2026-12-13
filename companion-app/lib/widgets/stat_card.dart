@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 
 /// Reusable stat card widget — displays a labelled value with an optional icon.
 /// Used across dashboard-style sections (fuel economy, trip summary, etc.).
@@ -21,27 +22,28 @@ class StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final c = context.appColors;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFF1A1A1A),
+          color: c.card,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF2A2A2A)),
+          border: Border.all(color: c.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, color: const Color(0xFFFF6B35), size: 20),
+              Icon(icon, color: c.accent, size: 20),
               const SizedBox(height: 8),
             ],
             Text(
               value,
               style: theme.textTheme.titleLarge?.copyWith(
-                color: valueColor ?? const Color(0xFFFF6B35),
+                color: valueColor ?? c.accent,
                 fontWeight: FontWeight.w700,
               ),
             ),
