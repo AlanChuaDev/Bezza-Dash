@@ -65,6 +65,7 @@ const DEFAULTS = {
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
+  fbOn: false, fbProject: 'bezza-dash-8514b', fbKey: '', fbEmail: '', fbPass: '',
   obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
@@ -7502,6 +7503,14 @@ const Settings = {
       + '<div class="sline"><div class="lb">侦测工具<small>收不到你的传感器时打开，靠近轮胎、把下面的原始讯号截图给我</small></div><button class="pbtn" id="tpmsDiag">开始侦测</button></div>'
       + '<div class="rawlog" id="tpmsRaw"></div>'
       + '<p class="note">你的标准胎压是 36 psi（前后一样）。传感器停着时大约每几分钟才送一次，车子开起来就会常常送。打气前要先把传感器拧下来。</p>'
+      + '</div>'
+      + '<div class="cardx card" data-tab="car"><h3>手机伴侣</h3>'
+      + sw('fbOn', '和手机 app 同步', '把车的位置、胎压传到手机；手机发来的目的地会在这里弹出来确认。需要网络（平板的 SIM 或热点）')
+      + '<div class="sline"><div class="lb">状态</div><span class="badge" id="phoneState">--</span></div>'
+      + tx('fbEmail', '账号（邮箱）', '和手机 app 登录的是同一个邮箱，数据才会对上', 'name@example.com')
+      + '<div class="sline"><div class="lb">密码</div><input type="password" data-in="fbPass" placeholder="手机 app 注册时设的密码" autocomplete="off"></div>'
+      + tx('fbKey', 'Firebase API Key', '在 Firebase 的 google-services.json 里找 current_key（AIza 开头）', 'AIza…')
+      + tx('fbProject', 'Firebase 项目 ID', '一般不用改', 'bezza-dash-8514b')
       + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>ESP32 连接</h3>'
       + tx('wsUrl', 'WebSocket 地址', '格式 ws://地址/ws', 'ws://192.168.4.1/ws')
