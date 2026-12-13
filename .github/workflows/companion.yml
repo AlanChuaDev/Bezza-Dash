@@ -106,14 +106,12 @@ jobs:
           files: |
             BezzaCompanion.apk
             BezzaDash.apk
-          prerelease: ${{ github.ref != 'refs/heads/main' }}
 
       - name: 发布到 Releases（重试）
         if: steps.chk.outputs.ready == 'true' && steps.rel.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: companion-${{ github.run_number }}
-          PRE: ${{ github.ref != 'refs/heads/main' && '--prerelease' || '' }}
         run: |
           FILES="BezzaCompanion.apk"
           [ -f BezzaDash.apk ] && FILES="$FILES BezzaDash.apk"
@@ -122,7 +120,7 @@ jobs:
             if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$TAG" $FILES --clobber -R "$GITHUB_REPOSITORY" && exit 0
             else
-              gh release create "$TAG" $FILES -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Bezza Companion 构建 ${{ github.run_number }}" $PRE && exit 0
+              gh release create "$TAG" $FILES -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Bezza Companion 构建 ${{ github.run_number }}" && exit 0
             fi
           done
           exit 1
