@@ -19,7 +19,6 @@ dependencies:
   google_maps_flutter: ^2.5.3
 
   # Notifications
-  flutter_local_notifications: ^16.3.0
 
   # State management
   provider: ^6.1.1
