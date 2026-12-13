@@ -68,6 +68,7 @@ const DEFAULTS = {
   tbAutoNext: false, carBtOn: false, carBtAddr: '', carBtName: '', obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
+  fuelWarn1: 100, fuelWarn2: 50, license: '',
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
   apps: DEFAULT_APPS, home: null, work: null
@@ -7651,6 +7652,7 @@ const Settings = {
       + nm('oilSince', '换机油后已开（公里）', '看仪表板或上次的贴纸算一下；以后 app 会自己累计', 100)
       + '<div class="sline"><div class="lb">路税到期日<small>到期前 30 天开始提醒</small></div><input type="date" data-in="roadTax"></div>'
       + '<div class="sline"><div class="lb">保险到期日</div><input type="date" data-in="insurance"></div>'
+      + '<div class="sline"><div class="lb">驾照到期日<small>只记录，和手机同步</small></div><input type="date" data-in="license"></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="log"><h3>油耗和油钱</h3>'
       + '<div class="sline"><div class="lb">油价<small id="fpState">—</small></div><div class="seg" data-seg="fuelType"><button data-v="ron95">RON95</button><button data-v="ron97">RON97</button><button data-v="diesel">柴油</button></div></div>'
@@ -7659,7 +7661,10 @@ const Settings = {
       + '<div class="sline"><div class="lb">OBD 算出来的平均油耗<small id="fuelAvgInfo">—</small></div></div>'
       + nm('fuelCons', '油耗（升 / 100 公里）', '仪表板 AVG 是 km/L 的话：100 ÷ 那个数字 = 这里的数字；开了「自动算」会自己更新', 0.1)
       + nm('tankL', '油箱多少升', 'Bezza 36', 1)
-      + '<div class="sline"><div class="lb">加满油了<small id="fillState">加满时点一下，回家路上油不多会提醒</small></div><div class="row"><button class="pbtn" id="svcFill">刚加满油</button></div></div>'
+      + '<div class="sline"><div class="lb">现在还能跑多少公里<small id="fillState">看仪表板上的剩余里程，填进来按「设定」</small></div><div class="row"><input type="number" id="fsRange" inputmode="numeric" min="0" max="1000" step="1" placeholder="公里" style="width:14vh"><button class="pbtn" id="fsSet">设定</button></div></div>'
+      + nm('fuelWarn1', '第一次提醒（续航剩多少公里）', '续航低于这个数，响一次提醒；默认 100', 1)
+      + nm('fuelWarn2', '第二次提醒（续航剩多少公里）', '再低到这个数，再提醒一次；默认 50', 1)
+      + '<div class="sline"><div class="lb">加满油了<small>加满时点一下，续航从满箱重新算</small></div><div class="row"><button class="pbtn" id="svcFill">刚加满油</button></div></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="log"><h3>问车子（AI + 小百科）</h3>'
       + '<div class="sline"><div class="lb">车子小百科<small>从车主手册整理：保险丝、警告灯、保养、胎压、机油…不用网络。语音说「请问 冷气不冷怎么办」也会来这里找</small></div><div class="row"><button class="pbtn" id="kbOpen">打开</button></div></div>'
@@ -7847,7 +7852,7 @@ const Settings = {
     BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';
-      const rl = Service.rangeLeft(); $('fillState').textContent = rl == null ? '加满时点一下，回家路上油不多会提醒' : '加满后已开 ' + Math.round((Drives.odo - CFG.fillGps) / 1000) + ' 公里，估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里'; }
+      const rl = Service.rangeLeft(); $('fillState').textContent = window.FuelState ? FuelState.label() : rl == null ? '加满时点一下，回家路上油不多会提醒' : '加满后已开 ' + Math.round((Drives.odo - CFG.fillGps) / 1000) + ' 公里，估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里'; }
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
     el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', (CFG[g.dataset.seg] || '') === b.dataset.v)));
     el.querySelectorAll('.themetime').forEach(r => r.style.display = CFG.theme === 'time' ? '' : 'none');
@@ -8666,8 +8671,8 @@ var Service = {
     $('askS').style.whiteSpace = 'pre-line';
   },
   oilDone() { CFG.oilGps = Math.round(Drives.odo); CFG.oilDate = Drives.dayKey(Date.now()); saveCfg(); toast('已记下：今天换了机油', 2500); if ($('svcState')) Settings.refresh(); },
-  fillDone() { CFG.fillGps = Math.round(Drives.odo); saveCfg(); toast('已记下：刚加满油', 2000); if ($('svcState')) Settings.refresh(); },
-  rangeLeft() { if (CFG.fillGps == null) return null; return (+CFG.tankL || 36) * 100 / (+CFG.fuelCons || 5.5) - (Drives.odo - CFG.fillGps) / 1000; }
+  fillDone() { if (window.FuelState) { if (FuelState.fill()) toast('已记下：刚加满油', 2000); return; } CFG.fillGps = Math.round(Drives.odo); saveCfg(); toast('已记下：刚加满油', 2000); if ($('svcState')) Settings.refresh(); },
+  rangeLeft() { if (window.FuelState) return FuelState.rangeKm(); if (CFG.fillGps == null) return null; return (+CFG.tankL || 36) * 100 / (+CFG.fuelCons || 5.5) - (Drives.odo - CFG.fillGps) / 1000; }
 };
 setTimeout(() => Service.check(), 12000); setInterval(() => Service.check(), 3 * 3600e3);
 
@@ -8772,7 +8777,7 @@ var HomeHint = {
     if (!CFG.home || !Nav.dest || haversine(Nav.dest.ll, CFG.home.ll) > 300) return;
     const msgs = [];
     const left = Service.rangeLeft();
-    if (left != null && left < 120) msgs.push('油可能不多了（加满后已开 ' + Math.round((Drives.odo - CFG.fillGps) / 1000) + ' 公里），路上的油站在地图上');
+    if (left != null && left < Math.max(+CFG.fuelWarn1 || 100, +CFG.fuelWarn2 || 50)) msgs.push('油可能不多了（估计还能开 ' + Math.max(0, Math.round(left)) + ' 公里），路上的油站在地图上');
     try {
       if (!WxPop.data || Date.now() - WxPop.data.at > 30 * 60e3) await WxPop.load();
       const D = WxPop.data && WxPop.data.j, H = D && D.hourly;
@@ -8783,7 +8788,7 @@ var HomeHint = {
     } catch (e) {}
     if (!msgs.length) return;
     toast(msgs.join('；'), 6000); Nav.say(msgs.join('，'));
-    if (left != null && left < 120 && !CFG.showFuel) FuelMap.refresh(true);
+    if (left != null && left < Math.max(+CFG.fuelWarn1 || 100, +CFG.fuelWarn2 || 50) && !CFG.showFuel) FuelMap.refresh(true);
   }
 };
 
@@ -9016,8 +9021,8 @@ var LocalAns = {
       let rl = null; try { rl = Service.rangeLeft(); } catch (e) {}
       const fp = Obd && Obd.fresh && Obd.fresh() && Obd.d && Obd.d.fuel != null ? Math.round(Obd.d.fuel) : null;
       if (fp != null) return '油箱大约还有百分之' + fp + (rl != null ? '，估计还能开' + Math.max(0, Math.round(rl)) + '公里' : '');
-      if (rl != null) return '按加满油后开的路程算，估计还能开' + Math.max(0, Math.round(rl)) + '公里';
-      return '还算不出来：加满油时在设置的「油耗和油钱」按一下「刚加满油」，之后就能估计';
+      if (rl != null) return '按开的路程算，估计还能开' + Math.max(0, Math.round(rl)) + '公里';
+      return '还算不出来：在设置的「油耗和油钱」填一下现在还能跑多少公里，或加满油时按「刚加满油」，之后就能估计';
     }
     if (/(下次|什么时候|几时|还有多久).*(保养|换机油|换油|路税|保险)|(保养|换机油|换油|路税|保险).*(什么时候|几时|还有多久|到期|还剩)/.test(t)) {
       try { return '保养状况：' + Service.status().replace(/[·｜|]/g, '，'); } catch (e) { return null; }
@@ -9083,7 +9088,7 @@ var CarAsk = {
     if (wantCar) try {
       out.push('GPS 累计里程 ' + Math.round(Drives.odo / 1000) + ' 公里（app 开着时才记，不等于仪表 ODO）');
       out.push('保养状况：' + Service.status());
-      const rl = Service.rangeLeft(); if (rl != null) out.push('加满油后估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里');
+      const rl = Service.rangeLeft(); if (rl != null) out.push('估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里');
       if (GPSS.fix && GPSS.fix.speed != null) out.push('现在车速 ' + Math.round(GPSS.fix.speed * 3.6) + ' km/h');
       if (S.volt != null) out.push('电瓶电压 ' + S.volt + ' V'); if (S.temp != null) out.push('车内温度 ' + S.temp + ' °C');
       if (S.tires) out.push('胎压 psi：' + JSON.stringify(S.tires));
