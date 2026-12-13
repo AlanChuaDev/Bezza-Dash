@@ -427,7 +427,27 @@ var Phone = (function () {
     } catch (e) { /* 没网络就下次再对 */ }
     favBusy = false;
   }
-  const syncShared = () => { syncCountry(); syncFavs(); };
+  // 搜索密钥（TomTom、HERE）和 HERE 用了几次：vehicles/{uid}/status/searchkeys，手机和车机共用同一份额度
+  // 密钥谁改得晚听谁的（keysAt）；HERE 的次数两边取大的，免得各算各的超出免费额度
+  async function syncKeys() {
+    if (!linked() || typeof HERE === 'undefined') return;
+    try {
+      const d = await api.get('status/searchkeys') || {}, ra = +d.updatedAt || 0, at = +CFG.keysAt || 0;
+      let write = false;
+      if (ra > at && (typeof d.tomtomKey === 'string' || typeof d.hereKey === 'string')) {
+        CFG.tomtomKey = String(d.tomtomKey || ''); CFG.hereKey = String(d.hereKey || ''); CFG.keysAt = ra; saveCfg();
+        ['tomtomKey', 'hereKey'].forEach(k => { const i = document.querySelector('[data-in="' + k + '"]'); if (i) i.value = CFG[k]; });
+        if (window.applyTraffic) applyTraffic();
+      } else if (at > ra || (!ra && !at && (CFG.tomtomKey || CFG.hereKey))) { if (!at) { CFG.keysAt = Date.now(); saveCfg(); } write = true; }
+      const day = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10), mon = new Date().toISOString().slice(0, 7);
+      const u = HERE.use(), um = HERE.useM(), dn = d.hereDay === day ? +d.hereDayN || 0 : 0, mn = d.hereMonth === mon ? +d.hereMonthN || 0 : 0;
+      if (dn > u.n) { u.n = dn; store.set('hUse', u); }
+      if (mn > um.n) { um.n = mn; store.set('hUseM', um); }
+      if (u.n > dn || um.n > mn || d.hereDay !== day || d.hereMonth !== mon) write = true;
+      if (write) await api.set('status/searchkeys', { tomtomKey: CFG.tomtomKey || '', hereKey: CFG.hereKey || '', updatedAt: +CFG.keysAt || 0, hereDay: day, hereDayN: u.n, hereMonth: mon, hereMonthN: um.n });
+    } catch (e) { /* 没网络就下次再对 */ }
+  }
+  const syncShared = () => { syncCountry(); syncFavs(); syncKeys(); };
 
   function paint() {
     if (!btn) return;

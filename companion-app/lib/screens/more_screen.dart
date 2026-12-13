@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../services/firestore_service.dart';
 import '../services/search_country.dart';
+import '../services/search_keys.dart';
 import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/update_dialog.dart';
@@ -26,6 +27,9 @@ class _MoreScreenState extends State<MoreScreen> {
   void initState() {
     super.initState();
     _country.addListener(_onCountry);
+    SearchKeys.instance.load().then((_) {
+      if (mounted) setState(() {});
+    });
     _country.load().then((_) {
       if (!mounted) return;
       setState(() {});
@@ -66,6 +70,76 @@ class _MoreScreenState extends State<MoreScreen> {
     await _country.choose(picked, FirestoreSearchRemote(fs));
   }
 
+  /// 搜索密钥：TomTom（一定先问）和 HERE（没找到时按按钮才问），存在手机，也送到云端给车机用。
+  Future<void> _editKeys() async {
+    final fs = context.read<FirestoreService>();
+    final remote = FirestoreSearchKeysRemote(fs);
+    final keys = SearchKeys.instance;
+    await keys.load();
+    await keys.sync(remote);
+    if (!mounted) return;
+    final tt = TextEditingController(text: keys.tomtomKey);
+    final here = TextEditingController(text: keys.hereKey);
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('搜索密钥'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: tt,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(labelText: 'TomTom 密钥'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: here,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(labelText: 'HERE 密钥'),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'HERE 今天问了 ${keys.hereToday}/${SearchKeys.hereDayCap} 次，这个月 ${keys.hereThisMonth}/${SearchKeys.hereMonthCap} 次。\n'
+                '密钥会存到你自己的云端，车机也用同一份，不用填两次。',
+                style: TextStyle(color: context.appColors.muted, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('保存')),
+        ],
+      ),
+    );
+    final a = tt.text;
+    final b = here.text;
+    tt.dispose();
+    here.dispose();
+    if (save != true) return;
+    await keys.setKeys(a, b, remote);
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  String get _keysSummary {
+    final k = SearchKeys.instance;
+    final parts = [
+      if (k.hasTomtom) 'TomTom',
+      if (k.hasHere) 'HERE',
+    ];
+    return parts.isEmpty ? '没填，只用免费的 OSM' : '${parts.join('、')} · 和车机同步';
+  }
+
   /// Routes do not sit under the Provider the home page created, so hand the
   /// service on explicitly (same as the find-car page does).
   void _open(Widget page) {
@@ -73,7 +147,8 @@ class _MoreScreenState extends State<MoreScreen> {
     Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => Provider<FirestoreService>.value(value: fs, child: page),
+        builder: (_) =>
+            Provider<FirestoreService>.value(value: fs, child: page),
       ),
     );
   }
@@ -106,6 +181,7 @@ class _MoreScreenState extends State<MoreScreen> {
               () => _open(const SavedPlacesScreen())),
           _entry(Icons.public, '搜索的国家', '${_country.land.name} · 和车机同步',
               _pickCountry),
+          _entry(Icons.key, '搜索密钥', _keysSummary, _editKeys),
           _entry(Icons.ios_share, '导出数据', '行程、加油、保养导出成 CSV',
               () => _open(const ExportScreen())),
           _entry(Icons.system_update, '检查更新', _checking ? '正在检查…' : '看看有没有新版本',
@@ -115,7 +191,8 @@ class _MoreScreenState extends State<MoreScreen> {
     );
   }
 
-  Widget _entry(IconData icon, String title, String subtitle, VoidCallback onTap) {
+  Widget _entry(
+      IconData icon, String title, String subtitle, VoidCallback onTap) {
     final c = context.appColors;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -131,7 +208,8 @@ class _MoreScreenState extends State<MoreScreen> {
           child: Icon(icon, color: c.accent),
         ),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(subtitle, style: TextStyle(color: c.muted, fontSize: 12)),
+        subtitle:
+            Text(subtitle, style: TextStyle(color: c.muted, fontSize: 12)),
         trailing: Icon(Icons.chevron_right, color: c.subtle),
         onTap: onTap,
       ),
