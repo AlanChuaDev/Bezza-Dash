@@ -2687,7 +2687,8 @@ const Nav = {
     this.lastSearch = Date.now();
     // 五个来源一起查（填了密钥的才查）：谁先回来先显示，重复的合并；Google 的排最前面，其它按距离
     const seq = this._sseq = (this._sseq || 0) + 1, parts = {};
-    const src = { g: GG.on() && GG.can() ? () => GG.text(q) : null, tt: TT.on() ? () => TT.search(q, { limit: 10 }) : null, h: HERE.on() ? () => HERE.search(q) : null, f: FSQ.on() ? () => FSQ.search(q) : null, osm: () => this.osmSearch(q) };
+    const src = { g: GG.on() && GG.can() ? () => GG.text(q) : null, tt: TT.on() ? () => TT.search(q, { limit: 10 }) : null, h: HERE.on() ? () => HERE.search(q) : null, f: FSQ.on() ? () => FSQ.search(q) : null, osm: () => this.osmSearch(q),
+      ph: () => this.photonSearch(q), nm: q.length >= 3 && CFG.nameSearch !== false ? () => this.nameSearch(q, 40000) : null };
     this._lastQ = q;
     // 中文：先换成英文名（学过的 / 对照表 / Gemini）再查，这些结果排最前面，显示「中文（英文）」
     if (CnName.has(q)) src.cn = async () => {
@@ -2703,15 +2704,68 @@ const Nav = {
     const keys = Object.keys(src).filter(k => src[k]);
     const render = final => {
       if (seq !== this._sseq) return;
-      const list = Places.withMine(q, rankPlaces(q, this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm'].map(k => parts[k] || []))));   // 最像你打的字的排最前面
+      const list = Places.withMine(q, rankPlaces(q, this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm', 'ph', 'nm', 'vr'].map(k => parts[k] || []))));   // 最像你打的字的排最前面
       if (list.length) this.showResults(list.slice(0, 16), !final && keys.some(k => !parts[k]));
       else if (final) box.innerHTML = '<div class="msg">' + (navigator.onLine === false ? '没有网络，检查手机热点' : '找不到「' + esc(q) + '」，试试换个写法或加上城市名') + '</div>';
     };
     await Promise.all(keys.map(k => src[k]().then(r => { parts[k] = r || []; }, () => { parts[k] = []; }).then(() => render(false))));
+    // 找到的太少（不到 3 个）：放宽再找一轮 —— 换写法（缩写展开、去门牌号和逗号后面的、拆词）+ 更大范围的名字搜索
+    const got = () => this.combine(['cn', 'g', 'tt', 'h', 'f', 'osm', 'ph', 'nm'].map(k => parts[k] || [])).length;
+    if (seq === this._sseq && got() < 3) {
+      keys.push('vr'); render(false);
+      const vs = this.variants(q).slice(0, 3), jobs = [];
+      vs.forEach(v => { jobs.push(this.osmSearch(v).catch(() => [])); jobs.push(this.photonSearch(v).catch(() => [])); if (TT.on()) jobs.push(TT.search(v, { limit: 6 }).catch(() => [])); });
+      if (CFG.nameSearch !== false) { jobs.push(this.nameSearch(q, 250000).catch(() => [])); vs.slice(0, 1).forEach(v => jobs.push(this.nameSearch(v, 250000).catch(() => []))); }
+      parts.vr = [].concat(...await Promise.all(jobs));
+    }
     render(true);
   },
+  /* 换几种写法再找：马来文缩写展开、去掉门牌号 / 逗号后面的 / 括号、拆掉没用的词 */
+  variants(q) {
+    const ABBR = { jln: 'jalan', lrg: 'lorong', tmn: 'taman', lbh: 'lebuh', lbrh: 'lebuhraya', bdr: 'bandar', kg: 'kampung', sg: 'sungai', sj: 'subang jaya', pj: 'petaling jaya', kl: 'kuala lumpur', jb: 'johor bahru', rst: 'restoran', rest: 'restoran', hosp: 'hospital', sek: 'sekolah', mjd: 'masjid', plz: 'plaza' };
+    const base0 = String(q || '').replace(/[（(].*?[）)]/g, ' ').trim(), out = [];
+    const base = base0.replace(/^(no\.?|lot|unit|blok|block)\s*[\w-]+[,\s]+/i, '').trim() || base0;   // 先去掉门牌号
+    const add = x => { x = String(x || '').replace(/\s+/g, ' ').replace(/^[\s,，]+|[\s,，]+$/g, ''); if (x.replace(/[^A-Za-z\u00c0-\u024f\u4e00-\u9fff]/g, '').length >= 4 && x.toLowerCase() !== base0.toLowerCase() && !/^(kuala lumpur|selangor|johor bahru|penang|petaling jaya|malaysia|kl|pj|jb)$/i.test(x) && !out.some(o => o.toLowerCase() === x.toLowerCase())) out.push(x); };
+    add(base);
+    add(base.toLowerCase().replace(/\b([a-z]{2,5})\.?\b/g, (m, w) => ABBR[w] || m));   // jln→jalan …
+    add(base.split(/[,，]/)[0]);                                               // 逗号前面的
+    add(base.replace(/\b(restoran|restaurant|kedai makan|kedai|cafe|café|kopitiam|stall|gerai)\b/ig, ' '));  // 去掉店种
+    if (!CnName.has(base) && /\s/.test(base)) { const w = base.replace(/,/g, ' ').split(/\s+/).filter(Boolean); if (w.length >= 3) add(w.slice(-2).join(' ')); }
+    add(base.split(/[,，]/)[0] + ' Malaysia');
+    return out;
+  },
+  /* Photon（OpenStreetMap 的另一个搜索，打字联想用的那个）：按「搜索」时也一起查，容忍错字，偏向你身边 */
+  async photonSearch(q) {
+    const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] });
+    const url = PHOTON + '?limit=8&q=' + encodeURIComponent(q) + (f ? '&lat=' + f.lat.toFixed(4) + '&lon=' + f.lng.toFixed(4) + '&location_bias_scale=0.4' : '');
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal }); const j = await r.json();
+      return (j.features || []).map(ft => {
+        const p = ft.properties || {}, c = (ft.geometry || {}).coordinates || [];
+        if (p.countrycode && !/^(MY|SG|BN|TH|ID)$/i.test(p.countrycode)) return null;     // 只要这一带的
+        const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || '';
+        const sub = [p.name && p.street ? [p.housenumber, p.street].filter(Boolean).join(' ') : '', p.district || p.locality, p.city, p.state].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== name).join(', ');
+        return { name, sub, ll: [+c[1], +c[0]], info: { src: 'osm' } };
+      }).filter(x => x && x.name && isFinite(x.ll[0]) && isFinite(x.ll[1]));
+    } finally { clearTimeout(to); }
+  },
+  /* 名字里「包含」你打的字（OpenStreetMap 数据库直接查，半个名字、中间几个字都找得到；范围先 40 公里，不够再放大） */
+  async nameSearch(q, radius) {
+    const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] }); if (!f) return [];
+    const words = String(q || '').replace(/[^0-9A-Za-z\u00c0-\u024f\u4e00-\u9fff\s]/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 4);
+    if (!words.length || words.join('').length < 3) return [];
+    const re = words.join('.*').replace(/"/g, ''), at = '(around:' + radius + ',' + f.lat.toFixed(5) + ',' + f.lng.toFixed(5) + ')';
+    const els = await overpassQ('(nwr["name"~"' + re + '",i]' + at + ';nwr["name:zh"~"' + re + '"]' + at + ';nwr["alt_name"~"' + re + '",i]' + at + ';);out center 40;', 25000);
+    return (els || []).map(e => {
+      const t = e.tags || {}, c = e.center || e, ll = [+c.lat, +c.lon];
+      const name = t['name:zh'] && CnName.has(q) ? t['name:zh'] : (t.name || t['name:en'] || '');
+      const sub = [t['addr:street'] ? [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' ') : '', t['addr:suburb'] || t['addr:city'] || '', t.amenity || t.shop || t.tourism || t.leisure || ''].filter(Boolean).join(', ');
+      return { name, sub, ll, info: { src: 'osm', phone: t.phone || t['contact:phone'] || '', url: t.website || '', hoursText: t.opening_hours || '' } };
+    }).filter(p => p.name && isFinite(p.ll[0]) && isFinite(p.ll[1])).map(p => Object.assign(p, { d: haversine([f.lat, f.lng], p.ll) })).sort((a, b) => a.d - b.d).slice(0, 12);
+  },
   async osmSearch(q) {
-    let url = NOMINATIM + '?format=jsonv2&limit=7&addressdetails=0&extratags=1&accept-language=zh-CN,en&q=' + encodeURIComponent(q);
+    let url = NOMINATIM + '?format=jsonv2&limit=7&addressdetails=0&extratags=1&countrycodes=my,sg,bn,th&accept-language=zh-CN,en&q=' + encodeURIComponent(q);
     const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] });
     if (f) url += '&viewbox=' + [f.lng - 1, f.lat + 1, f.lng + 1, f.lat - 1].join(',');
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
@@ -5210,7 +5264,7 @@ var CnName = {
     '文冬': 'Bentong', '彭亨': 'Pahang', '瓜拉登嘉楼': 'Kuala Terengganu', '哥打巴鲁': 'Kota Bharu', '亚庇': 'Kota Kinabalu', '山打根': 'Sandakan', '斗湖': 'Tawau', '古晋': 'Kuching', '诗巫': 'Sibu', '美里': 'Miri', '民都鲁': 'Bintulu',
     '麦当劳': "McDonald's", '肯德基': 'KFC', '星巴克': 'Starbucks', '必胜客': 'Pizza Hut', '汉堡王': 'Burger King', '达美乐': "Domino's", '赛百味': 'Subway', '旧街场': 'OldTown White Coffee',
     '永旺': 'AEON', '永旺商场': 'AEON Mall', '巨人': 'Giant', '莲花': "Lotus's", '屈臣氏': 'Watsons', '国油': 'Petronas', '壳牌': 'Shell', '加德士': 'Caltex', '优衣库': 'Uniqlo', '大众书局': 'Popular Bookstore',
-    '机场': 'Airport', '火车站': 'Railway Station', '巴士站': 'Bus Terminal', '捷运站': 'MRT Station', '轻快铁站': 'LRT Station', '医院': 'Hospital', '诊所': 'Clinic', '警察局': 'Police Station', '学校': 'School',
+    '茶室': 'Kopitiam', '嘛嘛档': 'Mamak', '嘛嘛': 'Mamak', '肉骨茶': 'Bak Kut Teh', '叻沙': 'Laksa', '海南鸡饭': 'Hainanese Chicken Rice', '福建面': 'Hokkien Mee', '炒粿条': 'Char Kuey Teow', '清真寺': 'Masjid', '佛寺': 'Temple', '庙': 'Temple', '华小': 'SJK(C)', '中学': 'SMK', '小学': 'Sekolah Rendah', '邮局': 'Pejabat Pos', '银行': 'Bank', '药房': 'Pharmacy', '药店': 'Pharmacy', '洗车': 'Car Wash', '修车': 'Workshop', '汽车维修': 'Car Workshop', '轮胎店': 'Tyre Shop', '厕所': 'Toilet', '休息站': 'R&R', '服务站': 'Service Area', '收费站': 'Toll Plaza', '99速惠': '99 Speedmart', '速惠': '99 Speedmart', '便利店': 'Convenience Store', '马来亚银行': 'Maybank', '联昌银行': 'CIMB Bank', '联昌': 'CIMB', '大众银行': 'Public Bank', '兴业银行': 'RHB Bank', '丰隆银行': 'Hong Leong Bank', '安联银行': 'AmBank', '国民银行': 'Bank Rakyat', '沙巴': 'Sabah', '砂拉越': 'Sarawak', '森州': 'Negeri Sembilan', '吉兰丹': 'Kelantan', '登嘉楼': 'Terengganu', '纳闽': 'Labuan', '新加坡': 'Singapore', '兰卡威': 'Langkawi', '刁曼岛': 'Pulau Tioman', '热浪岛': 'Pulau Redang', '停泊': 'Parking', '大学城': 'University Town', '市政厅': 'City Hall', '法院': 'Court', '移民局': 'Immigration Department', '路政局': 'JPJ', '车辆检验': 'Puspakom', '教育部': 'Ministry of Education', '消防局': 'Fire Station', '购物商场': 'Shopping Mall', '电影院': 'Cinema', '戏院': 'Cinema', '游乐场': 'Playground', '海滩': 'Beach', '瀑布': 'Waterfall', '森林': 'Forest', '国家公园': 'National Park', '动物园': 'Zoo', '水族馆': 'Aquarium', '美食广场': 'Food Court', '美食中心': 'Food Court', '大排档': 'Hawker Centre', '小贩中心': 'Hawker Centre', '咖啡店': 'Coffee Shop', '咖啡馆': 'Cafe', '餐厅': 'Restaurant', '饭店': 'Restaurant', '机场': 'Airport', '火车站': 'Railway Station', '巴士站': 'Bus Terminal', '捷运站': 'MRT Station', '轻快铁站': 'LRT Station', '医院': 'Hospital', '诊所': 'Clinic', '警察局': 'Police Station', '学校': 'School',
     '大学': 'University', '商场': 'Mall', '购物中心': 'Shopping Centre', '广场': 'Plaza', '夜市': 'Night Market', '巴刹': 'Pasar', '公园': 'Park', '酒店': 'Hotel', '油站': 'Petrol Station', '加油站': 'Petrol Station', '停车场': 'Parking'
   },
   has(q) { return /[一-鿿]/.test(String(q || '')); },
