@@ -9,3 +9,6 @@ app/bezza-dash.keystore
 .claude-flow/data/
 .claude-flow/logs/
 .claude-flow/sessions/
+.claude-flow/protector-mod/baseline.json
+.claude-flow/protector-mod/status.json
+.claude-flow/mods/session.json
