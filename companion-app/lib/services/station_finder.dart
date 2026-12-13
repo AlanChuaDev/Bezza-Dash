@@ -57,7 +57,11 @@ class StationSearch {
   final List<FuelStation> stations;
   final StationFailure failure;
 
-  const StationSearch(this.stations, this.failure);
+  /// Short technical reason (e.g. "HTTP 429") shown in small text so a failure
+  /// can be told apart from "really no station".
+  final String detail;
+
+  const StationSearch(this.stations, this.failure, [this.detail = '']);
 }
 
 /// Finds the phone position and the nearest fuel stations (OpenStreetMap data
@@ -120,14 +124,15 @@ class StationFinder {
   }
 
   /// Nearest stations within 2 km, closest first (at most 6). The Overpass
-  /// mirrors are asked at the same time and the first answer wins (one slow
-  /// mirror used to hold the whole search up for ~20 s).
+  /// mirrors are asked at the same time; the first NON-empty answer wins. If
+  /// none gives stations, OpenStreetMap's search (Nominatim) is the fallback.
   static Future<StationSearch> nearby(double lat, double lon) async {
-    final query = '[out:json][timeout:8];('
+    final query = '[out:json][timeout:10];('
         'node(around:$radiusM,$lat,$lon)[amenity=fuel];'
         'way(around:$radiusM,$lat,$lon)[amenity=fuel];'
-        ');out center tags;';
-    var sawNetworkError = false;
+        ');out center;';
+    var sawNetworkError = false, anyAnswered = false;
+    final errors = <String>[];
     final done = Completer<List<FuelStation>>();
     var pending = _endpoints.length;
     for (final url in _endpoints) {
@@ -135,28 +140,90 @@ class StationFinder {
         try {
           final body = await _post(url, query);
           final list = parseOverpass(body, lat, lon);
-          if (!done.isCompleted) done.complete(list);
+          anyAnswered = true;
+          if (list.isNotEmpty && !done.isCompleted) done.complete(list);
         } on SocketException {
           sawNetworkError = true;
+          errors.add('无法连接');
         } on TimeoutException {
           sawNetworkError = true;
+          errors.add('超时');
         } on HandshakeException {
           sawNetworkError = true;
-        } catch (_) {
-          // try the other mirrors
+          errors.add('连接失败');
+        } catch (e) {
+          errors.add(e.toString().replaceFirst('HttpException: ', ''));
         } finally {
           pending--;
           if (pending == 0 && !done.isCompleted) done.complete(const []);
         }
       }();
     }
-    final list = await done.future;
+    var list = await done.future;
     if (list.isNotEmpty) return StationSearch(list, StationFailure.none);
-    // Empty can mean "no station" (a mirror answered) or "nobody answered".
+
+    // Overpass gave nothing: try the OSM search instead.
+    try {
+      list = await _nominatimFuel(lat, lon);
+      if (list.isNotEmpty) return StationSearch(list, StationFailure.none);
+      anyAnswered = true;
+    } on SocketException {
+      sawNetworkError = true;
+    } on TimeoutException {
+      sawNetworkError = true;
+    } catch (e) {
+      errors.add(e.toString().replaceFirst('HttpException: ', ''));
+    }
+    final detail = errors.toSet().take(3).join(' / ');
+    if (anyAnswered && errors.isEmpty) {
+      return const StationSearch([], StationFailure.empty);
+    }
     return StationSearch(
       const [],
-      sawNetworkError && pending == 0 ? StationFailure.noNetwork : StationFailure.empty,
+      sawNetworkError && !anyAnswered ? StationFailure.noNetwork : StationFailure.error,
+      detail,
     );
+  }
+
+  /// Fallback: Nominatim search for fuel stations in a box around the phone.
+  static Future<List<FuelStation>> _nominatimFuel(double lat, double lon) async {
+    const d = 0.02; // about 2 km
+    final url = 'https://nominatim.openstreetmap.org/search?format=jsonv2'
+        '&addressdetails=1&limit=15&bounded=1&q=petrol%20station'
+        '&viewbox=${lon - d},${lat + d},${lon + d},${lat - d}';
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      req.headers.set('User-Agent', 'BezzaCompanion/1.0');
+      final res = await req.close().timeout(const Duration(seconds: 12));
+      final text = await res.transform(utf8.decoder).join();
+      if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
+      final j = jsonDecode(text);
+      if (j is! List) return const [];
+      final found = <FuelStation>[];
+      for (final e in j) {
+        if (e is! Map) continue;
+        final la = double.tryParse('${e['lat']}'), lo = double.tryParse('${e['lon']}');
+        if (la == null || lo == null) continue;
+        final a = e['address'];
+        String g(String k) => a is Map && a[k] is String ? (a[k] as String).trim() : '';
+        var name = (e['name'] is String ? e['name'] as String : '').trim();
+        if (name.isEmpty) name = g('amenity').isNotEmpty ? g('amenity') : '加油站';
+        final area = g('suburb').isNotEmpty ? g('suburb') : (g('city').isNotEmpty ? g('city') : g('town'));
+        found.add(FuelStation(
+          id: '${e['osm_type'] ?? 'n'}/${e['osm_id'] ?? '$la,$lo'}',
+          name: name,
+          lat: la,
+          lon: lo,
+          distanceM: Geolocator.distanceBetween(lat, lon, la, lo),
+          address: [g('road'), area].where((x) => x.isNotEmpty).join(', '),
+        ));
+      }
+      found.sort((x, y) => x.distanceM.compareTo(y.distanceM));
+      return found.take(maxResults).toList();
+    } finally {
+      client.close(force: true);
+    }
   }
 
   /// Short street / area line for a place (OpenStreetMap Nominatim), or ''.

@@ -84,7 +84,7 @@ var PhoneTrips = (function () {
   let api = null, failed = false, guarded = null;
   async function upload() {
     const owner = api.owner(), st = load(owner), todo = pending(st, Date.now()).slice(0, BATCH);
-    if (!todo.length) { save(st); return; }
+    if (!todo.length) { save(st); await backfill(st); return; }
     for (const c of todo) {
       try { await api.add('trips', map(c), c.id); }
       catch (e) {

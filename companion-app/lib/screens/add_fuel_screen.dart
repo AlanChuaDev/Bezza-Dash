@@ -54,6 +54,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
   _Phase _phase = _Phase.locating;
   LocationFailure _locFail = LocationFailure.none;
   StationFailure _stationFail = StationFailure.none;
+  String _stationDetail = '';
   List<FuelStation> _stations = const [];
   PhonePosition? _pos;
   String? _selectedId;
@@ -103,6 +104,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       _phase = _Phase.done;
       _stations = res.stations;
       _stationFail = res.failure;
+      _stationDetail = res.detail;
     });
     _fillAddresses();
   }
@@ -278,7 +280,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       case StationFailure.empty:
         return '附近 2 公里内没有找到加油站。可以在下面直接填写名称。';
       case StationFailure.error:
-        return '加油站服务暂时没有回应。可以重试，或在下面直接填写名称。';
+        return '加油站服务暂时没有回应${_stationDetail.isEmpty ? '' : '（$_stationDetail）'}。可以重试，或在下面直接填写名称。';
       case StationFailure.none:
         return '';
     }

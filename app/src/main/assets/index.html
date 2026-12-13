@@ -89,8 +89,8 @@ body.ready .rise{opacity:1;transform:none}
 .bv-fade .fade-txt{font-size:7vh;font-weight:200;letter-spacing:1em;padding-left:1em;color:#e6edf4;opacity:0;animation:fadein 1.6s .2s ease forwards}
 
 /* ---------- 顶栏 ---------- */
-.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1.4vh;min-height:4.4vh;padding:0 .4vw}
-.tl{display:flex;align-items:center;gap:1.6vh;font-size:1.85vh;font-weight:500;white-space:nowrap;min-width:0}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1.4vh;min-height:6.4vh;padding:0 .4vw}
+.tl{display:flex;align-items:center;gap:2.4vh;font-size:2.8vh;font-weight:500;white-space:nowrap;min-width:0}
 .clock{letter-spacing:.04em;cursor:pointer}
 .wx{display:flex;align-items:center;gap:.6vh;cursor:pointer;border-radius:99px;padding:.3vh 1vh;margin:-.3vh -1vh;transition:background .2s}
 .wx.open{background:var(--card2)}
@@ -128,7 +128,7 @@ body.ready .rise{opacity:1;transform:none}
 #wxPop .msg{padding:3vh 0;text-align:center;color:var(--dim);font-size:1.6vh}
 /* 点行程卡 → 行程页 */
 .drv,.mp-trip{cursor:pointer}
-.wx svg{width:2.1vh;height:2.1vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--dim)}
+.wx svg{width:3.2vh;height:3.2vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--dim)}
 .tc{display:flex;align-items:center;gap:1.4vh;opacity:.7;min-width:0}
 /* 设置页「保存」条 */
 #saveBar{position:fixed;left:50%;bottom:13vh;transform:translate(-50%,2vh);z-index:70;display:flex;align-items:center;gap:1.4vh;padding:1.2vh 1.6vh 1.2vh 2.4vh;border-radius:99px;background:var(--card);border:1px solid var(--accent);box-shadow:0 2vh 6vh rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s,transform .25s}
@@ -137,15 +137,15 @@ body.ready .rise{opacity:1;transform:none}
 #saveBar button{height:4.6vh;padding:0 2.4vh;border-radius:99px;border:1px solid var(--edge);background:var(--glass);color:var(--txt);font-size:1.6vh;cursor:pointer}
 #saveBar button.pri{background:var(--accent);border-color:var(--accent);color:#06101c;font-weight:600}
 /* 手机伴侣：顶栏登录按钮 / 胶囊 / 账号卡 / 配对码登录窗 */
-.phbtn{display:flex;align-items:center;gap:1vh;height:4.6vh;padding:0 2vh 0 1.4vh;border-radius:99px;border:1px solid var(--accent);background:var(--glass);color:var(--accent);font-size:1.7vh;font-weight:600;cursor:pointer;white-space:nowrap}
-.phbtn svg{width:2.2vh;height:2.2vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.phbtn.in{padding:0 1.8vh 0 .5vh;border-color:var(--edge);color:var(--txt);font-weight:400}
-.phbtn .av{width:3.6vh;height:3.6vh;border-radius:50%;background:linear-gradient(135deg,#4aa3ff,#8b7bff);display:flex;align-items:center;justify-content:center;color:#fff}
-.phbtn .av svg{width:2vh;height:2vh}
+.phbtn{display:flex;align-items:center;gap:1.4vh;height:6.2vh;padding:0 2.6vh 0 2vh;border-radius:99px;border:1px solid var(--accent);background:var(--glass);color:var(--accent);font-size:2.5vh;font-weight:600;cursor:pointer;white-space:nowrap}
+.phbtn svg{width:3.2vh;height:3.2vh;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.phbtn.in{padding:0 2.6vh 0 .7vh;border-color:var(--edge);color:var(--txt);font-weight:400}
+.phbtn .av{width:5.2vh;height:5.2vh;border-radius:50%;background:linear-gradient(135deg,#4aa3ff,#8b7bff);display:flex;align-items:center;justify-content:center;color:#fff}
+.phbtn .av svg{width:3vh;height:3vh}
 .phbtn .tx{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;text-align:left}
-.phbtn .tx b{font-size:1.5vh;font-weight:600}
-.phbtn .tx>span{display:flex;align-items:center;gap:.6vh;font-size:1.2vh;color:var(--dim)}
-.phbtn .dot,#phSheet .dot{display:block;width:.8vh;height:.8vh;border-radius:50%;flex:none}
+.phbtn .tx b{font-size:2.2vh;font-weight:600}
+.phbtn .tx>span{display:flex;align-items:center;gap:.9vh;font-size:1.8vh;color:var(--dim)}
+.phbtn .dot,#phSheet .dot{display:block;width:1.1vh;height:1.1vh;border-radius:50%;flex:none}
 @keyframes phpulse{0%,100%{opacity:1}50%{opacity:.35}}
 .phbtn .pulse,#phSheet .pulse{animation:phpulse 1.2s ease-in-out infinite}
 .tc.lyr .phbtn{display:none}
@@ -173,18 +173,19 @@ body.ready .rise{opacity:1;transform:none}
 .brand b,.brand span{font-size:1.2vh;font-weight:400;letter-spacing:.45em;color:var(--dim)}
 .brand span{margin-left:.9em}
 .tr{display:flex;justify-content:flex-end;min-width:0}
-.batt{display:flex;align-items:center;gap:.6vh;font-size:1.6vh;font-weight:500;color:var(--txt);white-space:nowrap}
-.batt svg{width:3.3vh;height:1.65vh;color:var(--dim)}
+.batt{display:flex;align-items:center;gap:.9vh;font-size:2.4vh;font-weight:500;color:var(--txt);white-space:nowrap}
+.batt svg{width:5vh;height:2.5vh;color:var(--dim)}
 .batt.low{color:var(--bad)}.batt.low svg{color:var(--bad)}
 .batt.chg svg{color:var(--ok)}
-.ttemp{display:flex;align-items:center;gap:.4vh;font-size:1.6vh;font-weight:500;color:var(--dim);margin-right:1.6vh;white-space:nowrap}
+.ttemp{display:flex;align-items:center;gap:.6vh;font-size:2.4vh;font-weight:500;color:var(--dim);margin-right:2.4vh;white-space:nowrap}
 .ttemp:empty{display:none}
-.ttemp svg{width:1.8vh;height:1.8vh}
+.ttemp svg{width:2.7vh;height:2.7vh}
 .ttemp.warm{color:var(--warn)}.ttemp.hot{color:var(--bad)}
 .pills{display:flex;gap:.8vh}
-.top .pill{padding:.45vh 1.1vh;font-size:1.2vh;gap:.6vh;background:none}
-.top .pill svg{width:1.5vh;height:1.5vh}
-.top .dot{width:.75vh;height:.75vh}
+.top .pill{padding:.7vh 1.6vh;font-size:1.8vh;gap:.9vh;background:none}
+#gpsPill{display:none}
+.top .pill svg{width:2.3vh;height:2.3vh}
+.top .dot{width:1.1vh;height:1.1vh}
 .pill{display:flex;align-items:center;gap:.9vh;padding:.9vh 1.6vh;border-radius:99px;background:var(--glass);font-size:1.55vh;color:var(--dim);border:1px solid var(--edge);cursor:pointer;white-space:nowrap}
 .dot{width:.95vh;height:.95vh;border-radius:50%;background:var(--dim)}
 .pill.on .dot{background:var(--ok);box-shadow:0 0 1.2vh var(--ok)}
