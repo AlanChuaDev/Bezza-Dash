@@ -5695,6 +5695,52 @@ window.onSharedPlace = p => { try { Share.receive(typeof p === 'string' ? JSON.p
 GPS.onFix(() => { if (Share.pending && Nav.state === 'idle') { const s = Share.pending; Share.pending = null; Nav.fromShare = true; Nav.preview(s.name, s.ll); } });
 
 /* ---- 事件 ---- */
+/* 检查密钥：照输入框里现在的字，向对方服务问一次，成功、失败和原因都写在输入框下面（没按保存也能查） */
+const KeyCheck = {
+  has(id) { return !!this.T[id]; },
+  why(r, what) {
+    if (r.status === 401) return '密钥不对（复制时有没有少一段、多空格？）';
+    if (r.status === 403) return '这个密钥没开' + (what || '这项服务') + '，或没有权限';
+    if (r.status === 429) return '今天或这个月的次数用完了';
+    if (r.status === 400) return '密钥不对或格式错';
+    return '出错了（' + r.status + '）';
+  },
+  async one(name, url, o, what) {
+    try { const r = await xfetch(url, Object.assign({ ms: 10000 }, o || {})); return r.ok ? [true, name + '：可以用'] : [false, name + '：' + this.why(r, what || name)]; }
+    catch (e) { return [false, name + '：连不上（' + (e && e.message === 'timeout' ? '超时' : '网络不好或被挡住') + '）']; }
+  },
+  T: {
+    tomtomKey: k => Promise.all([
+      KeyCheck.one('搜索', 'https://api.tomtom.com/search/2/search/cafe.json?key=' + encodeURIComponent(k) + '&limit=1&countrySet=MY', 0, 'Search（搜索）'),
+      KeyCheck.one('路况', 'https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json?point=3.1390,101.6869&key=' + encodeURIComponent(k), 0, 'Traffic（路况）'),
+      KeyCheck.one('路线', 'https://api.tomtom.com/routing/1/calculateRoute/3.1390,101.6869:3.1579,101.7116/json?key=' + encodeURIComponent(k), 0, 'Routing（路线）')]),
+    hereKey: k => Promise.all([KeyCheck.one('搜索', 'https://discover.search.hereapi.com/v1/discover?at=3.139,101.6869&limit=1&q=cafe&apiKey=' + encodeURIComponent(k))]),
+    fsqKey: k => Promise.all([KeyCheck.one('搜索', 'https://places-api.foursquare.com/places/search?' + new URLSearchParams({ query: 'cafe', ll: '3.139,101.6869', limit: 1 }), { headers: { Authorization: 'Bearer ' + k, 'X-Places-Api-Version': '2025-06-17' } })]),
+    googleKey: k => Promise.all([KeyCheck.one('地点搜索（会用掉 1 次）', 'https://places.googleapis.com/v1/places:searchText', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': k, 'X-Goog-FieldMask': 'places.id' }, body: JSON.stringify({ textQuery: 'cafe', maxResultCount: 1, regionCode: 'MY' }) }, 'Places API (New)，或还没绑结算账号')]),
+    mapillaryToken: k => Promise.all([KeyCheck.one('街景', 'https://graph.mapillary.com/images?access_token=' + encodeURIComponent(k) + '&fields=id&limit=1&bbox=101.68,3.13,101.69,3.14')]),
+    geminiKey: k => Promise.all([KeyCheck.one('Gemini', 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=' + encodeURIComponent(k))]),
+    groqKey: k => Promise.all([KeyCheck.one('Groq', 'https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + k } })]),
+    ghKey: k => Promise.all([KeyCheck.one('GitHub AI（会用掉 1 次）', 'https://models.github.ai/inference/chat/completions', { method: 'POST', ms: 15000, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + k }, body: JSON.stringify({ model: 'openai/gpt-4.1-mini', messages: [{ role: 'user', content: 'hi' }], max_tokens: 1 }) }, 'Models 权限')]),
+    wazeKey: async k => {
+      if (!confirm('检查会用掉 1 次免费额度（每月 50 次），继续？')) return [[false, '没有检查']];
+      const r = await KeyCheck.one('Waze 事件', (String(CFG.wazeUrl || '').trim() || Waze.URL) + '?bottom_left=3.10,101.65&top_right=3.20,101.75&max_alerts=1', { headers: { 'x-api-key': k, Accept: 'application/json' }, ms: 15000 }, '这个服务，或还没订阅免费方案');
+      return [r];
+    }
+  },
+  async run(id, root) {
+    const inp = root.querySelector('[data-in="' + id + '"]'), out = $('kres-' + id), btn = root.querySelector('[data-kchk="' + id + '"]');
+    const k = String(inp && inp.value || '').trim();
+    out.style.display = '';
+    if (!k) { out.innerHTML = '❌ 这一栏还没填'; return; }
+    if (/\s/.test(k) || /[\u4e00-\u9fff]/.test(k)) { out.innerHTML = '❌ 密钥里有空格或中文，应该是一长串字母数字，请重新复制'; return; }
+    out.textContent = '检查中…'; if (btn) btn.disabled = true;
+    try {
+      const rs = await this.T[id](k);
+      out.innerHTML = rs.map(r => (r[0] ? '✅ ' : '❌ ') + esc(r[1])).join('<br>') + (rs.every(r => r[0]) ? '<br>密钥没问题。记得按保存。' : '');
+    } catch (e) { out.innerHTML = '❌ 检查没成功：' + esc(e && e.message || e); }
+    if (btn) btn.disabled = false;
+  }
+};
 function doSearch() { const v = $('q').value; if (Share.looksShared(v)) Share.fromText(v); else Nav.search(v); }
 $('qGo').addEventListener('click', doSearch);
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(Nav._sugT); doSearch(); } });
@@ -7654,7 +7700,8 @@ const Settings = {
   build() {
     const el = $('sub-set');
     const sw = (id, label, sub) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><div class="tog" data-tog="' + id + '"></div></div>';
-    const tx = (id, label, sub, ph) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="text" data-in="' + id + '" placeholder="' + (ph || '') + '" autocomplete="off" spellcheck="false"></div>';
+    const tx = (id, label, sub, ph) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="text" data-in="' + id + '" placeholder="' + (ph || '') + '" autocomplete="off" spellcheck="false">'
+      + (KeyCheck.has(id) ? '<button class="pbtn" style="white-space:nowrap" data-kchk="' + id + '">检查</button>' : '') + '</div>' + (KeyCheck.has(id) ? '<div class="note kres" id="kres-' + id + '" style="display:none"></div>' : '');
     const nm = (id, label, sub, step) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="number" data-in="' + id + '" step="' + (step || 1) + '"></div>';
     const sl = (id, label, opts) => '<div class="sline"><div class="lb">' + label + '</div><select data-in="' + id + '">' + opts.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select></div>';
     const TABS = [['fav', '★ 常用'], ['disp', '显示'], ['map', '地图'], ['nav', '导航与驾驶'], ['snd', '声音与语音'], ['music', '音乐'], ['msg', '消息与分享'], ['apps', '应用'], ['car', '车辆连接'], ['log', '用车记录'], ['sys', '系统']];
@@ -7984,6 +8031,7 @@ const Settings = {
     $('replayBoot').addEventListener('click', () => { store.set('replayBoot', 1); location.reload(); });
     $('resetCfg').addEventListener('click', () => { if (confirm('恢复默认设置？行程记录会保留。')) { try { localStorage.removeItem('bezzaDash.v4.settings'); } catch (e) {} location.reload(); } });
     $('gpsCheck').addEventListener('click', () => this.checkGps());
+    el.addEventListener('click', e => { const b = e.target.closest('[data-kchk]'); if (b) KeyCheck.run(b.dataset.kchk, el); });
     $('srchDiag').addEventListener('click', () => Nav.diagSearch(String($('q').value || '').trim() || 'Mama Love'));
     $('relayNew').addEventListener('click', () => { if (!confirm('换一个新频道名？手机上也要改成新的。')) return; CFG.relayTopic = newRelayTopic(); saveCfg(); this.refresh(); Relay.connect(); });
     $('chatDbgBtn').addEventListener('click', () => this.chatDbg());
