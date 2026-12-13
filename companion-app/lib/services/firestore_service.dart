@@ -118,7 +118,6 @@ class FirestoreService {
       await _maintenanceCollection.doc(item.id).set(item.toFirestore());
     }
   }
-}
 
   // ---- Remote commands ----
 
@@ -129,3 +128,4 @@ class FirestoreService {
         'sentAt': FieldValue.serverTimestamp(),
         'status': 'pending',
       });
+}
