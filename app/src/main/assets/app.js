@@ -4706,6 +4706,7 @@ const Voice = {
     // 「问一下 / 请问 / 问车子 …」开头 = 问车子的问题
     const pre = /^(请问|问一下|问问|问车子?|车子|我想问)[，,\s]*/;
     if (pre.test(raw.trim())) { const q = raw.trim().replace(pre, ''); if (q) { CarAsk.ask(q, raw); return; } }
+    for (const c of cands) if (this.tryPlaylist(c)) return;            // 「播放 中文歌曲」「放我的歌单 xx」：先看用户自己的歌单
     for (const c of cands) if (this.tryCmd(c)) return;
     // 车里常说的话（词库）：对上了就换成标准指令执行
     for (const c of cands) {
@@ -4861,8 +4862,15 @@ const Voice = {
      1. YT Music 有在播 / 暂停着：直接叫它「搜这首来播」（和 Android Auto 语音点歌一样，不开任何画面）
      2. YT Music 还没开：先在左边打开它，等它准备好再叫它播
      3. 7 秒后歌名没变 = 它没接受 → 退回旧办法：后台查影片编号，用「播放」链接打开 */
-  song(q, raw) {
+  song(q, raw, noFix) {
     q = q.trim(); if (!q) { mediaCmd('toggle'); this.done(raw, '播放音乐'); return; }
+    // 歌星 / 歌名纠错（voice-music.js）：听成同音字的歌手名改回词库里的写法；没把握不改。语音框里有「不对？」「我说的其实是…」
+    this._fix = null;
+    if (window.VoiceMusic) {
+      const q0 = q;
+      try { const f = noFix ? null : VoiceMusic.fixQuery(q); if (f) q = f.q; this._fix = { heard: q0, to: q, names: f && f.names, seg: f ? f.seg : '', changed: !!(f && f.fixed), raw }; } catch (e) { this._fix = null; }
+      if (!this._fix) this._fix = { heard: q0, to: q, names: '', seg: '', changed: false, raw };
+    }
     const b = BRIDGE();
     if (!b || (!b.playSong && !b.findSong)) { this.done(raw, '点歌要在平板 APK 里用'); return; }
     this._songQ = q; clearTimeout(this._songT); clearInterval(this._songW);
@@ -4874,7 +4882,7 @@ const Voice = {
   },
   watchSong(q, raw) {
     const before = MEDIA.title + '|' + MEDIA.artist;
-    this.box('正在播放', '「' + q + '」', false, 3500);
+    this.sbox('正在播放', '「' + q + '」', 3500);
     this._songT = setTimeout(() => {
       if (this._songQ !== q) return;
       if (MEDIA.has && MEDIA.playing && MEDIA.title + '|' + MEDIA.artist !== before) { this._songQ = null; this.hideAfter(q, before); return; }   // 换歌了 = 成功
@@ -4884,7 +4892,7 @@ const Voice = {
   findFlow(q, raw) {
     const b = BRIDGE();
     if (!b || !b.findSong) { this.searchPage(q, raw); return; }
-    this.box('正在找「' + q + '」', '', false);
+    this.sbox('正在找「' + q + '」', '');
     this._songQ = q; clearTimeout(this._songT);
     try { b.findSong(q); } catch (e) { this.searchPage(q, raw); return; }
     this._songT = setTimeout(() => { if (this._songQ === q) { this._songQ = null; this.searchPage(q, raw); } }, 10000);   // 10 秒没结果：退回搜索页
@@ -4896,7 +4904,7 @@ const Voice = {
     const title = String(r.title || '').replace(/\\"/g, '"').replace(/\\u0026/g, '&').replace(/\\\//g, '/');
     const before = MEDIA.title + '|' + MEDIA.artist;
     this.openedFor = r.q; openApp(Object.assign({}, musicApp(), { embed: true }), 'https://music.youtube.com/watch?v=' + r.id);
-    this.box('正在播放', title || r.q, false, 3500);
+    this.sbox('正在播放', title || r.q, 3500);
     this.hideAfter(r.q, before);
   },
   /* 语音点歌为了播歌才打开的 YT 窗口：歌一开始播就收起来（音乐照样在背后播），不挡地图 */
@@ -4914,7 +4922,79 @@ const Voice = {
     this.openedFor = null;
     const app = musicApp(), url = 'https://music.youtube.com/search?q=' + encodeURIComponent(q);
     openApp(Object.assign({}, app, { embed: true }), url);
-    this.box('「' + q + '」', '已在 YT Music 打开搜索结果，点第一首就能播', false, 4000);
+    this.sbox('「' + q + '」', '已在 YT Music 打开搜索结果，点第一首就能播', 4000);
+  },
+  /* 点歌过程中的语音框：被纠正过的写 ‹已识别为：XXX›，带「不对？」（还原，之后这个听到的不再改）和「我说的其实是…」（选正确的歌手，记住，下次直接用） */
+  sbox(t, x, ms) {
+    const f = this._fix;
+    if (!f) { this.box(t, x, false, ms); return; }
+    const btns = [];
+    if (f.changed) btns.push({ t: '不对？', run: () => this.fixUndo() });
+    btns.push({ t: '我说的其实是…', run: () => this.fixTeach() });
+    if (f.changed) this.box('已识别为：' + (f.names || f.to), '听到「' + f.heard + '」· ' + (/^正在找/.test(t) ? '正在找…' : /^正在播放/.test(t) ? '正在播放' : (x || '')), false, ms ? ms + 3000 : 0, btns);
+    else this.box(t, x, false, ms ? ms + 1500 : 0, btns);
+  },
+  fixUndo() {
+    const f = this._fix; if (!f) return;
+    try { VoiceMusic.reject(f.seg, f.heard); } catch (e) {}
+    toast('好，「' + (f.seg || f.heard) + '」以后不改了', 2500);
+    this.song(f.heard, f.raw, true);
+  },
+  fixTeach() {
+    const f = this._fix; if (!f || !window.VoiceMusic) return;
+    NavSheet.open('mfix', '我说的其实是…');
+    $('nsBody').innerHTML = '<div class="msg" style="white-space:normal">听到「' + esc(f.heard) + '」。输入或选一下正确的歌手，下次再听到就直接用</div>'
+      + '<div class="approw" style="grid-template-columns:1fr auto"><input id="mfIn" type="text" placeholder="歌手名（中文、英文都行）" autocomplete="off" spellcheck="false"><button class="embtn on" id="mfGo" style="width:auto;color:#fff">找</button></div><div id="mfList"></div>';
+    const list = () => {
+      const v = $('mfIn').value.trim(), r = v ? VoiceMusic.find(v, 8) : []; this._mf = r;
+      $('mfList').innerHTML = r.map((x, i) => '<div class="it" data-mfpick="' + i + '"><div class="tx"><b>' + esc(x.name) + '</b><span>' + esc(x.en) + '</span></div></div>').join('')
+        + (v ? '<div class="it" data-mfpick="-1"><div class="tx"><b>就用「' + esc(v) + '」</b><span>词库里没有也行</span></div></div>' : '');
+    };
+    $('mfIn').addEventListener('input', list); $('mfGo').addEventListener('click', list);
+    setTimeout(() => { try { $('mfIn').focus(); } catch (e) {} }, 250);
+  },
+  fixPick(i) {
+    const f = this._fix, v = ($('mfIn') && $('mfIn').value.trim()) || ''; if (!f || !window.VoiceMusic) return;
+    const name = i >= 0 ? (this._mf && this._mf[i] || {}).name : v; if (!name) return;
+    NavSheet.close();
+    let r = { seg: f.heard, rest: '' }; try { r = VoiceMusic.learnFrom(f.heard, name); } catch (e) {}
+    this.syncBias();
+    toast('记住了：「' + r.seg + '」= ' + name, 3000);
+    this.song((name + ' ' + (r.rest || '')).trim(), f.raw, true);
+  },
+  /* 识别器偏向词：热门歌星 + 自学过的名字 + 我的歌单名（≤300，API 33+ 才有用；旧 APK 没有这个桥接就不做） */
+  syncBias() {
+    const b = BRIDGE(); if (!b || !b.voiceBias || !window.VoiceMusic) return;
+    try { b.voiceBias(JSON.stringify(VoiceMusic.bias(PlayList.names()))); } catch (e) {}
+  },
+  /* 「播放 中文歌曲」「放我的歌单 xx」「play playlist xx」：先在自己的歌单名里找，找到就打开那个歌单；没有才按歌名去搜 */
+  tryPlaylist(c) {
+    const L = PlayList.list(); if (!L.length) return false;
+    const m = String(c || '').trim().replace(/[，。！？、,.!?]+$/g, '').match(/^(?:请|帮我|麻烦|给我)*\s*(?:(?:播放|放|播|我想听|我要听|想听|听|来点|来一首|点播)|(?:please\s+)?(?:play|put on|start)|(?:pasang|mainkan|nak dengar))\s*(?:返|一下|下)?\s*(.*)$/i);
+    if (!m) return false;
+    const explicit = /歌单|播放列表|playlist|senarai/i.test(m[1]);
+    const rest = m[1].replace(/(我的|我嘅|my)?\s*(歌单|播放列表|playlist|senarai\s*main|senarai)\s*/ig, ' ').trim();
+    if (!rest) {
+      if (!explicit) return false;
+      if (L.length === 1) { this.playPlaylist(L[0], c); return true; }
+      this.box('要放哪个歌单？', '', false, 9000, L.slice(0, 3).map(p => ({ t: p.n.slice(0, 10), run: () => this.playPlaylist(p, c) })).concat([{ t: '取消', run: () => this.hide() }]));
+      return true;
+    }
+    const pl = PlayList.find(rest, explicit);
+    if (!pl) return false;
+    this.playPlaylist(pl, c); return true;
+  },
+  playPlaylist(pl, raw) {
+    const b = BRIDGE(); this._fix = null; this._songQ = null; clearTimeout(this._songT); clearInterval(this._songW);
+    let u = String(pl.u || '').trim();
+    if (!u) { this.done(raw, '歌单「' + pl.n + '」还没有填链接', 3500); return; }
+    const m = u.match(/[?&]list=([\w-]+)/);
+    if (m) u = 'https://music.youtube.com/watch?list=' + m[1];       // 用「播放」链接：打开就自己从第一首开始播
+    else if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    const before = MEDIA.title + '|' + MEDIA.artist;
+    this.openedFor = pl.n; openApp(Object.assign({}, musicApp(), { embed: true }), u);
+    this.box('正在播放歌单', pl.n, false, 3500);
+    this.hideAfter(pl.n, before);
   },
   /* 画面上找写着这几个字的按钮（说「停车场」「ATM」「开始导航」「结束」都行）；找到多个就让你选 */
   tryTap(raw) {
@@ -4986,6 +5066,47 @@ window.onSongFound = r => { try { Voice.onSong(typeof r === 'string' ? JSON.pars
 window.onVoice = e => { try { Voice.onEvent(typeof e === 'string' ? JSON.parse(e) : e); } catch (_) {} };
 $('micBtn').addEventListener('click', () => { if ($('micBtn').classList.contains('on')) { const b = BRIDGE(); try { b && b.voiceStop && b.voiceStop(); } catch (e) {} Voice.hide(); } else Voice.start(); });
 $('vbBtns').addEventListener('click', e => { const b = e.target.closest('[data-vb]'); if (b) { const it = Voice._btns[+b.dataset.vb]; if (it && it.run) it.run(); } });
+$('nsBody').addEventListener('click', e => { const p = e.target.closest('[data-mfpick]'); if (p) Voice.fixPick(+p.dataset.mfpick); });
+window.addEventListener('load', () => setTimeout(() => { try { Voice.syncBias(); } catch (e) {} }, 1500));
+
+/* 我的歌单（设置 → 音乐）：CFG.playlists = [{n: 歌单名, u: YT Music 歌单链接}]；语音说名字就打开并播放 */
+var PlayList = {
+  list() { return (Array.isArray(CFG.playlists) ? CFG.playlists : []).filter(p => p && String(p.n || '').trim() && String(p.u || '').trim()); },
+  names() { return this.list().map(p => String(p.n).trim()); },
+  /* 听到的名字 → 最像的歌单：完全一样 / 互相包含 / 同音字 / 字面相似；explicit = 说了「歌单」，门槛放低一点 */
+  find(q, explicit) {
+    const L = this.list(); if (!L.length) return null;
+    const strip = x => x.replace(/(的)?(歌单|播放列表|歌曲|的歌|歌)$/, ''), qn = Phrases.norm(q), qs = strip(qn); let best = null;
+    for (const p of L) {
+      const nn = Phrases.norm(p.n), ns = strip(nn); let sc = 0;
+      for (const a of [qn, qs]) for (const b of [nn, ns]) {
+        if (!a || !b) continue;
+        if (a === b) sc = 1; else if (Math.min(a.length, b.length) >= 2 && (a.includes(b) || b.includes(a))) sc = Math.max(sc, 0.85);
+      }
+      if (sc < 0.85 && qs.length >= 2 && ns.length >= 2) {
+        try {
+          if (window.VoiceMusic && /[一-鿿]/.test(qs) && /[一-鿿]/.test(ns)) { const n = Math.min(qs.length, ns.length), d = VoiceMusic.pyDist(VoiceMusic.pyOf(qs), VoiceMusic.pyOf(ns)); if (d <= (n <= 2 ? 0.2 : n === 3 ? 0.5 : 0.8)) sc = Math.max(sc, 0.8); }
+        } catch (e) {}
+        const sm = Phrases.sim(Phrases.grams(qs), Phrases.grams(ns)); if (sm >= 0.6) sc = Math.max(sc, sm * 0.9);
+      }
+      if (sc && (!best || sc > best.sc)) best = { p, sc };
+    }
+    return best && best.sc >= (explicit ? 0.6 : 0.8) ? best.p : null;
+  },
+  render() {
+    const el = $('plEdit'); if (!el) return;
+    if (!Array.isArray(CFG.playlists)) CFG.playlists = [];
+    if (el.contains(document.activeElement) && el.querySelectorAll('.approw').length === CFG.playlists.length) return;       // 正在打字：别重画
+    el.innerHTML = CFG.playlists.length ? CFG.playlists.map((p, i) => '<div class="approw"><input data-plf="' + i + '.n" value="' + esc(p.n) + '" placeholder="歌单名（语音说这个）"><input data-plf="' + i + '.u" value="' + esc(p.u) + '" placeholder="YT Music 歌单链接" spellcheck="false" autocomplete="off"><button data-pldel="' + i + '" aria-label="删除">×</button></div>').join('')
+      : '<small style="display:block;font-size:1.3vh;color:var(--dim);margin-bottom:1vh">还没有歌单</small>';
+  },
+  bind() {
+    const el = $('plEdit'), add = $('plAdd'); if (!el || !add || el._bound) return; el._bound = true;
+    add.addEventListener('click', () => { if (!Array.isArray(CFG.playlists)) CFG.playlists = []; CFG.playlists.push({ n: '', u: '' }); saveCfg(); this.render(); });
+    el.addEventListener('change', e => { const a = e.target.closest('[data-plf]'); if (!a) return; const [i, f] = a.dataset.plf.split('.'), p = (CFG.playlists || [])[+i]; if (p) { p[f] = a.value.trim(); saveCfg(); try { Voice.syncBias(); } catch (_) {} } });
+    el.addEventListener('click', e => { const d = e.target.closest('[data-pldel]'); if (d) { CFG.playlists.splice(+d.dataset.pldel, 1); saveCfg(); this.render(); try { Voice.syncBias(); } catch (_) {} } });
+  }
+};
 
 /* =====================================================================
    开车中：主页的「本次行程」小卡 + 车图下路面光影流动
@@ -7576,6 +7697,7 @@ const Settings = {
       + sw('lyrAuto', '歌词自动对拍（听歌声）', '一边放一边听人声什么时候开始唱，自动把歌词对准；对好了记住这首。要允许「麦克风」权限（只听响度，不录音）。你手动对过拍的歌不会被改')
       + sw('backGuard', '音乐 app 一全屏就自动返回', 'YT Music 变成全屏时马上替你按「返回」（嵌在左边时不动它）。同一个无障碍服务也负责打开 Maps、Waze 时自动进入平板分屏。要在系统「无障碍」里打开「Bezza Dash 防全屏」')
       + '<div class="sline"><div class="lb">无障碍服务「Bezza Dash 防全屏」<small id="bgState">—</small></div><div class="row"><button class="pbtn" id="bgGo">去打开</button><button class="pbtn" id="bgInfo">打不开？</button></div></div>'
+      + '<div class="sline"><div class="lb">我的歌单<small>加几个 YT Music 歌单链接（歌单页面「分享」→ 复制链接）。语音说「播放 歌单名」「放我的歌单 xx」「play playlist xx」就直接放；没有这个名字才会当歌名去搜</small></div></div><div id="plEdit"></div><div class="row"><button class="pbtn" id="plAdd">添加歌单</button></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="msg"><h3>聊天消息卡片</h3>'
       + ChatMsg.settingsHtml(sw, tx)
@@ -7750,6 +7872,7 @@ const Settings = {
       const a = e.target.closest('[data-appf]'); if (a) { const [idx, f] = a.dataset.appf.split('.'); CFG.apps[+idx][f] = a.value.trim(); saveCfg(); renderApps(); }
     });
     $('appAdd').addEventListener('click', () => { CFG.apps.push({ name: '新应用', pkg: 'com.example.app', color: '#6b7280' }); saveCfg(); renderApps(); this.refresh(); });
+    if (window.PlayList) PlayList.bind();
     $('setHome').addEventListener('click', () => PlacePick.start('home'));
     $('setWork').addEventListener('click', () => PlacePick.start('work'));
     $('clrHome').addEventListener('click', () => { CFG.home = null; saveCfg(); updatePlaces(); toast('已清除住宅'); });
@@ -7861,6 +7984,7 @@ const Settings = {
     el.querySelectorAll('.bootBrandCustom').forEach(row => { row.hidden = !brandCustom; });
     BootFx.applyBrand();
     $('appEdit').innerHTML = CFG.apps.map((a, i) => '<div class="approw"><input data-appf="' + i + '.name" value="' + esc(a.name) + '" placeholder="名称"><input data-appf="' + i + '.pkg" value="' + esc(a.pkg) + '" placeholder="包名" spellcheck="false"><div class="row" style="gap:.5vh;flex-wrap:nowrap"><button class="embtn' + (a.embed || (a.open || 'split') === 'split' ? ' on' : '') + '" data-appemb="' + i + '">' + (a.embed || EMBED_DEFAULT_PKGS.includes(a.pkg) || a.pkg === (CFG.musicPkg || YTM_PKG) ? '嵌入' : (a.open || 'split') === 'split' ? '分屏' : '全屏') + '</button><button data-appup="' + i + '" style="color:var(--dim)">↑</button><button data-appdel="' + i + '">×</button></div></div>').join('');
+    if (window.PlayList) PlayList.render();
     $('aboutBridge').textContent = BRIDGE() ? '已连接' : '未检测到（浏览器预览）';
     { const b = BRIDGE(); let ok = null; try { if (b && b.hasNotificationAccess) ok = b.hasNotificationAccess(); } catch (e) {} $('aboutNotif').textContent = ok === null ? '仅 APK' : ok ? '已授权' : '未授权'; }
     $('camUrlShow').textContent = CFG.camUrl || '未设置';
