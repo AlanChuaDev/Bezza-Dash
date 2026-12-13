@@ -222,7 +222,7 @@ var TopBar = (function () {
   let hold = null; const last = {};
   const slotEl = k => document.querySelector('.tbs[data-k=' + k + ']');
   function eff(k) {                                      // 导航时中间右边自动换成「下一步」
-    if (k === 'c2' && CFG.tbAutoNext !== false && Nav.state === 'active' && !LEGACY[S.c2] && SLOTS.every(x => !/^next/.test(S[x]))) return 'next';
+    if (k === 'c2' && CFG.tbAutoNext === true && Nav.state === 'active' && !LEGACY[S.c2] && SLOTS.every(x => !/^next/.test(S[x]))) return 'next';
     return S[k];
   }
   function mount() {
