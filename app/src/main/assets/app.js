@@ -5955,7 +5955,6 @@ document.querySelectorAll('button[data-page]').forEach(b => b.addEventListener('
   else Pages.go(p);
 }));
 $('hubSide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) Pages.sub(b.dataset.sub); });
-$('brand').addEventListener('click', () => Pages.go('home'));
 $('clock').addEventListener('click', () => Pages.go('home'));
 $('gpsPill').addEventListener('click', () => { Pages.go('hub', 'set'); });
 
