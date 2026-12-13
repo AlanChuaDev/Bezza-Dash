@@ -7302,11 +7302,12 @@ var SaveBar = {
 const Settings = {
   /* 设置分类：左边竖排分类，右边一栏卡片 */
   tab(t) {
-    const el = $('sub-set'); t = { about: 'sys' }[t] || t; if (!el.querySelector('[data-stab="' + t + '"]')) t = 'disp';
+    const el = $('sub-set'); t = { about: 'sys' }[t] || t; if (!el.querySelector('[data-stab="' + t + '"]')) t = 'fav';
     store.set('stab', t); this.cur = t;
     const q = $('sSearch'); if (q && q.value) q.value = '';
     el.querySelectorAll('[data-stab]').forEach(b => b.classList.toggle('on', b.dataset.stab === t));
-    el.querySelectorAll('.cardx[data-tab]').forEach(c => { c.hidden = c.dataset.tab !== t; });
+    el.querySelectorAll('.cardx[data-tab]').forEach(c => { c.hidden = c.dataset.tab !== t || (c.classList.contains('st-more') && !this.open[t]); });
+    this.foldPaint(t);
     el.querySelectorAll('.sline[hidden]').forEach(l => { l.hidden = false; });
     el.querySelectorAll('.srch-off').forEach(x => x.classList.remove('srch-off'));
     $('sEmpty').hidden = true;
@@ -7323,8 +7324,9 @@ const Settings = {
   /* 搜索：所有分类一起找，只留下有这个字的设置 */
   search(q) {
     const el = $('sub-set'); q = (q || '').trim().toLowerCase();
-    if (!q) { this.tab(this.cur || 'disp'); return; }
+    if (!q) { this.tab(this.cur || 'fav'); return; }
     el.querySelectorAll('[data-stab]').forEach(b => b.classList.remove('on'));
+    $('stFav').hidden = true; $('stMore').hidden = true; el.querySelector('.sgrid').classList.add('stfav-q');   // 搜索时折叠的设置也一起找
     let any = false;
     el.querySelectorAll('.cardx[data-tab]').forEach(c => {
       const h = (c.querySelector('h3') || {}).textContent || '', hit = h.toLowerCase().includes(q);
@@ -7337,17 +7339,107 @@ const Settings = {
     $('sEmpty').hidden = any;
     this.markCut();
   },
+  /* ---------- 分页：★常用首页 + 「更多设置」折叠（不碰卡片里面的内容，按卡片标题归类） ---------- */
+  MORE: {
+    disp: ['语言', '开机动画', '过热省电'],
+    map: ['离线地图', '地图资料和密钥', '找位置的方法', '中文地名', '离线路线', '测试和记录', 'Waze 警察提醒'],
+    nav: ['开车助手', '出门提醒'],
+    apps: ['嵌入应用'],
+    msg: ['朋友发地点', '手机分享到平板'],
+    car: ['OBD 引擎资料', '胎压传感器', 'ESP32 连接', '摄像头', '警告阈值'],
+    log: ['问车子'],
+    sys: ['错误记录', '关于']
+  },
+  open: {},                                                // 这次打开期间，哪些分页的折叠区是展开的
+  norm(s) { return String(s || '').replace(/[（(].*$/, '').replace(/\s+/g, ''); },
+  isMore(c) { const L = this.MORE[c.dataset.tab]; if (!L) return false; const h = this.norm((c.querySelector('h3') || {}).textContent); return L.some(n => this.norm(n) === h); },
+  fold() {
+    const el = $('sub-set'), cnt = {};
+    el.querySelectorAll('.cardx[data-tab]').forEach(c => { if (this.isMore(c)) { c.classList.add('st-more'); cnt[c.dataset.tab] = (cnt[c.dataset.tab] || 0) + 1; } });
+    this.moreN = cnt;
+    el.querySelectorAll('.stabs button').forEach(b => { b.classList.add('stfav-tb'); const n = cnt[b.dataset.stab]; if (n) b.insertAdjacentHTML('beforeend', '<small class="stfav-n">折叠 ' + n + '</small>'); });
+    const P = {
+      moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+      vol: '<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+      turn: '<path d="m15 14 5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>',
+      cam: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/>',
+      bt: '<path d="m7 7 10 10-5 5V2l5 5L7 17"/>',
+      tb: '<rect x="3" y="3" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="9" height="7" rx="1.5"/><rect x="16" y="14" width="5" height="7" rx="1.5"/>',
+      wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/>',
+      dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'
+    };
+    const T = [['theme', '外观', '#6366f1', 'moon', ''], ['bright', '亮度', '#f59e0b', 'sun', ''], ['vol', '提示音量', '#22c55e', 'vol', 'step'], ['voice', '导航语音', '#3b82f6', 'turn', 'sw'], ['cam', '测速相机提醒', '#ef4444', 'cam', 'sw'],
+      ['carbt', '上车蓝牙', '#0ea5e9', 'bt', 'sw'], ['tb', '顶栏', '#a855f7', 'tb', ''], ['maint', '保养', '#f97316', 'wrench', ''], ['upd', '软件更新', '#14b8a6', 'dl', '']];
+    $('stFav').innerHTML = T.map(t => '<div class="card stfav-t" data-fav="' + t[0] + '" role="button" tabindex="0"><div class="stfav-top"><span class="stfav-ic" style="background:linear-gradient(135deg,' + t[2] + ',' + t[2] + 'b8)"><svg viewBox="0 0 24 24">' + P[t[3]] + '</svg></span>'
+      + (t[4] === 'sw' ? '<i class="stfav-sw"></i>' : t[4] === 'step' ? '<span class="stfav-step"><button data-fav="vol-" aria-label="小声">−</button><button data-fav="vol+" aria-label="大声">+</button></span>' : '<i class="stfav-go">›</i>')
+      + '</div><b class="stfav-h">' + t[1] + '</b><span class="stfav-v">--</span></div>').join('');
+    el.addEventListener('click', e => {
+      if (e.target.closest('#stMore')) { const t = this.cur; this.open[t] = !this.open[t]; this.tab(t); return; }
+      const f = e.target.closest('[data-fav]'); if (f) { e.stopPropagation(); this.favTap(f.dataset.fav); }
+    });
+  },
+  /* 当前分页：显示 / 隐藏 常用页、折叠按钮 */
+  foldPaint(t) {
+    const g = $('sub-set').querySelector('.sgrid'), n = (this.moreN || {})[t] || 0;
+    if (g) g.classList.remove('stfav-q');
+    $('stFav').hidden = t !== 'fav';
+    const b = $('stMore'); b.hidden = !n; b.classList.toggle('on', !!this.open[t]);
+    b.textContent = this.open[t] ? '收起更多设置 ▴' : '更多设置 · ' + n + ' 项 ▾';
+    if (t === 'fav') this.favPaint();
+  },
+  /* 跳到某张卡片并闪一下（折叠着的会自动展开） */
+  goCard(name) {
+    const el = $('sub-set'), want = this.norm(name), c = [...el.querySelectorAll('.cardx[data-tab]')].find(x => this.norm((x.querySelector('h3') || {}).textContent) === want); if (!c) return;
+    const t = c.dataset.tab; if (c.classList.contains('st-more')) this.open[t] = true;
+    this.tab(t); this.refresh();
+    c.classList.remove('stfav-flash'); void c.offsetWidth; c.classList.add('stfav-flash');
+    try { c.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { c.scrollIntoView(); }
+    setTimeout(() => c.classList.remove('stfav-flash'), 2200);
+  },
+  favTap(id) {
+    const flip = k => { CFG[k] = !CFG[k]; saveCfg(); this.apply(k); this.refresh(); };
+    if (id === 'theme') { const night = document.documentElement.dataset.theme === 'dark'; CFG.theme = night ? 'light' : 'dark'; saveCfg(); this.apply('theme'); this.refresh(); }
+    else if (id === 'bright') { const L = ['auto', 'night', 'system', 'manual']; CFG.brightMode = L[(L.indexOf(Dim.mode()) + 1) % L.length]; saveCfg(); this.apply('brightMode'); this.refresh(); }
+    else if (id === 'vol-') setVol(volume - 10);
+    else if (id === 'vol+') setVol(volume + 10);
+    else if (id === 'vol') { if (volume > 0) { preMute = volume; setVol(0); } else setVol(preMute || 40); }
+    else if (id === 'voice') flip('voice');
+    else if (id === 'cam') flip('camAlert');
+    else if (id === 'carbt') { if (!CFG.carBtOn && !CFG.carBtAddr) { toast('先选一个蓝牙设备'); this.goCard('上车蓝牙'); return; } flip('carBtOn'); }
+    else if (id === 'tb') { if (confirm('顶栏恢复成默认布局？')) { store.set('topbar', {}); location.reload(); } }
+    else if (id === 'maint') this.goCard('保养和路税');
+    else if (id === 'upd') { if (Update.avail) Update.open(); else Update.check(true).then(() => this.favPaint()); }
+    this.favPaint();
+  },
+  favPaint() {
+    const p = $('stFav'); if (!p || !p.firstChild) return;
+    const set = (id, v, on, warn) => { const t = p.querySelector('.stfav-t[data-fav="' + id + '"]'); if (!t) return; t.querySelector('.stfav-v').textContent = v; t.classList.toggle('on', !!on); t.classList.toggle('warn', !!warn); };
+    const night = document.documentElement.dataset.theme === 'dark';
+    set('theme', (night ? '夜间' : '白天') + ({ system: ' · 跟随系统', time: ' · 定时' }[CFG.theme] || ''), false);
+    const bm = Dim.mode(); set('bright', { auto: '自适应', night: '晚上调暗 ' + (CFG.dimLevel || 40) + '%', system: '跟随系统', manual: '手动 ' + (CFG.manualBright || 60) + '%' }[bm] || '自适应', false);
+    set('vol', volume > 0 ? volume + '%' : '静音', volume > 0);
+    set('voice', CFG.voice ? '开' : '关', CFG.voice);
+    set('cam', CFG.camAlert ? '开' : '关', CFG.camAlert);
+    set('carbt', CFG.carBtOn ? (CFG.carBtName || '开') : (CFG.carBtAddr ? '关' : '还没选设备'), CFG.carBtOn);
+    set('tb', '恢复默认', false);
+    let m = '--', warn = false;
+    try { const km = window.Service ? Service.kmSinceOil() : null, left = (+CFG.oilEveryKm || 10000) - km; m = km == null ? '还没设置' : '还剩 ' + Math.max(0, Math.round(left)).toLocaleString() + ' km'; warn = km != null && left <= 500; } catch (e) {}
+    set('maint', m, false, warn);
+    let u = '点一下检查'; try { u = Update.busy ? '检查中…' : Update.avail ? '有新版本 · 点一下看' : Update.info ? '已是最新' : '点一下检查'; } catch (e) {}
+    set('upd', u, false, (window.Update || {}).avail);
+  },
   build() {
     const el = $('sub-set');
     const sw = (id, label, sub) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><div class="tog" data-tog="' + id + '"></div></div>';
     const tx = (id, label, sub, ph) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="text" data-in="' + id + '" placeholder="' + (ph || '') + '" autocomplete="off" spellcheck="false"></div>';
     const nm = (id, label, sub, step) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><input type="number" data-in="' + id + '" step="' + (step || 1) + '"></div>';
     const sl = (id, label, opts) => '<div class="sline"><div class="lb">' + label + '</div><select data-in="' + id + '">' + opts.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select></div>';
-    const TABS = [['disp', '显示'], ['map', '地图'], ['nav', '导航与驾驶'], ['snd', '声音与语音'], ['music', '音乐'], ['msg', '消息与分享'], ['apps', '应用'], ['car', '车辆连接'], ['log', '用车记录'], ['sys', '系统']];
+    const TABS = [['fav', '★ 常用'], ['disp', '显示'], ['map', '地图'], ['nav', '导航与驾驶'], ['snd', '声音与语音'], ['music', '音乐'], ['msg', '消息与分享'], ['apps', '应用'], ['car', '车辆连接'], ['log', '用车记录'], ['sys', '系统']];
     const snd = (id, label, sub, plays) => '<div class="sline"><div class="lb">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</div><div class="sndr">'
       + plays.map(k => '<button class="play" data-play="' + k + '" aria-label="试听"><svg class="ico" viewBox="0 0 24 24">' + ICONS.play2 + '</svg></button>').join('') + (id ? '<div class="tog" data-tog="' + id + '"></div>' : '') + '</div></div>';
     el.innerHTML =
-      '<div class="snav"><div class="ssearch"><svg class="ico" viewBox="0 0 24 24">' + ICONS.search + '</svg><input type="search" id="sSearch" placeholder="搜索设置" autocomplete="off" spellcheck="false"></div><div class="stabs">' + TABS.map(t => '<button data-stab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div></div><div class="sgrid"><div class="sempty" id="sEmpty" hidden>找不到这个设置</div>'
+      '<div class="snav"><div class="ssearch"><svg class="ico" viewBox="0 0 24 24">' + ICONS.search + '</svg><input type="search" id="sSearch" placeholder="搜索设置" autocomplete="off" spellcheck="false"></div><div class="stabs">' + TABS.map(t => '<button data-stab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div></div><div class="sgrid"><div class="sempty" id="sEmpty" hidden>找不到这个设置</div><div class="stfav" id="stFav" hidden></div><button class="stfav-more" id="stMore" hidden></button>'
       + '<div class="cardx card" data-tab="disp"><h3>语言</h3>'
       + '<div class="sline"><div class="lb">界面语言<small>更改菜单、设置和状态提示语言；语音指令短语不变</small></div><select data-in="uiLang"><option value="zh">简体中文</option><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></div>'
       + '</div>'
@@ -7598,7 +7690,8 @@ const Settings = {
     const SW = ['#c9ced6', '#e5e7eb', '#8b95a5', '#d6483f', '#2f6fd6', '#1f2933'];
     $('appPresets').innerHTML = APP_PRESETS.map((a, i) => '<button class="chip" data-preset="' + i + '">+ ' + esc(a.name) + '</button>').join('');
 
-    this.tab(store.get('stab', 'disp'));
+    this.fold();
+    this.tab(store.get('stab', 'fav'));
     $('sSearch').addEventListener('input', e => this.search(e.target.value));
     el.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -7772,6 +7865,7 @@ const Settings = {
     if ($('brightBiasV')) $('brightBiasV').textContent = ((+CFG.brightBias || 0) > 0 ? '+' : '') + (+CFG.brightBias || 0);
     $('sub-set').dataset.bm = Dim.mode();
     if ($('updInfo')) Update.renderInfo();
+    this.favPaint();
     if ($('myCamN')) MyCams.save();
     { const b = BRIDGE(); let lv = ''; try { if (b && b.windowExtensionLevel) lv = ' · 扩展 ' + b.windowExtensionLevel() + ' 级'; } catch (e) {}
       $('embedSup').textContent = !b ? '仅 APK' : ({ overlay: '盖在地图上（特斯拉式）', split: '左右分屏', none: '不支持（普通打开）' }[Embed.sysMode()] || '') + lv; }

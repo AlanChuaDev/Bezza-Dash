@@ -1272,6 +1272,38 @@ svg.car.lamps-on .tail2{fill:#ff3b44;filter:drop-shadow(0 0 6px #ff3b44)}
 #sub-set .sgrid .lb.cut,#sub-set .sgrid .lb.open{cursor:pointer}
 #sub-set .sgrid .lb.cut{position:relative;padding-right:3.2vh}
 #sub-set .sgrid .lb.cut::after{content:'?';position:absolute;right:0;top:.1vh;width:2.1vh;height:2.1vh;line-height:2.1vh;text-align:center;border-radius:50%;border:1px solid var(--edge);font-size:1.25vh;color:var(--dim)}
+/* 设置：★常用首页 + 「更多设置」折叠（stfav-） */
+#sub-set .stabs button.stfav-tb{display:flex;align-items:center;justify-content:space-between;gap:.8vh}
+#sub-set .stfav-n{font-size:1.35vh;color:var(--dim);white-space:nowrap;font-weight:400}
+#sub-set .stabs button.on .stfav-n{color:rgba(255,255,255,.78)}
+#sub-set .sgrid>.st-more{order:2}
+#sub-set .sgrid.stfav-q>.st-more{order:0}
+#sub-set .stfav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.4vh;width:100%;max-width:118vh;align-content:start}
+#sub-set .stfav[hidden]{display:none}
+#sub-set .stfav-t{position:relative;display:flex;flex-direction:column;gap:.5vh;min-height:15.5vh;padding:1.7vh 1.9vh 1.8vh;cursor:pointer;-webkit-user-select:none;user-select:none;transition:border-color .15s,background .15s,transform .08s}
+#sub-set .stfav-t:active{transform:scale(.98)}
+#sub-set .stfav-t.on{border-color:var(--accent)}
+#sub-set .stfav-t.warn{border-color:var(--warn)}
+#sub-set .stfav-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:auto}
+#sub-set .stfav-ic{width:5.2vh;height:5.2vh;border-radius:1.5vh;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 .5vh 1.4vh rgba(0,0,0,.22)}
+#sub-set .stfav-ic svg{width:3vh;height:3vh;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#sub-set .stfav-go{font-style:normal;font-size:2.8vh;line-height:1;color:var(--dim)}
+#sub-set .stfav-sw{width:5.4vh;height:3vh;border-radius:99px;background:var(--card2);border:1px solid var(--edge);position:relative;transition:.25s;flex:none}
+#sub-set .stfav-sw::after{content:'';position:absolute;left:.3vh;top:.3vh;width:2.2vh;height:2.2vh;border-radius:50%;background:var(--dim);transition:.25s}
+#sub-set .stfav-t.on .stfav-sw{background:var(--accent);border-color:transparent}
+#sub-set .stfav-t.on .stfav-sw::after{left:2.7vh;background:#fff}
+#sub-set .stfav-step{display:flex;gap:.8vh}
+#sub-set .stfav-step button{width:4.4vh;height:4.4vh;border-radius:1.3vh;background:var(--card2);border:1px solid var(--edge);color:var(--txt);font-size:2.4vh;line-height:1;padding:0}
+#sub-set .stfav-h{font-size:1.7vh;font-weight:500;color:var(--txt)}
+#sub-set .stfav-v{font-size:1.5vh;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sub-set .stfav-t.on .stfav-v{color:var(--accent)}
+#sub-set .stfav-t.warn .stfav-v{color:var(--warn)}
+#sub-set .stfav-more{order:1;width:100%;max-width:118vh;margin:.2vh 0 1.4vh;padding:1.5vh 2vh;border-radius:1.6vh;background:var(--card2);border:1px dashed var(--edge);color:var(--dim);font-size:1.65vh;text-align:center;flex:none}
+#sub-set .stfav-more[hidden]{display:none}
+#sub-set .stfav-more.on{color:var(--txt)}
+#sub-set .sgrid.stfav-q>.stfav-more{display:none}
+@keyframes stfavFlash{0%,100%{box-shadow:0 0 0 0 transparent}25%,70%{box-shadow:0 0 0 .5vh var(--accent)}}
+#sub-set .cardx.stfav-flash{animation:stfavFlash 2s ease-in-out}
 .sline[hidden],.srch-off{display:none!important}
 .sline .seg{flex-shrink:0}
 input[data-in=tomtomKey]:not(:focus),input[data-in=mapillaryToken]:not(:focus),input[data-in=geminiKey]:not(:focus){-webkit-text-security:disc}   /* 密钥平时显示成圆点，点进去才看得到 */
