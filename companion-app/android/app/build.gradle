@@ -9,6 +9,8 @@ if (localPropertiesFile.exists()) {
 def flutterRoot = localProperties.getProperty('flutter.sdk')
 assert flutterRoot != null, "flutter.sdk not set in local.properties"
 
+def mapsApiKey = localProperties.getProperty('MAPS_API_KEY', '')
+
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 apply from: "$flutterRoot/packages/flutter_tools/gradle/flutter.gradle"
@@ -38,6 +40,7 @@ android {
         versionCode 1
         versionName "1.0.0"
         multiDexEnabled true
+        manifestPlaceholders = [MAPS_API_KEY: mapsApiKey]
     }
 
     buildTypes {
