@@ -64,7 +64,7 @@ const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true, uiLang: 'zh', bootBrand: 'BEZZA', bootBrandCustom: '',
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, country: 'my', cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
-  googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
+  googleKey: '', googleCap: '150', fsqKey: '', hereKey: '',
   tbAutoNext: false, carBtOn: false, carBtAddr: '', carBtName: '', obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
@@ -7692,6 +7692,7 @@ const Settings = {
       + tx('tomtomKey', 'TomTom 密钥（路况）', '填了之后：地图上可以开「路况」，路线规划也会算进实时路况。免费注册：developer.tomtom.com → 登录 → Dashboard → Keys → 复制 API Key', '粘贴 TomTom API Key')
       + tx('mapillaryToken', 'Mapillary 街景（可选）', '地点卡里没照片时显示附近街景。免费注册 mapillary.com → Developers → 复制 Client Token', '粘贴 Client Token')
       + '<p class="note" style="margin-top:0">填了密钥才会用：搜索和附近会和 TomTom、OpenStreetMap 一起查，重复的合并，旁边标出来源。没填就照旧。</p>'
+      + tx('googleKey', 'Google 地点密钥（要绑卡，每天最多用 150 次）', '搜不到的店再问 Google。console.cloud.google.com → 建项目 → 绑付款方式 → 启用 Places API (New) → 凭据 → 创建 API 密钥。不想绑卡就不填，用「贴 Google 地图分享链接」', '粘贴 Google API Key（AIza…）')
       + tx('fsqKey', 'Foursquare 密钥', '餐厅、咖啡馆、店铺很多。foursquare.com/developers → 建 Project → Service API Key', '粘贴 Foursquare Service API Key')
       + '<div class="sline"><div class="lb">最近一次分享<small>分享来的地点放错位置时，按「查看」截图给我</small></div><button class="pbtn" id="lastShareBtn">查看</button></div>'
       + '<div class="sline"><div class="lb">隐藏的地方<small id="hidN">搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原</small></div><button class="pbtn" id="hidList">查看</button></div>'
