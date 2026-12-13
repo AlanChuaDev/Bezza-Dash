@@ -46,3 +46,6 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+
+dependency_overrides:
+  geolocator_android: 4.6.1
