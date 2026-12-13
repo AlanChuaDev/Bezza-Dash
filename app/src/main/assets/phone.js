@@ -14,7 +14,7 @@ var Phone = (function () {
   let link = store.get('phoneLink', null);        // { refresh, uid（车机自己）, owner（手机账号 uid，配对后才有）}
   let sess = null, mode = link && link.owner ? 'connecting' : 'out';
   let pair = null, pairTimer = 0, cdTimer = 0, sheetOpen = false, menuOpen = false, confirmOff = 0;
-  let lastOk = 0, failN = 0, err = '', busy = false;
+  let lastOk = 0, failN = 0, err = '';
   let lastLoc = null, lastLocAt = 0, lastTires = '', lastTiresAt = 0, handledSent = '';
 
   const linked = () => !!(link && link.owner);
@@ -91,7 +91,7 @@ var Phone = (function () {
       link.owner = f.ownerUid.stringValue; save();
       docs('DELETE', 'pairings/' + pair.code).catch(() => {});
       stopPair(); pair = null; sheetOpen = false; mode = 'connecting'; lastOk = 0; failN = 0; err = '';
-      toast('已和手机配对');
+      toast('已和手机配对'); fireReady();
     } catch (e) { err = friendly(e); }
     paint();
   }
@@ -110,6 +110,7 @@ var Phone = (function () {
   const status = name => 'vehicles/' + link.owner + '/status/' + name;
 
   function synced(fn) {
+    let busy = false;
     return async function () {
       if (!linked() || busy) return;
       busy = true;
@@ -119,29 +120,169 @@ var Phone = (function () {
     };
   }
 
-  const sendLoc = synced(async f => {
-    await docs('PATCH', status('location'), { fields: { lat: num(f.lat), lng: num(f.lng), speed: num(Math.max(0, f.speed || 0)), heading: num(f.heading || 0), updatedAt: tsv(Date.now()) } });
-    lastLoc = { lat: f.lat, lng: f.lng }; lastLocAt = Date.now();
-  });
+  /* ---- 位置上传 + 停车判断 ----
+     只写 location 文档里属于车机的栏位（updateMask）；手机写的 note（停在几楼哪根柱）永远不会被周期性上传抹掉。
+     停车后只上传一次（parked:true），然后不再上传，直到又开起来（parked:false 并清掉 note）。 */
+  const LOC_MASK = ['lat', 'lng', 'speed', 'heading', 'accuracy', 'updatedAt', 'parked'];
 
-  function onFix(f) {
-    if (!linked() || !f || !isFinite(f.lat) || !isFinite(f.lng) || mode === 'off' && Date.now() - lastLocAt < 60000) return;
-    const now = Date.now(), moving = (f.speed || 0) > 1;
-    const moved = lastLoc ? Math.hypot((f.lat - lastLoc.lat) * 111000, (f.lng - lastLoc.lng) * 111000 * Math.cos(f.lat * Math.PI / 180)) : 1e9;
-    if (now - lastLocAt >= (moving ? 15000 : 300000) && (moving || moved > 30 || now - lastLocAt >= 300000)) sendLoc(f);
+  async function writeLoc(kind, f, parkedAt) {
+    if (!linked()) return false;
+    try {
+      const m = { lat: num(f.lat), lng: num(f.lng), speed: num(Math.max(0, f.speed || 0)), heading: num(f.heading || 0), updatedAt: ts(), parked: { booleanValue: kind === 'park' } };
+      if (f.accuracy != null && isFinite(f.accuracy)) m.accuracy = num(f.accuracy);
+      let mask = LOC_MASK;
+      if (kind === 'park') { m.parkedAt = { timestampValue: new Date(parkedAt || Date.now()).toISOString() }; mask = LOC_MASK.concat('parkedAt'); }
+      else if (kind === 'resume') mask = LOC_MASK.concat('parkedAt', 'note');    // 掩码里有、内容里没有 = 删掉这两栏
+      await api('PATCH', 'location', { fields: m }, mask);
+      lastLoc = { lat: f.lat, lng: f.lng }; lastLocAt = Date.now();
+      if (state !== '已连接') setState('已连接');
+      failAt = 0;
+      return true;
+    } catch (e) {
+      failAt = failAt || Date.now();
+      setState(/INVALID|EMAIL|PASSWORD|API_KEY|CREDENTIAL/i.test(e.message) ? '登录失败：邮箱、密码或 API Key 不对' : '连不上云端（' + e.message + '）');
+      return false;
+    }
   }
 
-  const sendTires = synced(async t => {
-    const m = {};
-    [['fl', 'FL'], ['fr', 'FR'], ['rl', 'RL'], ['rr', 'RR']].forEach(([k, K]) => { if (t[k] != null && isFinite(t[k])) m[K] = num(t[k]); });
-    if (!Object.keys(m).length) return;
-    await docs('PATCH', status('tirePressure'), { fields: { pressuresPsi: { mapValue: { fields: m } }, recordedAt: tsv(Date.now()) } });
+  /* PARK-BEGIN（纯逻辑：时间、档位、导航、存储、上传都从 env 进来，方便单元测试） */
+  function makeParking(env) {
+    const KMH = 1 / 3.6, V_STILL = 3 * KMH, V_FAST = 10 * KMH;
+    const T_STILL = 180000, T_GEAR = 60000, T_ARRIVE = 20000, T_RESUME = 20000, ACC = 50;
+    let P = env.load() || {};
+    let last = null, lastAt = 0, good = null, stillGood = null, stillAny = null, stillSince = 0, gearSince = 0, fastSince = 0;
+    let navWas = false, lastDest = null, arrivedAt = 0, busy = false, retryAt = 0;
+    if (P.parked && !P.parkedAt) P.parkedAt = env.now();
+    const dist = (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 111000 * Math.cos(a.lat * Math.PI / 180));
+    const okAcc = x => x.acc == null || x.acc <= ACC;
+
+    function onFix(f) {
+      if (!f || f.dr || !isFinite(f.lat) || !isFinite(f.lng)) return;
+      const now = env.now();
+      let v = f.speed != null && isFinite(f.speed) ? Math.max(0, f.speed) : null;
+      if (v == null) v = last && now - lastAt >= 500 ? dist(last, f) / ((now - lastAt) / 1000) : 0;   // 没有车速就用位移推
+      const x = { lat: f.lat, lng: f.lng, acc: f.accuracy != null && isFinite(f.accuracy) ? +f.accuracy : null, speed: v, heading: f.heading || 0, at: now };
+      last = x; lastAt = now;
+      if (okAcc(x)) good = x;                                       // bestFix：最近一次精度 ≤ 50 米的定位
+      if (v < V_STILL) { stillAny = x; if (okAcc(x)) stillGood = x; if (!stillSince) stillSince = now; }
+      else if (v >= V_FAST) { stillSince = 0; stillGood = null; stillAny = null; }   // 3–10 km/h（走路速度）不重置：拿着平板走开也算车停在原地
+      tick(true);
+    }
+
+    function send(kind) {
+      const now = env.now();
+      if (busy || now < retryAt) return;
+      busy = true;
+      const f = kind === 'park' ? { lat: P.lat, lng: P.lng, accuracy: P.acc, heading: P.hdg, speed: 0 } : { lat: last.lat, lng: last.lng, accuracy: last.acc, heading: last.heading, speed: last.speed };
+      Promise.resolve(env.write(kind, f, P.parkedAt)).then(ok => ok, () => false).then(ok => {
+        busy = false;
+        if (!ok) { retryAt = env.now() + (kind === 'live' ? 60000 : 20000); return; }
+        if (kind === 'park' && P.parked) { P.sent = true; env.save(P); }
+        else if (kind === 'resume' && !P.parked) { P.resume = false; env.save(P); }
+      });
+    }
+
+    function park(now, at) {
+      const p = stillGood || (good && now - good.at < 600000 ? good : null) || stillAny || last;
+      P = { parked: true, parkedAt: at, lat: p.lat, lng: p.lng, acc: p.acc, hdg: p.heading, sent: false, resume: false, acct: env.acct() };
+      env.save(P);
+      stillSince = gearSince = fastSince = arrivedAt = 0;
+      send('park');
+    }
+
+    function resume() {
+      P = { parked: false, resume: true, acct: env.acct() };
+      env.save(P);
+      stillSince = gearSince = fastSince = arrivedAt = 0; stillGood = stillAny = null;
+    }
+
+    function tick(fromFix) {
+      const now = env.now();
+      if (!last) return;
+      const nv = env.nav() || {}, navOn = !!nv.active;
+      if (navOn && nv.dest) lastDest = { lat: nv.dest[0], lng: nv.dest[1] };
+      const navStart = navOn && !navWas, navEnd = !navOn && navWas;
+      navWas = navOn;
+      if (navEnd && lastDest && dist(last, lastDest) < 150) arrivedAt = now;    // 导航结束时人在目的地旁边 = 到达
+      if (arrivedAt && now - arrivedAt > 600000) arrivedAt = 0;
+      const stale = now - lastAt > 15000;
+      const v = stale && last.speed < V_FAST ? 0 : last.speed;                    // GPS 断了（地下停车场）而且断之前很慢：当作没动
+      if (v < V_STILL && !stillSince) { stillSince = Math.min(now, lastAt + 15000); stillAny = stillAny || last; }
+
+      if (P.parked) {
+        if (P.acct !== env.acct()) { P.acct = env.acct(); P.sent = false; env.save(P); }     // 换了账号：重传一次
+        if (!P.sent) send('park');
+        if (v >= V_FAST && !stale && okAcc(last)) fastSince = fastSince || now; else fastSince = 0;
+        if (navStart || (fastSince && now - fastSince >= T_RESUME)) resume(); else return;
+      }
+
+      if (!P.parked) {
+        if (env.gear() === 'P' && v < V_STILL) gearSince = gearSince || now; else gearSince = 0;
+        const nearDest = !!lastDest && dist(last, lastDest) < 200;
+        let at = 0;
+        if (stillSince && (!navOn || nearDest) && now - stillSince >= T_STILL) at = stillSince;           // 停满 3 分钟（导航中堵车不算，除非已在目的地旁）
+        else if (gearSince && now - gearSince >= T_GEAR) at = gearSince;                                   // P 挡满 1 分钟
+        else if (arrivedAt && stillSince && now - stillSince >= T_ARRIVE) at = stillSince;                // 导航到达后停稳
+        if (at) { park(now, at); return; }
+        if (!fromFix || stale) return;
+        if (P.resume) { send('resume'); return; }
+        const moving = last.speed > 1, lastLL = env.lastLL(), since = now - env.lastAt();
+        const moved = lastLL ? dist(last, lastLL) : 1e9;
+        if (since >= (moving ? 15000 : 300000) && (moving || moved > 30 || since >= 300000)) send('live');
+      }
+    }
+    return { onFix, tick, state: () => ({ parked: !!P.parked, sent: !!P.sent, resume: !!P.resume, parkedAt: P.parkedAt, lat: P.lat, lng: P.lng, acc: P.acc }) };
+  }
+  /* PARK-END */
+
+  const parking = makeParking({
+    now: () => Date.now(),
+    gear: () => (typeof S !== 'undefined' ? S.gear : null),
+    nav: () => (typeof Nav !== 'undefined' ? { active: Nav.state === 'active', dest: Nav.dest && Nav.dest.ll } : null),
+    load: () => store.get('phonePark', null),
+    save: o => store.set('phonePark', o),
+    acct: () => cfg().mail + '|' + cfg().proj,
+    lastAt: () => lastLocAt, lastLL: () => lastLoc,
+    write: writeLoc
   });
 
+  function onFix(f) { if (linked()) parking.onFix(f); }
+  setInterval(() => { if (linked()) parking.tick(false); }, 5000);
+
+  /* 胎压：车机 S.tires（psi，键 fl fr rl rr）→ 云端 status/tirePressure
+     pressuresPsi {FL,FR,RL,RR}（psi）、temperaturesC {FL…}（有胎温才写）、lowPsi / highPsi（车机设置里的提醒线）、recordedAt */
+  function tireSnap() {
+    const t = S.tires; if (!t) return null;
+    const p = {}, T = {}, sensors = typeof Tpms !== 'undefined' && Tpms && Tpms.sensors ? Tpms.sensors : {}, now = Date.now();
+    [['fl', 'FL'], ['fr', 'FR'], ['rl', 'RL'], ['rr', 'RR']].forEach(([k, K]) => { const v = parseFloat(t[k]); if (isFinite(v) && v >= 0 && v < 200) p[K] = Math.round(v * 10) / 10; });
+    if (!Object.keys(p).length) return null;
+    try {                                                                  // 胎温：传感器的 c（摄氏），按轮子对上；3 小时没更新就不要
+      for (const id in sensors) {
+        const s = sensors[id], w = Tpms.wheel(s), K = w && w.toUpperCase();
+        if (K && p[K] != null && isFinite(s.c) && now - s.at < 3 * 3600e3) T[K] = Math.round(s.c);
+      }
+    } catch (e) {}
+    return { p, T, low: +CFG.tireLow || 30, high: +CFG.tireHigh || 42 };
+  }
+
+  const TIRE_MASK = '?' + ['pressuresPsi', 'temperaturesC', 'lowPsi', 'highPsi', 'recordedAt'].map(x => 'updateMask.fieldPaths=' + x).join('&');
+  const sendTires = synced(async (snap, sig) => {
+    const m = {}, c = {};
+    Object.keys(snap.p).forEach(K => { m[K] = num(snap.p[K]); });
+    Object.keys(snap.T).forEach(K => { c[K] = num(snap.T[K]); });
+    const f = { pressuresPsi: { mapValue: { fields: m } }, lowPsi: num(snap.low), highPsi: num(snap.high), recordedAt: tsv(Date.now()) };
+    if (Object.keys(c).length) f.temperaturesC = { mapValue: { fields: c } };      // 不写 = 遮罩里的 temperaturesC 会被清掉，旧胎温不会残留
+    await docs('PATCH', status('tirePressure'), { fields: f }, TIRE_MASK);       // 带遮罩：不会整份覆盖，别的栏位不受影响
+    lastTires = sig; lastTiresAt = Date.now();                                    // 成功才记；失败的话下一轮会再试
+  });
+
+  let tiresTry = 0;
   function tiresTick() {
-    if (!linked() || !S.tires) return;
-    const sig = ['fl', 'fr', 'rl', 'rr'].map(k => S.tires[k] == null ? '' : Math.round(S.tires[k] * 10)).join(','), now = Date.now();
-    if ((sig !== lastTires && now - lastTiresAt > 60000) || now - lastTiresAt > 900000) { lastTires = sig; lastTiresAt = now; sendTires(S.tires); }
+    if (!linked()) return;
+    const snap = tireSnap(); if (!snap) return;
+    const sig = JSON.stringify(snap), now = Date.now();
+    if (now - tiresTry < 30000) return;                                            // 失败后不要每 8 秒重试
+    if ((sig !== lastTires && now - lastTiresAt > 60000) || now - lastTiresAt > 600000) { tiresTry = now; sendTires(snap, sig); }   // 有变化最快 1 分钟一次；没变化也每 10 分钟刷新 recordedAt
   }
 
   const poll = synced(async () => {
@@ -159,6 +300,54 @@ var Phone = (function () {
     if (Nav.state === 'active') Ask.show('手机发来目的地', dest.name + '\n正在导航中，要改去这里吗？', [{ t: '继续现在的导航', pri: true }, { t: '改去这里', run: go }]);
     else Ask.show('手机发来目的地', dest.name, [{ t: '导航', pri: true, run: go }, { t: '忽略' }]);
   });
+
+
+  /* ---------- 给其它功能文件（phone-trips.js、phone-fuel.js、phone-maint.js …）用的接口 ---------- */
+  const readyCbs = [];
+  function fireReady() { readyCbs.forEach(fn => { try { fn(api); } catch (e) { console.error('Phone.ready', e); } }); }
+
+  // JS 值 ⇄ Firestore REST 的 fields 格式。Date ⇄ timestampValue，整数 ⇄ integerValue
+  function enc(v) {
+    if (v === null || v === undefined) return { nullValue: null };
+    if (v instanceof Date) return { timestampValue: v.toISOString() };
+    if (typeof v === 'boolean') return { booleanValue: v };
+    if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+    if (typeof v === 'string') return { stringValue: v };
+    if (Array.isArray(v)) return { arrayValue: { values: v.map(enc) } };
+    const f = {}; Object.keys(v).forEach(k => { if (v[k] !== undefined) f[k] = enc(v[k]); });
+    return { mapValue: { fields: f } };
+  }
+  function dec(x) {
+    if ('stringValue' in x) return x.stringValue;
+    if ('integerValue' in x) return Number(x.integerValue);
+    if ('doubleValue' in x) return x.doubleValue;
+    if ('booleanValue' in x) return x.booleanValue;
+    if ('timestampValue' in x) return new Date(x.timestampValue);
+    if ('arrayValue' in x) return (x.arrayValue.values || []).map(dec);
+    if ('mapValue' in x) return decFields(x.mapValue.fields || {});
+    return null;
+  }
+  function decFields(f) { const o = {}; Object.keys(f).forEach(k => { o[k] = dec(f[k]); }); return o; }
+  const rel = p => 'vehicles/' + link.owner + '/' + p;
+
+  const api = {
+    linked,
+    owner: () => (link && link.owner) || null,
+    ready(fn) { readyCbs.push(fn); if (linked()) setTimeout(() => fn(api), 0); },
+    guard: synced,                                  // 包一层：记录连接状态、同一个功能不会同时发两次
+    // 读一份文件（path 相对于 vehicles/{手机账号}/），没有就回 null；回传 {id, ...栏位}
+    async get(path) { const d = await docs('GET', rel(path)); return d && d.fields ? Object.assign({ id: d.name.split('/').pop() }, decFields(d.fields)) : null; },
+    // 写一份文件。keys 只写这几个栏位（不给就整份覆盖）
+    async set(path, obj, keys) {
+      const k = keys || null, o = {}; Object.keys(obj).forEach(x => { if (!k || k.includes(x)) o[x] = obj[x]; });
+      await docs('PATCH', rel(path), { fields: enc(o).mapValue.fields }, k ? '?' + k.map(x => 'updateMask.fieldPaths=' + encodeURIComponent(x)).join('&') : '');
+    },
+    // 在集合里新增一份（id 自动产生，或自己指定）
+    async add(coll, obj, id) { const r = await docs('POST', rel(coll), { fields: enc(obj).mapValue.fields }, id ? '?documentId=' + encodeURIComponent(id) : ''); return r.name.split('/').pop(); },
+    // 列出集合（最多 pageSize 笔，默认 100），回传 [{id, ...栏位}]
+    async list(coll, pageSize) { const r = await docs('GET', rel(coll), null, '?pageSize=' + (pageSize || 100)); return (r && r.documents || []).map(d => Object.assign({ id: d.name.split('/').pop() }, decFields(d.fields || {}))); },
+    async del(path) { await docs('DELETE', rel(path)); }
+  };
 
   /* ---------- 界面：顶栏按钮 / 胶囊、账号卡、登录窗 ---------- */
   const ICON_USER = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>';
@@ -227,8 +416,9 @@ var Phone = (function () {
     setInterval(() => { if (linked()) { poll(); tiresTick(); } }, POLL_MS);
     setInterval(paint, 20000);
     paint();
+    if (linked()) fireReady();
   }
 
-  return { start };
+  return { start, api };
 })();
 Phone.start();

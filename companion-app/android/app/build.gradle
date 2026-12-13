@@ -13,7 +13,6 @@ if (localPropertiesFile.exists()) {
     }
 }
 
-def mapsApiKey = localProperties.getProperty("MAPS_API_KEY", "")
 
 // 固定签名（和车机同一份）：CI 把 BEZZA_KEYSTORE 解成 bezza-dash.keystore；没有就用 debug 签名
 def ksFile = file("bezza-dash.keystore")
@@ -57,7 +56,6 @@ android {
         versionName "1.0.0"
         multiDexEnabled true
         manifestPlaceholders = [
-            MAPS_API_KEY: mapsApiKey,
             applicationName: "io.flutter.app.FlutterApplication"
         ]
     }

@@ -1,0 +1,468 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../models/fuel_record.dart';
+import '../services/fuel_service.dart';
+import '../services/station_finder.dart';
+
+const _accent = Color(0xFFa78bfa);
+const _card = Color(0xFF1A1A1A);
+const _field = Color(0xFF242424);
+const _muted = Color(0xFF8A8A8A);
+
+enum _Source { liters, total }
+
+enum _Phase { locating, searching, done }
+
+/// Add-fuel flow: finds the nearest stations as soon as it opens, then asks for
+/// price, litres or RM (the other is computed), odometer and full-tank.
+class AddFuelScreen extends StatefulWidget {
+  const AddFuelScreen({
+    super.key,
+    required this.service,
+    this.currentPrice,
+    this.lastOdometerKm,
+  });
+
+  final FuelService service;
+
+  /// The shared price from status/vehicleSettings, if one is set.
+  final double? currentPrice;
+
+  /// Odometer of the newest record, shown as a hint.
+  final double? lastOdometerKm;
+
+  @override
+  State<AddFuelScreen> createState() => _AddFuelScreenState();
+}
+
+class _AddFuelScreenState extends State<AddFuelScreen> {
+  final _station = TextEditingController();
+  final _price = TextEditingController();
+  final _liters = TextEditingController();
+  final _total = TextEditingController();
+  final _odo = TextEditingController();
+
+  _Source _source = _Source.liters;
+  bool _fullTank = true;
+  DateTime _date = DateTime.now();
+  bool _saving = false;
+
+  _Phase _phase = _Phase.locating;
+  LocationFailure _locFail = LocationFailure.none;
+  StationFailure _stationFail = StationFailure.none;
+  List<FuelStation> _stations = const [];
+  bool _disposed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.currentPrice;
+    if (p != null) _price.text = p.toStringAsFixed(2);
+    _findStations();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final c in [_station, _price, _liters, _total, _odo]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  // ---- stations ----
+
+  Future<void> _findStations() async {
+    setState(() {
+      _phase = _Phase.locating;
+      _locFail = LocationFailure.none;
+      _stationFail = StationFailure.none;
+      _stations = const [];
+    });
+    final pos = await StationFinder.locate();
+    if (_disposed) return;
+    if (!pos.ok) {
+      setState(() {
+        _phase = _Phase.done;
+        _locFail = pos.failure;
+      });
+      return;
+    }
+    setState(() => _phase = _Phase.searching);
+    final res = await StationFinder.nearby(pos.lat!, pos.lon!);
+    if (_disposed) return;
+    setState(() {
+      _phase = _Phase.done;
+      _stations = res.stations;
+      _stationFail = res.failure;
+    });
+  }
+
+  String get _stationMessage {
+    switch (_locFail) {
+      case LocationFailure.serviceOff:
+        return '手机的定位没有打开，打开后可以自动找附近的加油站。也可以直接在下面填写加油站名称。';
+      case LocationFailure.denied:
+        return '没有定位权限，找不到附近的加油站。可以在下面直接填写加油站名称。';
+      case LocationFailure.deniedForever:
+        return '定位权限被关闭了（可到系统设置里打开）。现在可以在下面直接填写加油站名称。';
+      case LocationFailure.noFix:
+        return '暂时没有定位到你的位置（8 秒内没有信号）。可以重试，或在下面直接填写加油站名称。';
+      case LocationFailure.none:
+        break;
+    }
+    switch (_stationFail) {
+      case StationFailure.noNetwork:
+        return '没有网络，查不到附近的加油站。可以重试，或在下面直接填写名称。';
+      case StationFailure.empty:
+        return '附近 2 公里内没有找到加油站。可以在下面直接填写名称。';
+      case StationFailure.error:
+        return '加油站服务暂时没有回应。可以重试，或在下面直接填写名称。';
+      case StationFailure.none:
+        return '';
+    }
+  }
+
+  // ---- numbers ----
+
+  double? _parse(String s) {
+    final v = double.tryParse(s.trim().replaceAll(',', '.'));
+    return (v != null && v.isFinite) ? v : null;
+  }
+
+  String _fmt(double v) => v.toStringAsFixed(2);
+
+  /// Recompute the field that was not typed in.
+  void _recompute() {
+    final price = _parse(_price.text);
+    if (_source == _Source.liters) {
+      final l = _parse(_liters.text);
+      _total.text = (l != null && price != null && l > 0 && price > 0)
+          ? _fmt(l * price)
+          : '';
+    } else {
+      final t = _parse(_total.text);
+      _liters.text = (t != null && price != null && t > 0 && price > 0)
+          ? _fmt(t / price)
+          : '';
+    }
+  }
+
+  void _onLiters(String _) {
+    _source = _Source.liters;
+    setState(_recompute);
+  }
+
+  void _onTotal(String _) {
+    _source = _Source.total;
+    setState(_recompute);
+  }
+
+  // ---- date ----
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(now.year - 5),
+      lastDate: now,
+    );
+    if (d == null || !mounted) return;
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_date),
+    );
+    if (!mounted) return;
+    var picked = DateTime(
+        d.year, d.month, d.day, t?.hour ?? _date.hour, t?.minute ?? _date.minute);
+    if (picked.isAfter(now)) picked = now;
+    setState(() => _date = picked);
+  }
+
+  String get _dateLabel {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${_date.year}-${two(_date.month)}-${two(_date.day)}  '
+        '${two(_date.hour)}:${two(_date.minute)}';
+  }
+
+  // ---- save ----
+
+  void _toast(String msg) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _save() async {
+    final price = _parse(_price.text);
+    final liters = _parse(_liters.text);
+    final total = _parse(_total.text);
+    if (price == null || price <= 0) {
+      _toast('请先填油价（RM / 升）');
+      return;
+    }
+    if (liters == null || liters <= 0 || total == null || total <= 0) {
+      _toast('请填加了多少升，或付了多少钱');
+      return;
+    }
+    final odoText = _odo.text.trim();
+    final odo = odoText.isEmpty ? null : _parse(odoText);
+    if (odoText.isNotEmpty && (odo == null || odo <= 0)) {
+      _toast('里程数不对，请检查');
+      return;
+    }
+    final name = _station.text.trim();
+    final record = FuelRecord(
+      id: '',
+      date: _date,
+      station: name.isEmpty ? '未命名加油站' : name,
+      liters: liters,
+      pricePerLiter: price,
+      total: total,
+      odometerKm: odo,
+      fullTank: _fullTank,
+      source: 'phone',
+    );
+    final cur = widget.currentPrice;
+    final priceChanged = cur == null || (price - cur).abs() > 0.0004;
+    setState(() => _saving = true);
+    var offline = false;
+    try {
+      await widget.service
+          .addRecord(record, newPrice: priceChanged ? price : null);
+    } on TimeoutException {
+      offline = true; // queued locally, sent when the network is back
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _toast('保存失败：$e');
+      return;
+    }
+    if (!mounted) return;
+    Navigator.pop(context, offline ? '没有网络，已记在手机上，联网后自动同步' : '已保存加油记录');
+  }
+
+  // ---- UI ----
+
+  @override
+  Widget build(BuildContext context) {
+    final price = _parse(_price.text);
+    final cur = widget.currentPrice;
+    final priceChanged =
+        price != null && price > 0 && (cur == null || (price - cur).abs() > 0.0004);
+    return Scaffold(
+      appBar: AppBar(title: const Text('添加加油')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          _label('加油站'),
+          _stationBox(),
+          const SizedBox(height: 20),
+          _label('油价（RM / 升）'),
+          _input(
+            _price,
+            hint: '例如 1.99',
+            icon: Icons.local_offer_outlined,
+            onChanged: (_) => setState(_recompute),
+          ),
+          if (priceChanged)
+            const Padding(
+              padding: EdgeInsets.only(top: 6, left: 4),
+              child: Text('保存后新油价会同步到车机',
+                  style: TextStyle(color: _accent, fontSize: 12)),
+            ),
+          const SizedBox(height: 20),
+          _label('加了多少（填升数或金额，另一个自动算）'),
+          Row(
+            children: [
+              Expanded(
+                child: _input(
+                  _liters,
+                  hint: '升数',
+                  icon: Icons.opacity,
+                  suffix: 'L',
+                  onChanged: _onLiters,
+                  highlight: _source == _Source.liters,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _input(
+                  _total,
+                  hint: '金额',
+                  icon: Icons.payments_outlined,
+                  suffix: 'RM',
+                  onChanged: _onTotal,
+                  highlight: _source == _Source.total,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _label('里程表（km）'),
+          _input(
+            _odo,
+            hint: widget.lastOdometerKm != null
+                ? '上次 ${widget.lastOdometerKm!.round()} km（用来算油耗）'
+                : '用来算油耗，可以不填',
+            icon: Icons.speed,
+            suffix: 'km',
+          ),
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  value: _fullTank,
+                  onChanged: (v) => setState(() => _fullTank = v),
+                  title: const Text('加满'),
+                  subtitle: const Text('加满的记录用来算油耗，也会让车机重新估算还能开多远',
+                      style: TextStyle(color: _muted, fontSize: 12)),
+                  activeColor: _accent,
+                ),
+                const Divider(height: 1, color: Color(0xFF2A2A2A)),
+                ListTile(
+                  leading: const Icon(Icons.schedule, color: _muted),
+                  title: const Text('时间'),
+                  trailing: Text(_dateLabel,
+                      style: const TextStyle(color: _accent)),
+                  onTap: _pickDate,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            height: 50,
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('保存', style: TextStyle(fontSize: 16)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stationBox() {
+    final loading = _phase != _Phase.done;
+    final msg = loading ? '' : _stationMessage;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (loading)
+            Row(
+              children: [
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  _phase == _Phase.locating ? '正在定位…' : '正在找附近的加油站…',
+                  style: const TextStyle(color: _muted),
+                ),
+              ],
+            )
+          else if (_stations.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final s in _stations)
+                  ActionChip(
+                    avatar: const Icon(Icons.local_gas_station,
+                        size: 16, color: _accent),
+                    label: Text('${s.name} · ${s.distanceLabel}'),
+                    backgroundColor: _field,
+                    side: BorderSide(
+                      color: _station.text == s.name
+                          ? _accent
+                          : Colors.transparent,
+                    ),
+                    onPressed: () => setState(() => _station.text = s.name),
+                  ),
+              ],
+            ),
+          if (msg.isNotEmpty) ...[
+            Text(msg, style: const TextStyle(color: _muted, height: 1.4)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _findStations,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('重试'),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          _input(
+            _station,
+            hint: '加油站名称（点上面的可自动填入，也可以改）',
+            icon: Icons.store_outlined,
+            numeric: false,
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _label(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 8, left: 2),
+        child: Text(t, style: const TextStyle(color: _muted, fontSize: 13)),
+      );
+
+  Widget _input(
+    TextEditingController c, {
+    required String hint,
+    required IconData icon,
+    String? suffix,
+    bool numeric = true,
+    bool highlight = false,
+    ValueChanged<String>? onChanged,
+  }) {
+    return TextField(
+      controller: c,
+      onChanged: onChanged,
+      style: const TextStyle(color: Colors.white),
+      keyboardType: numeric
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : TextInputType.text,
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: const TextStyle(color: Color(0xFF666666), fontSize: 13),
+        prefixIcon: Icon(icon, color: const Color(0xFF666666), size: 20),
+        suffixText: suffix,
+        filled: true,
+        fillColor: _field,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide:
+              BorderSide(color: highlight ? _accent : Colors.transparent),
+        ),
+      ),
+    );
+  }
+}
