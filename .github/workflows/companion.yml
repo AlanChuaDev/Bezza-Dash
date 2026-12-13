@@ -1,0 +1,88 @@
+name: Build Companion APK
+
+on:
+  push:
+    paths:
+      - 'companion-app/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 检查 companion-app 是否存在
+        id: chk
+        run: |
+          if [ -f companion-app/pubspec.yaml ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "companion-app/pubspec.yaml 不存在，跳过编译"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: subosito/flutter-action@v2
+        if: steps.chk.outputs.ready == 'true'
+        with:
+          flutter-version: '3.24.x'
+          channel: stable
+          cache: true
+
+      - name: Flutter pub get
+        if: steps.chk.outputs.ready == 'true'
+        working-directory: companion-app
+        run: flutter pub get
+
+      - name: 准备 google-services.json
+        if: steps.chk.outputs.ready == 'true'
+        env:
+          GOOGLE_SERVICES: ${{ secrets.COMPANION_GOOGLE_SERVICES }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES" ]; then
+            echo "$GOOGLE_SERVICES" > companion-app/android/app/google-services.json
+            echo "Firebase 配置已写入"
+          else
+            echo "未设置 COMPANION_GOOGLE_SERVICES，跳过 Firebase 配置"
+          fi
+
+      - name: 编译 APK
+        if: steps.chk.outputs.ready == 'true'
+        working-directory: companion-app
+        run: flutter build apk --release --no-tree-shake-icons
+
+      - name: 整理 APK
+        if: steps.chk.outputs.ready == 'true'
+        run: cp companion-app/build/app/outputs/flutter-apk/app-release.apk BezzaCompanion.apk
+
+      - name: 发布到 Releases
+        id: rel
+        if: steps.chk.outputs.ready == 'true'
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: companion-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Bezza Companion 构建 ${{ github.run_number }}
+          files: BezzaCompanion.apk
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: 发布到 Releases（重试）
+        if: steps.chk.outputs.ready == 'true' && steps.rel.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: companion-${{ github.run_number }}
+          PRE: ${{ github.ref != 'refs/heads/main' && '--prerelease' || '' }}
+        run: |
+          for i in 1 2 3 4; do
+            sleep $((i * 20))
+            if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$TAG" BezzaCompanion.apk --clobber -R "$GITHUB_REPOSITORY" && exit 0
+            else
+              gh release create "$TAG" BezzaCompanion.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Bezza Companion 构建 ${{ github.run_number }}" $PRE && exit 0
+            fi
+          done
+          exit 1
