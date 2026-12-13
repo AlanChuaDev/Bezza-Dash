@@ -2739,6 +2739,23 @@ const Nav = {
     }
     render(true);
   },
+  /* 搜索诊断：每个来源各查一次，列出有没有找到、找到几个、前几个叫什么、有没有出错（不会改任何设置） */
+  async diagSearch(q) {
+    const out = $('srchDiagOut'), L = ['查：' + q + '　国家：' + searchLand().n + '　定位：' + (GPSS.fix || MapView.state.me ? '有' : '没有（名字搜索要靠定位）')], rows = [];
+    out.innerHTML = '测试中…';
+    const srcs = [['TomTom' + (TT.on() ? '' : '（没填密钥）'), TT.on() && (() => TT.search(q, { limit: 10 }))], ['HERE' + (HERE.on() ? '' : '（没填密钥）'), HERE.on() && (() => HERE.search(q))],
+      ['Foursquare' + (FSQ.on() ? '' : '（没填密钥）'), FSQ.on() && (() => FSQ.search(q))], ['Google' + (GG.on() ? '' : '（没填密钥）'), GG.on() && GG.can() && (() => GG.text(q))],
+      ['OSM Nominatim', () => this.osmSearch(q)], ['OSM Photon', () => this.photonSearch(q)], ['名字搜索 40 公里', () => this.nameSearch(q, 40000)], ['名字搜索 250 公里', () => this.nameSearch(q, 250000)]];
+    await Promise.all(srcs.map(async ([n, f]) => {
+      if (!f) { rows.push([n, '跳过']); return; }
+      const t = Date.now();
+      try { const r = await f(), ok = (r || []).filter(p => inMY(p.ll)); rows.push([n, (r || []).length + ' 个' + (ok.length !== (r || []).length ? '（留下 ' + ok.length + '）' : '') + ' · ' + (Date.now() - t) + 'ms' + (ok.length ? '：' + ok.slice(0, 3).map(p => p.name).join(' / ') : '')]); }
+      catch (e) { rows.push([n, '出错：' + (e && e.message || e) + ' · ' + (Date.now() - t) + 'ms']); }
+    }));
+    const order = srcs.map(x => x[0]);
+    rows.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+    out.innerHTML = L.concat(rows.map(r => r[0] + '　' + r[1])).map(esc).join('<br>');
+  },
   /* 换几种写法再找：马来文缩写展开、去掉门牌号 / 逗号后面的 / 括号、拆掉没用的词 */
   variants(q) {
     const ABBR = { jln: 'jalan', lrg: 'lorong', tmn: 'taman', lbh: 'lebuh', lbrh: 'lebuhraya', bdr: 'bandar', kg: 'kampung', sg: 'sungai', sj: 'subang jaya', pj: 'petaling jaya', kl: 'kuala lumpur', jb: 'johor bahru', rst: 'restoran', rest: 'restoran', hosp: 'hospital', sek: 'sekolah', mjd: 'masjid', plz: 'plaza' };
@@ -7697,6 +7714,7 @@ const Settings = {
       + tx('googleKey', 'Google 地点密钥（要绑卡，每天最多用 150 次）', '搜不到的店再问 Google。console.cloud.google.com → 建项目 → 绑付款方式 → 启用 Places API (New) → 凭据 → 创建 API 密钥。不想绑卡就不填，用「贴 Google 地图分享链接」', '粘贴 Google API Key（AIza…）')
       + tx('fsqKey', 'Foursquare 密钥', '餐厅、咖啡馆、店铺很多。foursquare.com/developers → 建 Project → Service API Key', '粘贴 Foursquare Service API Key')
       + '<div class="sline"><div class="lb">最近一次分享<small>分享来的地点放错位置时，按「查看」截图给我</small></div><button class="pbtn" id="lastShareBtn">查看</button></div>'
+      + '<div class="sline"><div class="lb">搜索诊断<small>搜不到某个地方时：先在搜索框打好名字，再按「测试」，看每个来源有没有找到</small></div><button class="pbtn" id="srchDiag">测试</button></div><div id="srchDiagOut" class="note"></div>'
       + '<div class="sline"><div class="lb">隐藏的地方<small id="hidN">搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原</small></div><button class="pbtn" id="hidList">查看</button></div>'
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>找位置的方法（朋友发地点）</h3>'
@@ -7965,6 +7983,7 @@ const Settings = {
     $('replayBoot').addEventListener('click', () => { store.set('replayBoot', 1); location.reload(); });
     $('resetCfg').addEventListener('click', () => { if (confirm('恢复默认设置？行程记录会保留。')) { try { localStorage.removeItem('bezzaDash.v4.settings'); } catch (e) {} location.reload(); } });
     $('gpsCheck').addEventListener('click', () => this.checkGps());
+    $('srchDiag').addEventListener('click', () => Nav.diagSearch(String($('q').value || '').trim() || 'Mama Love'));
     $('relayNew').addEventListener('click', () => { if (!confirm('换一个新频道名？手机上也要改成新的。')) return; CFG.relayTopic = newRelayTopic(); saveCfg(); this.refresh(); Relay.connect(); });
     $('chatDbgBtn').addEventListener('click', () => this.chatDbg());
     $('lastShareBtn').addEventListener('click', () => {
