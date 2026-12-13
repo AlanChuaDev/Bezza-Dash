@@ -17,7 +17,6 @@ android/local.properties
 android/captures/
 android/gradlew
 android/gradlew.bat
-**/android/gradle/wrapper/
 **/android/app/debug
 **/android/app/profile
 **/android/app/release
@@ -34,7 +33,7 @@ android/gradlew.bat
 **/macos/Flutter/GeneratedPluginRegistrant.swift
 **/macos/Flutter/ephemeral/
 
-# Firebase
+# Firebase — never commit real credentials
 google-services.json
 GoogleService-Info.plist
 
