@@ -1,9 +1,21 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../services/car_location.dart';
 import '../services/firestore_service.dart';
 import 'connect_car_screen.dart';
+import '../widgets/osm_layers.dart';
+
+const _accent = Color(0xFFa78bfa);
+const _card = Color(0xFF1A1A1A);
+const _border = Color(0xFF2A2A2A);
+const _muted = Color(0xFF8A8A8A);
 
 class FindCarScreen extends StatefulWidget {
   const FindCarScreen({super.key});
@@ -13,11 +25,51 @@ class FindCarScreen extends StatefulWidget {
 }
 
 class _FindCarScreenState extends State<FindCarScreen> {
-  GoogleMapController? _mapController;
-  static const LatLng _defaultLocation = LatLng(3.1390, 101.6869);
+  static const LatLng _kualaLumpur = LatLng(3.1390, 101.6869);
 
-  void _moveCameraTo(LatLng position) {
-    _mapController?.animateCamera(CameraUpdate.newLatLng(position));
+  final MapController _map = MapController();
+  CarLocationService? _service;
+  Stream<CarLocation?>? _stream;
+  Timer? _clock;
+  bool _mapReady = false;
+  bool _follow = true;
+  LatLng? _lastPoint;
+
+  @override
+  void initState() {
+    super.initState();
+    // Ages ("停了 2 小时", "5 分钟前") are recomputed from the clock.
+    _clock = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final id = context.read<FirestoreService>().vehicleId;
+    if (_service?.vehicleId != id) {
+      _service = CarLocationService(id);
+      _stream = _service!.locationStream();
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    _map.dispose();
+    super.dispose();
+  }
+
+  void _centerOn(LatLng p, {double? zoom}) {
+    if (!_mapReady) return;
+    _map.move(p, zoom ?? _map.camera.zoom);
+  }
+
+  void _zoomBy(double delta) {
+    if (!_mapReady) return;
+    final cam = _map.camera;
+    _map.move(cam.center, (cam.zoom + delta).clamp(3.0, 19.0));
   }
 
   Future<void> _confirmSignOut(BuildContext context) async {
@@ -40,9 +92,58 @@ class _FindCarScreenState extends State<FindCarScreen> {
     if (ok == true) await FirebaseAuth.instance.signOut();
   }
 
+  Future<void> _navigateToCar(CarLocation car) async {
+    final uri = Uri.parse(
+        'https://www.google.com/maps/dir/?api=1&destination=${car.lat},${car.lng}&travelmode=walking');
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('打不开地图 app')),
+      );
+    }
+  }
+
+  Future<void> _editNote(CarLocation car) async {
+    final controller = TextEditingController(text: car.note);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('停车位置备注'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(hintText: '例如：B2 C区 柱15'),
+          textInputAction: TextInputAction.done,
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text),
+              child: const Text('保存')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result == null || _service == null) return;
+    try {
+      await _service!.saveNote(result);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('备注保存失败，请检查网络')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final fs = context.read<FirestoreService>();
     return Scaffold(
       appBar: AppBar(
         title: const Text('找我的车'),
@@ -67,63 +168,31 @@ class _FindCarScreenState extends State<FindCarScreen> {
           ),
         ],
       ),
-      body: StreamBuilder<Map<String, dynamic>?>(
-        stream: fs.locationStream(),
+      body: StreamBuilder<CarLocation?>(
+        stream: _stream,
         builder: (context, snap) {
-          final data = snap.data;
-          final pos = data != null
-              ? LatLng(
-                  (data['lat'] as num).toDouble(),
-                  (data['lng'] as num).toDouble(),
-                )
-              : _defaultLocation;
+          final car = snap.data;
+          final waiting = snap.connectionState == ConnectionState.waiting;
+          final now = DateTime.now();
+          final status = car?.statusAt(now) ?? CarStatus.none;
 
-          return Stack(
+          if (car != null) {
+            final p = LatLng(car.lat, car.lng);
+            if (_lastPoint != p) {
+              final first = _lastPoint == null;
+              _lastPoint = p;
+              if (_follow || first) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _centerOn(p, zoom: first ? 16 : null);
+                });
+              }
+            }
+          }
+
+          return Column(
             children: [
-              GoogleMap(
-                onMapCreated: (c) {
-                  _mapController = c;
-                  if (data != null) _moveCameraTo(pos);
-                },
-                initialCameraPosition:
-                    CameraPosition(target: pos, zoom: 16),
-                markers: {
-                  Marker(
-                    markerId: const MarkerId('vehicle'),
-                    position: pos,
-                    infoWindow: InfoWindow(
-                      title: 'Bezza',
-                      snippet: data != null ? '实时位置' : '最后已知位置',
-                    ),
-                  ),
-                },
-                myLocationEnabled: true,
-                myLocationButtonEnabled: false,
-                mapType: MapType.normal,
-                zoomControlsEnabled: false,
-              ),
-              if (snap.connectionState == ConnectionState.waiting)
-                const Positioned(
-                  top: 16,
-                  left: 0,
-                  right: 0,
-                  child: Center(child: LinearProgressIndicator()),
-                ),
-              if (data == null && snap.connectionState != ConnectionState.waiting)
-                const Positioned(
-                  top: 16,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: _InfoChip(label: '车机离线，显示最后位置'),
-                  ),
-                ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: _buildControlPanel(fs),
-              ),
+              Expanded(child: _buildMap(car, status, waiting)),
+              _buildPanel(car, status, now, waiting, snap.hasError),
             ],
           );
         },
@@ -131,109 +200,253 @@ class _FindCarScreenState extends State<FindCarScreen> {
     );
   }
 
-  Widget _buildControlPanel(FirestoreService fs) {
-    return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1A1A),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF2A2A2A)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _QuickAction(
-            icon: Icons.lightbulb_outline,
-            label: '闪灯',
-            onTap: () => _sendCommand(fs, 'flashLights'),
+  Widget _buildMap(CarLocation? car, CarStatus status, bool waiting) {
+    final point = car == null ? _kualaLumpur : LatLng(car.lat, car.lng);
+    final color = status == CarStatus.offline || status == CarStatus.none
+        ? _muted
+        : _accent;
+    final acc = car?.accuracy;
+    return Stack(
+      children: [
+        FlutterMap(
+          mapController: _map,
+          options: MapOptions(
+            initialCenter: point,
+            initialZoom: car == null ? 11 : 16,
+            minZoom: 3,
+            maxZoom: 19,
+            onMapReady: () {
+              _mapReady = true;
+              if (car != null) _centerOn(point, zoom: 16);
+            },
+            onPositionChanged: (camera, hasGesture) {
+              if (hasGesture) _follow = false;
+            },
           ),
-          _QuickAction(
-            icon: Icons.volume_up_outlined,
-            label: '鸣笛',
-            onTap: () => _sendCommand(fs, 'honkHorn'),
-          ),
-          _QuickAction(
-            icon: Icons.lock_outline,
-            label: '锁车',
-            onTap: () => _sendCommand(fs, 'lockCar'),
-          ),
-          _QuickAction(
-            icon: Icons.directions,
-            label: '导航到车',
-            onTap: () {},
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _sendCommand(FirestoreService fs, String command) async {
-    await fs.sendCommand(command);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('指令已发送'),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
+          children: [
+            osmTileLayer(),
+            if (car != null && acc != null && acc > 5)
+              CircleLayer(circles: [
+                CircleMarker(
+                  point: point,
+                  radius: acc.clamp(5.0, 500.0),
+                  useRadiusInMeter: true,
+                  color: const Color(0x26a78bfa),
+                  borderColor: const Color(0x80a78bfa),
+                  borderStrokeWidth: 1,
+                ),
+              ]),
+            if (car != null)
+              MarkerLayer(markers: [
+                Marker(
+                  point: point,
+                  width: 48,
+                  height: 48,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                    child: const Icon(Icons.directions_car,
+                        color: Colors.black, size: 26),
+                  ),
+                ),
+              ]),
+            osmAttribution(),
+          ],
         ),
-      );
-    }
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  final String label;
-  const _InfoChip({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1A1A),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF2A2A2A)),
-      ),
-      child: Text(label,
-          style: const TextStyle(fontSize: 12, color: Color(0xFF8A8A8A))),
+        if (waiting)
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(),
+          ),
+        Positioned(
+          right: 12,
+          top: 12,
+          child: Column(
+            children: [
+              _MapButton(icon: Icons.add, tooltip: '放大', onTap: () => _zoomBy(1)),
+              const SizedBox(height: 8),
+              _MapButton(
+                  icon: Icons.remove, tooltip: '缩小', onTap: () => _zoomBy(-1)),
+              const SizedBox(height: 8),
+              _MapButton(
+                icon: Icons.my_location,
+                tooltip: '回到车的位置',
+                onTap: car == null
+                    ? null
+                    : () {
+                        _follow = true;
+                        _centerOn(point, zoom: 16);
+                      },
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
-}
 
-class _QuickAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
+  Widget _buildPanel(CarLocation? car, CarStatus status, DateTime now,
+      bool waiting, bool hasError) {
+    final (badge, badgeColor) = switch (status) {
+      CarStatus.driving => ('行驶中 · 实时', const Color(0xFF4ADE80)),
+      CarStatus.parked => ('已停车', _accent),
+      CarStatus.offline => ('车机离线', const Color(0xFFFBBF24)),
+      CarStatus.none => ('暂无车辆位置', _muted),
+    };
 
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
+    final lines = <String>[];
+    if (car != null) {
+      switch (status) {
+        case CarStatus.driving:
+          final kmh = car.speedKmh;
+          lines.add(
+              '${kmh == null ? '' : '时速 ${kmh.round()} km/h · '}${_ago(car.updatedAt, now)}更新');
+        case CarStatus.parked:
+          final since = car.parkedSince;
+          lines.add(since == null
+              ? '已停车'
+              : '已停车 · 停了 ${formatSpan(now.difference(since))}');
+          if (since != null) lines.add('停车时间 ${formatClock(since, now)}');
+        case CarStatus.offline:
+          final u = car.updatedAt;
+          lines.add(u == null
+              ? '车机离线，只有一个很久以前的位置'
+              : '车机离线 · 最后位置是 ${formatSpan(now.difference(u))}前（${formatClock(u, now)}）');
+          lines.add('下面是最后已知的位置，不是现在的位置');
+        case CarStatus.none:
+          break;
+      }
+      final acc = car.accuracy;
+      if (acc != null && status != CarStatus.driving) {
+        lines.add('定位精度 ±${acc.round()} 米');
+      }
+    } else if (!waiting) {
+      lines.add(hasError
+          ? '读取车辆位置失败，请检查网络'
+          : '车机还没有上传过位置。请先在车机的设置里连接手机，开车后会自动出现。');
+    }
 
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
+    final canNote =
+        car != null && (status == CarStatus.parked || status == CarStatus.offline);
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _border),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: const Color(0xFF242424),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFF333333)),
-            ),
-            child: const Icon(Icons.bolt, color: Color(0xFFa78bfa), size: 24),
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration:
+                    BoxDecoration(color: badgeColor, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 8),
+              Text(badge,
+                  style: TextStyle(
+                      color: badgeColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600)),
+            ],
           ),
-          const SizedBox(height: 6),
-          Text(label,
-              style:
-                  Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 11)),
+          for (final l in lines) ...[
+            const SizedBox(height: 6),
+            Text(l, style: const TextStyle(color: _muted, fontSize: 13)),
+          ],
+          if (canNote) ...[
+            const SizedBox(height: 12),
+            _NoteRow(note: car.note, onEdit: () => _editNote(car)),
+          ],
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: car == null ? null : () => _navigateToCar(car),
+              icon: const Icon(Icons.directions_walk),
+              label: const Text('导航到车'),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  String _ago(DateTime? t, DateTime now) =>
+      t == null ? '刚刚' : '${formatSpan(now.difference(t))}前';
+}
+
+class _NoteRow extends StatelessWidget {
+  const _NoteRow({required this.note, required this.onEdit});
+
+  final String note;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final has = note.isNotEmpty;
+    return InkWell(
+      onTap: onEdit,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF242424),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFF333333)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.edit_note, color: _accent, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                has ? note : '添加停车位置备注（如 B2 C区 柱15）',
+                style: TextStyle(
+                  color: has ? Colors.white : _muted,
+                  fontSize: has ? 15 : 13,
+                  fontWeight: has ? FontWeight.w600 : FontWeight.normal,
+                ),
+              ),
+            ),
+            Text(has ? '修改' : '添加',
+                style: const TextStyle(color: _accent, fontSize: 13)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MapButton extends StatelessWidget {
+  const _MapButton({required this.icon, required this.tooltip, this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _card,
+      shape: const CircleBorder(side: BorderSide(color: _border)),
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onTap,
+        icon: Icon(icon, color: onTap == null ? _muted : Colors.white),
       ),
     );
   }
