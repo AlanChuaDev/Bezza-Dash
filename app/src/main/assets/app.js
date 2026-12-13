@@ -63,7 +63,7 @@ const APP_PRESETS = [
 const DEFAULTS = {
   wsUrl: 'ws://192.168.4.1/ws', token: '', demo: true, boot: true, uiLang: 'zh', bootBrand: 'BEZZA', bootBrandCustom: '',
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
-  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, country: 'my', cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
+  spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, country: 'my', countryAt: 0, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '150', fsqKey: '', hereKey: '',
   tbAutoNext: false, carBtOn: false, carBtAddr: '', carBtName: '', obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
@@ -5874,11 +5874,13 @@ const Places = {
   /* 排序加分：去过的地方（120 米内）按次数加分 */
   bonus(p) { if (!p || !p.ll || !this.freq.length) return 0; const x = this.freq.find(y => this.near(y, p)); return x ? Math.min(1.5, 0.4 + 0.3 * Math.log2(1 + this.w(x))) : 0; },
   isFav(p) { return this.favs.some(x => this.same(x, p)); },
+  /* 车机上删掉的收藏：记下它在云端的编号，同步时手机那边也删掉 */
+  favGone(p) { if (p && p.rid) { const d = store.get('favDel', []); d.push(p.rid); store.set('favDel', d); } },
   toggleFav(p) {
     if (!p) return;
-    if (this.isFav(p)) { this.favs = this.favs.filter(x => !this.same(x, p)); toast('已取消收藏'); }
+    if (this.isFav(p)) { this.favs.filter(x => this.same(x, p)).forEach(x => this.favGone(x)); this.favs = this.favs.filter(x => !this.same(x, p)); toast('已取消收藏'); }
     else { this.favs.unshift({ name: p.name, sub: p.sub || '', ll: p.ll }); toast('已收藏 ' + p.name); }
-    store.set('favs', this.favs); this.renderFav();
+    store.set('favs', this.favs); this.renderFav(); if (window.Phone && Phone.sync) Phone.sync();
   },
   renderFav() { const on = !!(Nav.dest && this.isFav(Nav.dest)); $('rpFav').classList.toggle('on', on); },
   row(p, key, icon) {
@@ -5896,7 +5898,7 @@ const Places = {
   /* 列表里的点击：返回 true 表示已处理 */
   onClick(e) {
     const del = e.target.closest('[data-pdel]');
-    if (del) { const k = del.dataset.pdel, i = +k.slice(1); if (k[0] === 'f') { this.favs.splice(i, 1); store.set('favs', this.favs); } else { const r = this.recent.splice(i, 1)[0]; store.set('recent', this.recent); if (r) this.forget(r); } this.showPanel(); return true; }
+    if (del) { const k = del.dataset.pdel, i = +k.slice(1); if (k[0] === 'f') { this.favGone(this.favs[i]); this.favs.splice(i, 1); store.set('favs', this.favs); if (window.Phone && Phone.sync) Phone.sync(); } else { const r = this.recent.splice(i, 1)[0]; store.set('recent', this.recent); if (r) this.forget(r); } this.showPanel(); return true; }
     if (e.target.closest('[data-pclr]')) { this.recent = []; store.set('recent', []); this.freq = []; store.set('placeFreq', []); this.showPanel(); return true; }
     const qp = e.target.closest('[data-qp]');
     if (qp) { const k = qp.dataset.qp; $('results').classList.remove('show'); $('q').blur(); if (PlacePick.kind || !CFG[k]) PlacePick.start(k); else goPlace(k); return true; }
@@ -8032,6 +8034,7 @@ const Settings = {
     else if (k === 'obdOn') { saveCfg(); Obd.start(); if (CFG.obdOn && !CFG.obdAddr) setTimeout(() => Obd.pick(), 300); }
     else if (k === 'obdShowCar' || k === 'obdHotC') { saveCfg(); Obd.paint(); }
     else if (k === 'tpmsOn') { saveCfg(); Tpms.start(); Tires.render(); }
+    else if (k === 'country') { CFG.countryAt = Date.now(); saveCfg(); if (window.Phone && Phone.sync) Phone.sync(); }
     else if (k === 'googleKey' || k === 'fsqKey' || k === 'hereKey') { CFG[k] = String(CFG[k] || '').trim(); saveCfg(); if (k === 'hereKey') Incidents.refresh(true); }
     else if (k === 'tireLow') { saveCfg(); Tires.render(); }
     else if (k === 'musicPkg' || k === 'backGuard') { syncMusicPkg(); renderMedia(); if (k === 'backGuard' && CFG.backGuard !== false && !BackGuard.on()) toast('还要在系统「无障碍」里打开「Bezza Dash 防全屏」，点下面的「去打开」', 3500); }
