@@ -7712,6 +7712,7 @@ const Settings = {
       + tx('mapillaryToken', 'Mapillary 街景（可选）', '地点卡里没照片时显示附近街景。免费注册 mapillary.com → Developers → 复制 Client Token', '粘贴 Client Token')
       + '<p class="note" style="margin-top:0">填了密钥才会用：搜索和附近会和 TomTom、OpenStreetMap 一起查，重复的合并，旁边标出来源。没填就照旧。</p>'
       + tx('googleKey', 'Google 地点密钥（要绑卡，每天最多用 150 次）', '搜不到的店再问 Google。console.cloud.google.com → 建项目 → 绑付款方式 → 启用 Places API (New) → 凭据 → 创建 API 密钥。不想绑卡就不填，用「贴 Google 地图分享链接」', '粘贴 Google API Key（AIza…）')
+      + tx('hereKey', 'HERE 密钥', '搜地方、附近的店、路上的事故都会用。免费：developer.here.com → 注册 → 建 Project → Credentials → API Keys → Create API key（免费方案有每天或每月次数上限，用完就停）', '粘贴 HERE API Key')
       + tx('fsqKey', 'Foursquare 密钥', '餐厅、咖啡馆、店铺很多。foursquare.com/developers → 建 Project → Service API Key', '粘贴 Foursquare Service API Key')
       + '<div class="sline"><div class="lb">最近一次分享<small>分享来的地点放错位置时，按「查看」截图给我</small></div><button class="pbtn" id="lastShareBtn">查看</button></div>'
       + '<div class="sline"><div class="lb">搜索诊断<small>搜不到某个地方时：先在搜索框打好名字，再按「测试」，看每个来源有没有找到</small></div><button class="pbtn" id="srchDiag">测试</button></div><div id="srchDiagOut" class="note"></div>'
