@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Vehicles: only the owner can read/write their vehicle data
+    match /vehicles/{vehicleId} {
+      allow read, write: if request.auth != null && request.auth.uid == vehicleId;
+
+      match /status/{document=**} {
+        allow read, write: if request.auth != null && request.auth.uid == vehicleId;
+      }
+
+      match /trips/{tripId} {
+        allow read, write: if request.auth != null && request.auth.uid == vehicleId;
+      }
+
+      match /fuelRecords/{recordId} {
+        allow read, write: if request.auth != null && request.auth.uid == vehicleId;
+      }
+
+      match /maintenanceItems/{itemId} {
+        allow read, write: if request.auth != null && request.auth.uid == vehicleId;
+      }
+    }
+  }
+}

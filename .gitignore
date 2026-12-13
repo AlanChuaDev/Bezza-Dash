@@ -1,3 +1,17 @@
 # 签名文件只放在 GitHub Secrets，不进仓库
 app/bezza-dash.keystore
 *.keystore
+
+# Ruflo local secrets and runtime data
+.env
+.env.local
+.env.*.local
+.claude-flow/data/
+.claude-flow/logs/
+.claude-flow/sessions/
+.claude-flow/protector-mod/baseline.json
+.claude-flow/protector-mod/status.json
+.claude-flow/mods/session.json
+.claude-flow/agents/
+.claude-flow/policy/
+.claude-flow/swarm/
