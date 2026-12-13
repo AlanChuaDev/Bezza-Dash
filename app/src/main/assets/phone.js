@@ -132,17 +132,40 @@ var Phone = (function () {
     if (now - lastLocAt >= (moving ? 15000 : 300000) && (moving || moved > 30 || now - lastLocAt >= 300000)) sendLoc(f);
   }
 
-  const sendTires = synced(async t => {
-    const m = {};
-    [['fl', 'FL'], ['fr', 'FR'], ['rl', 'RL'], ['rr', 'RR']].forEach(([k, K]) => { if (t[k] != null && isFinite(t[k])) m[K] = num(t[k]); });
-    if (!Object.keys(m).length) return;
-    await docs('PATCH', status('tirePressure'), { fields: { pressuresPsi: { mapValue: { fields: m } }, recordedAt: tsv(Date.now()) } });
+  /* 胎压：车机 S.tires（psi，键 fl fr rl rr）→ 云端 status/tirePressure
+     pressuresPsi {FL,FR,RL,RR}（psi）、temperaturesC {FL…}（有胎温才写）、lowPsi / highPsi（车机设置里的提醒线）、recordedAt */
+  function tireSnap() {
+    const t = S.tires; if (!t) return null;
+    const p = {}, T = {}, sensors = typeof Tpms !== 'undefined' && Tpms && Tpms.sensors ? Tpms.sensors : {}, now = Date.now();
+    [['fl', 'FL'], ['fr', 'FR'], ['rl', 'RL'], ['rr', 'RR']].forEach(([k, K]) => { const v = parseFloat(t[k]); if (isFinite(v) && v >= 0 && v < 200) p[K] = Math.round(v * 10) / 10; });
+    if (!Object.keys(p).length) return null;
+    try {                                                                  // 胎温：传感器的 c（摄氏），按轮子对上；3 小时没更新就不要
+      for (const id in sensors) {
+        const s = sensors[id], w = Tpms.wheel(s), K = w && w.toUpperCase();
+        if (K && p[K] != null && isFinite(s.c) && now - s.at < 3 * 3600e3) T[K] = Math.round(s.c);
+      }
+    } catch (e) {}
+    return { p, T, low: +CFG.tireLow || 30, high: +CFG.tireHigh || 42 };
+  }
+
+  const TIRE_MASK = '?' + ['pressuresPsi', 'temperaturesC', 'lowPsi', 'highPsi', 'recordedAt'].map(x => 'updateMask.fieldPaths=' + x).join('&');
+  const sendTires = synced(async (snap, sig) => {
+    const m = {}, c = {};
+    Object.keys(snap.p).forEach(K => { m[K] = num(snap.p[K]); });
+    Object.keys(snap.T).forEach(K => { c[K] = num(snap.T[K]); });
+    const f = { pressuresPsi: { mapValue: { fields: m } }, lowPsi: num(snap.low), highPsi: num(snap.high), recordedAt: tsv(Date.now()) };
+    if (Object.keys(c).length) f.temperaturesC = { mapValue: { fields: c } };      // 不写 = 遮罩里的 temperaturesC 会被清掉，旧胎温不会残留
+    await docs('PATCH', status('tirePressure'), { fields: f }, TIRE_MASK);       // 带遮罩：不会整份覆盖，别的栏位不受影响
+    lastTires = sig; lastTiresAt = Date.now();                                    // 成功才记；失败的话下一轮会再试
   });
 
+  let tiresTry = 0;
   function tiresTick() {
-    if (!linked() || !S.tires) return;
-    const sig = ['fl', 'fr', 'rl', 'rr'].map(k => S.tires[k] == null ? '' : Math.round(S.tires[k] * 10)).join(','), now = Date.now();
-    if ((sig !== lastTires && now - lastTiresAt > 60000) || now - lastTiresAt > 900000) { lastTires = sig; lastTiresAt = now; sendTires(S.tires); }
+    if (!linked()) return;
+    const snap = tireSnap(); if (!snap) return;
+    const sig = JSON.stringify(snap), now = Date.now();
+    if (now - tiresTry < 30000) return;                                            // 失败后不要每 8 秒重试
+    if ((sig !== lastTires && now - lastTiresAt > 60000) || now - lastTiresAt > 600000) { tiresTry = now; sendTires(snap, sig); }   // 有变化最快 1 分钟一次；没变化也每 10 分钟刷新 recordedAt
   }
 
   const poll = synced(async () => {
