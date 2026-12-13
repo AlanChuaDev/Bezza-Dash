@@ -22,24 +22,24 @@ class BezzaCompanionApp extends StatelessWidget {
   }
 
   ThemeData _buildDarkTheme() {
-    const Color backgroundColor = Color(0xFF0A0A0A);
-    const Color surfaceColor = Color(0xFF1A1A1A);
-    const Color cardColor = Color(0xFF242424);
-    const Color accentOrange = Color(0xFFFF6B35);
+    const Color backgroundColor = Color(0xFF000000);
+    const Color surfaceColor = Color(0xFF0F0F0F);
+    const Color cardColor = Color(0xFF1A1A1A);
+    const Color accentPurple = Color(0xFFa78bfa);
     const Color textPrimary = Color(0xFFFFFFFF);
-    const Color textSecondary = Color(0xFF9E9E9E);
+    const Color textSecondary = Color(0xFF8A8A8A);
 
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: backgroundColor,
       colorScheme: const ColorScheme.dark(
-        primary: accentOrange,
-        secondary: accentOrange,
+        primary: accentPurple,
+        secondary: accentPurple,
         surface: surfaceColor,
         background: backgroundColor,
-        onPrimary: textPrimary,
-        onSecondary: textPrimary,
+        onPrimary: Colors.black,
+        onSecondary: Colors.black,
         onSurface: textPrimary,
         onBackground: textPrimary,
       ),
@@ -49,6 +49,7 @@ class BezzaCompanionApp extends StatelessWidget {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFF2A2A2A), width: 1),
         ),
       ),
       appBarTheme: const AppBarTheme(
@@ -65,11 +66,11 @@ class BezzaCompanionApp extends StatelessWidget {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surfaceColor,
-        indicatorColor: accentOrange.withOpacity(0.2),
+        indicatorColor: accentPurple.withOpacity(0.15),
         labelTextStyle: MaterialStateProperty.resolveWith((states) {
           if (states.contains(MaterialState.selected)) {
             return const TextStyle(
-              color: accentOrange,
+              color: accentPurple,
               fontSize: 11,
               fontWeight: FontWeight.w600,
             );
@@ -81,15 +82,15 @@ class BezzaCompanionApp extends StatelessWidget {
         }),
         iconTheme: MaterialStateProperty.resolveWith((states) {
           if (states.contains(MaterialState.selected)) {
-            return const IconThemeData(color: accentOrange);
+            return const IconThemeData(color: accentPurple);
           }
           return const IconThemeData(color: textSecondary);
         }),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: accentOrange,
-          foregroundColor: textPrimary,
+          backgroundColor: accentPurple,
+          foregroundColor: Colors.black,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -126,7 +127,7 @@ class BezzaCompanionApp extends StatelessWidget {
           fontSize: 14,
         ),
         labelLarge: TextStyle(
-          color: accentOrange,
+          color: accentPurple,
           fontSize: 14,
           fontWeight: FontWeight.w600,
         ),
