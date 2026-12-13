@@ -9,21 +9,111 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  bool _isRegister = false;
   bool _loading = false;
+  bool _obscure = true;
   String? _error;
 
-  Future<void> _signInAnonymously() async {
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _emailCtrl.text.trim();
+    final password = _passwordCtrl.text;
+    if (email.isEmpty || password.isEmpty) {
+      setState(() => _error = '请输入邮箱和密码');
+      return;
+    }
+    if (_isRegister && password.length < 6) {
+      setState(() => _error = '密码至少 6 位');
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      await FirebaseAuth.instance.signInAnonymously();
+      final auth = FirebaseAuth.instance;
+      if (_isRegister) {
+        await auth.createUserWithEmailAndPassword(
+            email: email, password: password);
+      } else {
+        await auth.signInWithEmailAndPassword(
+            email: email, password: password);
+      }
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = e.message);
+      setState(() => _error = _messageFor(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _resetPassword() async {
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty) {
+      setState(() => _error = '先输入邮箱，再点忘记密码');
+      return;
+    }
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('重设密码邮件已发送到 $email')),
+      );
+    } on FirebaseAuthException catch (e) {
+      setState(() => _error = _messageFor(e));
+    }
+  }
+
+  String _messageFor(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-email':
+        return '邮箱格式不正确';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return '邮箱或密码错误';
+      case 'email-already-in-use':
+        return '这个邮箱已注册，请直接登录';
+      case 'weak-password':
+        return '密码太简单，至少 6 位';
+      case 'too-many-requests':
+        return '尝试次数太多，请稍后再试';
+      case 'network-request-failed':
+        return '网络连接失败';
+      case 'operation-not-allowed':
+        return 'Firebase 还没开启邮箱登录';
+      default:
+        return e.message ?? '登录失败 (${e.code})';
+    }
+  }
+
+  InputDecoration _field(String label, IconData icon, {Widget? suffix}) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icon),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: const Color(0xFF1A1A1A),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF2A2A2A)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF2A2A2A)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFa78bfa)),
+      ),
+    );
   }
 
   @override
@@ -31,50 +121,88 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Icon(
-                Icons.directions_car,
-                size: 72,
-                color: Color(0xFFa78bfa),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Bezza',
-                style: theme.textTheme.headlineLarge,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '伴侣 App',
-                style: theme.textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 48),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(
-                    _error!,
-                    style: const TextStyle(color: Color(0xFFff5a5f)),
-                    textAlign: TextAlign.center,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.directions_car,
+                    size: 72, color: Color(0xFFa78bfa)),
+                const SizedBox(height: 24),
+                Text('Bezza',
+                    style: theme.textTheme.headlineLarge,
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                Text('伴侣 App',
+                    style: theme.textTheme.bodyMedium,
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 40),
+                TextField(
+                  controller: _emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.next,
+                  decoration: _field('邮箱', Icons.email_outlined),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _passwordCtrl,
+                  obscureText: _obscure,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _loading ? null : _submit(),
+                  decoration: _field(
+                    '密码',
+                    Icons.lock_outline,
+                    suffix: IconButton(
+                      icon: Icon(_obscure
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined),
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                    ),
                   ),
                 ),
-              ElevatedButton(
-                onPressed: _loading ? null : _signInAnonymously,
-                child: _loading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('开始使用'),
-              ),
-            ],
+                const SizedBox(height: 16),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(_error!,
+                        style: const TextStyle(color: Color(0xFFff5a5f)),
+                        textAlign: TextAlign.center),
+                  ),
+                ElevatedButton(
+                  onPressed: _loading ? null : _submit,
+                  child: _loading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text(_isRegister ? '注册' : '登录'),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _loading
+                      ? null
+                      : () => setState(() {
+                            _isRegister = !_isRegister;
+                            _error = null;
+                          }),
+                  child: Text(_isRegister ? '已有账号？去登录' : '没有账号？注册一个'),
+                ),
+                if (!_isRegister)
+                  TextButton(
+                    onPressed: _loading ? null : _resetPassword,
+                    child: const Text('忘记密码',
+                        style: TextStyle(color: Color(0xFF8A8A8A))),
+                  ),
+                const SizedBox(height: 16),
+                Text(
+                  '车机和手机请登录同一个账号，数据才会同步',
+                  style: theme.textTheme.bodyMedium?.copyWith(fontSize: 12),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
           ),
         ),
       ),

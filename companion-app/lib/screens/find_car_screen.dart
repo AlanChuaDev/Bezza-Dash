@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import '../services/firestore_service.dart';
@@ -18,11 +19,40 @@ class _FindCarScreenState extends State<FindCarScreen> {
     _mapController?.animateCamera(CameraUpdate.newLatLng(position));
   }
 
+  Future<void> _confirmSignOut(BuildContext context) async {
+    final email = FirebaseAuth.instance.currentUser?.email ?? '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('退出登录'),
+        content: Text(email.isEmpty ? '确定要退出吗？' : '当前账号：$email\n确定要退出吗？'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('退出')),
+        ],
+      ),
+    );
+    if (ok == true) await FirebaseAuth.instance.signOut();
+  }
+
   @override
   Widget build(BuildContext context) {
     final fs = context.read<FirestoreService>();
     return Scaffold(
-      appBar: AppBar(title: const Text('找我的车')),
+      appBar: AppBar(
+        title: const Text('找我的车'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: '退出登录',
+            onPressed: () => _confirmSignOut(context),
+          ),
+        ],
+      ),
       body: StreamBuilder<Map<String, dynamic>?>(
         stream: fs.locationStream(),
         builder: (context, snap) {
