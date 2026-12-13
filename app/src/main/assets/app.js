@@ -7271,6 +7271,34 @@ var ErrLogUI = {
 };
 
 /* ---------- 设置页 ---------- */
+/* 设置页的「保存」：打字填的栏位（数字、文字、日期、时间）先放着，按「保存」才真的存；开关、选项、滑块照旧立刻生效 */
+var SaveBar = {
+  dirty: new Map(),
+  staged(i) { return i.tagName === 'INPUT' && ['text', 'number', 'date', 'time', 'password', 'search', 'email', 'url'].includes(i.type) && i.dataset.in !== 'bootBrandCustom'; },
+  el() {
+    let b = document.getElementById('saveBar');
+    if (!b) {
+      b = document.createElement('div'); b.id = 'saveBar';
+      b.innerHTML = '<span id="saveBarT"></span><button type="button" id="saveBarNo">放弃</button><button type="button" id="saveBarYes" class="pri">保存</button>';
+      ($('sub-set') || document.body).appendChild(b);
+      $('saveBarYes').addEventListener('click', () => this.save());
+      $('saveBarNo').addEventListener('click', () => this.discard());
+    }
+    return b;
+  },
+  mark(i) { this.dirty.set(i.dataset.in, i); this.paint(); },
+  paint() { const b = this.el(); b.classList.toggle('show', this.dirty.size > 0); $('saveBarT').textContent = '有 ' + this.dirty.size + ' 项修改还没保存'; },
+  save() {
+    let n = 0, auto = false;
+    this.dirty.forEach(i => {
+      if (i.dataset.in === 'fuelCons' && CFG.fuelAuto !== false) { CFG.fuelAuto = false; auto = true; }
+      if (Settings.commit(i)) n++;
+    });
+    this.dirty.clear(); this.paint(); Settings.refresh();
+    toast(auto ? '已保存。同时关了「油耗用 OBD 自动算」，不然开车后又会被自动改回去' : '已保存 ' + n + ' 项', auto ? 4200 : 1800);
+  },
+  discard() { this.dirty.clear(); this.paint(); Settings.refresh(); toast('已放弃修改'); }
+};
 const Settings = {
   /* 设置分类：左边竖排分类，右边一栏卡片 */
   tab(t) {
@@ -7601,6 +7629,7 @@ const Settings = {
       const u = e.target.closest('[data-appup]'); if (u) { const i = +u.dataset.appup; if (i > 0) { const a = CFG.apps; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCfg(); renderApps(); this.refresh(); } return; }
     });
     el.addEventListener('input', e => {
+      const si = e.target.closest && e.target.closest('[data-in]'); if (si && SaveBar.staged(si)) SaveBar.mark(si);
       if (e.target.dataset && e.target.dataset.in === 'bootBrandCustom') { CFG.bootBrandCustom = e.target.value; BootFx.applyBrand(); }
       if (e.target.dataset && e.target.dataset.in === 'spdScale') { CFG.spdScale = +e.target.value; applySpdScale(); }
       if (e.target.dataset && e.target.dataset.in === 'dimLevel') { CFG.dimLevel = +e.target.value; $('dimLevelV').textContent = CFG.dimLevel + '%'; Dim.apply(true); }
@@ -7609,9 +7638,8 @@ const Settings = {
     });   // 拖滑块时即时看到效果
     el.addEventListener('change', e => {
       const i = e.target.closest('[data-in]'); if (i) {
-        const k = i.dataset.in; let v = i.value;
-        if (i.type === 'number' || i.type === 'range' || k === 'embedShare') { v = parseFloat(v); if (!isFinite(v)) return; }
-        CFG[k] = v; saveCfg(); this.apply(k); return;
+        if (SaveBar.staged(i)) { SaveBar.mark(i); return; }
+        this.commit(i); return;
       }
       const a = e.target.closest('[data-appf]'); if (a) { const [idx, f] = a.dataset.appf.split('.'); CFG.apps[+idx][f] = a.value.trim(); saveCfg(); renderApps(); }
     });
@@ -7643,6 +7671,11 @@ const Settings = {
     $('tpmsDiag').addEventListener('click', () => Tpms.toggleDiag());
     $('tpmsList').addEventListener('click', e => { const b = e.target.closest('[data-tw]'); if (b) Tpms.assign(b.dataset.id, b.dataset.tw); });
     $('notifBtn').addEventListener('click', () => { const b = BRIDGE(); if (b && b.openNotificationAccess) b.openNotificationAccess(); else toast('只有安装 APK 后才需要这一步'); });
+  },
+  commit(i) {
+    const k = i.dataset.in; let v = i.value;
+    if (i.type === 'number' || i.type === 'range' || k === 'embedShare') { v = parseFloat(v); if (!isFinite(v)) return false; }
+    CFG[k] = v; saveCfg(); this.apply(k); return true;
   },
   apply(k) {
     if (k === 'lyrMode' || k === 'lyrAuto') { if (k === 'lyrAuto' && CFG.lyrAuto) { LyrSync.st = ''; LyrSync.done = {}; } Lyrics.paint(true); LyrSync.tick(); }
@@ -7714,7 +7747,7 @@ const Settings = {
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
     el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', (CFG[g.dataset.seg] || '') === b.dataset.v)));
     el.querySelectorAll('.themetime').forEach(r => r.style.display = CFG.theme === 'time' ? '' : 'none');
-    el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
+    el.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement !== i && !SaveBar.dirty.has(i.dataset.in)) i.value = CFG[i.dataset.in] == null ? '' : CFG[i.dataset.in]; });
     const brandCustom = CFG.bootBrand === 'custom';
     el.querySelectorAll('.bootBrandCustom').forEach(row => { row.hidden = !brandCustom; });
     BootFx.applyBrand();
