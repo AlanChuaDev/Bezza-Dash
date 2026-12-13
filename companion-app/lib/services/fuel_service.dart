@@ -1,0 +1,80 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/fuel_record.dart';
+
+/// The shared fuel price document: vehicles/{id}/status/vehicleSettings.
+class FuelPriceInfo {
+  /// RM per litre; null when nobody has set it yet (or it was cleared).
+  final double? price;
+  final DateTime? at;
+
+  /// 'phone' or 'car'.
+  final String? by;
+
+  const FuelPriceInfo({this.price, this.at, this.by});
+}
+
+/// Reads and writes fuel records and the shared fuel price.
+/// Other fields in status/vehicleSettings belong to other features, so every
+/// write to that document is a merge that names only our own fields.
+class FuelService {
+  FuelService(this.vehicleId);
+
+  final String vehicleId;
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  /// Writes wait for the server; offline they would never finish, so callers
+  /// stop waiting after this long (Firestore still delivers them later).
+  static const writeWait = Duration(seconds: 6);
+
+  DocumentReference<Map<String, dynamic>> get _vehicle =>
+      _db.collection('vehicles').doc(vehicleId);
+
+  CollectionReference<Map<String, dynamic>> get _records =>
+      _vehicle.collection('fuelRecords');
+
+  DocumentReference<Map<String, dynamic>> get _settings =>
+      _vehicle.collection('status').doc('vehicleSettings');
+
+  Stream<List<FuelRecord>> recordsStream() =>
+      _records.orderBy('date', descending: true).snapshots().map(
+            (snap) => snap.docs.map(FuelRecord.fromFirestore).toList(),
+          );
+
+  Stream<FuelPriceInfo> priceStream() => _settings.snapshots().map((snap) {
+        final d = snap.data();
+        if (d == null) return const FuelPriceInfo();
+        final p = d['fuelPrice'];
+        final at = d['fuelPriceAt'];
+        final by = d['fuelPriceBy'];
+        return FuelPriceInfo(
+          price: (p is num && p > 0) ? p.toDouble() : null,
+          at: at is Timestamp ? at.toDate() : null,
+          by: by is String ? by : null,
+        );
+      });
+
+  Map<String, dynamic> _priceFields(double price) => {
+        'fuelPrice': price,
+        'fuelPriceAt': FieldValue.serverTimestamp(),
+        'fuelPriceBy': 'phone',
+      };
+
+  /// Set the shared price. The car picks it up within about 30 seconds.
+  Future<void> setPrice(double price) => _settings
+      .set(_priceFields(price), SetOptions(merge: true))
+      .timeout(writeWait);
+
+  /// Add a record; when [newPrice] is given (the user changed the price in the
+  /// form) the shared price is updated in the same batch.
+  Future<void> addRecord(FuelRecord record, {double? newPrice}) {
+    final batch = _db.batch();
+    batch.set(_records.doc(), record.toFirestore());
+    if (newPrice != null) {
+      batch.set(_settings, _priceFields(newPrice), SetOptions(merge: true));
+    }
+    return batch.commit().timeout(writeWait);
+  }
+
+  Future<void> deleteRecord(String id) =>
+      _records.doc(id).delete().timeout(writeWait);
+}
