@@ -39,6 +39,12 @@ jobs:
           channel: stable
           cache: true
 
+      - name: 生成 local.properties
+        if: steps.chk.outputs.ready == 'true'
+        run: |
+          echo "flutter.sdk=$FLUTTER_ROOT" > companion-app/android/local.properties
+          echo "sdk.dir=$ANDROID_SDK_ROOT" >> companion-app/android/local.properties
+
       - name: Flutter pub get
         if: steps.chk.outputs.ready == 'true'
         working-directory: companion-app
