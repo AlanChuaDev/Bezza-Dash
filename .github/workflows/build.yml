@@ -71,6 +71,19 @@ jobs:
             echo "没有设置 BEZZA_KEYSTORE，使用默认签名（App 内更新不能直接覆盖安装）"
           fi
 
+      # 手机伴侣要用的 Firebase API Key：存在仓库 Secrets（FIREBASE_API_KEY），编译时写进 APK，车机上不用手填
+      - name: 写入 Firebase 配置
+        if: steps.chk.outputs.ready == 'true'
+        env:
+          FB_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: |
+          if [ -n "$FB_KEY" ]; then
+            printf 'window.FB_CONFIG={key:"%s",project:"bezza-dash-8514b"};\n' "$FB_KEY" > app/src/main/assets/firebase-config.js
+            echo "已写入 Firebase 配置"
+          else
+            echo "没有设置 FIREBASE_API_KEY，车机无法和手机配对"
+          fi
+
       - name: 编译 APK
         if: steps.chk.outputs.ready == 'true'
         env:

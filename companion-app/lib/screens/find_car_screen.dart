@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import '../services/firestore_service.dart';
+import 'connect_car_screen.dart';
 
 class FindCarScreen extends StatefulWidget {
   const FindCarScreen({super.key});
@@ -46,6 +47,19 @@ class _FindCarScreenState extends State<FindCarScreen> {
       appBar: AppBar(
         title: const Text('找我的车'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.link),
+            tooltip: '连接车机',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => Provider<FirestoreService>.value(
+                  value: fs,
+                  child: const ConnectCarScreen(),
+                ),
+              ),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.logout),
             tooltip: '退出登录',

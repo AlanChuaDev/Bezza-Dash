@@ -16,6 +16,11 @@ import '../models/maintenance_item.dart';
 ///     trips/            (Subcollection)
 ///     fuelRecords/      (Subcollection)
 ///     maintenanceItems/ (Subcollection)
+class PairingException implements Exception {
+  const PairingException(this.message);
+  final String message;
+}
+
 class FirestoreService {
   FirestoreService({required this.vehicleId});
 
@@ -35,6 +40,37 @@ class FirestoreService {
 
   CollectionReference get _maintenanceCollection =>
       _vehicleDoc.collection('maintenanceItems');
+
+  // ---- Pairing the head unit ----
+
+  /// Claim the pairing code shown on the head unit: register the car's
+  /// anonymous uid as a member of this vehicle, then mark the code claimed.
+  /// Throws a [PairingException] with a message that can be shown to the user.
+  Future<void> pairCar(String code) async {
+    final ref = _db.collection('pairings').doc(code);
+    try {
+      final snap = await ref.get();
+      final d = snap.data();
+      if (d == null) throw const PairingException('找不到这组配对码，请看车机屏幕上的数字');
+      if (d['status'] != 'waiting') {
+        throw const PairingException('这组配对码已经用过了，请让车机换一组');
+      }
+      final exp = (d['expiresAt'] as Timestamp).toDate();
+      if (exp.isBefore(DateTime.now())) {
+        throw const PairingException('配对码已过期，请让车机换一组');
+      }
+      await _vehicleDoc
+          .collection('members')
+          .doc(d['carUid'] as String)
+          .set({'addedAt': FieldValue.serverTimestamp()});
+      await ref.update({'status': 'claimed', 'ownerUid': vehicleId});
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        throw const PairingException('没有权限：请先在 Firebase 发布最新的 Firestore 规则');
+      }
+      throw PairingException('连接失败（${e.code}）');
+    }
+  }
 
   // ---- Vehicle location ----
 
