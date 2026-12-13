@@ -6,13 +6,17 @@ import 'services/firestore_service.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 
+bool _firebaseReady = false;
+String? _firebaseError;
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // On Android, Firebase reads from google-services.json compiled into the APK.
-  // No FirebaseOptions needed — avoids placeholder-value crash.
   try {
     await Firebase.initializeApp();
+    _firebaseReady = true;
   } catch (e) {
+    _firebaseError = e.toString();
     debugPrint('Firebase init failed: $e');
   }
   runApp(const BezzaCompanionApp());
@@ -27,22 +31,27 @@ class BezzaCompanionApp extends StatelessWidget {
       title: 'Bezza',
       debugShowCheckedModeBanner: false,
       theme: _buildDarkTheme(),
-      home: StreamBuilder<User?>(
-        stream: FirebaseAuth.instance.authStateChanges(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const _SplashScreen();
-          }
-          if (snapshot.hasData && snapshot.data != null) {
-            return Provider<FirestoreService>(
-              create: (_) =>
-                  FirestoreService(vehicleId: snapshot.data!.uid),
-              child: const HomeScreen(),
-            );
-          }
-          return const LoginScreen();
-        },
-      ),
+      home: !_firebaseReady
+          ? _ErrorScreen(message: _firebaseError ?? 'Firebase 初始化失败')
+          : StreamBuilder<User?>(
+              stream: FirebaseAuth.instance.authStateChanges(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return _ErrorScreen(message: snapshot.error.toString());
+                }
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const _SplashScreen();
+                }
+                if (snapshot.hasData && snapshot.data != null) {
+                  return Provider<FirestoreService>(
+                    create: (_) =>
+                        FirestoreService(vehicleId: snapshot.data!.uid),
+                    child: const HomeScreen(),
+                  );
+                }
+                return const LoginScreen();
+              },
+            ),
     );
   }
 
@@ -146,7 +155,40 @@ class _SplashScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Scaffold(
       body: Center(
-        child: CircularProgressIndicator(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('正在连接...', style: TextStyle(color: Colors.white54)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorScreen extends StatelessWidget {
+  final String message;
+  const _ErrorScreen({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, color: Color(0xFFff5a5f), size: 48),
+              const SizedBox(height: 16),
+              const Text('连接失败', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              Text(message, style: const TextStyle(color: Colors.white54, fontSize: 12), textAlign: TextAlign.center),
+            ],
+          ),
+        ),
       ),
     );
   }
