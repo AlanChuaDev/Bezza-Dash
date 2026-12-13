@@ -77,8 +77,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           DASH_URL=$(gh api "repos/$GITHUB_REPOSITORY/releases" \
-            --jq '[.[] | select(.tag_name | startswith("build-"))] | first | .assets[] | select(.name == "BezzaDash.apk") | .browser_download_url' \
-            -R "$GITHUB_REPOSITORY")
+            --jq '[.[] | select(.tag_name | startswith("build-"))] | first | .assets[] | select(.name == "BezzaDash.apk") | .browser_download_url')
           if [ -n "$DASH_URL" ]; then
             curl -L -o BezzaDash.apk "$DASH_URL"
             echo "BezzaDash.apk 已下载：$DASH_URL"
