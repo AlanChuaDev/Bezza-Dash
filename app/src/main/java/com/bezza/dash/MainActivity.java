@@ -2167,6 +2167,13 @@ public class MainActivity extends Activity {
         /** 已配对的设备（JSON 数组）；同时扫附近 6 秒，结果陆续送 window.onBtScan */
         @JavascriptInterface
         public String btDevices() { if (!btHasPerm()) return "[]"; String b = link().bonded(); link().scanDevices(6000); return b; }
+        /** 上车蓝牙：选一个（addr 空 = 清掉）、问连没连着 */
+        @JavascriptInterface
+        public void carBtSet(String addr, String name) { try { CarBt.set(MainActivity.this, addr, name); } catch (Throwable ignored) { } }
+        @JavascriptInterface
+        public String carBtState() { try { return CarBt.state(MainActivity.this); } catch (Throwable t) { return "{}"; } }
+        @JavascriptInterface
+        public void carBtRefresh() { try { CarBt.refresh(MainActivity.this); } catch (Throwable ignored) { } }
         @JavascriptInterface
         public void obdConnect(String addr) { if (btHasPerm()) link().obdStart(addr); }
         @JavascriptInterface

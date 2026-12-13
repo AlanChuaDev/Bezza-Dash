@@ -65,7 +65,7 @@ const DEFAULTS = {
   theme: 'time', dayStart: '06:30', nightStart: '19:00', bodyColor: '#c9ced6', keepAwake: true,
   spdScale: 100, followDrive: true, autoZoom: true, mapFps: 'auto', showFps: false, aiGlow: true, mapProvider: 'osm', customTiles: '', mapBase: 'ofm', poiDense: 'more', poiDrive: true, bootStyle: 'line', heatSave: true, heatRes: true, heatAt: '35', heatAtC: 35, heatBack: 'auto', heatBackC: 32, heatThermal: true, fuelAuto: true, limRpm: 5700, limIat: 60, limFuel: 15, tireHigh: 42, limTireT: 75, limSpeed: 0, vRunLo: 12.4, vHi: 15.2, vOff: 12.0, vCrank: 9.6, tileCache: true, tileCacheMb: '500', depOn: true, depList: [], findGweb: true, findFsq: true, findTt: true, findOsm: true, cnDict: true, cnAI: true, msgCards: true, msgGroups: false, msgVoice: true, msgQuick: '', mapEngine: 'gl', carPuck: 'red', map3D: false, navTilt: true, tomtomKey: '', traffic: null, avoidToll: false, headingUp: true, voice: false, navSplit: true, geminiKey: '', groqKey: '', ghKey: '', voiceFollow: true, shareTo: '', wazeKey: '', wazeOn: true, arrivePhoto: true, arrivePhotoM: 300, showTolls: true, showHw: true, parkNotify: true, clock12: false, speedVol: true, speedVolAmt: 2, fatigueH: 3, morningCard: true, morningVoice: true, habitSuggest: true, chatPlaces: true,
   googleKey: '', googleCap: '200', fsqKey: '', hereKey: '',
-  obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
+  carBtOn: false, carBtAddr: '', carBtName: '', obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
@@ -7508,6 +7508,11 @@ const Settings = {
       + '<div class="sline"><div class="lb">系统支持<small>快捷应用里打开「嵌入」的应用会盖在地图上（系统支持时），不支持就左右分屏</small></div><span class="badge" id="embedSup"></span></div>'
       + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
       + '</div>'
+      + '<div class="cardx card" data-tab="car"><h3>上车蓝牙（自动判断上下车）</h3>'
+      + sw('carBtOn', '用蓝牙判断上下车', '选一个每次上车都会连上的蓝牙（车上音响）。连着 = 在车上；断开 45 秒 = 下车：自动结束行程和导航，并记下停车位置。没连着的时候不记行程。app 关着也有效')
+      + '<div class="sline"><div class="lb">蓝牙设备<small id="cbDev">还没选</small></div><div class="row"><button class="pbtn" id="cbPick">选择</button><button class="pbtn" id="cbClr">清除</button></div></div>'
+      + '<div class="sline"><div class="lb">现在<small id="cbWhy"></small></div><span class="badge" id="cbState">--</span></div>'
+      + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>OBD 引擎资料（蓝牙插头）</h3>'
       + sw('obdOn', '使用 OBD 蓝牙插头', '插在司机座仪表台下方的 OBD 口（例如 Vgate iCar 2 蓝牙版）。经典蓝牙的插头要先在平板蓝牙设置里配对，密码 1234 或 0000')
       + '<div class="sline"><div class="lb">插头<small id="obdDev">还没选</small></div><div class="row"><button class="pbtn" id="obdPick">选择插头</button><button class="pbtn" id="obdBt">蓝牙设置</button></div></div>'
@@ -7664,6 +7669,8 @@ const Settings = {
       const L = Hidden.list.slice(-8).reverse();
       Ask.show('隐藏的地方', '按一下就还原（显示最近 8 个）', L.map(h => ({ t: h.name, sub: (SRC_LBL[h.src] || h.src) + ' · 按一下还原', run: () => { Hidden.restore(h.k); toast('已还原「' + h.name + '」'); this.refresh(); } })).concat([{ t: '关闭' }]));
     });
+    $('cbPick').addEventListener('click', () => CarBt.pick());
+    $('cbClr').addEventListener('click', () => CarBt.clear());
     $('obdPick').addEventListener('click', () => Obd.pick());
     $('obdBt').addEventListener('click', () => { const b = BRIDGE(); if (b && b.btSettings) b.btSettings(); else toast('只有安装 APK 后才能用'); });
     $('obdRead').addEventListener('click', () => Obd.job('dtc'));
