@@ -12,3 +12,6 @@ app/bezza-dash.keystore
 .claude-flow/protector-mod/baseline.json
 .claude-flow/protector-mod/status.json
 .claude-flow/mods/session.json
+.claude-flow/agents/
+.claude-flow/policy/
+.claude-flow/swarm/
