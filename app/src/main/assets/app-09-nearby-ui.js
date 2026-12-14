@@ -633,7 +633,7 @@ const Split = (function () {
       const ph = pg.querySelector('.carphoto'), im = ph && ph.querySelector('img:not([style*="display: none"])');
       if (ph && im) {
         const r = ph.getBoundingClientRect(), Hl = parseFloat(getComputedStyle(im).height) || 0;
-        if (Hl > 0) { drag.cp = { W0: r.width, H: r.height, Hl }; ph.querySelectorAll('img').forEach(x => { x.style.height = Hl + 'px'; }); }
+        if (Hl > 0) { drag.cp = { W0: r.width, H: r.height, Hl }; ph.querySelectorAll('img, canvas.fl').forEach(x => { x.style.height = Hl + 'px'; }); }
       }
       pg.classList.add('dragging'); drag.w = usable();
       // 收起时左上角那块「偷看」小地图是固定的：一开始拉就换回正常地图，地图才会跟着手指出来
@@ -648,7 +648,7 @@ const Split = (function () {
   function up(e) {
     if (!drag || (e && e.pointerId !== drag.id)) return;
     const d = drag; drag = null; pg.classList.remove('dragging');
-    pg.querySelectorAll('.carphoto img').forEach(im => { im.style.height = ''; }); pg.style.removeProperty('--cs');
+    pg.querySelectorAll('.carphoto img, .carphoto canvas.fl').forEach(im => { im.style.height = ''; }); pg.style.removeProperty('--cs');
     if (d.on) Split.dragEnd = Date.now();
     if (d.yt) {
       pg.classList.remove('ytdrag'); sp.style.transform = '';

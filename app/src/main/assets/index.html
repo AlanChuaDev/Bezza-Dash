@@ -547,16 +547,23 @@ body[data-page=map] .mo-lim.on{display:flex}
 
 .stage3d{position:relative;flex:1;min-height:0;overflow:visible;container-type:size}
 .carphoto{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;pointer-events:none}
-.carphoto img{position:absolute;left:50%;bottom:-6%;height:min(122cqh,112cqw,var(--carH,9999px));max-width:none;width:auto;object-fit:contain;transition:opacity 1s,transform .32s cubic-bezier(.2,.8,.2,1);will-change:opacity,transform;
+.carphoto img,.carphoto canvas.fl{position:absolute;left:50%;bottom:-6%;height:min(122cqh,112cqw,var(--carH,9999px));max-width:none;width:auto;object-fit:contain;transition:opacity 1s,transform .32s cubic-bezier(.2,.8,.2,1);will-change:opacity,transform;
   /* 假 3D：地图拉得越开（车区越窄），镜头越往上抬 —— 车身高度压扁、整体略缩，像从斜上方往下看 */
   --t:min(1,calc(var(--mw,0) / .7));transform-origin:50% 100%;transform:translateX(-50%) scale(calc(1 - .05 * var(--t)),calc(1 - .13 * var(--t)))}
-#pg-home.dragging .carphoto img{transition:opacity 1s}
+#pg-home.dragging .carphoto img,#pg-home.dragging .carphoto canvas.fl{transition:opacity 1s}
 #pg-home.dragging .carphoto{transform:scale(var(--cs,1));transform-origin:50% 100%;will-change:transform}
 #pg-home.dragging .media::before{display:none}                 /* 封面模糊背景每帧重算很重，拉动时先隐藏 */
 #pg-home.dragging .co{opacity:0;transition:none}               /* 车上的小标注放手后再对位置 */
 .carphoto .cn{opacity:0;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 52%,#000 35%,transparent 98%);mask-image:radial-gradient(ellipse 50% 50% at 50% 52%,#000 35%,transparent 98%)}
 :root:not([data-theme=light]) .carphoto .cn{opacity:1}
 :root:not([data-theme=light]) .carphoto .cd{opacity:0}
+/* 行车地板动画（floor-anim.js）：白天在车图下面，夜晚叠在车图上面（车身部分由 floor-anim.js 用 car-night-floor.webp 挖空） */
+.carphoto canvas.fl{opacity:0;height:min(122cqh,112cqw,var(--carH,9999px));width:auto}
+.carphoto canvas.fd{opacity:1}
+:root:not([data-theme=light]) .carphoto canvas.fd{opacity:0}
+.carphoto canvas.fn{mix-blend-mode:screen}
+:root:not([data-theme=light]) .carphoto canvas.fn{opacity:1}
+:root[data-theme=light] .carphoto canvas.fn{opacity:0}
 .carphoto.lamps-on{filter:brightness(1.12) drop-shadow(0 0 2vh rgba(190,227,255,.35))}
 
 /* 车图标注线：位置由 JS（Callouts）按照片实际位置计算，任何宽度都不重叠 */
@@ -1988,6 +1995,7 @@ body.dvview #dvBack{display:block}
 <script src="park-end.js"></script>
 <script src="svc-remind.js"></script>
 <script src="eco-light.js"></script>
+<script src="floor-anim.js"></script>
 <script src="park-prompt.js"></script>
 <script src="carbt.js"></script>
 <script src="topbar.js"></script>
