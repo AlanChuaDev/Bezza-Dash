@@ -384,7 +384,28 @@
       if (!map.getSource('bz-jam')) map.addSource('bz-jam', { type: 'geojson', data: empty });
       if (!map.getLayer('bz-jam')) map.addLayer({ id: 'bz-jam', type: 'line', source: 'bz-jam', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['case', ['get', 'closed'], '#7a1a1e', ['>=', ['get', 'mag'], 3], '#e5383b', '#ff9d2a'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 6, 18, 11] } });
-      pushRoute(); pushTrail(); pushJams(); pushNext(); applyTraffic(); applyRadar();
+      pushRoute(); pushTrail(); pushJams(); pushNext(); applyTraffic(); applyRadar(); applySkin();
+    }
+    /* ----- 导航画面样式（nav-skin.js 的开关）：只换路线的颜色、粗细、描边，加方向箭头；路线数据不动。关掉 = 原来的样子 ----- */
+    function applySkin() {
+      if (!map.getLayer || !map.getStyle || !map.getStyle() || !map.getLayer('bz-line')) return;
+      const on = !!st.skin, k = on ? 1.5 : 1, W = (a, b, c) => ['interpolate', ['linear'], ['zoom'], 11, a * k, 15, b * k, 18, c * k];
+      try {
+        map.setPaintProperty('bz-line', 'line-color', on ? (curDark ? '#35b6ff' : '#2f8cff') : '#3e8bff');
+        map.setPaintProperty('bz-case', 'line-color', on ? (curDark ? '#0d4f86' : '#0d4fa8') : (curDark ? 'rgba(10,30,60,.85)' : 'rgba(25,70,150,.55)'));
+        map.setPaintProperty('bz-case', 'line-width', on ? W(4.6, 8.4, 14.6) : W(5, 9.5, 16));
+        for (const id of ['bz-line', 'bz-jam', 'bz-next', 'bz-done']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-width', W(3, 6, 11));
+        if (!on) { if (map.getLayer('bz-dir')) map.removeLayer('bz-dir'); if (map.getLayer('bz-done') && map.getLayer('bz-next')) map.moveLayer('bz-done', 'bz-next'); return; }
+        if (!map.hasImage('bz-dir')) {                             // 白色小箭头（朝右画，贴着线走时自动转向）
+          const S = 32, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+          g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.moveTo(25, 16); g.lineTo(9, 6); g.lineTo(13, 16); g.lineTo(9, 26); g.closePath(); g.fill();
+          map.addImage('bz-dir', g.getImageData(0, 0, S, S), { pixelRatio: 2 });
+        }
+        if (!map.getLayer('bz-dir')) map.addLayer({ id: 'bz-dir', type: 'symbol', source: 'bz-route', minzoom: 12, filter: ['==', ['get', 'sel'], true],
+          layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12, 60, 18, 140], 'icon-image': 'bz-dir', 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 15, 0.8, 18, 1.2],
+            'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } });
+        if (map.getLayer('bz-done')) { map.setPaintProperty('bz-done', 'line-width', W(4.6, 8.4, 14.6)); map.moveLayer('bz-done'); }   // 走过的那段盖在蓝线和箭头上面：整段变灰
+      } catch (e) {}
     }
     /* ----- 雨云雷达（RainViewer 图块，半透明，盖在道路上、导航线下面）----- */
     function applyRadar() {
@@ -700,6 +721,7 @@
       theme() { applyTheme(false); },
       zoom(d) { const z = clamp((st.zoomWant != null ? st.zoomWant : map.getZoom()) + d, 3, 19); st.zoomWant = z; st.zoomWantAt = Date.now(); map.easeTo({ zoom: z, duration: 250 }); kick(); },
       setPuck(id) { paintPuck(id); },
+      setRouteSkin(on) { st.skin = !!on; applySkin(); },
       setMe(ll, hdg, speedKmh) {
         st.hasFix = true;
         const v = speedKmh != null && isFinite(speedKmh) ? Math.max(0, speedKmh / 3.6) : (tr.fix ? tr.fix.v : 0);

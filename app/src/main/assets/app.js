@@ -3151,7 +3151,7 @@ const Nav = {
     $('turnIc').innerHTML = this.arrow(cm.type, cm.modifier);
     $('turnD').textContent = fmtDist(cd);
     $('turnR').textContent = (cVia ? '到达途经点' : this.text(cm.type, cm.modifier, cm.exit)) + (cs.name ? ' · ' + cs.name : '');
-    $('turn').classList.toggle('peek', !!pk); $('turnPk').textContent = pk ? (TurnPeek.k === 1 ? '下下个路口' : '第 ' + (TurnPeek.k + 1) + ' 个路口') : '';
+    $('turn').classList.toggle('peek', !!pk); $('turn').classList.toggle('soon', !pk && distTo < 200 && m.type !== 'depart'); $('turnPk').textContent = pk ? (TurnPeek.k === 1 ? '下下个路口' : '第 ' + (TurnPeek.k + 1) + ' 个路口') : '';
     if ($('turnSign').textContent !== (pk ? cSign : sign)) { $('turnSign').textContent = pk ? cSign : sign; $('turnSign').classList.toggle('show', !!(pk ? cSign : sign)); }
     this.curRoad = (this.steps[si] || {}).name || '';
     // 目的地在左边 / 右边：剩 800 米开始显示图标（关了语音也看得到），400 米说一次
@@ -7739,6 +7739,7 @@ const Settings = {
       + sl('mapFps', '地图流畅度', [['auto', '自动（卡了自动降到 30 帧）'], ['60', '60 帧'], ['30', '30 帧（省电、少发热）']])
       + sw('showFps', '显示帧数', '在地图右下角显示每秒多少帧，开车时看看顺不顺')
       + sw('navTilt', '导航时 3D 视角', '开始导航后地图自动倾斜，车在下方，前方看得更远（只对 3D 地图有效）')
+      + '<div class="sline"><div class="lb">导航画面样式<small>Waze 风：大转弯卡、圆形限速牌和车速、底部到达条、更粗的亮蓝路线；经典 = 原来的样子</small></div><div class="seg" data-seg="navSkin"><button data-v="classic">经典</button><button data-v="wz">Waze 风</button></div></div>'
       + sl('mapBase', '地图底图', [['ofm', 'OpenFreeMap（免费，OpenStreetMap 资料）'], ['tomtom', 'TomTom（用你的 TomTom 密钥，店铺比较齐全）']])
       + sl('poiDense', '地图上的店名', [['less', '少（只有大地方）'], ['mid', '中'], ['more', '多（放大后全部显示）']])
       + sw('poiDrive', '开车时只显示重要的店', '车速超过 20 km/h 时，地图上只留油站、停车场、餐厅、咖啡、医院，停下来再全部显示（只对 OpenFreeMap 底图有效）')
