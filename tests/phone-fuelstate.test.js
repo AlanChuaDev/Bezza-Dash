@@ -286,5 +286,85 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     const t = boot({ link: false }); t.F.fill(); t.F.setRange(100); t.F.checkAlarm(); await t.flush(); assert.strictEqual(t.sets.length, 0); assert.strictEqual(t.errs.length, 0);
   });
 
+  /* ---------- 对准仪表板：自动学比例 ---------- */
+  await test('比例默认 1：续航每公里少 1 公里，和旧行为一致；第一次对准不学、toast 不带比例', async () => {
+    const t = boot({ link: false }); assert.strictEqual(t.F.ratio(), 1);
+    assert.strictEqual(t.F.submit('89', 'top'), true); near(t.F.rangeKm(), 89); near(t.F.litres(), 89 * 6 / 100);
+    t.drive(10); near(t.F.rangeKm(), 79); assert.strictEqual(t.F.ratio(), 1);
+    assert.strictEqual(t.toasts[t.toasts.length - 1], '已对准：现在还能跑 89 公里');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(t.cfg().fuelCalAt)), { odo: 100000000, km: 89, at: t.clock.now }); assert.strictEqual(t.cfg().fuelCalN, 1);
+    assert(!t.F.calInfo().learned); assert(/还没学到/.test(t.F.calInfo().head)); assert(/还没学到/.test(t.F.ratioLabel()));
+  });
+
+  await test('对准两次（开 13 km，仪表板 100→90.64 只少了 9.36）→ 学到 0.72；之后续航每公里少 0.72', async () => {
+    const t = boot({ link: false }); t.F.submit('100', 'top'); t.drive(13);
+    near(t.F.rangeKm(), 87);                                                   // 车机按 1:1 算：100 − 13
+    assert.strictEqual(t.F.submit('90.64', 'top'), true);                      // 仪表板只少了 9.36
+    near(t.F.ratio(), 0.72, 0.001); near(t.F.rangeKm(), 90.64);
+    assert(/（比例 0\.72）$/.test(t.toasts[t.toasts.length - 1]), t.toasts[t.toasts.length - 1]);
+    t.drive(10); near(t.F.rangeKm(), 90.64 - 7.2); t.drive(50); near(t.F.rangeKm(), 90.64 - 43.2);
+    const i = t.F.calInfo(); assert(i.learned); assert.strictEqual(i.samples, 1);
+    assert.strictEqual(i.head, '车机学到的：每开 1 公里，仪表板少 0.72 公里'); assert(/已对准 2 次 · 上次对准 60 公里前 · 开始用学到的比例算续航/.test(i.sub), i.sub);
+  });
+
+  await test('几次对准：按公里加权（Σdrop ÷ Σkm），最多取最近 8 个样本', async () => {
+    const t = boot({ link: false }); let dash = 300; t.F.submit(String(dash));
+    t.drive(20); dash -= 16; t.F.submit(String(dash));                         // 0.8
+    t.drive(80); dash -= 48; t.F.submit(String(dash));                         // 0.6
+    near(t.F.ratio(), (16 + 48) / (20 + 80), 0.001);                          // 0.64，不是 (0.8+0.6)/2
+    for (let i = 0; i < 8; i++) { t.drive(10); dash -= 9; t.F.submit(String(dash)); }
+    assert.strictEqual(t.cfg().fuelCal.length, 8); near(t.F.ratio(), 0.9, 0.001);   // 旧的两个被挤掉
+    assert.strictEqual(t.cfg().fuelCalN, 11);
+  });
+
+  await test('拒绝样本：开不到 5 km、比例 < 0.3 或 > 1.5（输错）、续航变多 → 不学，基准换成这次', async () => {
+    const t = boot({ link: false }); t.F.submit('200');
+    t.drive(4); t.F.submit('197'); assert.strictEqual(t.F.ratio(), 1); assert.strictEqual(t.cfg().fuelCal, undefined);   // 只开了 4 km
+    t.drive(10); t.F.submit('196'); assert.strictEqual(t.F.ratio(), 1);        // 0.1：太小
+    t.drive(10); t.F.submit('170'); assert.strictEqual(t.F.ratio(), 1);        // 2.6：太大
+    t.drive(10); t.F.submit('180'); assert.strictEqual(t.F.ratio(), 1);        // 变多了
+    assert.strictEqual(t.F.submit('abc'), false); assert(/0–1000/.test(t.toasts[t.toasts.length - 1])); assert.strictEqual(t.cfg().fuelCalAt.km, 180);
+    t.drive(10); t.F.submit('172'); near(t.F.ratio(), 0.8, 0.001);            // 基准是上一次（180）
+    t.sb.Drives.odo -= 50000; t.F.submit('170'); near(t.F.ratio(), 0.8, 0.001);   // 里程倒退：不学
+  });
+
+  await test('加满 / 加油 / 手机记加油 / 手机设续航 → 基准重来，但学到的比例保留', async () => {
+    const t = boot({ link: false }); t.F.submit('100'); t.drive(10); t.F.submit('92'); near(t.F.ratio(), 0.8, 0.001);
+    t.F.fill(); assert.strictEqual(t.cfg().fuelCalAt, null); near(t.F.ratio(), 0.8, 0.001);
+    near(t.F.rangeKm(), 600); t.drive(10); near(t.F.rangeKm(), 592);           // 满箱后照样用 0.8
+    t.drive(10); t.F.submit('300'); assert.strictEqual(t.cfg().fuelCal.length, 1);   // 加满后第一次对准：只是新基准
+    t.drive(10); t.F.refuel(10, false); assert.strictEqual(t.cfg().fuelCalAt, null);
+    t.drive(10); t.F.submit('250'); assert.strictEqual(t.cfg().fuelCal.length, 1); near(t.F.ratio(), 0.8, 0.001);
+    t.F.setRange(100, 'car', true); assert.strictEqual(t.cfg().fuelCalAt, null);   // 手机发来 setRangeKm 走的就是这个
+    t.drive(10); t.F.submit('90'); assert.strictEqual(t.cfg().fuelCal.length, 1);
+    const t2 = boot({ cfg: { fuelLitres: 12, fuelRefOdo: 100000000, fuelRefAt: Date.parse('2026-03-10T07:00:00Z') } });
+    t2.F.submit('200'); t2.drive(10); t2.F.submit('192'); assert(t2.cfg().fuelCalAt);
+    t2.records.push({ id: 'p1', liters: 10, fullTank: false, source: 'phone', createdAt: new t2.sb.Date(t2.clock.now + 1000) });
+    t2.clock.now += 2000; await t2.tick(); assert.strictEqual(t2.cfg().fuelCalAt, null); near(t2.F.ratio(), 0.8, 0.001);
+  });
+
+  await test('清除学到的比例：回到 1、样本清空、续航不跳、toast 确认、之后又是每公里少 1', async () => {
+    const t = boot({ link: false }); t.F.submit('100'); t.drive(10); t.F.submit('92'); t.drive(20);
+    near(t.F.rangeKm(), 76); assert(t.F.calInfo().learned);
+    assert.strictEqual(t.F.clearRatio(), true); assert.strictEqual(t.F.ratio(), 1); assert.strictEqual(t.cfg().fuelCal.length, 0);
+    near(t.F.rangeKm(), 76); assert.strictEqual(t.toasts[t.toasts.length - 1], '已清除学到的比例，恢复原来的算法');
+    t.drive(10); near(t.F.rangeKm(), 66); assert(!t.F.calInfo().learned);
+    t.F.submit('60'); near(t.F.ratio(), 32 / 30, 0.001);                      // 对准的基准留着（92，30 km 前）：从头重新学
+    assert.strictEqual(t.cfg().fuelCal.length, 1);
+  });
+
+  await test('比例只存车机：云端 status/fuel 不带比例，status/range 用学到的比例算', async () => {
+    const t = boot(); await t.tick(); t.F.submit('100'); t.drive(10); t.F.submit('92'); await t.flush();
+    near(t.F.ratio(), 0.8, 0.001);
+    const keys = Object.keys(t.cloud[M]); assert(!keys.some(k => /ratio|cal/i.test(k)), keys.join());
+    assert.strictEqual(t.cloud[M].litres, 5.52); assert.strictEqual(t.cloud[M].consL100, 6);
+    t.drive(50); t.clock.now += 61000; await t.tick(); assert.strictEqual(t.cloud[R].rangeKm, 52); assert.strictEqual(t.errs.length, 0);
+  });
+
+  await test('坏掉的比例（手改 / 旧数据）按 1 算', async () => {
+    const t = boot({ link: false, cfg: { fuelRatio: 7, fuelCal: 'x', fuelCalAt: { odo: null, km: 5 } } }); t.F.setRange(100); t.drive(10); near(t.F.rangeKm(), 90);
+    assert.strictEqual(t.F.ratio(), 1); assert(!t.F.calInfo().learned); t.F.submit('80'); assert.strictEqual(t.F.ratio(), 1);
+  });
+
   console.log('\n' + n + ' 项通过');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
