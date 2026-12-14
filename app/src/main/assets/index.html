@@ -509,6 +509,12 @@ body[data-page=map] .mo-back{display:flex}
 .spd.over .n{color:#ff4d4f;text-shadow:0 0 2vh rgba(255,77,79,.45)}
 .spd.over .lim{animation:limPulse 1s ease-in-out infinite}
 @keyframes limPulse{50%{transform:scale(1.08)}}
+/* 模拟 ECO 灯（eco-light.js）：固定在限速牌的位置正下方、水平居中，限速牌有没有显示都不动 */
+.spd .eco{display:none;position:absolute;right:calc(100% + .7vh * var(--spdS,1));top:calc(9.2vh * var(--spdS,1));width:calc(8.8vh * var(--spdS,1));height:calc(4vh * var(--spdS,1));border-radius:calc(2vh * var(--spdS,1));border:calc(.2vh * var(--spdS,1)) solid #5b6572;color:#5b6572;background:rgba(255,255,255,.04);align-items:center;justify-content:center;gap:calc(.6vh * var(--spdS,1));font-size:calc(2vh * var(--spdS,1));line-height:1;pointer-events:none;transition:color .35s,border-color .35s,background-color .35s,box-shadow .35s}
+.spd .eco.show{display:flex}
+.spd .eco svg{width:calc(2vh * var(--spdS,1));height:calc(2vh * var(--spdS,1));flex:none}
+.spd .eco b{font-weight:700;letter-spacing:.02em}
+.spd .eco.on{color:#34d399;border-color:#34d399;background:rgba(52,211,153,.14);box-shadow:0 0 14px rgba(52,211,153,.45)}
 .camw{display:none;align-items:center;justify-content:flex-end;gap:.8vh;color:#ffb020;font-size:calc(1.6vh * var(--spdS,1));margin-top:calc(1.2vh * var(--spdS,1));white-space:nowrap}
 .camw.show{display:flex}
 .camw.near{color:#ff5a4f;animation:blink 1s ease-in-out infinite}
@@ -1981,6 +1987,7 @@ body.dvview #dvBack{display:block}
 <script src="phone-maint.js"></script>
 <script src="park-end.js"></script>
 <script src="svc-remind.js"></script>
+<script src="eco-light.js"></script>
 <script src="carbt.js"></script>
 <script src="topbar.js"></script>
 </body>
