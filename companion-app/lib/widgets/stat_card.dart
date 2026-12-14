@@ -28,9 +28,9 @@ class StatCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: c.card,
+          color: c.glass,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: c.border),
+          border: Border.all(color: c.glassBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -43,7 +43,7 @@ class StatCard extends StatelessWidget {
             Text(
               value,
               style: theme.textTheme.titleLarge?.copyWith(
-                color: valueColor ?? c.accent,
+                color: valueColor ?? theme.colorScheme.onSurface,
                 fontWeight: FontWeight.w700,
               ),
             ),

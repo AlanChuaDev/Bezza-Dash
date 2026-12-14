@@ -7,6 +7,7 @@ import 'trip_route_screen.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/state_views.dart';
+import '../theme/glass.dart';
 
 class TripHistoryScreen extends StatefulWidget {
   const TripHistoryScreen({super.key});
@@ -56,7 +57,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('行程记录')),
       body: StreamBuilder<List<Trip>>(
         stream: _stream,
@@ -124,11 +125,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   void _showDetail(Trip trip) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: context.appColors.card,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (_) => _TripDetail(trip: trip),
     );
   }
@@ -180,20 +177,14 @@ class _MonthSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ac = context.appColors;
     final km = trips.fold<double>(0, (s, t) => s + t.distanceKm);
     final litres = trips.fold<double>(0, (s, t) => s + t.fuelUsedLitres);
     final cost = trips.fold<double>(0, (s, t) => s + (t.costRM ?? 0));
     final hasCost = trips.any((t) => t.costRM != null);
     final avg = km > 0 ? litres / km * 100 : null;
-    return Container(
+    return GlassCard(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
-      decoration: BoxDecoration(
-        color: ac.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: ac.border),
-      ),
       child: Column(
         children: [
           Row(
@@ -248,7 +239,6 @@ class _StatCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ac = context.appColors;
     return Expanded(
       child: Column(
         children: [
@@ -257,7 +247,7 @@ class _StatCell extends StatelessWidget {
             child: Text(
               value,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: ac.accent,
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontWeight: FontWeight.w700,
                   ),
             ),
@@ -300,7 +290,7 @@ class _TripTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: ac.card,
+        color: ac.glass,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),

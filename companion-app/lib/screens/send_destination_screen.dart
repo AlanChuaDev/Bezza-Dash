@@ -16,6 +16,7 @@ import '../services/saved_places.dart';
 import '../theme/app_theme.dart';
 import '../widgets/osm_layers.dart';
 import '../widgets/state_views.dart';
+import '../theme/glass.dart';
 
 enum _SearchState { idle, loading, results, empty, error }
 
@@ -288,7 +289,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('发送目的地')),
       body: SafeArea(
         child: Padding(
@@ -342,7 +343,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
                 },
               ),
         filled: true,
-        fillColor: ac.card,
+        fillColor: ac.glass,
         border: border(ac.border),
         enabledBorder: border(ac.border),
         focusedBorder: border(ac.accent),
@@ -503,13 +504,8 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
 
   Widget _buildSelectedPanel(PlaceResult p) {
     final point = LatLng(p.lat, p.lng);
-    return Container(
+    return GlassCard(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: ac.card,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: ac.border),
-      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

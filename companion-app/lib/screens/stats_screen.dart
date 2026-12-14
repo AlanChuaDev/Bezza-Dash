@@ -12,6 +12,7 @@ import '../services/trip_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mini_chart.dart';
 import '../widgets/state_views.dart';
+import '../theme/glass.dart';
 
 enum _Metric { spent, km, consumption }
 
@@ -76,7 +77,7 @@ class _StatsScreenState extends State<StatsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('费用统计')),
       body: _body(),
     );
@@ -131,17 +132,15 @@ class _StatsScreenState extends State<StatsScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
-            child: MiniChart(
-              values: values,
-              labels: [for (final m in stats) m.label],
-              selected: _selected,
-              line: _metric == _Metric.consumption,
-              format: fmt,
-              onSelect: (i) => setState(() => _selected = i),
-            ),
+        GlassCard(
+          padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+          child: MiniChart(
+            values: values,
+            labels: [for (final m in stats) m.label],
+            selected: _selected,
+            line: _metric == _Metric.consumption,
+            format: fmt,
+            onSelect: (i) => setState(() => _selected = i),
           ),
         ),
         const SizedBox(height: 16),
@@ -180,7 +179,7 @@ class _StatsScreenState extends State<StatsScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: c.card,
+              color: c.glass,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: c.border),
             ),
@@ -192,7 +191,7 @@ class _StatsScreenState extends State<StatsScreen> {
                   fit: BoxFit.scaleDown,
                   child: Text(value,
                       style: TextStyle(
-                          color: c.accent,
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontSize: 17,
                           fontWeight: FontWeight.w700)),
                 ),

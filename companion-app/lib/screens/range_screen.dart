@@ -8,11 +8,13 @@ import '../models/maintenance_status.dart' show daysBetween, fmtDay;
 import '../models/range_status.dart';
 import '../models/vehicle_docs.dart';
 import '../services/firestore_service.dart';
+import '../theme/glass.dart';
 
 const _accent = Color(0xFFa78bfa);
-const _card = Color(0xFF1A1A1A);
-const _field = Color(0xFF242424);
-const _muted = Color(0xFF8A8A8A);
+const _card = Color(0x17FFFFFF); // 玻璃：白 9%
+const _glassBorder = Color(0x29FFFFFF);
+const _field = Color(0x1AFFFFFF);
+const _muted = Color(0xFFC8C9E4);
 const _amber = Color(0xFFFBBF24);
 const _green = Color(0xFF4ADE80);
 const _red = Color(0xFFFF5A5F);
@@ -151,7 +153,7 @@ class _RangeScreenState extends State<RangeScreen> {
     final now = DateTime.now();
     final r = _range;
     final offline = r == null || r.isOffline(now);
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('续航')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -229,9 +231,9 @@ class _RangeScreenState extends State<RangeScreen> {
             : (frac != null && frac < 0.3)
                 ? _amber
                 : _accent;
-    return Container(
+    return GlassCard(
+      radius: 22,
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-      decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(18)),
       child: Column(children: [
         SizedBox(
           width: 210,
@@ -288,7 +290,7 @@ class _RangeScreenState extends State<RangeScreen> {
 
   Widget _section(String title, List<Widget> children) => Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(16), border: Border.all(color: _glassBorder)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -305,7 +307,7 @@ class _RangeScreenState extends State<RangeScreen> {
         style: const TextStyle(color: Colors.white),
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: const TextStyle(color: Color(0xFF666666), fontSize: 13),
+          hintStyle: const TextStyle(color: Color(0xFF9597B8), fontSize: 13),
           suffixText: suffix,
           filled: true,
           fillColor: _field,
@@ -353,7 +355,7 @@ class _RingPainter extends CustomPainter {
     const stroke = 14.0;
     final rect = Rect.fromLTWH(stroke / 2, stroke / 2, size.width - stroke, size.height - stroke);
     final bg = Paint()
-      ..color = const Color(0xFF2A2A2A)
+      ..color = const Color(0x26FFFFFF)
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
@@ -361,6 +363,15 @@ class _RingPainter extends CustomPainter {
     if (fraction > 0) {
       final fg = Paint()
         ..color = dim ? color.withOpacity(0.4) : color
+        // 正常状态用紫 → 青的渐变（和首页进度条一样）；低油量时保持警示色
+        ..shader = (!dim && color == _accent)
+            ? const SweepGradient(
+                startAngle: -math.pi / 2,
+                endAngle: 3 * math.pi / 2,
+                colors: [Color(0xFF8B6BFF), Color(0xFF4FD1FF), Color(0xFF8B6BFF)],
+                transform: GradientRotation(-math.pi / 2),
+              ).createShader(rect)
+            : null
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round;

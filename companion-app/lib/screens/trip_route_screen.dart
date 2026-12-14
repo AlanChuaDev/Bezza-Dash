@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/trip.dart';
 import '../widgets/osm_layers.dart';
+import '../theme/glass.dart';
 
 const Color _accent = Color(0xFFa78bfa);
 
@@ -24,7 +25,7 @@ class TripRouteScreen extends StatelessWidget {
         : (route.isNotEmpty ? route.last : null);
     final points = <LatLng>[...route, if (route.isEmpty && start != null) start, if (route.isEmpty && end != null) end];
 
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('行程路线')),
       body: points.isEmpty
           ? const Center(
@@ -33,7 +34,7 @@ class TripRouteScreen extends StatelessWidget {
                 child: Text(
                   '这趟行程没有路线数据。\n车机更新到新版后，新的行程会带上路线。',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Color(0xFF8A8A8A), height: 1.5),
+                  style: TextStyle(color: Color(0xFFC8C9E4), height: 1.5),
                 ),
               ),
             )
@@ -69,12 +70,10 @@ class TripRouteScreen extends StatelessWidget {
                   right: 12,
                   bottom: 12,
                   child: SafeArea(
-                    child: Container(
+                    child: GlassCard(
                       padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xEE1A1A1A),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                      radius: 20,
+                      color: const Color(0xC214152A), // 地图上要深一点才看得清字
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -85,7 +84,7 @@ class TripRouteScreen extends StatelessWidget {
                           const SizedBox(height: 8),
                           Text(
                             '${trip.distanceKm.toStringAsFixed(1)} km · ${trip.durationMinutes} 分钟',
-                            style: const TextStyle(color: Color(0xFF8A8A8A)),
+                            style: const TextStyle(color: Color(0xFFC8C9E4)),
                           ),
                         ],
                       ),
@@ -108,7 +107,7 @@ class TripRouteScreen extends StatelessWidget {
         children: [
           Icon(icon, color: c, size: 16),
           const SizedBox(width: 8),
-          Expanded(child: Text(t.isEmpty ? '未知' : t, maxLines: 2, overflow: TextOverflow.ellipsis)),
+          Expanded(child: Text(t.isEmpty ? '未知' : t, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white))),
         ],
       );
 }

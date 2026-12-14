@@ -58,7 +58,7 @@ class AvatarView extends StatelessWidget {
   Widget _fallback() => Container(
         width: size,
         height: size,
-        color: const Color(0xFF242424),
-        child: Icon(Icons.person, color: const Color(0xFF8A8A8A), size: size * 0.6),
+        color: const Color(0x26FFFFFF),
+        child: Icon(Icons.person, color: const Color(0xFFC8C9E4), size: size * 0.6),
       );
 }

@@ -8,11 +8,11 @@ import '../services/fuel_service.dart';
 import '../services/station_finder.dart';
 import '../theme/app_theme.dart';
 import '../widgets/osm_layers.dart';
+import '../theme/glass.dart';
 
 const _accent = Color(0xFFa78bfa);
-const _card = Color(0xFF1A1A1A);
-const _field = Color(0xFF242424);
-const _muted = Color(0xFF8A8A8A);
+const _field = Color(0x1AFFFFFF);
+const _muted = Color(0xFFC8C9E4);
 
 enum _Source { liters, total }
 
@@ -156,7 +156,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _card,
+      backgroundColor: const Color(0xFF1B1C2C),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
@@ -418,7 +418,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
     final cur = widget.currentPrice;
     final priceChanged =
         price != null && price > 0 && (cur == null || (price - cur).abs() > 0.0004);
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('添加加油')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -479,8 +479,9 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
           const SizedBox(height: 12),
           Container(
             decoration: BoxDecoration(
-              color: ac.card,
+              color: ac.glass,
               borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: ac.glassBorder),
             ),
             child: Column(
               children: [
@@ -528,8 +529,9 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: ac.card,
+        color: ac.glass,
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: ac.glassBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

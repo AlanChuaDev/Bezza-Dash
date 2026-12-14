@@ -9,6 +9,7 @@ import '../services/recent_destinations.dart';
 import '../services/saved_places.dart';
 import '../theme/app_theme.dart';
 import '../widgets/state_views.dart';
+import '../theme/glass.dart';
 
 /// Home, work and favourite shops: add them, and send one to the car with a tap.
 class SavedPlacesScreen extends StatefulWidget {
@@ -114,7 +115,7 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(
         title: const Text('常去的地方'),
         actions: [

@@ -3,6 +3,7 @@ import '../theme/app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../services/firestore_service.dart';
+import '../theme/glass.dart';
 
 /// Enter the 6-digit code shown on the head unit to link it to this account.
 class ConnectCarScreen extends StatefulWidget {
@@ -49,7 +50,7 @@ class _ConnectCarScreenState extends State<ConnectCarScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('连接车机')),
       body: Padding(
         padding: const EdgeInsets.all(24),
@@ -99,7 +100,7 @@ class _ConnectCarScreenState extends State<ConnectCarScreen> {
             counterText: '',
             hintText: '000000',
             filled: true,
-            fillColor: context.appColors.card,
+            fillColor: context.appColors.glass,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide(color: context.appColors.border),
