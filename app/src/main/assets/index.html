@@ -1905,7 +1905,7 @@ body.dvview #dvBack{display:block}
 </div>
 <div class="toast" id="toast"></div>
 <div id="navMenu" class="glass"></div>
-<!-- 加进行程？（导航中点地图上的店 / 油站）：先确认，再选 A 先去 / B 完成后再去 -->
+<!-- 导航中点地图上的店 / 油站：「先去这里 / 之后」小卡在 stop-sheet.js 里建 -->
 <div id="wxPop" class="glass"></div>
 <div id="arrCard" class="glass"><div class="ah"><b id="arrT">快到了</b><span id="arrS"></span><button id="arrX" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div class="ap" id="arrPh"></div></div>
 <div id="sugCard" class="glass"><div class="ic"><svg viewBox="0 0 24 24" id="sugIc"></svg></div><div class="tx"><b id="sugT"></b><span id="sugS"></span></div><button class="pri" id="sugGo">出发</button><button id="sugNo">不用</button></div>
@@ -1946,6 +1946,8 @@ body.dvview #dvBack{display:block}
 <script src="voice-phrases.js" defer></script>
 <script src="voice-music.js" defer></script>
 <script src="app.js"></script>
+<script src="route-preview.js"></script>
+<script src="stop-sheet.js"></script>
 <script src="firebase-config.js"></script>
 <script src="phone.js"></script>
 <script src="phone-trips.js"></script>
