@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/car_bt.dart';
 import '../services/firestore_service.dart';
 import '../services/search_country.dart';
 import '../services/search_keys.dart';
 import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/update_dialog.dart';
+import 'car_bt_screen.dart';
 import 'export_screen.dart';
 import 'saved_places_screen.dart';
 import 'stats_screen.dart';
@@ -22,11 +24,13 @@ class MoreScreen extends StatefulWidget {
 class _MoreScreenState extends State<MoreScreen> {
   bool _checking = false;
   final SearchCountry _country = SearchCountry.instance;
+  CarBtState _carBt = const CarBtState();
 
   @override
   void initState() {
     super.initState();
     _country.addListener(_onCountry);
+    _loadCarBt();
     SearchKeys.instance.load().then((_) {
       if (mounted) setState(() {});
     });
@@ -41,6 +45,17 @@ class _MoreScreenState extends State<MoreScreen> {
   void dispose() {
     _country.removeListener(_onCountry);
     super.dispose();
+  }
+
+  Future<void> _loadCarBt() async {
+    final s = await CarBt.state();
+    if (mounted) setState(() => _carBt = s);
+  }
+
+  Future<void> _openCarBt() async {
+    await Navigator.push(
+        context, MaterialPageRoute<void>(builder: (_) => const CarBtScreen()));
+    _loadCarBt();
   }
 
   void _onCountry() {
@@ -179,6 +194,8 @@ class _MoreScreenState extends State<MoreScreen> {
               () => _open(const StatsScreen())),
           _entry(Icons.bookmark_outline, '常去的地方', '家、公司、常去的店，一键发到车机',
               () => _open(const SavedPlacesScreen())),
+          _entry(Icons.bluetooth, '上车蓝牙',
+              _carBt.chosen ? _carBt.summary : '蓝牙一断开就提醒你记停车位置', _openCarBt),
           _entry(Icons.public, '搜索的国家', '${_country.land.name} · 和车机同步',
               _pickCountry),
           _entry(Icons.key, '搜索密钥', _keysSummary, _editKeys),

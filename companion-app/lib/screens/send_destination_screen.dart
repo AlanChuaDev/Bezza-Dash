@@ -23,7 +23,14 @@ enum _SendState { none, sending, waiting, received, failed }
 /// SendDestinationScreen — search a place, preview it on a map and push it to
 /// the head unit through `status/destinationQueue`.
 class SendDestinationScreen extends StatefulWidget {
-  const SendDestinationScreen({super.key});
+  const SendDestinationScreen(
+      {super.key, this.initialPlace, this.initialQuery});
+
+  /// 一打开就选好这个地点（别的 app 分享进来、已经有坐标的）。
+  final PlaceResult? initialPlace;
+
+  /// 一打开就搜这个名字，并先选第一条（分享进来只有名字的）。
+  final String? initialQuery;
 
   @override
   State<SendDestinationScreen> createState() => _SendDestinationScreenState();
@@ -48,6 +55,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
   PlaceResult? _selected;
 
   String _lastQuery = '';
+  bool _autoPick = false;
   bool _hereBusy = false;
   bool _hereDone = false;
   String? _hereMsg;
@@ -74,6 +82,14 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
     _recents.load().then((l) {
       if (mounted) setState(() => _recent = l);
     });
+    _selected = widget.initialPlace;
+    final q = widget.initialQuery?.trim() ?? '';
+    if (_selected == null && q.isNotEmpty) {
+      _searchController.text = q;
+      _searchState = _SearchState.loading;
+      _autoPick = true;
+      _runSearch(q);
+    }
   }
 
   void _onKeys() {
@@ -92,6 +108,7 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
 
   void _onQueryChanged(String text) {
     _debounce?.cancel();
+    _autoPick = false;
     final q = text.trim();
     if (q.isEmpty) {
       _requestId++;
@@ -114,6 +131,8 @@ class _SendDestinationScreenState extends State<SendDestinationScreen> {
         _hereDone = false;
         _hereMsg = null;
         _searchState = r.isEmpty ? _SearchState.empty : _SearchState.results;
+        if (_autoPick && r.isNotEmpty) _selected = r.first;
+        _autoPick = false;
       });
     } catch (e) {
       if (!mounted || id != _requestId) return;

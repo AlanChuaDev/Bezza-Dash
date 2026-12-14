@@ -1,0 +1,276 @@
+package com.bezza.dash.companion
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
+
+/**
+ * 「上车蓝牙」：照车机 CarBt.java 的做法，用户选一个每次上车都会连上的蓝牙。
+ * 连上 / 断开由清单里登记的 [CarBtReceiver] 记下（app 关着也收得到）。
+ * 手机这边多做一件事：断开后排一个 45 秒的闹钟（[CarBtAlarmReceiver]），
+ * 到点还没连回来就弹「已停好车？」；期间连回来就把闹钟取消。
+ *
+ * 新系统（Android 12–16）上的限制，都不是代码绕得过去的：
+ * · 「附近的设备」权限要一直开着，不然系统不把蓝牙广播给我们。
+ * · Android 13 以上要允许通知。
+ * · 在系统设置里「强行停止」过，直到下次手动打开 app 之前，广播和闹钟都收不到。
+ * · 电池是「受限」、或者 app 很久没开被系统排到后面时，闹钟会被系统延后甚至不给。
+ *   所以设置页请用户把电池设成「不限制」。
+ * · 没有「精确闹钟」权限（Android 14 起默认不给），45 秒到点后可能再晚几十秒；
+ *   手机已经进入休眠时可能晚几分钟。
+ * · 手机刚重启、还没解锁过，收不到。
+ */
+object CarBt {
+    private const val PREF = "carbt"
+    private const val CHANNEL = "bezza_parking"
+    private const val NOTIFY_ID = 4501
+    private const val ALARM_REQ = 4501
+    private const val OPEN_REQ = 4502
+
+    const val ACTION_CHECK = "com.bezza.dash.companion.CARBT_CHECK"
+    const val ACTION_OPEN_PARKING = "com.bezza.dash.companion.OPEN_PARKING"
+    const val EXTRA_OFF_AT = "offAt"
+
+    private fun prefs(c: Context): SharedPreferences =
+        c.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
+    private fun immutable(): Int =
+        if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+
+    /** 选 / 清掉（addr 空 = 清掉）。选了以后马上问系统现在连没连着。 */
+    fun set(c: Context, addr: String?, name: String?, graceMs: Long?, title: String?, body: String?) {
+        cancelAlarm(c)
+        cancelNotification(c)
+        prefs(c).edit()
+            .putString("addr", addr ?: "")
+            .putString("name", name ?: "")
+            .putBoolean("on", false).putLong("onAt", 0L).putLong("offAt", 0L)
+            .putBoolean("known", false).putLong("handled", 0L)
+            .putLong("grace", CarBtLogic.cleanGrace(graceMs))
+            .putString("title", if (title.isNullOrBlank()) CarBtLogic.TITLE else title)
+            .putString("body", if (body.isNullOrBlank()) CarBtLogic.BODY else body)
+            .apply()
+        refresh(c)
+    }
+
+    fun state(c: Context): Map<String, Any> {
+        val sp = prefs(c)
+        return mapOf(
+            "addr" to (sp.getString("addr", "") ?: ""),
+            "name" to (sp.getString("name", "") ?: ""),
+            "on" to sp.getBoolean("on", false),
+            "onAt" to sp.getLong("onAt", 0L),
+            "offAt" to sp.getLong("offAt", 0L),
+            "known" to sp.getBoolean("known", false),
+        )
+    }
+
+    /** 系统广播：某个蓝牙连上 / 断开了。只管用户选的那一个。 */
+    fun onAcl(c: Context, connected: Boolean, addr: String?, now: Long) {
+        val sp = prefs(c)
+        if (!CarBtLogic.sameAddress(sp.getString("addr", ""), addr)) return
+        val e = sp.edit().putBoolean("on", connected).putBoolean("known", true)
+        if (connected) e.putLong("onAt", now) else e.putLong("offAt", now)
+        e.apply()
+        if (connected) {
+            // 又上车了：闹钟不用响了，还挂着的「已停好车？」也收掉
+            cancelAlarm(c)
+            cancelNotification(c)
+        } else {
+            scheduleAlarm(c, now, sp.getLong("grace", CarBtLogic.GRACE_MS))
+        }
+    }
+
+    /** 45 秒的闹钟到了。 */
+    fun onAlarm(c: Context, alarmOffAt: Long, now: Long) {
+        val sp = prefs(c)
+        val offAt = sp.getLong("offAt", 0L)
+        val ok = CarBtLogic.shouldNotify(
+            sp.getString("addr", ""),
+            sp.getBoolean("on", false),
+            offAt,
+            alarmOffAt,
+            sp.getLong("handled", 0L),
+            now,
+            sp.getLong("grace", CarBtLogic.GRACE_MS),
+        )
+        if (!ok) return
+        sp.edit().putLong("handled", offAt).apply()
+        notifyParked(c)
+    }
+
+    private fun alarmIntent(c: Context, offAt: Long): PendingIntent {
+        val i = Intent(c, CarBtAlarmReceiver::class.java)
+            .setAction(ACTION_CHECK)
+            .putExtra(EXTRA_OFF_AT, offAt)
+        return PendingIntent.getBroadcast(
+            c, ALARM_REQ, i, PendingIntent.FLAG_UPDATE_CURRENT or immutable())
+    }
+
+    /**
+     * 用系统闹钟而不是 app 里的计时器：广播收完进程随时会被收掉，闹钟还在。
+     * Android 12 以上没有「精确闹钟」权限，用不精确的（手机醒着时通常晚不超过半分钟）；
+     * 旧系统直接用精确的。
+     */
+    private fun scheduleAlarm(c: Context, offAt: Long, graceMs: Long) {
+        try {
+            val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pi = alarmIntent(c, offAt)
+            val at = offAt + graceMs
+            val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+            when {
+                Build.VERSION.SDK_INT < 23 -> am.set(AlarmManager.RTC_WAKEUP, at, pi)
+                exact -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun cancelAlarm(c: Context) {
+        try {
+            val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            am.cancel(alarmIntent(c, 0L))
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun cancelNotification(c: Context) {
+        try {
+            (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFY_ID)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 弹「已停好车？点这里记录停车位置」。点了打开 app 直接到停车记录页。回有没有弹出来。 */
+    fun notifyParked(c: Context): Boolean {
+        try {
+            val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                val ch = NotificationChannel(CHANNEL, "停车提醒", NotificationManager.IMPORTANCE_HIGH)
+                ch.description = "车上的蓝牙断开后，提醒你记下停车位置"
+                nm.createNotificationChannel(ch)
+            }
+            if (Build.VERSION.SDK_INT >= 33 &&
+                c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) return false
+            if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return false
+
+            val open = Intent(c, MainActivity::class.java)
+                .setAction(ACTION_OPEN_PARKING)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val pi = PendingIntent.getActivity(
+                c, OPEN_REQ, open, PendingIntent.FLAG_UPDATE_CURRENT or immutable())
+
+            val sp = prefs(c)
+            val title = sp.getString("title", null) ?: CarBtLogic.TITLE
+            val body = sp.getString("body", null) ?: CarBtLogic.BODY
+            @Suppress("DEPRECATION")
+            val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
+            b.setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setWhen(System.currentTimeMillis())
+                .setShowWhen(true)
+            if (Build.VERSION.SDK_INT < 26) {
+                @Suppress("DEPRECATION")
+                b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
+            }
+            nm.notify(NOTIFY_ID, b.build())
+            return true
+        } catch (_: Throwable) {
+            return false
+        }
+    }
+
+    fun adapter(c: Context): BluetoothAdapter? = try {
+        (c.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+    } catch (_: Throwable) {
+        null
+    }
+
+    fun hasPermission(c: Context): Boolean =
+        Build.VERSION.SDK_INT < 31 ||
+            c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    /** 已配对的蓝牙（不要纯 BLE 的手环之类）。没权限 / 蓝牙关着回空的。 */
+    fun bonded(c: Context): List<Map<String, String>> {
+        val out = ArrayList<Map<String, String>>()
+        try {
+            if (!hasPermission(c)) return out
+            val ad = adapter(c) ?: return out
+            for (d in ad.bondedDevices ?: emptySet<BluetoothDevice>()) {
+                if (d.type == BluetoothDevice.DEVICE_TYPE_LE) continue
+                out.add(mapOf("name" to (d.name ?: ""), "addr" to (d.address ?: "")))
+            }
+        } catch (_: Throwable) {
+        }
+        return out
+    }
+
+    /**
+     * 问系统「这个设备现在连着吗」（免提和音乐两种连接都看）。
+     * 只在选设备时和 app 启动时问一次，用来对齐「选的时候人已经在车上」「app 关着的时候连上了」。
+     */
+    fun refresh(c: Context) {
+        try {
+            val app = c.applicationContext
+            val sp = prefs(app)
+            val want = sp.getString("addr", "") ?: ""
+            val ad = adapter(app)
+            if (want.isEmpty() || ad == null || !hasPermission(app) || !ad.isEnabled) return
+            var seen = false
+            var left = 2
+            val done = {
+                left -= 1
+                if (left == 0) {
+                    val was = sp.getBoolean("on", false)
+                    val now = System.currentTimeMillis()
+                    val e = sp.edit().putBoolean("known", true)
+                    if (seen && !was) {
+                        e.putBoolean("on", true).putLong("onAt", now)
+                        cancelAlarm(app)
+                    }
+                    // 这里发现「其实没连着」不弹通知：只有真的收到断开广播才算下车
+                    if (!seen && was) e.putBoolean("on", false).putLong("offAt", now).putLong("handled", now)
+                    e.apply()
+                }
+            }
+            for (p in intArrayOf(BluetoothProfile.A2DP, BluetoothProfile.HEADSET)) {
+                val ok = ad.getProfileProxy(app, object : BluetoothProfile.ServiceListener {
+                    override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+                        try {
+                            for (d in proxy.connectedDevices) {
+                                if (CarBtLogic.sameAddress(want, d.address)) seen = true
+                            }
+                        } catch (_: Throwable) {
+                        }
+                        try {
+                            ad.closeProfileProxy(profile, proxy)
+                        } catch (_: Throwable) {
+                        }
+                        done()
+                    }
+
+                    override fun onServiceDisconnected(profile: Int) {}
+                }, p)
+                if (!ok) done()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+}
