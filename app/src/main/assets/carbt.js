@@ -2,6 +2,7 @@
    · 连着 = 在车上；断开超过 GRACE（45 秒）= 下车：结束行程（结束时间 = 断开那一刻）、结束导航、记下停车位置。
    · 没连着这个蓝牙时，不开始新的行程（带平板坐别人的车、走路都不会被记成行程）。
    · 连上 / 断开由原生的 CarBt 接收器记下（app 关着也会收到）；这里每 3 秒问一次，并在启动时把关着期间发生的事补上。
+   · 断开约 12 秒还没连回来，另外推一条「已停好车？」到手机（park-prompt.js，要开「停车后把位置发到手机」）。
    · 设置里的开关 carBtOn；设备 carBtAddr / carBtName。 */
 var CarBt = (function () {
   const POLL = 3000, GRACE = 45000;
@@ -39,10 +40,25 @@ var CarBt = (function () {
     if (s) s.textContent = t; if (w) w.textContent = why;
   }
 
+  /* 下车提醒（park-prompt.js）：断开约 12 秒就推「已停好车？」到手机，和上面 45 秒的「下车」各算各的。
+     除了每 3 秒的 tick，再按这次断开排一个刚好到点的计时器；连回来了就取消。 */
+  let promptTimer = 0, promptFor = 0;
+  function prompt() {
+    if (typeof ParkPrompt === 'undefined') return;
+    const off = st.known && !st.on ? +st.offAt || 0 : 0;
+    if (off !== promptFor) {
+      clearTimeout(promptTimer); promptTimer = 0; promptFor = off;
+      const wait = off ? off + ParkPromptCore.DELAY - Date.now() : -1;
+      if (wait > 0) promptTimer = setTimeout(tick, wait + 50);
+    }
+    if (off) ParkPrompt.check(st, () => { const n = read(); return n.known && !n.on && n.offAt === off; });
+  }
+
   function tick() {
     const b = bridge(); if (!b) { paint(); return; }
     st = read();
     if (CFG.carBtAddr && st.addr !== CFG.carBtAddr) { try { b.carBtSet(CFG.carBtAddr, CFG.carBtName || ''); } catch (e) {} st = read(); }
+    if (active()) prompt();
     if (active() && st.known && !st.on && st.offAt && st.offAt > handled() && Date.now() - st.offAt >= GRACE) {
       store.set('carBtLeft', st.offAt); leave(st.offAt);
     }
@@ -86,5 +102,5 @@ var CarBt = (function () {
   if (bridge()) { try { bridge().carBtRefresh(); } catch (e) {} }
   setTimeout(tick, 1500);
   timer = setInterval(tick, POLL);
-  return { pick, clear, tick, leave, state: () => st, blocked };
+  return { pick, clear, tick, leave, state: () => st, blocked, prompted: () => typeof ParkPrompt !== 'undefined' && ParkPrompt.recent() };
 })();

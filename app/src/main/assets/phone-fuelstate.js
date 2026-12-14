@@ -12,7 +12,12 @@
       fuelRecords   手机记的加油：加满（fullTank===true）= 油箱满；没加满 = 现有升数 + 加的升数（不超过油箱）
       status/docs   {roadTaxDate, insuranceDate, licenseDate, updatedAt}  ⇄ CFG.roadTax / insurance / license，以 updatedAt 新的为准
    ③ 两次低油提醒：续航 ≤ 第一阈值响一次，≤ 第二阈值再响一次；续航回到阈值以上（加油 / 重设）自动重新生效
-   ④ 点顶栏上的续航（圆环、大数字…）→ 弹出输入框，直接改「现在还能跑多少公里」 */
+   ④ 点顶栏上的续航（圆环、大数字…）→ 弹出「对准仪表板」，填仪表板上的 RANGE
+   ⑤ 自动学比例：仪表板的 RANGE 每开 1 公里少的不一定是 1 公里。每次对准（顶栏或设置页）跟上一次对准比：
+      开了 ≥ 5 公里、中间没加油/加满/别处重设 → 样本 {km 开了多少, drop 仪表板少了多少}，只收 0.3 ≤ drop/km ≤ 1.5 的
+      CFG.fuelRatio = Σdrop ÷ Σkm（最近 8 个样本，CFG.fuelCal）；耗油 = 公里 × 油耗/100 × ratio → 续航每公里少 ratio 公里
+      CFG.fuelCalAt = 上次对准 {odo 米, km 仪表板读数, at}；加油/加满/手机重设会清掉它（基准重来），学到的 ratio 保留
+      CFG.fuelCalN = 对准了几次（显示用）。ratio 只存车机本地，不上云；手机看的 status/range 用 rangeKm() 算，自然跟着变 */
 (function () {
   'use strict';
   if (typeof window === 'undefined' || window.FuelState) return;
@@ -28,6 +33,8 @@
   const odoNow = () => (typeof Drives !== 'undefined' && isFinite(Drives.odo)) ? Drives.odo : 0;
   const tankL = () => +CFG.tankL > 0 ? +CFG.tankL : 36;
   const consL = () => +CFG.fuelCons > 0 ? +CFG.fuelCons : 5.5;
+  const R_MIN = 0.3, R_MAX = 1.5, CAL_KM = 5, CAL_KEEP = 8;
+  const ratio = () => { const r = +CFG.fuelRatio; return isFinite(r) && r >= R_MIN && r <= R_MAX ? r : 1; };
   const w1 = () => { const a = +CFG.fuelWarn1, b = +CFG.fuelWarn2; return Math.max(a > 0 ? a : 100, b > 0 ? b : 50); };
   const w2 = () => { const a = +CFG.fuelWarn1, b = +CFG.fuelWarn2; return Math.min(a > 0 ? a : 100, b > 0 ? b : 50); };
 
@@ -46,15 +53,16 @@
 
   function litresNow(odo) {
     if (!has()) return null;
-    const used = Math.max(0, ((odo == null ? odoNow() : odo) - (+CFG.fuelRefOdo)) / 1000 * consL() / 100);
+    const used = Math.max(0, ((odo == null ? odoNow() : odo) - (+CFG.fuelRefOdo)) / 1000 * consL() / 100 * ratio());
     return Math.min(tankL(), Math.max(0, +CFG.fuelLitres - used));
   }
   function rangeKm(odo) { const l = litresNow(odo); return l == null ? null : l / consL() * 100; }
 
   function refresh() { try { if (typeof document !== 'undefined' && document.getElementById('svcState') && typeof Settings !== 'undefined') Settings.refresh(); } catch (e) {} }
 
-  // 改了油量状态之后：存起来、重新算提醒记号（不响）、通知云端
+  // 改了油量状态之后：存起来、重新算提醒记号（不响）、通知云端；对准的基准清掉（对准自己会在之后重新记）
   function commit(litres, by, quiet) {
+    CFG.fuelCalAt = null;
     CFG.fuelLitres = round(Math.min(tankL(), Math.max(0, litres)), 3); CFG.fuelRefOdo = Math.round(odoNow()); CFG.fuelRefAt = now();
     CFG.fuelBy = by || 'car'; CFG.fuelUpAt = now(); saveCfg();
     armSilently(); st.dirty = 1; save();
@@ -236,14 +244,47 @@
     tickAll(); setInterval(tickAll, PULL_MS); setInterval(watch, WATCH_MS);
   });
 
-  /* ---------- ④ 顶栏点续航：弹出输入框 ---------- */
+  /* ---------- ⑤ 对准仪表板：自动学比例 ---------- */
+  const cal = () => Array.isArray(CFG.fuelCal) ? CFG.fuelCal.filter(x => x && +x.km > 0 && isFinite(+x.drop)) : [];
+  const calAt = () => { const a = CFG.fuelCalAt; return a && a.odo != null && a.km != null && isFinite(+a.odo) && isFinite(+a.km) ? a : null; };
+  // 仪表板现在显示 n km：跟上一次对准比，够格就记一个样本、重算比例。要在 setRange 之前调（setRange 会清掉基准）
+  function calibrate(n) {
+    const a = calAt(); if (!a) return null;
+    const km = (odoNow() - (+a.odo)) / 1000, drop = (+a.km) - n;
+    if (!(km >= CAL_KM) || drop / km < R_MIN || drop / km > R_MAX) return null;   // 开得太少 / 读数不合理（输错了）：不学
+    const got = { km: round(km, 2), drop: round(drop, 2) }, list = cal().concat([got]).slice(-CAL_KEEP);
+    const sk = list.reduce((t, x) => t + (+x.km), 0), sd = list.reduce((t, x) => t + (+x.drop), 0);
+    CFG.fuelCal = list; CFG.fuelRatio = round(Math.min(R_MAX, Math.max(R_MIN, sd / sk)), 3);
+    return got;
+  }
+  // 清除学到的比例：续航不跳（从现在的剩余升数起，用原来的算法），样本清空，对准的基准留着
+  function clearRatio() {
+    if (has() && ratio() !== 1) { CFG.fuelLitres = round(litresNow(), 3); CFG.fuelRefOdo = Math.round(odoNow()); st.dirty = 1; save(); }
+    CFG.fuelRatio = 1; CFG.fuelCal = []; CFG.fuelCalN = calAt() ? 1 : 0; saveCfg();
+    armSilently(); refresh(); kick();
+    toast('已清除学到的比例，恢复原来的算法', 2400); return true;
+  }
+  function calInfo() {
+    const c = cal(), a = calAt(), r = ratio(), n = +CFG.fuelCalN || 0, learned = c.length > 0 || r !== 1;
+    const since = a ? Math.max(0, (odoNow() - (+a.odo)) / 1000) : null, parts = [];
+    if (n) parts.push('已对准 ' + n + ' 次');
+    if (since != null) parts.push(since < 0.5 ? '刚对准过' : '上次对准 ' + Math.round(since) + ' 公里前');
+    else parts.push(n ? '加过油 / 重设过，再对准一次重新开始算' : '先对准一次，开 ' + CAL_KM + ' 公里以上再对准');
+    if (learned) parts.push('开始用学到的比例算续航');
+    else if (since != null) parts.push(since < CAL_KM ? '再开 ' + Math.ceil(CAL_KM - since) + ' 公里以上再对准' : '现在再对准就能学到');
+    return { learned, ratio: r, samples: c.length, head: learned ? '车机学到的：每开 1 公里，仪表板少 ' + r.toFixed(2) + ' 公里' : '还没学到比例，每次对准后会越来越准', sub: parts.join(' · ') };
+  }
+  function ratioLabel() { const i = calInfo(); return i.learned ? '每开 1 公里，仪表板少 ' + i.ratio.toFixed(2) + ' 公里 · ' + i.sub : i.head + ' · ' + i.sub; }
+
+  /* ---------- ④ 顶栏点续航：对准仪表板 ---------- */
   function validKm(v) { const s = String(v == null ? '' : v).trim(); if (!/^\d+(\.\d+)?$/.test(s)) return null; const n = parseFloat(s); return n >= 0 && n <= 1000 ? n : null; }
-  function submit(v, from) {                               // 设置页和顶栏共用的「设定」
+  function submit(v, from) {                               // 设置页和顶栏共用的「对准」
     const n = validKm(v);
     if (n == null) { toast('请输入 0–1000 之间的公里数', 2400); return false; }
-    const full = tankL() / consL() * 100;
-    setRange(n, 'car');
-    toast('已设定：现在还能跑 ' + Math.round(Math.min(n, full)) + ' 公里' + (n > full ? '（满箱最多 ' + Math.round(full) + '）' : ''), 2600);
+    const full = tankL() / consL() * 100, got = calibrate(n);
+    setRange(n, 'car');                                     // commit 会清掉旧基准
+    CFG.fuelCalAt = { odo: Math.round(odoNow()), km: n, at: now() }; CFG.fuelCalN = (+CFG.fuelCalN || 0) + 1; saveCfg(); refresh();
+    toast('已对准：现在还能跑 ' + Math.round(Math.min(n, full)) + ' 公里' + (n > full ? '（满箱最多 ' + Math.round(full) + '）' : '') + (got ? '（比例 ' + ratio().toFixed(2) + '）' : ''), 2600);
     return true;
   }
   let box = null;
@@ -251,28 +292,45 @@
     if (box) return box;
     const css = document.createElement('style');
     css.textContent = '#fsBg{position:fixed;inset:0;z-index:76;background:rgba(0,0,0,.4);display:none}#fsBox{position:fixed;left:50%;top:50%;z-index:77;transform:translate(-50%,-50%);width:min(52vh,92vw);border-radius:2.2vh;padding:2.4vh;display:none}'
-      + '#fsBox.show,#fsBg.show{display:block}#fsBox b{display:block;font-size:2.2vh;font-weight:500}#fsBox p{font-size:1.5vh;color:var(--dim);margin:.6vh 0 1.4vh}'
+      + '#fsBox.show,#fsBg.show{display:block}#fsBox>b{display:block;font-size:2.2vh;font-weight:500}#fsBox p{font-size:1.5vh;line-height:1.45;color:var(--dim);margin:.6vh 0 1.4vh}#fsBox p em{font-style:normal;font-weight:600;color:var(--accent)}'
       + '#fsBox .fin{display:flex;align-items:center;gap:1vh;border:2px solid var(--accent);border-radius:1.4vh;padding:1vh 1.4vh}#fsBox .fin input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt);font-size:3.6vh;font-weight:600;font-variant-numeric:tabular-nums}#fsBox .fin small{font-size:2vh;color:var(--dim)}'
-      + '#fsBox .fq{display:flex;gap:.7vh;margin:1.2vh 0}#fsBox .fq button{flex:1;padding:1vh 0;border-radius:1vh;background:var(--card2);font-size:1.6vh;border:1px solid var(--edge)}'
-      + '#fsBox .fb{display:grid;grid-template-columns:1fr 1fr;gap:1vh;margin-top:1.2vh}#fsBox .fb button{padding:1.5vh;border-radius:1.4vh;background:var(--card2);border:1px solid var(--edge);font-size:1.8vh}#fsBox .fb .pri{background:var(--accent);color:#fff;border-color:transparent}';
+      + '#fsBox .fq{display:flex;gap:.7vh;margin:1.2vh 0}#fsBox .fq button{flex:1;padding:1vh 0;border-radius:1vh;background:var(--card2);color:var(--txt);font-size:1.6vh;border:1px solid var(--edge)}'
+      + '#fsBox .fi{margin:1.2vh 0 0;padding:1.1vh 1.4vh;border-radius:1.2vh;background:rgba(74,163,255,.13);font-size:1.5vh;line-height:1.6;color:var(--txt)}#fsBox .fi b{display:block;font-size:1.6vh;font-weight:500}#fsBox .fi span{color:var(--dim)}'
+      + '#fsBox .fb{display:grid;grid-template-columns:1fr 1fr;gap:1vh;margin-top:1.2vh}#fsBox .fb button{padding:1.5vh;border-radius:1.4vh;background:var(--card2);color:var(--txt);border:1px solid var(--edge);font-size:1.8vh}#fsBox .fb .pri{background:var(--accent);color:#fff;border-color:transparent}'
+      + '#fsBox .fclr{display:block;margin:1.2vh auto 0;background:none;border:0;padding:.4vh 1vh;font-size:1.4vh;color:var(--dim);text-decoration:underline}#fsBox .fclr[hidden]{display:none}';
     document.head.appendChild(css);
     const bg = document.createElement('div'); bg.id = 'fsBg'; document.body.appendChild(bg);
     box = document.createElement('div'); box.id = 'fsBox'; box.className = 'glass';
-    box.innerHTML = '<b>现在还能跑多少公里？</b><p id="fsSub"></p><div class="fin"><input id="fsIn" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0–1000"><small>km</small></div><div class="fq" id="fsQ"></div><div class="fb"><button id="fsNo">取消</button><button class="pri" id="fsYes">设定</button></div>';
+    box.innerHTML = '<b>对准仪表板</b><p id="fsSub"></p><div class="fin"><input id="fsIn" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0–1000"><small>km</small></div>'
+      + '<div class="fq" id="fsQ">' + [-5, -1, 1, 5].map(d => '<button data-d="' + d + '">' + (d < 0 ? '−' : '+') + Math.abs(d) + '</button>').join('') + '</div>'
+      + '<div class="fi" id="fsInfo"><b></b><span></span></div>'
+      + '<div class="fb"><button id="fsNo">取消</button><button class="pri" id="fsYes">对准</button></div><button class="fclr" id="fsClr">清除学到的比例，恢复原来的算法</button>';
     document.body.appendChild(box);
-    const close = () => { box.classList.remove('show'); bg.classList.remove('show'); };
+    const close = () => { box.classList.remove('show'); bg.classList.remove('show'); }, inp = box.querySelector('#fsIn');
     bg.addEventListener('click', close);
     box.querySelector('#fsNo').addEventListener('click', close);
-    box.querySelector('#fsYes').addEventListener('click', () => { if (submit(box.querySelector('#fsIn').value, 'top')) close(); });
-    box.querySelector('#fsIn').addEventListener('keydown', e => { if (e.key === 'Enter') box.querySelector('#fsYes').click(); });
-    box.querySelector('#fsQ').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) box.querySelector('#fsIn').value = b.dataset.v; });
+    box.querySelector('#fsYes').addEventListener('click', () => { if (submit(inp.value, 'top')) close(); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') box.querySelector('#fsYes').click(); });
+    box.querySelector('#fsQ').addEventListener('click', e => {   // 微调：在输入框的数字上加减
+      const b = e.target.closest('[data-d]'); if (!b) return;
+      const cur = validKm(inp.value), r = rangeKm(), base = cur != null ? cur : r != null ? r : 0;
+      inp.value = String(Math.max(0, Math.min(1000, Math.round(base) + (+b.dataset.d))));
+    });
+    box.querySelector('#fsClr').addEventListener('click', () => { clearRatio(); paint(false); });
     box._close = close; return box;
   }
+  function paint(fillInput) {                               // 副标题、学到的比例；fillInput = 输入框填现在的估计
+    const b = dialog(), r = rangeKm(), i = calInfo(), sub = b.querySelector('#fsSub');
+    sub.textContent = '看仪表板上的 RANGE，把数字填进来。'; sub.appendChild(document.createElement('br'));
+    if (r == null) sub.appendChild(document.createTextNode('车机还没算过续航'));
+    else { sub.appendChild(document.createTextNode('车机现在算的是 ')); const e = document.createElement('em'); e.textContent = Math.max(0, Math.round(r)) + ' km'; sub.appendChild(e); }
+    b.querySelector('#fsInfo b').textContent = i.head; b.querySelector('#fsInfo span').textContent = i.sub;
+    b.querySelector('#fsClr').hidden = !i.learned;
+    if (fillInput) b.querySelector('#fsIn').value = r == null ? '' : String(Math.max(0, Math.round(r)));
+  }
   function prompt() {
-    const b = dialog(), full = Math.round(tankL() / consL() * 100), r = rangeKm();
-    b.querySelector('#fsSub').textContent = (r == null ? '还没设过' : '现在估计还能跑 ' + Math.max(0, Math.round(r)) + ' 公里') + '。看仪表板上的剩余里程，填进来就准了';
-    b.querySelector('#fsQ').innerHTML = [full, 300, 200, 100, 50].filter((v, i, a) => v <= full && a.indexOf(v) === i).map(v => '<button data-v="' + v + '">' + (v === full ? '满箱 ' : '') + v + '</button>').join('');
-    const inp = b.querySelector('#fsIn'); inp.value = r == null ? '' : String(Math.max(0, Math.round(r)));
+    const b = dialog(); paint(true);
+    const inp = b.querySelector('#fsIn');
     b.classList.add('show'); document.getElementById('fsBg').classList.add('show');
     setTimeout(() => { try { inp.focus(); inp.select(); } catch (e) {} }, 60);
   }
@@ -289,11 +347,14 @@
       const b = e.target && e.target.closest && e.target.closest('#fsSet'); if (!b) return;
       const inp = document.getElementById('fsRange'); if (inp && submit(inp.value, 'set')) inp.value = '';
     });
+    document.addEventListener('click', e => {               // 设置页「清除学到的比例」
+      if (e.target && e.target.closest && e.target.closest('#fsRatioClr')) clearRatio();
+    });
   }
 
   migrate(); armSilentlyIfNew();
   function armSilentlyIfNew() { if (!st.al) armSilently(); }
   setInterval(() => { try { checkAlarm(); } catch (e) { console.error('FuelState', e); } }, ALERT_MS);
 
-  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch };
+  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, ratio, calInfo, ratioLabel, clearRatio, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch };
 })();

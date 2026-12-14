@@ -282,7 +282,7 @@ $('nsBody').addEventListener('click', e => {
    ===================================================================== */
 var Parked = {
   d: store.get('parked', null),
-  set(ll, name) { if (!ll) return; this.d = { ll, at: Date.now(), name: name || '' }; store.set('parked', this.d); this.paint(); if (CFG.parkNotify && CFG.relayOn && CFG.relayTopic) this.send(true); },
+  set(ll, name) { if (!ll) return; this.d = { ll, at: Date.now(), name: name || '' }; store.set('parked', this.d); this.paint(); if (CFG.parkNotify && CFG.relayOn && CFG.relayTopic && !(typeof CarBt !== 'undefined' && CarBt.prompted && CarBt.prompted())) this.send(true); },   // 蓝牙断开时已经推过「已停好车？」就不再发
   clear() { if (!this.d) return; this.d = null; store.set('parked', null); this.paint(); },
   text() { const d = this.d; return d ? (d.name ? d.name + ' · ' : '') + fmtClock(new Date(d.at)) + ' 停的' : ''; },
   paint() {

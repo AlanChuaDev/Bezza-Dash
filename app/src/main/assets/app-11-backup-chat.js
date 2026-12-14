@@ -403,6 +403,8 @@ const Settings = {
       + '<div class="obdlive" id="obdLive"></div>'
       + sw('obdSpeed', '车速用 OBD 的', '比 GPS 准，隧道和高楼旁边也有')
       + sw('obdShowCar', '车辆页显示引擎资料', '转速、水温、油耗、引擎负荷')
+      + sw('ecoLight', '显示 ECO 灯', '首页限速牌下面的 ECO 灯是按车速和转速模拟的，不是读车上真实的灯：15–110 km/h 亮，转速超过下面的上限就灭；没接 OBD 只看车速')
+      + nm('ecoRpm', 'ECO 灯转速上限（rpm）', '模拟用：转速高过这个就当 ECO 灯灭，照你车上仪表 ECO 灯实际熄灭的转速改（默认 3000）', 100)
       + sw('obdWarnHot', '水温过高警告', '超过下面的温度就大字 + 语音提醒，要马上靠边熄火')
       + sl('obdHotC', '水温警告线', [['100', '100°C'], ['105', '105°C（建议）'], ['110', '110°C']])
       + sw('obdWarnCharge', '电压 / 充电异常警告', '熄火、发动那一下、引擎开着分开判断，持续一段时间才算，也会记住你车子平常的电压。数字在「仪表」页长按电压卡片改')
@@ -449,7 +451,8 @@ const Settings = {
       + '<div class="sline"><div class="lb">OBD 算出来的平均油耗<small id="fuelAvgInfo">—</small></div></div>'
       + nm('fuelCons', '油耗（升 / 100 公里）', '仪表板 AVG 是 km/L 的话：100 ÷ 那个数字 = 这里的数字；开了「自动算」会自己更新', 0.1)
       + nm('tankL', '油箱多少升', 'Bezza 36', 1)
-      + '<div class="sline"><div class="lb">现在还能跑多少公里<small id="fillState">看仪表板上的剩余里程，填进来按「设定」</small></div><div class="row"><input type="number" id="fsRange" inputmode="numeric" min="0" max="1000" step="1" placeholder="公里" style="width:14vh"><button class="pbtn" id="fsSet">设定</button></div></div>'
+      + '<div class="sline"><div class="lb">对准仪表板（现在还能跑多少公里）<small id="fillState">看仪表板上的 RANGE，填进来按「对准」</small></div><div class="row"><input type="number" id="fsRange" inputmode="numeric" min="0" max="1000" step="1" placeholder="公里" style="width:14vh"><button class="pbtn" id="fsSet">对准</button></div></div>'
+      + '<div class="sline"><div class="lb">学到的比例<small id="fsRatio">每次对准后，车机自己学仪表板续航减少的速度</small></div><div class="row"><button class="pbtn" id="fsRatioClr">清除</button></div></div>'
       + nm('fuelWarn1', '第一次提醒（续航剩多少公里）', '续航低于这个数，响一次提醒；默认 100', 1)
       + nm('fuelWarn2', '第二次提醒（续航剩多少公里）', '再低到这个数，再提醒一次；默认 50', 1)
       + '<div class="sline"><div class="lb">加满油了<small>加满时点一下，续航从满箱重新算</small></div><div class="row"><button class="pbtn" id="svcFill">刚加满油</button></div></div>'
@@ -647,6 +650,7 @@ const Settings = {
     CFG.speedVolAmtS = String(CFG.speedVolAmt || 2);
     if ($('hereUse')) $('hereUse').textContent = '今天已经问了 ' + HERE.use().n + ' 次，这个月 ' + HERE.useM().n + ' 次';
     if ($('svcState') && window.Service && window.FuelPrice) { $('svcState').textContent = Service.status(); $('fpState').textContent = FuelPrice.label() + ' · 现在算的是 RM ' + FuelPrice.price().toFixed(2) + ' / 升';
+      if ($('fsRatio') && window.FuelState && FuelState.ratioLabel) $('fsRatio').textContent = FuelState.ratioLabel();
       const rl = Service.rangeLeft(); $('fillState').textContent = window.FuelState ? FuelState.label() : rl == null ? '加满时点一下，回家路上油不多会提醒' : '加满后已开 ' + Math.round((Drives.odo - CFG.fillGps) / 1000) + ' 公里，估计还能开 ' + Math.max(0, Math.round(rl)) + ' 公里'; }
     el.querySelectorAll('[data-tog]').forEach(t => t.classList.toggle('on', !!CFG[t.dataset.tog]));
     el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', (CFG[g.dataset.seg] || '') === b.dataset.v)));

@@ -12,12 +12,19 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        /** flutter_local_notifications 点通知时用的 action（插件里写死的）。 */
+        private const val SELECT_NOTIFICATION = "SELECT_NOTIFICATION"
+    }
+
     private var launchChannel: MethodChannel? = null
     private var carBt: CarBtChannel? = null
 
     // 还没被 Dart 取走的：别的 app 分享进来的文字 / 点通知要打开的页面
     private var pendingShared: String? = null
     private var pendingRoute: String? = null
+    // 深链接原文（bezza://parking?at=…），Dart 那边解析
+    private var pendingLink: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,9 +58,25 @@ class MainActivity : FlutterActivity() {
                 pendingRoute = "parking"
                 return true
             }
+            // 车机经 ntfy 推来的「已停好车？」：点了打开 bezza://parking?at=…
+            Intent.ACTION_VIEW -> {
+                val link = i.dataString ?: return false
+                if (!isOurLink(link)) return false
+                pendingLink = link.take(500)
+                return true
+            }
+            // flutter_local_notifications 的通知被点了：payload 是我们的深链接才管（后台兜底的停车提醒）
+            SELECT_NOTIFICATION -> {
+                val link = i.getStringExtra("payload") ?: return false
+                if (!isOurLink(link)) return false
+                pendingLink = link.take(500)
+                return true
+            }
         }
         return false
     }
+
+    private fun isOurLink(link: String): Boolean = link.trim().lowercase().startsWith("bezza://")
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -72,9 +95,10 @@ class MainActivity : FlutterActivity() {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "take" -> {
-                        result.success(mapOf("shared" to pendingShared, "route" to pendingRoute))
+                        result.success(mapOf("shared" to pendingShared, "route" to pendingRoute, "link" to pendingLink))
                         pendingShared = null
                         pendingRoute = null
+                        pendingLink = null
                     }
                     "filesDir" -> result.success(filesDir.absolutePath)
                     else -> result.notImplemented()
