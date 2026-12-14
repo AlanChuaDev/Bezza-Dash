@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
-/// 从外面进来的「打开方式」：别的 app 分享过来的文字，或者点了停车通知。
+import 'park_prompt.dart';
+
+/// 从外面进来的「打开方式」：别的 app 分享过来的文字，或者点了停车通知
+/// （手机自己的上车蓝牙通知、车机经 ntfy 推来的 `bezza://parking?at=…`、后台兜底的本地通知）。
 class LaunchEvent {
-  const LaunchEvent({this.sharedText, this.route});
+  const LaunchEvent({this.sharedText, this.route, this.parkAt = 0});
 
   /// 分享进来的文字（Google 地图的链接、地名…）。
   final String? sharedText;
@@ -13,6 +16,9 @@ class LaunchEvent {
   final String? route;
 
   static const parkingRoute = 'parking';
+
+  /// 停车链接带的时间（那次蓝牙断开 / 停车的毫秒），0 = 没带。用来去重。
+  final int parkAt;
 
   bool get isEmpty => sharedText == null && route == null;
 
@@ -24,6 +30,11 @@ class LaunchEvent {
       return t.isEmpty ? null : t;
     }
 
+    // 深链接（ntfy 的 Click、本地通知的 payload）：原生原样交过来，这里解析
+    final at = parseParkingLink(str(m['link']));
+    if (at != null) {
+      return LaunchEvent(sharedText: str(m['shared']), route: parkingRoute, parkAt: at);
+    }
     return LaunchEvent(sharedText: str(m['shared']), route: str(m['route']));
   }
 }

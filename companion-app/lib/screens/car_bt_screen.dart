@@ -4,8 +4,16 @@ import '../services/car_bt.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 
-/// 「上车蓝牙」：选车上的音响 / 主机。它一断开（约 45 秒没连回来），
+/// 页面标题和入口的字（入口在「更多」）。
+const carBtScreenTitle = '（可选）手机蓝牙';
+const carBtEntryTitle = '（可选）手机蓝牙 · 上车提醒';
+const carBtEntrySubtitle = '只有手机也连着车子蓝牙才用得上；停车通知由车机负责';
+const carBtOptionalNote = '这是手机自己的蓝牙，只有手机也连着你的车时才有用。'
+    '停车通知已经由车机负责（车机蓝牙一断开就推到手机），不用设置这里也能收到。';
+
+/// （可选）手机蓝牙 · 上车提醒：选车上的音响 / 主机。它和「手机」断开（约 45 秒没连回来），
 /// 手机就弹「已停好车？」，点进去记停车位置。
+/// 只有手机也连着车子的蓝牙时才有用；停车通知平常由车机负责（车机蓝牙断开 → ntfy 推到手机）。
 class CarBtScreen extends StatefulWidget {
   const CarBtScreen({super.key});
 
@@ -147,10 +155,12 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final chosen = _state.chosen;
     return Scaffold(
-      appBar: AppBar(title: const Text('上车蓝牙')),
+      appBar: AppBar(title: const Text(carBtScreenTitle)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _optionalNote(),
+          const SizedBox(height: 12),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -195,7 +205,7 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 12),
           Text(
-            '车上的蓝牙一断开，大约 45 秒后手机会弹「$parkingNotifyTitle$parkingNotifyBody」，'
+            '手机和车上的蓝牙一断开，大约 45 秒后手机会弹「$parkingNotifyTitle$parkingNotifyBody」，'
             '点进去就能拍照、记楼层。45 秒内又连上就不弹。',
             style: TextStyle(color: c.muted, fontSize: 13, height: 1.5),
           ),
@@ -222,6 +232,26 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  /// 顶部说明：这是手机自己的蓝牙，可选。
+  Widget _optionalNote() => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: c.border),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline, color: c.accent, size: 20),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(carBtOptionalNote, style: TextStyle(fontSize: 13, height: 1.5)),
+            ),
+          ],
+        ),
+      );
 
   Widget _hint(IconData icon, String text, String action, VoidCallback onTap,
       {bool ok = false}) {

@@ -48,6 +48,14 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/plain"/>
             </intent-filter>
+
+            <!-- 停车页的深链接：车机经 ntfy 推来的「已停好车？」点了打开 bezza://parking?at=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="bezza" android:host="parking"/>
+            </intent-filter>
         </activity>
 
         <!-- 本地通知：到点弹出、重启手机后恢复排程 -->

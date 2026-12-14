@@ -27,7 +27,7 @@ class NotificationService {
   static const _statusChannel = AndroidNotificationDetails(
     'bezza_status',
     '车辆状态提醒',
-    channelDescription: '续航偏低、胎压偏低、车机离线',
+    channelDescription: '续航偏低、胎压偏低、车机离线、停好车了没记位置',
     importance: Importance.high,
     priority: Priority.high,
   );
@@ -88,9 +88,11 @@ class NotificationService {
     return n;
   }
 
-  Future<void> show(int id, String title, String body) async {
+  /// [payload] 是点通知时要打开的深链接（如 `bezza://parking?at=…`）：
+  /// 插件点开 app 时带着它，MainActivity 认出来交给 LaunchHandler。
+  Future<void> show(int id, String title, String body, {String? payload}) async {
     await init();
     if (!_ready) return;
-    await _plugin.show(id, title, body, const NotificationDetails(android: _statusChannel));
+    await _plugin.show(id, title, body, const NotificationDetails(android: _statusChannel), payload: payload);
   }
 }

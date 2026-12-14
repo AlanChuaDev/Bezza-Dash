@@ -13,6 +13,7 @@ import '../models/tire_pressure.dart';
 import '../models/vehicle_docs.dart';
 import 'firestore_service.dart';
 import 'notification_service.dart';
+import 'park_prompt.dart';
 import 'reminder_logic.dart';
 
 const _taskUnique = 'bezza-status-check';
@@ -86,15 +87,11 @@ class ReminderService {
     }
   }
 
-  /// 有任何一种状态提醒开着才跑后台任务（约每 15 分钟，系统可能延后）。
+  /// 后台任务约每 15 分钟一次（系统可能延后）。停车兜底提醒一直要，所以状态提醒全关了也照跑
+  /// （那时只看停车，不发别的）。
   static Future<void> syncBackgroundTask() async {
     if (!_android) return;
-    final s = await loadSettings();
     final wm = Workmanager();
-    if (!s.anyStatus) {
-      await wm.cancelByUniqueName(_taskUnique);
-      return;
-    }
     await wm.registerPeriodicTask(
       _taskUnique,
       _taskName,
@@ -138,8 +135,6 @@ class ReminderService {
   /// app 回到前台时调用，也是后台任务做的事。返回发了几条。
   static Future<int> checkStatus(String vehicleId, {DateTime? now}) async {
     if (!_android) return 0;
-    final s = await loadSettings();
-    if (!s.anyStatus) return 0;
     final t = now ?? DateTime.now();
     final fs = FirestoreService(vehicleId: vehicleId);
 
@@ -151,6 +146,10 @@ class ReminderService {
       }
     }
 
+    final parked = await checkParking(await read('location'), t);
+    final s = await loadSettings();
+    if (!s.anyStatus) return parked;
+
     final rangeMap = await read('range');
     final fuelMap = await read('fuel');
     final tireMap = await read('tirePressure');
@@ -161,7 +160,7 @@ class ReminderService {
       tire: tireMap == null ? null : TirePressureSnapshot.fromMap(tireMap),
       now: t,
     );
-    if (alerts.isEmpty) return 0;
+    if (alerts.isEmpty) return parked;
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
@@ -173,7 +172,29 @@ class ReminderService {
       await prefs.setString(k, encodeAlertRecord(a, t));
       sent++;
     }
-    return sent;
+    return sent + parked;
+  }
+
+  /// 车机说停好车了（status/location 变成 parked），而这次停车车机的 ntfy、手机的上车蓝牙
+  /// 都没提醒过、也没点开过停车链接：补一条「已停好车？」，点了进停车页。回发了几条（0 / 1）。
+  /// [show] 可以换掉（测试用），默认弹本地通知。
+  static Future<int> checkParking(
+    Map<String, dynamic>? location,
+    DateTime now, {
+    Future<void> Function(int id, String title, String body, String payload)? show,
+  }) async {
+    try {
+      final d = await ParkPromptStore.check(location, now);
+      if (d == null) return 0;
+      final send = show ??
+          (id, title, body, payload) =>
+              NotificationService.instance.show(id, title, body, payload: payload);
+      await send(parkPromptNotifyId, d.title, d.body, d.payload);
+      return 1;
+    } catch (e) {
+      debugPrint('parking check failed: $e');
+      return 0;
+    }
   }
 
   /// 「通知」页的测试按钮。
