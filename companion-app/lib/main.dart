@@ -6,11 +6,13 @@ import 'services/cache_status.dart';
 import 'services/firestore_service.dart';
 import 'services/reminder_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/launch_handler.dart';
 import 'widgets/offline_badge.dart';
 import 'widgets/state_views.dart';
 import 'widgets/update_dialog.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'theme/glass.dart';
 
 bool _firebaseReady = false;
 Stream<User?>? _authStream; // one subscription source, not a new stream per rebuild
@@ -27,6 +29,7 @@ void main() async {
     _firebaseError = e.toString();
     debugPrint('Firebase init failed: $e');
   }
+  await GlassSettings.instance.load(); // 「减少模糊效果」开关
   await ReminderService.init(); // 通知 + 后台检查（失败不影响启动）
   runApp(const BezzaCompanionApp());
 }
@@ -41,7 +44,8 @@ class BezzaCompanionApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildLightTheme(),
       darkTheme: buildDarkTheme(),
-      themeMode: ThemeMode.system,
+      // 「夜空极光」是深色风格：不跟系统的浅色模式走
+      themeMode: ThemeMode.dark,
       builder: (context, child) => OfflineBadge(child: child),
       home: !_firebaseReady
           ? _ErrorScreen(message: _firebaseError ?? 'Firebase 初始化失败')
@@ -58,7 +62,8 @@ class BezzaCompanionApp extends StatelessWidget {
                   return Provider<FirestoreService>(
                     create: (_) =>
                         FirestoreService(vehicleId: snapshot.data!.uid),
-                    child: const UpdatePrompt(child: HomeScreen()),
+                    child: const UpdatePrompt(
+                        child: LaunchHandler(child: HomeScreen())),
                   );
                 }
                 return const LoginScreen();
@@ -73,7 +78,7 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: LoadingView(label: '正在连接...'));
+    return const AuroraScaffold(body: LoadingView(label: '正在连接...'));
   }
 }
 
@@ -83,7 +88,7 @@ class _ErrorScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AuroraScaffold(
       body: ErrorView(
         message: '连不上服务器，请检查网络后重新打开 app',
         error: message,

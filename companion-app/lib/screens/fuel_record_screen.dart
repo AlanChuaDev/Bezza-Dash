@@ -7,6 +7,7 @@ import '../services/fuel_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/state_views.dart';
 import 'add_fuel_screen.dart';
+import '../theme/glass.dart';
 
 /// FuelRecordScreen — the fuel page: shared price, monthly summary and the
 /// fill-up history. Data lives in Firestore and is shared with the car.
@@ -167,7 +168,7 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
             final records = (snap.data ?? const <FuelRecord>[])
                 .where((r) => !_deleted.contains(r.id))
                 .toList();
-            return Scaffold(
+            return AuroraScaffold(
               appBar: AppBar(title: const Text('加油记录')),
               floatingActionButton: FloatingActionButton.extended(
                 onPressed: snap.hasData || snap.hasError
@@ -246,41 +247,38 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
             ? '手机'
             : null;
     final at = _priceInfo.at;
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: _editPrice,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Icon(Icons.local_offer_outlined, color: ac.accent),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('当前油价',
-                        style: TextStyle(color: ac.muted, fontSize: 12)),
-                    const SizedBox(height: 2),
-                    Text(
-                      p == null ? '还没设置' : 'RM ${p.toStringAsFixed(2)} / 升',
-                      style: const TextStyle(
-                          fontSize: 22, fontWeight: FontWeight.w700),
-                    ),
-                    if (by != null && at != null)
-                      Text('${_dateText(at)} 由$by修改 · 手机和车机共用',
-                          style: TextStyle(color: ac.muted, fontSize: 12))
-                    else
-                      Text('手机和车机共用，点这里修改',
-                          style: TextStyle(color: ac.muted, fontSize: 12)),
-                  ],
+    return GlassCard(
+      onTap: _editPrice,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Icon(Icons.local_offer_outlined, color: ac.accent),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('当前油价',
+                    style: TextStyle(color: ac.muted, fontSize: 12)),
+                const SizedBox(height: 2),
+                Text(
+                  p == null ? '还没设置' : 'RM ${p.toStringAsFixed(2)} / 升',
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700),
                 ),
-              ),
-              Icon(Icons.edit_outlined, color: ac.muted, size: 20),
-            ],
+                if (by != null && at != null)
+                  Text('${_dateText(at)} 由$by修改 · 手机和车机共用',
+                      style: TextStyle(color: ac.muted, fontSize: 12))
+                else
+                  Text('手机和车机共用，点这里修改',
+                      style: TextStyle(color: ac.muted, fontSize: 12)),
+              ],
+            ),
           ),
-        ),
+          Icon(Icons.edit_outlined, color: ac.muted, size: 20),
+        ],
       ),
     );
   }

@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../services/notification_service.dart';
 import '../services/reminder_logic.dart';
 import '../services/reminder_service.dart';
+import '../theme/glass.dart';
 
 const _accent = Color(0xFFa78bfa);
-const _card = Color(0xFF1A1A1A);
-const _muted = Color(0xFF8A8A8A);
+const _card = Color(0x17FFFFFF); // 玻璃：白 9%
+const _glassBorder = Color(0x29FFFFFF);
+const _muted = Color(0xFFC8C9E4);
 
 /// 各类提醒的开关。日期类到期前 30 / 7 / 1 天早上 9 点各提醒一次；
 /// 状态类由后台任务约每 15 分钟查一次（系统可能延后），打开 app 时也会查。
@@ -54,7 +56,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('提醒设置')),
       body: s == null
           ? const Center(child: CircularProgressIndicator())
@@ -105,7 +107,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                 ),
                 const SizedBox(height: 16),
                 Container(
-                  decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14)),
+                  decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14), border: Border.all(color: _glassBorder)),
                   child: ListTile(
                     leading: const Icon(Icons.send_outlined, color: _accent),
                     title: const Text('发一条测试通知'),
@@ -129,7 +131,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
             child: Text(title, style: const TextStyle(color: _muted, fontSize: 13)),
           ),
           Container(
-            decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14), border: Border.all(color: _glassBorder)),
             child: Column(children: children),
           ),
         ],

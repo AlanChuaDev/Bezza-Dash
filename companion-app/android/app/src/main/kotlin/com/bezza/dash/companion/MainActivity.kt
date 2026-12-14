@@ -3,6 +3,7 @@ package com.bezza.dash.companion
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -11,10 +12,54 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private var launchChannel: MethodChannel? = null
+    private var carBt: CarBtChannel? = null
+
+    // 还没被 Dart 取走的：别的 app 分享进来的文字 / 点通知要打开的页面
+    private var pendingShared: String? = null
+    private var pendingRoute: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // 系统重建页面时 intent 还是原来那个，不要把同一次分享再处理一遍
+        if (savedInstanceState == null) readIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (readIntent(intent)) launchChannel?.invokeMethod("changed", null)
+    }
+
+    /** 分享（ACTION_SEND 文字）或停车通知。回有没有新的东西要处理。 */
+    private fun readIntent(i: Intent?): Boolean {
+        if (i == null) return false
+        // 从「最近任务」重新打开时带的是旧 intent，不算
+        if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+        when (i.action) {
+            Intent.ACTION_SEND -> {
+                if (i.type?.startsWith("text/") != true) return false
+                val text = (i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: "").trim()
+                val subject = (i.getStringExtra(Intent.EXTRA_SUBJECT) ?: "").trim()
+                // Google 地图：标题是地点名，正文是「地点名 + 短链」或只有短链
+                val all = if (subject.isNotEmpty() && !text.contains(subject)) "$subject\n$text" else text
+                if (all.isBlank()) return false
+                pendingShared = all.take(2000)
+                return true
+            }
+            CarBt.ACTION_OPEN_PARKING -> {
+                pendingRoute = "parking"
+                return true
+            }
+        }
+        return false
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
         // In-app update: Dart downloads the APK into cacheDir/update, this installs it.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.bezza.dash.companion/installer")
+        MethodChannel(messenger, "com.bezza.dash.companion/installer")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "cacheDir" -> result.success(cacheDir.absolutePath)
@@ -22,6 +67,26 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // 分享进来的地点 / 停车通知：Dart 准备好了（已登录）才来取，取一次就清掉
+        launchChannel = MethodChannel(messenger, "com.bezza.dash.companion/launch").also {
+            it.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "take" -> {
+                        result.success(mapOf("shared" to pendingShared, "route" to pendingRoute))
+                        pendingShared = null
+                        pendingRoute = null
+                    }
+                    "filesDir" -> result.success(filesDir.absolutePath)
+                    else -> result.notImplemented()
+                }
+            }
+        }
+        carBt = CarBtChannel(this, messenger)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        carBt?.onPermissionResult(requestCode)
     }
 
     private fun installApk(path: String?, result: MethodChannel.Result) {

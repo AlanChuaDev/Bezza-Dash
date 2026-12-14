@@ -8,6 +8,16 @@
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- 上车蓝牙：看已配对的设备、收它连上 / 断开的广播（Android 12+ 要用户点允许「附近的设备」） -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+
+    <!-- 停车位拍照：用系统相机拍，不需要相机权限 -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE"/>
+        </intent>
+    </queries>
 
     <application
         android:label="Bezza"
@@ -17,7 +27,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
@@ -30,6 +40,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+
+            <!-- 出现在别的 app 的「分享」里：Google 地图 / Waze 分享地点 → 发到车机 -->
+            <intent-filter android:label="发到车机">
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
 
@@ -45,6 +62,15 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
+        <!-- 上车蓝牙：系统的连上 / 断开广播，app 关着也会收到（发的是蓝牙系统进程，所以要 exported） -->
+        <receiver android:name=".CarBtReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED"/>
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED"/>
+            </intent-filter>
+        </receiver>
+        <!-- 断开 45 秒后的闹钟：还没连回来就弹「已停好车？」 -->
+        <receiver android:name=".CarBtAlarmReceiver" android:exported="false"/>
         <!-- In-app update: lets the system installer read the downloaded APK -->
         <provider
             android:name=".UpdateFileProvider"

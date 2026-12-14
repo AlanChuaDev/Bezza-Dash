@@ -9,6 +9,7 @@
 <script src="vendor/maplibre-gl.js"></script>
 <script src="map-gl.js"></script>
 <script src="cams-my.js"></script>
+<script src="event-icons.js"></script>
 <style>
 :root{
   --bg:#06080b; --txt:#eef1f5; --dim:#7b8592; --dim2:#47515c; --accent:#4aa3ff; --accent2:#9ad0ff;
@@ -1455,6 +1456,15 @@ body[data-page=map] .navcard{display:none}
 #alertBox i.emo{background:#fff;font-size:4.6vh}
 .mk button.emo{left:-1.9vh;top:-1.9vh;width:3.8vh;height:3.8vh;background:#fff;border-color:#1e5bd8;font-size:2.4vh;line-height:1;padding:0}
 #alertBox i svg{width:4vh;height:4vh;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* 自己画的事件图标（event-icons.js）：svg.evi = 图标本身，.evb = 装它的地图标记按钮 / 警告卡圆圈 */
+svg.evi{display:inline-block;flex:none;width:1.3em;height:1.3em;vertical-align:-.3em;stroke:none!important;fill:none}
+.gl-poi button.evb,.tm-mk button.evb{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:max(4.8vh,36px);height:max(4.8vh,36px);padding:0;border:0;border-radius:50%;background:none;box-shadow:0 .2vh .7vh rgba(0,0,0,.4);display:block}
+.fuel-mk button.evb{width:max(4vh,30px);height:max(4vh,30px)}
+.poi-mk button.evb{width:max(5.4vh,40px);height:max(5.4vh,40px)}
+#alertBox i.evb{background:none;width:8.4vh;height:8.4vh}
+button.evb>svg.evi,#alertBox i.evb>svg.evi,#navSheet .it .ar>svg.evi{display:block;width:100%!important;height:100%!important}
+#navSheet .it .ar:has(>svg.evi){background:none}
+.cat>svg.evi,#navSheet .chips svg.evi,.hwbox .it>svg.evi{width:2.8vh!important;height:2.8vh!important;margin:-.5vh 0}
 #alertBox b{display:block;font-size:3.6vh;font-weight:700;line-height:1.2}
 #alertBox span{display:block;font-size:2.2vh;color:var(--dim);margin-top:.4vh}
 
@@ -1905,7 +1915,7 @@ body.dvview #dvBack{display:block}
 </div>
 <div class="toast" id="toast"></div>
 <div id="navMenu" class="glass"></div>
-<!-- 加进行程？（导航中点地图上的店 / 油站）：先确认，再选 A 先去 / B 完成后再去 -->
+<!-- 导航中点地图上的店 / 油站：「先去这里 / 之后」小卡在 stop-sheet.js 里建 -->
 <div id="wxPop" class="glass"></div>
 <div id="arrCard" class="glass"><div class="ah"><b id="arrT">快到了</b><span id="arrS"></span><button id="arrX" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" data-ico="x"></svg></button></div><div class="ap" id="arrPh"></div></div>
 <div id="sugCard" class="glass"><div class="ic"><svg viewBox="0 0 24 24" id="sugIc"></svg></div><div class="tx"><b id="sugT"></b><span id="sugS"></span></div><button class="pri" id="sugGo">出发</button><button id="sugNo">不用</button></div>
@@ -1945,13 +1955,32 @@ body.dvview #dvBack{display:block}
 <script src="ui-language.js"></script>
 <script src="voice-phrases.js" defer></script>
 <script src="voice-music.js" defer></script>
-<script src="app.js"></script>
+<script src="tt-usage.js"></script>
+<script src="app-01-core.js"></script>
+<script src="app-02-obd-music.js"></script>
+<script src="app-03-lyrics-map-gps.js"></script>
+<script src="app-04-nav-routing.js"></script>
+<script src="app-05-speed-incidents.js"></script>
+<script src="app-06-parking-rain.js"></script>
+<script src="app-07-radar-voice.js"></script>
+<script src="app-08-drive-home.js"></script>
+<script src="app-09-nearby-ui.js"></script>
+<script src="app-10-update-boot-fx.js"></script>
+<script src="app-11-backup-chat.js"></script>
+<script src="app-12-boot.js"></script>
+<script src="app-13-toll-service.js"></script>
+<script src="app-14-arrival-extras.js"></script>
+<script src="route-preview.js"></script>
+<script src="stop-sheet.js"></script>
+<script src="nav-skin.js"></script>
 <script src="firebase-config.js"></script>
 <script src="phone.js"></script>
 <script src="phone-trips.js"></script>
 <script src="phone-fuel.js"></script>
 <script src="phone-fuelstate.js"></script>
 <script src="phone-maint.js"></script>
+<script src="park-end.js"></script>
+<script src="svc-remind.js"></script>
 <script src="carbt.js"></script>
 <script src="topbar.js"></script>
 </body>

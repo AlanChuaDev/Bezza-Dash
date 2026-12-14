@@ -159,7 +159,10 @@
       renderWorldCopies: false, dragRotate: true, touchPitch: true, pitchWithRotate: true,
       localIdeographFontFamily: "'Noto Sans SC','Noto Sans CJK SC','PingFang SC',sans-serif",
       // TomTom 地图：样式里的图块、字体、图示网址都要带密钥
-      transformRequest: url => (/^https:\/\/api\.tomtom\.com\//.test(url) && !/[?&]key=/.test(url) && env.ttKey && env.ttKey()) ? { url: url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(env.ttKey()) } : { url }
+      transformRequest: url => {
+        if (window.TTUse && /^https:\/\/api\.tomtom\.com\//.test(url)) try { TTUse.count('tile'); } catch (e) {}   // 数一下今天用了多少 TomTom 图块（见 tt-usage.js）
+        return (/^https:\/\/api\.tomtom\.com\//.test(url) && !/[?&]key=/.test(url) && env.ttKey && env.ttKey()) ? { url: url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(env.ttKey()) } : { url };
+      }
     });
     map.touchZoomRotate.enableRotation();
     map.on('zoomend', () => refilterSoon());
@@ -240,6 +243,7 @@
       for (const u of urls) {
         try {
           const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+          if (window.TTUse) TTUse.count('tile');
           const r = await fetch(u, { signal: ctl.signal }); clearTimeout(to);
           if (!r.ok) continue;
           const j = await r.json();
@@ -384,7 +388,28 @@
       if (!map.getSource('bz-jam')) map.addSource('bz-jam', { type: 'geojson', data: empty });
       if (!map.getLayer('bz-jam')) map.addLayer({ id: 'bz-jam', type: 'line', source: 'bz-jam', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['case', ['get', 'closed'], '#7a1a1e', ['>=', ['get', 'mag'], 3], '#e5383b', '#ff9d2a'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 6, 18, 11] } });
-      pushRoute(); pushTrail(); pushJams(); pushNext(); applyTraffic(); applyRadar();
+      pushRoute(); pushTrail(); pushJams(); pushNext(); applyTraffic(); applyRadar(); applySkin();
+    }
+    /* ----- 导航画面样式（nav-skin.js 的开关）：只换路线的颜色、粗细、描边，加方向箭头；路线数据不动。关掉 = 原来的样子 ----- */
+    function applySkin() {
+      if (!map.getLayer || !map.getStyle || !map.getStyle() || !map.getLayer('bz-line')) return;
+      const on = !!st.skin, k = on ? 1.5 : 1, W = (a, b, c) => ['interpolate', ['linear'], ['zoom'], 11, a * k, 15, b * k, 18, c * k];
+      try {
+        map.setPaintProperty('bz-line', 'line-color', on ? (curDark ? '#35b6ff' : '#2f8cff') : '#3e8bff');
+        map.setPaintProperty('bz-case', 'line-color', on ? (curDark ? '#0d4f86' : '#0d4fa8') : (curDark ? 'rgba(10,30,60,.85)' : 'rgba(25,70,150,.55)'));
+        map.setPaintProperty('bz-case', 'line-width', on ? W(4.6, 8.4, 14.6) : W(5, 9.5, 16));
+        for (const id of ['bz-line', 'bz-jam', 'bz-next', 'bz-done']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-width', W(3, 6, 11));
+        if (!on) { if (map.getLayer('bz-dir')) map.removeLayer('bz-dir'); if (map.getLayer('bz-done') && map.getLayer('bz-next')) map.moveLayer('bz-done', 'bz-next'); return; }
+        if (!map.hasImage('bz-dir')) {                             // 白色小箭头（朝右画，贴着线走时自动转向）
+          const S = 32, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+          g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.moveTo(25, 16); g.lineTo(9, 6); g.lineTo(13, 16); g.lineTo(9, 26); g.closePath(); g.fill();
+          map.addImage('bz-dir', g.getImageData(0, 0, S, S), { pixelRatio: 2 });
+        }
+        if (!map.getLayer('bz-dir')) map.addLayer({ id: 'bz-dir', type: 'symbol', source: 'bz-route', minzoom: 12, filter: ['==', ['get', 'sel'], true],
+          layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12, 60, 18, 140], 'icon-image': 'bz-dir', 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 15, 0.8, 18, 1.2],
+            'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } });
+        if (map.getLayer('bz-done')) { map.setPaintProperty('bz-done', 'line-width', W(4.6, 8.4, 14.6)); map.moveLayer('bz-done'); }   // 走过的那段盖在蓝线和箭头上面：整段变灰
+      } catch (e) {}
     }
     /* ----- 雨云雷达（RainViewer 图块，半透明，盖在道路上、导航线下面）----- */
     function applyRadar() {
@@ -472,6 +497,7 @@
         const c = map.getCenter(), z = 13, n = Math.pow(2, z), la = c.lat * Math.PI / 180;
         const x = Math.floor((c.lng + 180) / 360 * n), y = Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n);
         const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+        if (window.TTUse) TTUse.count('tile');
         const r = await fetch(vecUrl().replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: ctl.signal }); clearTimeout(to);
         if (r.status === 204) { tMode = 'vector'; return; }                       // 这块没路况数据，但矢量能用
         if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { hard: r.status === 401 || r.status === 403 || r.status === 400 });
@@ -700,6 +726,7 @@
       theme() { applyTheme(false); },
       zoom(d) { const z = clamp((st.zoomWant != null ? st.zoomWant : map.getZoom()) + d, 3, 19); st.zoomWant = z; st.zoomWantAt = Date.now(); map.easeTo({ zoom: z, duration: 250 }); kick(); },
       setPuck(id) { paintPuck(id); },
+      setRouteSkin(on) { st.skin = !!on; applySkin(); },
       setMe(ll, hdg, speedKmh) {
         st.hasFix = true;
         const v = speedKmh != null && isFinite(speedKmh) ? Math.max(0, speedKmh / 3.6) : (tr.fix ? tr.fix.v : 0);
@@ -741,13 +768,13 @@
       setRoute(pts) { st.routes = pts ? [pts] : []; st.sel = 0; pushRoute(); },
       setRoutes(list, sel, onSelect) { st.routes = list || []; st.sel = sel || 0; st.onSelect = onSelect || null; pushRoute(); if (st.navTilt) setTrackRoute(st.routes[st.sel] || null); },
       setTrail(pts) { st.trail = pts; pushTrail(); },
-      fit(pts, pad) {
+      fit(pts, pad, mz) {                                       // mz：最多放大到几级（不给 = 17）
         if (!pts || !pts.length) return;
         const b = new ml.LngLatBounds(); pts.forEach(p => b.extend([p[1], p[0]]));
         st.follow = false; st.zoomWant = null; onButtons(st);
         const p = pad || 90, P = typeof p === 'object' ? p : { top: p, bottom: p, left: p, right: p };   // 可以分别给上下左右留白
         if (b.getNorthEast().lng === b.getSouthWest().lng && b.getNorthEast().lat === b.getSouthWest().lat) map.easeTo({ center: b.getCenter(), zoom: 17, bearing: 0, pitch: 0, padding: 0, duration: 500 });
-        else map.fitBounds(b, { padding: P, maxZoom: 17, bearing: 0, pitch: 0, duration: 600 });
+        else map.fitBounds(b, { padding: P, maxZoom: mz || 17, bearing: 0, pitch: 0, duration: 600 });
       },
       setPois(list, icon, onTap) {
         poiMks.forEach(m => m.remove()); poiMks = [];
@@ -755,6 +782,7 @@
           const el = document.createElement('div'); el.className = 'poi-mk gl-poi';
           el.innerHTML = '<button aria-label=""><svg viewBox="0 0 24 24">' + (icon || '') + '</svg></button>';
           el.firstChild.setAttribute('aria-label', p.label || '');
+          if (window.EventIcons) EventIcons.mark(el.firstChild, p.evi);                // 自己画的事件图标（警察、车祸、油站…）
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           poiMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
         });
@@ -766,6 +794,7 @@
           const el = document.createElement('div'); el.className = 'fuel-mk gl-poi';
           el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (icon || '') + '</svg></button>';
           el.firstChild.setAttribute('aria-label', p.label || '油站');
+          if (window.EventIcons) EventIcons.mark(el.firstChild, p.evi);                // 自己画的事件图标（警察、车祸、油站…）
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           fuelMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]));
         });
@@ -781,6 +810,7 @@
           el.innerHTML = p.emoji ? '<button class="emo"></button>' : '<button><svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg></button>';
           if (p.emoji) el.firstChild.textContent = p.emoji;                        // 表情图示（例如警察 👮🏻‍♀️）
           el.firstChild.setAttribute('aria-label', p.label || '');
+          if (window.EventIcons) EventIcons.mark(el.firstChild, p.evi);                // 自己画的事件图标（警察、车祸、油站…）
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           { const mk = new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]); if (key === 'car') { mk.addTo(map); mk._bzOn = true; } markSets[key].push(mk); }
         });
@@ -804,6 +834,7 @@
           const el = document.createElement('div'); el.className = 'inc-mk gl-poi ' + (p.cls || '');
           el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg></button>';
           el.firstChild.setAttribute('aria-label', p.label || '');
+          if (window.EventIcons) EventIcons.mark(el.firstChild, p.evi);                // 自己画的事件图标（警察、车祸、油站…）
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           incMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]));
         });

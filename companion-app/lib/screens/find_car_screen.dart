@@ -12,6 +12,11 @@ import '../services/firestore_service.dart';
 import 'connect_car_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/osm_layers.dart';
+import '../widgets/parking_memo_card.dart';
+import '../theme/glass.dart';
+
+/// 盖在地图上的玻璃要深一点，浅色地图上白字才看得清。
+const _overlayTint = Color(0xB814152A);
 
 class FindCarScreen extends StatefulWidget {
   const FindCarScreen({super.key});
@@ -104,46 +109,16 @@ class _FindCarScreenState extends State<FindCarScreen> {
     }
   }
 
-  Future<void> _editNote(CarLocation car) async {
-    final controller = TextEditingController(text: car.note);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('停车位置备注'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 60,
-          decoration: const InputDecoration(hintText: '例如：B2 C区 柱15'),
-          textInputAction: TextInputAction.done,
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, controller.text),
-              child: const Text('保存')),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (result == null || _service == null) return;
-    try {
-      await _service!.saveNote(result);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('备注保存失败，请检查网络')),
-        );
-      }
-    }
+  /// 备注也写进云端那份位置记录（只动 note 一栏），车机和别的手机看得到。
+  Future<void> _syncNote(String note) async {
+    if (_service == null || _lastPoint == null) return; // 还没有位置记录就只存手机
+    await _service!.saveNote(note).timeout(FirestoreService.writeWait);
   }
 
   @override
   Widget build(BuildContext context) {
     final fs = context.read<FirestoreService>();
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(
         title: const Text('找我的车'),
         actions: [
@@ -188,11 +163,20 @@ class _FindCarScreenState extends State<FindCarScreen> {
             }
           }
 
-          return Column(
-            children: [
-              Expanded(child: _buildMap(car, status, waiting)),
-              _buildPanel(car, status, now, waiting, snap.hasError),
-            ],
+          // 下面那块最多占七成高度，键盘弹出来时自己能滚
+          return LayoutBuilder(
+            builder: (context, box) => Column(
+              children: [
+                Expanded(child: _buildMap(car, status, waiting)),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: box.maxHeight * 0.7),
+                  child: SingleChildScrollView(
+                    child:
+                        _buildPanel(car, status, now, waiting, snap.hasError),
+                  ),
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -265,24 +249,29 @@ class _FindCarScreenState extends State<FindCarScreen> {
         Positioned(
           right: 12,
           top: 12,
-          child: Column(
-            children: [
-              _MapButton(icon: Icons.add, tooltip: '放大', onTap: () => _zoomBy(1)),
-              const SizedBox(height: 8),
-              _MapButton(
-                  icon: Icons.remove, tooltip: '缩小', onTap: () => _zoomBy(-1)),
-              const SizedBox(height: 8),
-              _MapButton(
-                icon: Icons.my_location,
-                tooltip: '回到车的位置',
-                onTap: car == null
-                    ? null
-                    : () {
-                        _follow = true;
-                        _centerOn(point, zoom: 16);
-                      },
-              ),
-            ],
+          // 三个按钮合成一块玻璃：地图上只做一次背景模糊
+          child: GlassCard(
+            radius: 26,
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            color: _overlayTint,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _MapButton(icon: Icons.add, tooltip: '放大', onTap: () => _zoomBy(1)),
+                _MapButton(
+                    icon: Icons.remove, tooltip: '缩小', onTap: () => _zoomBy(-1)),
+                _MapButton(
+                  icon: Icons.my_location,
+                  tooltip: '回到车的位置',
+                  onTap: car == null
+                      ? null
+                      : () {
+                          _follow = true;
+                          _centerOn(point, zoom: 16);
+                        },
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -330,18 +319,10 @@ class _FindCarScreenState extends State<FindCarScreen> {
           : '车机还没上传过位置：先在车机设置里连接手机，开车后就会出现');
     }
 
-    final canNote =
-        car != null && (status == CarStatus.parked || status == CarStatus.offline);
-
-    return Container(
-      width: double.infinity,
+    return GlassCard(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.border),
-      ),
+      radius: 22,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -366,10 +347,13 @@ class _FindCarScreenState extends State<FindCarScreen> {
             const SizedBox(height: 6),
             Text(l, style: TextStyle(color: c.muted, fontSize: 13)),
           ],
-          if (canNote) ...[
-            const SizedBox(height: 12),
-            _NoteRow(note: car.note, onEdit: () => _editNote(car)),
-          ],
+          const SizedBox(height: 12),
+          ParkingMemoCard(
+            carNote: car?.note ?? '',
+            parkedAt: status == CarStatus.parked ? car?.parkedSince : null,
+            drivingAt: status == CarStatus.driving ? car?.updatedAt : null,
+            onNote: _syncNote,
+          ),
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
@@ -388,49 +372,6 @@ class _FindCarScreenState extends State<FindCarScreen> {
       t == null ? '刚刚' : '${formatSpan(now.difference(t))}前';
 }
 
-class _NoteRow extends StatelessWidget {
-  const _NoteRow({required this.note, required this.onEdit});
-
-  final String note;
-  final VoidCallback onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final has = note.isNotEmpty;
-    final c = context.appColors;
-    return InkWell(
-      onTap: onEdit,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: c.cardAlt,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: c.border),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.edit_note, color: c.accent, size: 22),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                has ? note : '添加停车位置备注（如 B2 C区 柱15）',
-                style: TextStyle(
-                  color: has ? Theme.of(context).colorScheme.onSurface : c.muted,
-                  fontSize: has ? 15 : 13,
-                  fontWeight: has ? FontWeight.w600 : FontWeight.normal,
-                ),
-              ),
-            ),
-            Text(has ? '修改' : '添加',
-                style: TextStyle(color: c.accent, fontSize: 13)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _MapButton extends StatelessWidget {
   const _MapButton({required this.icon, required this.tooltip, this.onTap});
 
@@ -441,15 +382,13 @@ class _MapButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    return Material(
-      color: c.card,
-      shape: CircleBorder(side: BorderSide(color: c.border)),
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: onTap,
-        icon: Icon(icon,
-            color: onTap == null ? c.muted : Theme.of(context).colorScheme.onSurface),
-      ),
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: Icon(icon,
+          color: onTap == null
+              ? c.subtle
+              : Theme.of(context).colorScheme.onSurface),
     );
   }
 }
