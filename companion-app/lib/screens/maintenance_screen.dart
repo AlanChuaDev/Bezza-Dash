@@ -6,6 +6,7 @@ import '../services/firestore_service.dart';
 import '../services/maintenance_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/state_views.dart';
+import '../theme/glass.dart';
 
 Color _levelColor(AppColors c, MaintLevel l) {
   switch (l) {
@@ -86,7 +87,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('保养提醒')),
       body: StreamBuilder<MaintenanceStatus?>(
         stream: _stream,
@@ -335,7 +336,7 @@ class _Shell extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: ac.card,
+        color: ac.glass,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: color.withOpacity(0.35)),
       ),

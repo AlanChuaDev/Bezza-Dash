@@ -12,6 +12,10 @@ import '../services/firestore_service.dart';
 import 'connect_car_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/osm_layers.dart';
+import '../theme/glass.dart';
+
+/// 盖在地图上的玻璃要深一点，浅色地图上白字才看得清。
+const _overlayTint = Color(0xB814152A);
 
 class FindCarScreen extends StatefulWidget {
   const FindCarScreen({super.key});
@@ -143,7 +147,7 @@ class _FindCarScreenState extends State<FindCarScreen> {
   @override
   Widget build(BuildContext context) {
     final fs = context.read<FirestoreService>();
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(
         title: const Text('找我的车'),
         actions: [
@@ -265,24 +269,29 @@ class _FindCarScreenState extends State<FindCarScreen> {
         Positioned(
           right: 12,
           top: 12,
-          child: Column(
-            children: [
-              _MapButton(icon: Icons.add, tooltip: '放大', onTap: () => _zoomBy(1)),
-              const SizedBox(height: 8),
-              _MapButton(
-                  icon: Icons.remove, tooltip: '缩小', onTap: () => _zoomBy(-1)),
-              const SizedBox(height: 8),
-              _MapButton(
-                icon: Icons.my_location,
-                tooltip: '回到车的位置',
-                onTap: car == null
-                    ? null
-                    : () {
-                        _follow = true;
-                        _centerOn(point, zoom: 16);
-                      },
-              ),
-            ],
+          // 三个按钮合成一块玻璃：地图上只做一次背景模糊
+          child: GlassCard(
+            radius: 26,
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            color: _overlayTint,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _MapButton(icon: Icons.add, tooltip: '放大', onTap: () => _zoomBy(1)),
+                _MapButton(
+                    icon: Icons.remove, tooltip: '缩小', onTap: () => _zoomBy(-1)),
+                _MapButton(
+                  icon: Icons.my_location,
+                  tooltip: '回到车的位置',
+                  onTap: car == null
+                      ? null
+                      : () {
+                          _follow = true;
+                          _centerOn(point, zoom: 16);
+                        },
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -333,15 +342,10 @@ class _FindCarScreenState extends State<FindCarScreen> {
     final canNote =
         car != null && (status == CarStatus.parked || status == CarStatus.offline);
 
-    return Container(
-      width: double.infinity,
+    return GlassCard(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.border),
-      ),
+      radius: 22,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -441,15 +445,13 @@ class _MapButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    return Material(
-      color: c.card,
-      shape: CircleBorder(side: BorderSide(color: c.border)),
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: onTap,
-        icon: Icon(icon,
-            color: onTap == null ? c.muted : Theme.of(context).colorScheme.onSurface),
-      ),
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: Icon(icon,
+          color: onTap == null
+              ? c.subtle
+              : Theme.of(context).colorScheme.onSurface),
     );
   }
 }

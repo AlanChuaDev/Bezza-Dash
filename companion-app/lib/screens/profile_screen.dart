@@ -11,12 +11,14 @@ import '../services/avatar_codec.dart';
 import '../services/firestore_service.dart';
 import '../widgets/avatar_view.dart';
 import 'notification_settings_screen.dart';
+import '../theme/glass.dart';
 
 const _accent = Color(0xFFa78bfa);
 const _blue = Color(0xFF3B82F6);
-const _card = Color(0xFF1A1A1A);
-const _field = Color(0xFF242424);
-const _muted = Color(0xFF8A8A8A);
+const _card = Color(0x17FFFFFF); // 玻璃：白 9%
+const _glassBorder = Color(0x29FFFFFF);
+const _field = Color(0x1AFFFFFF);
+const _muted = Color(0xFFC8C9E4);
 
 /// 我的资料：头像 + 名字，保存后车机的顶栏 / 欢迎页会用。
 class ProfileScreen extends StatefulWidget {
@@ -131,7 +133,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final customSelected = _avatarId == CarProfile.customAvatarId;
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('我的资料')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -173,7 +175,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   inputFormatters: [LengthLimitingTextInputFormatter(CarProfile.maxNameLength)],
                   decoration: InputDecoration(
                     hintText: '名字（最多 8 个字，默认「车主」）',
-                    hintStyle: const TextStyle(color: Color(0xFF666666), fontSize: 13),
+                    hintStyle: const TextStyle(color: Color(0xFF9597B8), fontSize: 13),
                     filled: true,
                     fillColor: _field,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
@@ -227,7 +229,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 24),
                 Container(
-                  decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14)),
+                  decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14), border: Border.all(color: _glassBorder)),
                   child: ListTile(
                     leading: const Icon(Icons.notifications_outlined, color: _accent),
                     title: const Text('提醒设置'),
@@ -296,7 +298,7 @@ class _DashedCirclePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFF555555)
+      ..color = const Color(0x66FFFFFF)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
     final r = size.width / 2 - 1;

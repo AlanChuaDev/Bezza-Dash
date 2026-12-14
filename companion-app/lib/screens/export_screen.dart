@@ -11,6 +11,7 @@ import '../services/fuel_service.dart';
 import '../services/maintenance_service.dart';
 import '../services/trip_service.dart';
 import '../theme/app_theme.dart';
+import '../theme/glass.dart';
 
 enum ExportRange { all, thisMonth, last3Months, thisYear, custom }
 
@@ -142,7 +143,7 @@ class _ExportScreenState extends State<ExportScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    return Scaffold(
+    return AuroraScaffold(
       appBar: AppBar(title: const Text('导出数据')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

@@ -89,7 +89,7 @@ class _SkeletonListState extends State<SkeletonList>
       child: AnimatedBuilder(
         animation: _anim,
         builder: (context, _) {
-          final fill = Color.lerp(c.card, c.cardAlt, _anim.value)!;
+          final fill = Color.lerp(c.glass, c.cardAlt, _anim.value)!;
           return ListView.builder(
             physics: const NeverScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),

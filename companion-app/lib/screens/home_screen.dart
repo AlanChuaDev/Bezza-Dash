@@ -4,15 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/car_profile.dart';
+import '../models/fuel_record.dart';
+import '../models/fuel_stats.dart';
 import '../models/maintenance_status.dart';
 import '../models/range_status.dart';
 import '../models/tire_pressure.dart';
-import '../theme/app_theme.dart';
 import '../services/car_location.dart';
 import '../services/firestore_service.dart';
 import '../services/maintenance_service.dart';
 import '../services/reminder_service.dart';
-import '../widgets/avatar_view.dart';
+import '../services/fuel_service.dart';
+import '../widgets/home_view.dart';
 import 'find_car_screen.dart';
 import 'fuel_record_screen.dart';
 import 'maintenance_screen.dart';
@@ -24,23 +26,7 @@ import 'send_destination_screen.dart';
 import 'tire_pressure_screen.dart';
 import 'trip_history_screen.dart';
 
-const _muted = Color(0xFF8A8A8A);
-const _green = Color(0xFF4ADE80);
-const _amber = Color(0xFFFBBF24);
-const _red = Color(0xFFFF5A5F);
-
-/// 把写死的深色值换成当前主题的颜色（浅色主题下也看得清）。
-Color _res(BuildContext context, Color c) {
-  final ac = context.appColors;
-  if (c == _muted) return ac.muted;
-  if (c == _green) return ac.success;
-  if (c == _amber) return ac.warn;
-  if (c == _red) return ac.danger;
-  if (c == Colors.white) return Theme.of(context).colorScheme.onSurface;
-  return c;
-}
-
-/// 首页：「我的车」总览卡片 + 功能入口网格。
+/// 首页：问候 + 「车在哪」大卡 + 2×2 小卡 + 悬浮导航条（界面在 widgets/home_view.dart）。
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -58,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   CarLocation? _car;
   TirePressureSnapshot? _tire;
   MaintenanceStatus? _maint;
+  List<FuelRecord>? _fuel;
 
   @override
   void initState() {
@@ -79,6 +66,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _maint = v;
       ReminderService.rescheduleDates(maintenance: v);
     });
+    listen(FuelService(_fs.vehicleId).recordsStream(), (v) => _fuel = v);
     listen(_fs.docsStream(), (v) => ReminderService.rescheduleDates(docs: v));
 
     // 相对时间（「停了 2 小时」「3 分钟前」）每半分钟刷新一次
@@ -119,251 +107,150 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // ---------------------------------------------------------------- 总览数据
 
   /// 车机连接状态：续航文件够新，或者位置在实时更新。
-  _Conn _connection(DateTime now) {
+  (String, HomeTone, String?) _connection(DateTime now) {
     final r = _range;
     final c = _car;
-    if (r == null && c == null) return const _Conn('还没连接车机', _muted);
+    if (r == null && c == null) return ('未连接', HomeTone.muted, '还没连接车机');
     final live = (r != null && !r.isOffline(now)) || (c != null && c.statusAt(now) == CarStatus.driving);
-    if (live) return const _Conn('车机在线', _green);
+    if (live) return ('车机在线', HomeTone.good, null);
     final t = r?.at ?? c?.updatedAt;
-    return _Conn(t == null ? '车机离线' : '车机离线 · 上次 ${formatSpan(now.difference(t))}前', _amber);
+    return ('车机离线', HomeTone.warn, t == null ? '车机离线' : '车机离线 · 上次 ${formatSpan(now.difference(t))}前');
   }
 
-  _Info _locationInfo(DateTime now) {
+  (String, HomeTone) _locationInfo(DateTime now) {
     final c = _car;
-    if (c == null) return const _Info('还没有位置', _muted);
+    if (c == null) return ('还没有位置', HomeTone.muted);
     switch (c.statusAt(now)) {
       case CarStatus.parked:
         final since = c.parkedSince;
         final note = c.note.isEmpty ? '' : ' · ${c.note}';
-        return _Info(since == null ? '已停车$note' : '已停 ${formatSpan(now.difference(since))}$note', Colors.white);
+        return (since == null ? '已停车$note' : '已停 ${formatSpan(now.difference(since))}$note', HomeTone.normal);
       case CarStatus.driving:
-        return const _Info('行驶中', _green);
+        return ('行驶中', HomeTone.good);
       case CarStatus.offline:
         final u = c.updatedAt;
-        return _Info(u == null ? '车机离线' : '离线 · 位置是 ${formatSpan(now.difference(u))}前的', _amber);
+        return (u == null ? '车机离线' : '离线 · 位置是 ${formatSpan(now.difference(u))}前的', HomeTone.warn);
       case CarStatus.none:
-        return const _Info('还没有位置', _muted);
+        return ('还没有位置', HomeTone.muted);
     }
   }
 
-  _Info _rangeInfo(DateTime now) {
+  HomeTile _rangeTile(DateTime now) {
     final r = _range;
-    if (r == null || !r.hasData) return const _Info('等车机传来', _muted);
-    final km = '${r.rangeKm!.round()} km';
+    if (r == null || !r.hasData) return const HomeTile(value: '--', sub: '等车机传来', tone: HomeTone.muted);
     final f = r.fraction;
-    final text = f == null ? km : '$km · ${(f * 100).round()}%';
-    return r.isOffline(now) ? _Info('$text（离线）', _muted) : _Info(text, Colors.white);
+    final offline = r.isOffline(now);
+    final pct = f == null ? '油量未知' : '油量 ${(f * 100).round()}%';
+    return HomeTile(
+      value: '${r.rangeKm!.round()} km',
+      sub: offline ? '$pct（离线）' : pct,
+      tone: offline ? HomeTone.muted : HomeTone.normal,
+      progress: f ?? 0,
+    );
   }
 
-  _Info _tireInfo(DateTime now) {
+  HomeTile _tireTile(DateTime now) {
     final t = _tire;
-    if (t == null || !t.hasData) return const _Info('暂无数据', _muted);
+    if (t == null || !t.hasData) return const HomeTile(value: '--', sub: '暂无数据', tone: HomeTone.muted);
+    String v(String k) => t.psi(k)?.round().toString() ?? '--';
     const names = {'FL': '左前', 'FR': '右前', 'RL': '左后', 'RR': '右后'};
     final bad = [
       for (final k in TirePressureSnapshot.keys)
         if (t.level(k) != TireLevel.ok && t.level(k) != TireLevel.none) names[k]!,
     ];
-    if (bad.isNotEmpty) return _Info('有异常 · ${bad.join('、')}', _red);
-    return t.isStale(now) ? const _Info('正常 · 数据较旧', _muted) : const _Info('正常', _green);
+    final front = '${v('FL')} · ${v('FR')}';
+    final rear = '后 ${v('RL')} · ${v('RR')}';
+    if (bad.isNotEmpty) {
+      return HomeTile(value: front, sub: '$rear\n有异常 · ${bad.join('、')}', tone: HomeTone.bad, subTone: HomeTone.bad);
+    }
+    final stale = t.isStale(now);
+    return HomeTile(
+      value: front,
+      sub: stale ? '$rear · 数据较旧' : '$rear · 正常',
+      tone: stale ? HomeTone.muted : HomeTone.normal,
+    );
   }
 
-  _Info _maintInfo(DateTime now) {
+  HomeTile _maintTile(DateTime now) {
+    const empty = HomeTile(value: '--', sub: '还没设置', tone: HomeTone.muted);
     final m = _maint;
-    if (m == null) return const _Info('还没设置', _muted);
+    if (m == null) return empty;
     final rep = oilReport(m, now);
-    if (!rep.hasData) return const _Info('还没设置', _muted);
-    if (rep.level == MaintLevel.bad) return const _Info('机油已超期', _red);
-    final parts = [
-      if (rep.kmLeft != null) '${rep.kmLeft!.round()} km',
-      if (rep.daysLeft != null) '${rep.daysLeft} 天',
-    ];
-    return _Info('还剩 ${parts.join(' · ')}', rep.level == MaintLevel.warn ? _amber : Colors.white);
+    if (!rep.hasData) return empty;
+    if (rep.level == MaintLevel.bad) {
+      return const HomeTile(value: '已超期', sub: '机油该换了', tone: HomeTone.bad, subTone: HomeTone.bad);
+    }
+    final km = rep.kmLeft == null ? null : '${rep.kmLeft!.round()} km';
+    final days = rep.daysLeft == null ? null : '${rep.daysLeft} 天';
+    // 大字显示先到的那个限制，另一个放在小字里
+    final daysFirst = days != null && (km == null || rep.first == 'days');
+    final big = daysFirst ? days : km!;
+    final other = daysFirst ? km : days;
+    final warn = rep.level == MaintLevel.warn;
+    final state = warn ? '快到了' : '正常';
+    return HomeTile(
+      value: big,
+      sub: other == null ? '机油 · $state' : '机油 · $state · 或 $other',
+      tone: warn ? HomeTone.warn : HomeTone.normal,
+      subTone: warn ? HomeTone.warn : HomeTone.muted,
+    );
+  }
+
+  /// 本月加油：花了多少钱、加了几次。
+  HomeTile _fuelTile(DateTime now) {
+    final recs = _fuel;
+    if (recs == null) return const HomeTile(value: '--', sub: '暂无数据', tone: HomeTone.muted);
+    final m = summarizeMonth(recs, const {}, now.year, now.month);
+    if (m.fills == 0) return const HomeTile(value: 'RM 0', sub: '这个月还没加油', tone: HomeTone.muted);
+    return HomeTile(value: 'RM ${m.spent.round()}', sub: '${m.fills} 次 · ${m.liters.toStringAsFixed(1)} L');
   }
 
   // ---------------------------------------------------------------- 界面
 
+  void _onNav(HomeNav nav) {
+    switch (nav) {
+      case HomeNav.home:
+        break; // 已经在首页
+      case HomeNav.findCar:
+        _open(const FindCarScreen());
+      case HomeNav.navigate:
+        _open(const SendDestinationScreen());
+      case HomeNav.trips:
+        _open(const TripHistoryScreen());
+      case HomeNav.more:
+        _open(const MoreScreen());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final conn = _connection(now);
-    final loc = _locationInfo(now);
-    final rng = _rangeInfo(now);
-    final tire = _tireInfo(now);
-    final maint = _maintInfo(now);
+    final (connLabel, connTone, connHint) = _connection(now);
+    final (locText, locTone) = _locationInfo(now);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Bezza'),
-        actions: [
-          IconButton(
-            tooltip: '提醒设置',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => _open(const NotificationSettingsScreen()),
-          ),
-        ],
+    return HomeView(
+      data: HomeData(
+        greeting: greetingFor(now),
+        profile: _profile,
+        connLabel: connLabel,
+        connTone: connTone,
+        connHint: connHint,
+        locText: locText,
+        locTone: locTone,
+        hasLocation: _car != null,
+        range: _rangeTile(now),
+        maintenance: _maintTile(now),
+        tire: _tireTile(now),
+        fuel: _fuelTile(now),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          _carCard(conn, loc, rng, tire, maint),
-          const SizedBox(height: 20),
-          _entryGrid(),
-        ],
-      ),
+      onProfile: () => _open(const ProfileScreen()),
+      onReminders: () => _open(const NotificationSettingsScreen()),
+      onFindCar: () => _open(const FindCarScreen()),
+      onRange: () => _open(const RangeScreen()),
+      onMaintenance: () => _open(const MaintenanceScreen()),
+      onTire: () => _open(const TirePressureScreen()),
+      onFuel: () => _open(const FuelRecordScreen()),
+      onNav: _onNav,
     );
   }
-
-  Widget _carCard(_Conn conn, _Info loc, _Info rng, _Info tire, _Info maint) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.appColors.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: context.appColors.border),
-      ),
-      child: Column(
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => _open(const ProfileScreen()),
-            child: Row(
-              children: [
-                AvatarView.profile(_profile, size: 56),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_profile.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 20, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 4),
-                      Row(children: [
-                        Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(color: _res(context, conn.color), shape: BoxShape.circle)),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(conn.text,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: _res(context, conn.color), fontSize: 12.5)),
-                        ),
-                      ]),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_right, color: context.appColors.muted),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(children: [
-            Expanded(child: _infoTile(Icons.local_parking, '车在哪', loc, () => _open(const FindCarScreen()))),
-            const SizedBox(width: 10),
-            Expanded(child: _infoTile(Icons.local_gas_station, '续航', rng, () => _open(const RangeScreen()))),
-          ]),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: _infoTile(Icons.tire_repair, '胎压', tire, () => _open(const TirePressureScreen()))),
-            const SizedBox(width: 10),
-            Expanded(child: _infoTile(Icons.build, '下次保养', maint, () => _open(const MaintenanceScreen()))),
-          ]),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoTile(IconData icon, String label, _Info info, VoidCallback onTap) {
-    return Material(
-      color: context.appColors.cardAlt,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          height: 84,
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Icon(icon, size: 15, color: context.appColors.accent),
-                const SizedBox(width: 6),
-                Text(label, style: TextStyle(color: context.appColors.muted, fontSize: 12)),
-              ]),
-              const Spacer(),
-              Text(info.text,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: _res(context, info.color), fontSize: 14, fontWeight: FontWeight.w600, height: 1.25)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _entryGrid() {
-    final entries = <_Entry>[
-      _Entry(Icons.my_location, '找车', () => _open(const FindCarScreen())),
-      _Entry(Icons.navigation, '导航', () => _open(const SendDestinationScreen())),
-      _Entry(Icons.route, '行程', () => _open(const TripHistoryScreen())),
-      _Entry(Icons.local_gas_station, '加油', () => _open(const FuelRecordScreen())),
-      _Entry(Icons.tire_repair, '胎压', () => _open(const TirePressureScreen())),
-      _Entry(Icons.build, '保养', () => _open(const MaintenanceScreen())),
-      _Entry(Icons.speed, '续航', () => _open(const RangeScreen())),
-      _Entry(Icons.apps, '更多', () => _open(const MoreScreen())),
-    ];
-    return GridView.count(
-      crossAxisCount: 4,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 0.95,
-      children: [
-        for (final e in entries)
-          Material(
-            color: context.appColors.card,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: e.onTap,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(e.icon, color: context.appColors.accent, size: 26),
-                  const SizedBox(height: 8),
-                  Text(e.label, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13)),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-}
-
-class _Conn {
-  const _Conn(this.text, this.color);
-  final String text;
-  final Color color;
-}
-
-class _Info {
-  const _Info(this.text, this.color);
-  final String text;
-  final Color color;
-}
-
-class _Entry {
-  const _Entry(this.icon, this.label, this.onTap);
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
 }
