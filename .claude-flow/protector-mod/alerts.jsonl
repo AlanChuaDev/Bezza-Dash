@@ -1,1 +1,2 @@
 {"id":"mxmx8q-1","at":1797233003409,"rule":"PR-005","owasp":["LLM01","T6"],"severity":"high","action":"notified","tool":"Bash","summary":"a risky action in a tainted turn that the prompt did not ask for (Bash · head find)","fp":"318c4890a4c5","state":"open","session":"mxmx8qzf"}
+{"id":"mxmx8q-2","at":1797233742573,"rule":"PR-005","owasp":["LLM01","T6"],"severity":"high","action":"notified","tool":"Bash","summary":"a risky action in a tainted turn that the prompt did not ask for (Bash · head cd)","fp":"abc53a8c1a10","state":"open","session":"mxmx8qzf"}
