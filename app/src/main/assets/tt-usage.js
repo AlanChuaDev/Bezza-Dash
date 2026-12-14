@@ -53,16 +53,18 @@
   root.TTUseCore = Core;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  let st = null, dirty = false, was = { api: false, tile: false }, fixing = false;
+  let st = null, loaded = false, dirty = false, was = { api: false, tile: false }, fixing = false;
   const cfg = () => { try { return CFG; } catch (e) { return {}; } };                 // app.js 还没跑到时拿不到，当成默认
   const say = (m, ms) => { try { toast(m, ms || 6000); } catch (e) {} };
   const map = () => { try { return MapView && MapView.setBase ? MapView : null; } catch (e) { return null; } };
   function state() {
     const day = Core.dayKey(Date.now());
-    if (!st || st.d !== day) { let sv = null; try { sv = store.get('ttUse', null); } catch (e) {} st = Core.fresh(st && st.d === day ? st : sv, day); }
-    return st;
+    if (st && st.d === day && loaded) return st;
+    let sv = null, ok = true; try { sv = store.get('ttUse', null); } catch (e) { ok = false; }   // app.js 还没跑到：先在内存里数，等读得到存盘再合起来
+    if (st && st.d === day) { if (ok) { const f = Core.fresh(sv, day); f.api += st.api; f.tile += st.tile; st = f; loaded = true; } return st; }
+    st = Core.fresh(sv, day); loaded = ok; return st;
   }
-  function save() { if (!dirty) return; dirty = false; try { store.set('ttUse', st); } catch (e) {} }
+  function save() { if (!dirty || !loaded) return; dirty = false; try { store.set('ttUse', st); } catch (e) {} }
   /* 底图 / 路况图块照现在的状况重新套一次 */
   function applyMap() { setTimeout(() => { const m = map(); if (!m) return; try { m.setBase(TTUse.base()); applyTraffic(); } catch (e) {} }, 0); }
   function check() {
@@ -107,7 +109,7 @@
       if (m && before && !this.tilesOk() && m.state && m.state.base === 'tomtom' && !fixing) { fixing = true; say('TomTom 地图图块今天快用完了，先用 OpenFreeMap，明天自动恢复', 5000); applyMap(); setTimeout(() => { fixing = false; }, 3000); }
       this.paint();
     },
-    _reset() { st = null; dirty = false; was = { api: false, tile: false }; }
+    _reset() { st = null; loaded = false; dirty = false; was = { api: false, tile: false }; }
   };
   root.TTUse = TTUse;
 
