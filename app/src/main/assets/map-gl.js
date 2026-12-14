@@ -143,7 +143,7 @@
       if (!(c.getContext('webgl2') || c.getContext('webgl'))) return null;
     } catch (e) { return null; }
     const { mapEl, clamp, isDark, onButtons, onFail } = env;
-    env.autoZoom = env.autoZoom || (() => true); env.followDrive = env.followDrive || (() => true); env.fpsMode = env.fpsMode || (() => 'auto');
+    env.autoZoom = env.autoZoom || (() => true); env.followDrive = env.followDrive || (() => true); env.holdCamera = env.holdCamera || (() => false); env.fpsMode = env.fpsMode || (() => 'auto');
     const holder = document.createElement('div'); holder.id = 'glmap'; holder.style.cssText = 'position:absolute;inset:0';
     mapEl.insertBefore(holder, mapEl.firstChild);
 
@@ -684,7 +684,8 @@
       meMk.setLngLat([tr.pos[1], tr.pos[0]]).setRotation(tr.hdg); if (!meMk._map) meMk.addTo(map);
 
       // 自动回到跟随：导航中，或开着「开车时跟随」且在行驶，5 秒没碰地图
-      if (!st.follow && (st.navTilt || (env.followDrive() && f.v * 3.6 > 8)) && Date.now() - st.userMoved > 5000) { st.follow = true; tr.zoom = map.getZoom(); onButtons(st); }
+      if (!st.follow && !env.holdCamera() && (st.navTilt || (env.followDrive() && f.v * 3.6 > 8)) && Date.now() - st.userMoved > 5000) {   // 路线预览中不自动回到跟车（不然车在开时镜头一直被拉回车上）
+        st.follow = true; tr.zoom = map.getZoom(); onButtons(st); }
       // 还要不要继续画：车在动、位置还没追上、或方向还在转（停车时方向不更新，就不算「在转」—— 以前这里会让停着的车一直每秒画 60 次）
       let moving = (f.v > 0.6 && age < 1.6) || dist(tr.pos, target) > 0.3 || (turning && Math.abs(angDiff(tr.hdg, thdg)) > 0.5);
       if (st.follow && !tr.gest && !tr.hold && Date.now() - st.userMoved > 600) {
@@ -772,6 +773,7 @@
         if (!pts || !pts.length) return;
         const b = new ml.LngLatBounds(); pts.forEach(p => b.extend([p[1], p[0]]));
         st.follow = false; st.zoomWant = null; onButtons(st);
+        try { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); } catch (e) {}      // 跟车时留下的边距要先清掉，不然会和下面的留白叠在一起，路线缩得很小
         const p = pad || 90, P = typeof p === 'object' ? p : { top: p, bottom: p, left: p, right: p };   // 可以分别给上下左右留白
         if (b.getNorthEast().lng === b.getSouthWest().lng && b.getNorthEast().lat === b.getSouthWest().lat) map.easeTo({ center: b.getCenter(), zoom: 17, bearing: 0, pitch: 0, padding: 0, duration: 500 });
         else map.fitBounds(b, { padding: P, maxZoom: mz || 17, bearing: 0, pitch: 0, duration: 600 });

@@ -297,6 +297,14 @@ var Phone = (function () {
     const lat = f.lat || {}, lng = f.lng || {};
     const dest = { name: (f.address || {}).stringValue || '手机发来的目的地', lat: +(lat.doubleValue != null ? lat.doubleValue : lat.integerValue), lng: +(lng.doubleValue != null ? lng.doubleValue : lng.integerValue) };
     docs('PATCH', status('destinationQueue'), { fields: { status: { stringValue: 'received' } } }, '?updateMask.fieldPaths=status').catch(() => {});
+    const rawText = (f.text || {}).stringValue;
+    if (rawText && !isFinite(dest.lat)) {                                          // 手机直接转来的分享文字 / 链接：交给分享解析（和 ntfy 一样）
+      if (typeof Share === 'undefined') return;
+      const run = () => { toast('手机发来地点', 1800); Share.fromText(rawText); };
+      if (Nav.state === 'active') Ask.show('手机发来目的地', (dest.name !== '手机发来的目的地' ? dest.name : '新的地点') + '\n正在导航中，要改去这里吗？', [{ t: '继续现在的导航', pri: true }, { t: '改去这里', run }]);
+      else run();
+      return;
+    }
     if (!isFinite(dest.lat) || !isFinite(dest.lng)) return;
     const go = () => Nav.preview(dest.name, [dest.lat, dest.lng], '', null);
     if (Nav.state === 'active') Ask.show('手机发来目的地', dest.name + '\n正在导航中，要改去这里吗？', [{ t: '继续现在的导航', pri: true }, { t: '改去这里', run: go }]);

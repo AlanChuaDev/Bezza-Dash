@@ -2,66 +2,63 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/firestore_service.dart';
-import '../services/place_search.dart';
-import '../services/shared_place.dart';
 import '../theme/app_theme.dart';
 import '../widgets/state_views.dart';
 import 'send_destination_screen.dart';
 
 /// 别的 app（Google 地图、Waze…）点「分享」进来的地点：
-/// 先认出是哪里，再交给「发送目的地」那一页确认、发送。
+/// 不在手机上认地点，直接把分享的文字 / 链接发给车机，车机自己解析
+/// （和以前用 ntfy 一样）。
 class SharedPlaceScreen extends StatefulWidget {
-  const SharedPlaceScreen({super.key, required this.text, this.resolver});
+  const SharedPlaceScreen({super.key, required this.text, this.sender});
 
   final String text;
 
-  /// 测试用；平时真的去跟短链。
-  final LinkResolver? resolver;
+  /// 测试用；平时写进 Firestore 的 destinationQueue。
+  final Future<void> Function(String text)? sender;
 
-  static const failMessage = '认不出这个链接，试试复制地点名';
+  static const sentMessage = '已发送到车机';
+  static const failMessage = '发送失败，检查网络后再试';
 
   @override
   State<SharedPlaceScreen> createState() => _SharedPlaceScreenState();
 }
 
+enum _Phase { sending, sent, failed }
+
 class _SharedPlaceScreenState extends State<SharedPlaceScreen> {
-  bool _failed = false;
+  _Phase _phase = _Phase.sending;
 
   @override
   void initState() {
     super.initState();
-    _resolve();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _send());
   }
 
-  Future<void> _resolve() async {
-    SharedPlace? p;
-    try {
-      p = await resolveSharedText(widget.text, resolver: widget.resolver);
-    } catch (_) {}
+  Future<void> _send() async {
     if (!mounted) return;
-    if (p == null) {
-      setState(() => _failed = true);
-      return;
+    setState(() => _phase = _Phase.sending);
+    try {
+      final send = widget.sender ??
+          context.read<FirestoreService>().sendSharedLink;
+      await send(widget.text);
+      if (!mounted) return;
+      setState(() => _phase = _Phase.sent);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _phase = _Phase.failed);
     }
-    _openSend(
-      place: p.hasCoords
-          ? PlaceResult(
-              name: p.name, address: p.address, lat: p.lat!, lng: p.lng!)
-          : null,
-      query: p.hasCoords ? null : p.name,
-    );
   }
 
-  /// 换成「发送目的地」那一页：确认、发送、记进最近目的地都用它原来的。
-  void _openSend({PlaceResult? place, String? query}) {
+  /// 想自己挑地点时：换成「发送目的地」那一页。
+  void _openSearch() {
     final fs = context.read<FirestoreService>();
     Navigator.pushReplacement(
       context,
       MaterialPageRoute<void>(
         builder: (_) => Provider<FirestoreService>.value(
           value: fs,
-          child:
-              SendDestinationScreen(initialPlace: place, initialQuery: query),
+          child: const SendDestinationScreen(),
         ),
       ),
     );
@@ -70,21 +67,31 @@ class _SharedPlaceScreenState extends State<SharedPlaceScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
+    final sent = _phase == _Phase.sent, failed = _phase == _Phase.failed;
     return Scaffold(
       appBar: AppBar(title: const Text('发送到车机')),
-      body: !_failed
-          ? const LoadingView(label: '正在认这个地点…')
+      body: _phase == _Phase.sending
+          ? const LoadingView(label: '正在发给车机…')
           : Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.link_off, size: 48, color: c.subtle),
+                  Icon(sent ? Icons.check_circle : Icons.cloud_off,
+                      size: 52, color: sent ? c.success : c.subtle),
                   const SizedBox(height: 16),
-                  const Text(SharedPlaceScreen.failMessage,
+                  Text(
+                      sent
+                          ? SharedPlaceScreen.sentMessage
+                          : SharedPlaceScreen.failMessage,
                       textAlign: TextAlign.center,
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                      style: const TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.w700)),
+                  if (sent) ...[
+                    const SizedBox(height: 6),
+                    Text('车机收到后会自己认出地点、出路线',
+                        style: TextStyle(color: c.muted, fontSize: 13)),
+                  ],
                   const SizedBox(height: 10),
                   Text(widget.text,
                       maxLines: 4,
@@ -92,11 +99,18 @@ class _SharedPlaceScreenState extends State<SharedPlaceScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(color: c.muted, fontSize: 12)),
                   const SizedBox(height: 20),
-                  ElevatedButton.icon(
-                    onPressed: () => _openSend(),
-                    icon: const Icon(Icons.search),
-                    label: const Text('自己搜地点'),
-                  ),
+                  if (failed)
+                    ElevatedButton.icon(
+                      onPressed: _send,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('重试'),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: _openSearch,
+                      icon: const Icon(Icons.search),
+                      label: const Text('改成自己搜地点'),
+                    ),
                 ],
               ),
             ),
