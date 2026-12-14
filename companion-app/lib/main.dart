@@ -6,6 +6,7 @@ import 'services/cache_status.dart';
 import 'services/firestore_service.dart';
 import 'services/reminder_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/launch_handler.dart';
 import 'widgets/offline_badge.dart';
 import 'widgets/state_views.dart';
 import 'widgets/update_dialog.dart';
@@ -58,7 +59,8 @@ class BezzaCompanionApp extends StatelessWidget {
                   return Provider<FirestoreService>(
                     create: (_) =>
                         FirestoreService(vehicleId: snapshot.data!.uid),
-                    child: const UpdatePrompt(child: HomeScreen()),
+                    child: const UpdatePrompt(
+                        child: LaunchHandler(child: HomeScreen())),
                   );
                 }
                 return const LoginScreen();
