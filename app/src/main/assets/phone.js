@@ -543,7 +543,11 @@ var Phone = (function () {
     btn.addEventListener('click', onBtn);
     document.addEventListener('click', onClick);
     if (typeof GPS !== 'undefined') GPS.onFix(onFix);
-    setInterval(() => { if (linked()) { poll(); tiresTick(); } }, POLL_MS);
+    /* 平板连着车子的蓝牙（人在车上、用得到）时，每 2 秒看一次手机有没有发地点来，发了很快就弹出来；
+       没连着（停在家里、闲置）还是每 8 秒一次，省 Firebase 的免费读取额度（一天约 5 万次） */
+    const carOn = () => { try { const c = typeof CarBt !== 'undefined' && CarBt.state && CarBt.state(); return !!(c && c.known && c.on); } catch (e) { return false; } };
+    setInterval(() => { if (linked() && carOn()) poll(); }, 2000);
+    setInterval(() => { if (linked()) { if (!carOn()) poll(); tiresTick(); } }, POLL_MS);
     setInterval(paint, 20000);
     setInterval(loadProfile, 60000);
     setInterval(syncShared, 60000);
