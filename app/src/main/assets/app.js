@@ -1850,17 +1850,19 @@ function makeClassicMap() {
       });
       schedule();
     },
-    fit(pts, pad) {
+    fit(pts, pad, mz) {                                         // pad：数字，或 { top, bottom, left, right }；mz：最多放大到几级
       if (!pts || !pts.length) return;
       size(); let a = 90, b = -90, c = 180, d = -180;
       pts.forEach(p => { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); });
-      const mlat = (a + b) / 2, mlng = (c + d) / 2, pd = pad || 90;
-      let z = maxZ();
+      const pd = pad || 90, P = typeof pd === 'object' ? pd : { top: pd, bottom: pd, left: pd, right: pd };
+      let z = Math.min(maxZ(), mz || 17);
       for (; z > minZ(); z -= 0.25) {
         const p0 = worldPx(b, c, z), p1 = worldPx(a, d, z);
-        if (Math.abs(p1[0] - p0[0]) < st.w - pd * 2 && Math.abs(p1[1] - p0[1]) < st.h - pd * 2) break;
+        if (Math.abs(p1[0] - p0[0]) < st.w - P.left - P.right && Math.abs(p1[1] - p0[1]) < st.h - P.top - P.bottom) break;
       }
-      st.follow = false; setView(mlat, mlng, Math.min(z, 17), 0); updateButtons();
+      const m0 = worldPx(b, c, z), m1 = worldPx(a, d, z);       // 留白不对称：中心往留白多的那边挪
+      const ct = unproject((m0[0] + m1[0]) / 2 + (P.right - P.left) / 2, (m0[1] + m1[1]) / 2 + (P.bottom - P.top) / 2, z);
+      st.follow = false; setView(ct[0], ct[1], z, 0); updateButtons();
     }
   };
   /* 新引擎才有的功能：旧地图里做最简单的处理 */
@@ -2933,7 +2935,7 @@ const Nav = {
         if (!r || seq !== this._seq || this.dest !== d || this.state !== 'preview') return;
         this.routes = this.routes.concat([r]); this.choose(this.sel || 0);
       });
-      if (fit) { if (window.Peek && Peek.on) Peek.fit(); else MapView.fit([].concat(...list.map(r => r.pts)).concat([[f.lat, f.lng]]), 110); }
+      if (fit) RouteCam.fit();                                            // 镜头只对准选中的那条（route-preview.js）
     } catch (e) {
       if (seq !== this._seq) return;
       $('rpSum').textContent = '规划失败：' + (navigator.onLine === false ? '没有网络' : '服务器不可用或找不到可行驶路线');
@@ -2942,7 +2944,7 @@ const Nav = {
   choose(i) {
     const rt = this.routes[i]; if (!rt) return;
     this.sel = i; this.setRoute(rt);
-    MapView.setRoutes(this.routes.map(r => r.pts), i, k => this.choose(k));
+    MapView.setRoutes(this.routes.map(r => r.pts), i, k => { this.choose(k); RouteCam.fit(); });   // 点地图上的灰色备选：换过去，镜头跟着对准
     const fastest = Math.min(...this.routes.map(r => r.duration)), shortest = Math.min(...this.routes.map(r => r.distance));
     const tags = r => [r.shortcut ? '你的捷径 · 走过 ' + r.shortcut.n + ' 次' : '', r.duration === fastest && this.routes.length > 1 ? '最快' : '', r.distance === shortest && this.routes.length > 1 ? '最短' : '', !r.toll ? '无收费' : ''].filter(Boolean);
     // 三条路线并排：分钟（大字）、公里 · 塞车、过路费；「最快 / 最短 / 捷径」是顶上的小标签
@@ -3567,41 +3569,12 @@ var NavSheet = {
       return '<div class="it' + (k === 0 ? ' cur' : '') + '"><div class="ar"><svg viewBox="0 0 24 24">' + Nav.arrow(m.type, m.modifier) + '</svg></div><div class="tx"><b>' + esc(isVia ? '到达途经点' : Nav.text(m.type, m.modifier)) + '</b><span>' + esc(x.st.name || (m.type === 'arrive' && !isVia ? Nav.dest.name : '')) + '</span></div><div class="d">' + fmtDist(Math.max(0, x.st.at - done)) + '</div></div>';
     }).join('') : '<div class="msg">前方没有转弯了</div>';
   },
-  /* ----- 途中加一站：沿着前方路线（40 公里内）两边 700 米找 ----- */
-  stop(cat) {
-    if (!Nav.pts) return;
-    if (cat) this.cat = cat;
-    this.open('stop', '途中加一站');
-    $('nsChips').innerHTML = CATS.filter(c => c.k !== 'hotel').map(c => '<button data-sc="' + c.k + '" class="' + (c.k === this.cat ? 'on' : '') + '">' + EventIcons.or(c.k, c.ico) + c.n + '</button>').join('');
-    this.search();
-  },
-  async search() {
-    const c = CATS.find(x => x.k === this.cat); if (!c) return;
-    if (this.ctl) this.ctl.abort(); const ctl = this.ctl = new AbortController();
-    $('nsBody').innerHTML = '<div class="msg ld">正在沿整条路线找' + c.n + '…</div>';
-    // 整条剩下的路线（以前只找前方 40 公里，长途就只看到前面一点）；TomTom 先回来先显示，OpenStreetMap 到了再补上
-    await Finder.along(c, { signal: ctl.signal, onPart: (list, pending) => {
-      if (ctl.signal.aborted || this.mode !== 'stop') return;
-      this.list = list.slice(0, 60).map(x => Object.assign(x, { brand: x.info && x.info.brand && x.info.brand !== x.name ? x.info.brand : '' }));
-      if (!this.list.length && pending) return;
-      this.renderStops(c);
-      if (pending) $('nsBody').insertAdjacentHTML('beforeend', '<div class="msg ld">还在找更多…</div>');
-    } });
-  },
-  renderStops(c) {
-    $('nsBody').innerHTML = this.list.length ? this.list.map((x, i) => '<div class="it" data-si="' + i + '"><div class="ar">' + EventIcons.or(c.k, c.ico) + '</div><div class="tx"><b>' + esc(x.name) + '</b><span>' + (x.brand ? esc(x.brand) + ' · ' : '')
-      + (x.detour != null ? (x.detour < 30 ? '就在路边' : '绕路约 ' + Math.max(1, Math.round(x.detour / 60)) + ' 分钟') : x.off < 80 ? '就在路边' : '绕路约 ' + fmtDist(x.off * 2)) + '</span></div><div class="d">前方 ' + fmtDist(Math.max(0, x.ahead)) + '</div></div>').join('')
-      : '<div class="msg">前方路线附近没找到' + c.n + '</div>';
-  },
-  pickStop(i) {
-    const x = this.list[i], c = CATS.find(y => y.k === this.cat); if (!x) return;
-    this.close(); StopAsk.choose(x);                    // 列表里已经选了 = 已确认，直接问 A / B
-  }
+  /* ----- 途中加一站：现在是「加一站」面板（stop-sheet.js）；菜单、语音「途中加个油站」还是叫这里 ----- */
+  stop(cat) { if (Nav.pts) StopSheet.open(cat); }
 };
 $('nsClose').addEventListener('click', () => NavSheet.close());
 $('nsChips').addEventListener('click', e => { const b = e.target.closest('[data-sc]'); if (b) NavSheet.stop(b.dataset.sc); });
 $('nsBody').addEventListener('click', e => {
-  const it = e.target.closest('[data-si]'); if (it && NavSheet.mode === 'stop') { NavSheet.pickStop(+it.dataset.si); return; }
   const pk = e.target.closest('[data-pk2]'); if (pk) { NavSheet.close(); Park.pick(+pk.dataset.pk2); }
 });
 document.addEventListener('pointerdown', e => { if (NavSheet.mode && !e.target.closest('#navSheet,#navMenu,#turn')) NavSheet.close(); }, true);
@@ -3866,32 +3839,24 @@ var Ask = {
 $('askBg').addEventListener('click', () => Ask.hide());
 
 /* =====================================================================
-   导航中加一个地点：先问「加进行程吗？」→ 再问 A 先去这里（途经点）/ B 完成这趟再去（下一站）
-   · 地图上的店名、地图上的油站、「途中加一站」列表都走这里
+   导航中加一个地点：直接出「先去这里（途经点）/ 之后（到了目的地再去）」两个按钮，不再问两次（卡片在 stop-sheet.js）
+   · 地图上的店名、地图上的油站、休息提醒都走这里
    ===================================================================== */
 var StopAsk = {
   ask(x) {
     if (Nav.state !== 'active') { Nav.preview(x.name, x.ll, x.sub || '', x.info || null); return; }
-    const a = alongRoute(x.ll), ahead = a[0] - (Nav.done || 0);
-    const where = a[1] < 80 && ahead > 0 ? '就在路线上，前方 ' + fmtDist(ahead) : '离路线约 ' + fmtDist(a[1]) + (GPSS.fix ? ' · 离你 ' + fmtDist(haversine([GPSS.fix.lat, GPSS.fix.lng], x.ll)) : '');
-    Ask.show('把「' + x.name + '」加进行程？', where, [
-      { t: '取消', row: true }, { t: '添加', pri: true, row: true, run: () => this.choose(x) }]);
+    StopSheet.card(x);
   },
-  choose(x) {
-    const d = Nav.dest ? Nav.dest.name : '目的地';
-    Ask.show('先去哪里？', x.name, [
-      { k: 'A', t: '先去 ' + x.name, sub: '途经点：到了再继续去 ' + d + (Nav.via ? '（会换掉现在的途经点 ' + Nav.via.name + '）' : ''), run: () => this.addVia(x) },
-      { k: 'B', t: '先到 ' + d + '，再去 ' + x.name, sub: '到达后自动接着导航过去' + (Nav.next ? '（会换掉 ' + Nav.next.name + '）' : ''), run: () => this.addNext(x) },
-      { t: '取消' }]);
-  },
-  addVia(x) {
+  choose(x) { StopSheet.card(x); },
+  addVia(x, quiet) {                                    // quiet：不出提示（加一站面板自己有「撤销」提示条）
     Nav.via = { name: x.name, ll: x.ll }; Nav.paintStops();
-    toast('已加途经点：' + x.name, 2500); Nav.reroute(true);
+    if (!quiet) toast('已加途经点：' + x.name, 2500);
+    return Nav.reroute(true);
   },
-  async addNext(x) {
+  async addNext(x, quiet) {
     if (!Nav.dest) return;
     const n = Nav.next = { name: x.name, ll: x.ll, sub: x.sub || '', info: x.info || null, pts: null, rt: null }; Nav.paintStops();
-    toast('到达 ' + Nav.dest.name + ' 后接着去 ' + x.name, 2800);
+    if (!quiet) toast('到达 ' + Nav.dest.name + ' 后接着去 ' + x.name, 2800);
     try {
       const list = await Routing.plan(Nav.dest.ll, x.ll, { avoidToll: !!CFG.avoidToll });
       if (Nav.next !== n || !list.length) return;
@@ -3976,7 +3941,7 @@ const FuelMap = {
   },
   pick(i) {
     const x = this.list[i]; if (!x) return;
-    StopAsk.ask(x);                                     // 导航中：先问要不要加、再问 A / B（以前点了就直接改路线）
+    StopAsk.ask(x);                                     // 导航中：出「先去这里 / 之后」两个按钮
   }
 };
 GPS.onFix(() => { try { FuelMap.refresh(false); } catch (e) {} });
@@ -6046,22 +6011,12 @@ var Peek = {
     if (MapView.setInset) MapView.setInset({ right: Math.round(r.width * 0.42), bottom: Math.round(r.height * 0.42) });
     MapView.follow(true);
   },
-  pts() {
-    const pts = [].concat(...(Nav.routes || []).map(r => r.pts));
-    if (Nav.dest) pts.push(Nav.dest.ll); if (GPSS.fix) pts.push([GPSS.fix.lat, GPSS.fix.lng]);
-    return pts;
-  },
-  fit() {                                                 // 右边、下边是淡出区，路线放在左上清楚的那块
-    const p = this.pts(); if (!p.length) return;
-    const r = $('homeMapSlot').getBoundingClientRect();
-    MapView.follow(false);
-    MapView.fit(p, MapView.engine === 'gl' ? { top: 50, left: 64, right: Math.round(r.width * 0.36), bottom: Math.round(r.height * 0.36) } : 40);
-  },
+  fit() { RouteCam.fit(); },                              // 镜头怎么放：route-preview.js
   expand() {                                              // 点小地图 / 目的地卡：地图展开到 70%，路线放大显示
     if (Pages.cur !== 'home') return;
     Split.set(Split.MAX);
     if (Nav.state !== 'preview') return;                  // 没在预览：展开后照常跟着车
-    setTimeout(() => { const p = this.pts(); if (p.length) MapView.fit(p, 110); }, 420);
+    setTimeout(() => RouteCam.fit(), 420);
   }
 };
 $('peekTap').addEventListener('click', () => Peek.expand());
@@ -6080,7 +6035,7 @@ new MutationObserver(() => { $('pvSum').textContent = $('rpSum').textContent; $(
 $('rpOpts').addEventListener('click', e => {
   const b = e.target.closest('[data-ro]'); if (!b) return;
   if (b.dataset.ro === 'avoid') { CFG.avoidToll = !CFG.avoidToll; saveCfg(); toast(CFG.avoidToll ? '避开收费站' : '不避开收费站'); Nav.plan(false); return; }
-  Nav.choose(+b.dataset.ro);
+  Nav.choose(+b.dataset.ro); RouteCam.fit();
 });
 $('rpAvoid').addEventListener('click', () => { CFG.avoidToll = !CFG.avoidToll; saveCfg(); toast(CFG.avoidToll ? '避开收费站' : '不避开收费站'); Nav.plan(false); });
 function externalNav(app) {
