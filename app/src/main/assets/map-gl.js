@@ -159,7 +159,10 @@
       renderWorldCopies: false, dragRotate: true, touchPitch: true, pitchWithRotate: true,
       localIdeographFontFamily: "'Noto Sans SC','Noto Sans CJK SC','PingFang SC',sans-serif",
       // TomTom 地图：样式里的图块、字体、图示网址都要带密钥
-      transformRequest: url => (/^https:\/\/api\.tomtom\.com\//.test(url) && !/[?&]key=/.test(url) && env.ttKey && env.ttKey()) ? { url: url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(env.ttKey()) } : { url }
+      transformRequest: url => {
+        if (window.TTUse && /^https:\/\/api\.tomtom\.com\//.test(url)) try { TTUse.count('tile'); } catch (e) {}   // 数一下今天用了多少 TomTom 图块（见 tt-usage.js）
+        return (/^https:\/\/api\.tomtom\.com\//.test(url) && !/[?&]key=/.test(url) && env.ttKey && env.ttKey()) ? { url: url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(env.ttKey()) } : { url };
+      }
     });
     map.touchZoomRotate.enableRotation();
     map.on('zoomend', () => refilterSoon());
@@ -240,6 +243,7 @@
       for (const u of urls) {
         try {
           const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+          if (window.TTUse) TTUse.count('tile');
           const r = await fetch(u, { signal: ctl.signal }); clearTimeout(to);
           if (!r.ok) continue;
           const j = await r.json();
@@ -493,6 +497,7 @@
         const c = map.getCenter(), z = 13, n = Math.pow(2, z), la = c.lat * Math.PI / 180;
         const x = Math.floor((c.lng + 180) / 360 * n), y = Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n);
         const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+        if (window.TTUse) TTUse.count('tile');
         const r = await fetch(vecUrl().replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: ctl.signal }); clearTimeout(to);
         if (r.status === 204) { tMode = 'vector'; return; }                       // 这块没路况数据，但矢量能用
         if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { hard: r.status === 401 || r.status === 403 || r.status === 400 });
