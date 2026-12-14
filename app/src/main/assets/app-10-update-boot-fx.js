@@ -168,7 +168,7 @@ var BootFx = {
 };
 
 /* =====================================================================
-   过热省电：平板温度到设定的度数 → 停背景动画、地图降到 30 帧、（可选）地图画粗一点
+   过热省电：平板温度到设定的度数 → 停背景动画、地图降到 30 帧、（可选）地图画粗一点、不画 3D 楼房、地图上的店名一律「少」
    · 不会调暗屏幕；降 3°C 后自动恢复；每次都记下来（设置 → 显示 → 过热省电）
    ===================================================================== */
 var Heat = {
@@ -176,6 +176,7 @@ var Heat = {
   settingsHtml(sw, sl, nm) {
     return sw('heatSave', '过热自动省电', '平板到下面的温度：停掉背景动画、地图降到 30 帧、待机工作放慢；降到「恢复」的温度就回到满血。不会调暗屏幕')
       + sw('heatRes', '过热时也降低地图清晰度', '温度高时地图画得稍微粗一点（大约 3/4），显卡负担小很多；降温后马上恢复清晰')
+      + sw('heatMapLite', '过热时关掉 3D 楼房、店名只留一点点', '温度高时地图不画 3D 楼房（显卡负担大），地图上的店名一律用「少」（只留附近大的地方）；降温后马上恢复')
       + sl('heatAt', '多少度开始省电（电池温度）', [['35', '35°C（建议）'], ['36', '36°C'], ['38', '38°C'], ['40', '40°C'], ['42', '42°C'], ['44', '44°C'], ['c', '自定义']])
       + '<div id="heatAtCRow">' + nm('heatAtC', '自定义：开始省电温度（°C）', '', 0.5) + '</div>'
       + sl('heatBack', '降到多少度回到满血', [['auto', '比开始温度低 3°C'], ['32', '32°C'], ['33', '33°C'], ['34', '34°C'], ['35', '35°C'], ['36', '36°C'], ['38', '38°C'], ['c', '自定义']])
@@ -201,14 +202,17 @@ var Heat = {
   enter(t) {
     this.on = true; this.since = Date.now(); this.max = t;
     document.body.classList.add('heatsave');
-    this.res(true);
+    this.res(true); this.lite(true);
     toast((t < this.thr() && this.sysHot() ? '系统说平板有点热（电池 ' + Math.round(t) + '°C）' : '平板 ' + Math.round(t) + '°C') + '，先省电：背景动画停、地图降到 30 帧' + (CFG.heatRes !== false ? '、清晰度降一点' : ''), 4000);
   },
   exit() {
-    this.on = false; document.body.classList.remove('heatsave'); this.res(false);
+    this.on = false; document.body.classList.remove('heatsave'); this.res(false); this.lite(false);
     this.log.unshift({ at: this.since, end: Date.now(), max: Math.round(this.max * 10) / 10, res: CFG.heatRes !== false });
     this.log = this.log.slice(0, 30); store.set('heatLog', this.log);
     this.paint();
+  },
+  lite(on) {                                                  // 3D 楼房不画 + 店名一律「少」（设置里可以关掉这一项）
+    try { if (MapView && MapView.setSaver) MapView.setSaver(on && CFG.heatMapLite !== false); } catch (e) {}
   },
   res(lower) {
     try { if (MapView && MapView.setPixelRatio) MapView.setPixelRatio(lower && CFG.heatRes !== false ? Math.max(1, (window.devicePixelRatio || 1) * 0.75) : null); } catch (e) {}

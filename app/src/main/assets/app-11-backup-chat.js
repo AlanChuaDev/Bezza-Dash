@@ -608,7 +608,7 @@ const Settings = {
     else if (k === 'mapEngine') { toast('正在切换地图…'); setTimeout(() => location.reload(), 500); }
     else if (k === 'mapProvider' || k === 'customTiles') MapView.redraw();
     else if (k === 'bootStyle') BootFx.preview(CFG.bootStyle);
-    else if (['heatSave', 'heatRes', 'heatAt', 'heatAtC', 'heatBack', 'heatBackC', 'heatThermal'].includes(k)) { if (Heat.on) { if (CFG.heatSave === false) Heat.exit(); else Heat.res(true); } if (Battery.temp != null) Heat.onTemp(Battery.temp); }
+    else if (['heatSave', 'heatRes', 'heatMapLite', 'heatAt', 'heatAtC', 'heatBack', 'heatBackC', 'heatThermal'].includes(k)) { if (Heat.on) { if (CFG.heatSave === false) Heat.exit(); else { Heat.res(true); Heat.lite(true); } } if (Battery.temp != null) Heat.onTemp(Battery.temp); }
     else if (k === 'tileCache' || k === 'tileCacheMb') OfflineTiles.sync();
     else if (k === 'msgCards') ChatMsg.sync();
     else if (k === 'mapBase') { if (CFG.mapBase === 'tomtom' && !CFG.tomtomKey) { toast('要先在上面填 TomTom 密钥', 3000); CFG.mapBase = 'ofm'; } saveCfg();

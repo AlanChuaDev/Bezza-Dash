@@ -309,7 +309,7 @@
     /* 显示多少：越放大越多；开车（st.poiDrive）时只留油站、停车场、餐厅、咖啡、医院 */
     function poiFilter() {
       const r = ['to-number', ['get', 'rank'], 99], named = ['has', 'name'];
-      const dense = st.poiDense || 'more';
+      const dense = st.saver ? 'less' : (st.poiDense || 'more');   // 过热省电（st.saver）时一律「少」
       // [15 级, 16 级, 17 级, 18 级以上] 各显示到第几名（rank 越小越有名）：大地方先出来，小众的店要放到很大才出现
       const lim = dense === 'less' ? [3, 6, 12, 25] : dense === 'mid' ? [5, 10, 20, 45] : [6, 14, 30, 999];
       const byZoom = ['step', ['zoom'], ['<=', r, lim[0]], 16, ['<=', r, lim[1]], 17, ['<=', r, lim[2]], 18, ['<=', r, lim[3]]];
@@ -323,7 +323,7 @@
     function ttPoiLayers() { return (map.getStyle().layers || []).filter(l => l.type === 'symbol' && /poi/i.test((l['source-layer'] || '') + ' ' + l.id) && !/^bz-/.test(l.id)); }
     function applyTtPoi() {
       if (st.base !== 'tomtom' || !map.getStyle) return;
-      const dense = st.poiDense || 'more', bigZ = dense === 'less' ? 16 : 15, smallZ = dense === 'less' ? 18.5 : dense === 'mid' ? 18 : 17.5;
+      const dense = st.saver ? 'less' : (st.poiDense || 'more'), bigZ = dense === 'less' ? 16 : 15, smallZ = dense === 'less' ? 18.5 : dense === 'mid' ? 18 : 17.5;
       for (const l of ttPoiLayers()) {
         if (!ttOrig.has(l.id)) ttOrig.set(l.id, { min: l.minzoom || 0, vis: (l.layout && l.layout.visibility) || 'visible' });
         const o = ttOrig.get(l.id);
@@ -420,7 +420,7 @@
       map.addSource('bz-radar', { type: 'raster', tiles: [st.radar], tileSize: 256, maxzoom: 7 });   // 免费雷达只到 7 级，再放大就拉伸（看大范围够用）
       map.addLayer({ id: 'bz-radar', type: 'raster', source: 'bz-radar', paint: { 'raster-opacity': 0.62, 'raster-fade-duration': 250, 'raster-resampling': 'linear' } }, map.getLayer('bz-trail') ? 'bz-trail' : firstSymbol());
     }
-    map.on('style.load', () => { if (realPending) loaded = true; ttOrig.clear(); addOverlays(); applyTtPoi(); });
+    map.on('style.load', () => { if (realPending) loaded = true; ttOrig.clear(); addOverlays(); applyTtPoi(); if (st.saver) try { if (map.getLayer('bz-3d')) map.setLayoutProperty('bz-3d', 'visibility', 'none'); } catch (e) {} });
     /* 号码牌底图：自己画的圆角黄牌（可拉伸，随文字长短变宽） */
     map.on('styleimagemissing', e => {
       if (!/^bz-shield-[dn]$/.test(e.id) || map.hasImage(e.id)) return;
@@ -700,7 +700,7 @@
         moving = moving || Math.abs(tr.zoom - pz) > 0.01 || Math.abs(tr.pitch - pp) > 0.2 || (!st.headingUp && Math.abs(map.getBearing()) > 0.2);
       }
       // 车速快时藏 3D 建筑（高速上看不到细节，省显卡）
-      const fast = f.v * 3.6 > 60; if (fast !== tr.fast && map.getLayer('bz-3d')) { tr.fast = fast; map.setLayoutProperty('bz-3d', 'visibility', fast ? 'none' : 'visible'); }
+      const fast = f.v * 3.6 > 60; if (fast !== tr.fast && map.getLayer('bz-3d')) { tr.fast = fast; map.setLayoutProperty('bz-3d', 'visibility', fast || st.saver ? 'none' : 'visible'); }
       if (st.navTilt && tr.route && now - tr.doneAt > 1000) { tr.doneAt = now; pushDone(); }   // 走过的路变灰：每秒更新一次就够
       setTracking(moving && st.follow);
       if (moving) tr.raf = requestAnimationFrame(frame);
@@ -901,6 +901,12 @@
           for (const [z, lat, lng] of pts) for (const u of this.tileUrls([[lat, lng]], z, z, 0)) out.push(u);
         } catch (e) {}
         return [...new Set(out)];
+      },
+      /* 过热省电：3D 楼房整层不画、地图上的店名一律「少」（显卡和排字的负担都小很多）；降温后恢复 */
+      setSaver(on) {
+        on = !!on; if (on === !!st.saver) return; st.saver = on;
+        try { if (map.getLayer('bz-3d')) map.setLayoutProperty('bz-3d', 'visibility', on || tr.fast ? 'none' : 'visible'); } catch (e) {}
+        applyPoiFilter();
       },
       setPoiMode(o) { o = o || {}; let ch = false; if (o.dense && o.dense !== st.poiDense) { st.poiDense = o.dense; ch = true; } if ('drive' in o && !!o.drive !== !!st.poiDrive) { st.poiDrive = !!o.drive; ch = true; } if (ch) applyPoiFilter(); },
       /* 底图：ofm = OpenFreeMap（免费）/ tomtom = TomTom（用自己的密钥） */
