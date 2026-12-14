@@ -69,7 +69,7 @@ const DEFAULTS = {
   tbAutoNext: false, carBtOn: false, carBtAddr: '', carBtName: '', obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
-  ttCap: '2500', ttTileCap: '50000', ttAutoOfm: true, parkEnd: true, parkEndMin: '30', svcRemind: true, ecoLight: true, ecoRpm: 3000,
+  ttCap: '2500', ttTileCap: '50000', ttAutoOfm: true, parkEnd: true, parkEndMin: '30', svcRemind: true, ecoLight: true, ecoRpm: 3000, floorAnim: true,
   fuelWarn1: 100, fuelWarn2: 50, license: '',
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',

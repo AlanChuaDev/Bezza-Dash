@@ -231,6 +231,7 @@ const Settings = {
       + '<div class="sline bm-auto"><div class="lb">自适应偏亮 / 偏暗<small>觉得整体太暗或太亮就调这里</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="-30" max="30" step="5" data-in="brightBias" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="brightBiasV"></span></div></div>'
       + '<div class="sline bm-night"><div class="lb">晚上亮度<small>按「外观」里的夜晚开始时间；越小越暗</small></div><div class="row" style="flex-wrap:nowrap"><input type="range" min="10" max="90" step="5" data-in="dimLevel" style="width:22vh;accent-color:var(--accent)"><span class="badge" id="dimLevelV"></span></div></div>'
       + sw('keepAwake', '屏幕常亮')
+      + sw('floorAnim', '行车地板动画', '开车时首页车子脚下有光线往后流，车速越快流得越快，停车就停；过热省电时也会自动停掉')
       + '</div>'
       + '<div class="cardx card" data-tab="disp"><h3>开机动画</h3>'
       + sw('boot', '开机动画')
