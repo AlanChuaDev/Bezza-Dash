@@ -1,44 +1,52 @@
 /* =====================================================================
    路线预览（点了目的地、还没按「开始导航」）
-   · RouteCam：镜头只对准选中的那条路线 + 起点 + 终点；下边按路线卡真实的高度留位置；放大有上限
+   · RouteCam：像 Google 地图 —— 选中的路线 + 起点 + 终点铺满整块地图，四周只留一点边；正北朝上、平视；放大有上限
+     路线卡是半透明的（RpGhost），路线从卡片底下透出来没关系，所以不再为了躲卡片扣掉空间
+     （以前扣掉卡片高度，车机上地图只有 570×430，剩下一条缝，14 公里的路线缩成半个雪兰莪）
    · RpGhost：碰 / 拖卡片后面的地图 → 路线卡变半透明；点卡片 → 马上变回来；手离开地图 2 秒后变回来
    ===================================================================== */
 var RouteCam = {
   MAXZ: 15.5,                                             // 路线很短也最多放大到这一级（大约看得到 2–3 公里）
-  GAP: 24,                                                // 卡片上面多留一点
-  auto: false,                                            // 上一次是镜头自己对准的、之后没人动过地图 → 卡片高度变了可以再对一次
+  EDGE: 0.08,                                             // 四周留的边：地图宽 / 高的 8%
+  auto: false,                                            // 上一次是镜头自己对准的、之后没人动过地图 → 地图变大变小可以再对一次
+  last: null,                                             // 上一次对准的是哪个目的地的哪条路线
   pts() {
     const rt = (Nav.routes || [])[Nav.sel || 0], p = rt && rt.pts ? rt.pts.slice() : (Nav.pts || []).slice();
     if (Nav.dest) p.push(Nav.dest.ll);
     if (Nav.origin) p.push(Nav.origin.ll); else if (GPSS.fix) p.push([GPSS.fix.lat, GPSS.fix.lng]);
     return p;
   },
-  /* 量地图上盖着的东西：返回一组或两组留白（两组 = 卡片上面 / 卡片右边，挑放得比较大的那组） */
+  /* 四周留白（像素）：整块地图减一点边；只躲不透明、又真的盖在地图上的东西（右边按钮列、上面的搜索框和分类按钮） */
   pads() {
-    const m = $('mapEl').getBoundingClientRect();
-    if (window.Peek && Peek.on) {                         // 主页左上角的小地图：右边、下边是淡出区，没有卡片盖着
-      return [{ top: 50, left: 64, right: Math.round(m.width * 0.3), bottom: Math.round(m.height * 0.3) }];
+    const m = $('mapEl').getBoundingClientRect(), W = m.width, H = m.height, e = this.EDGE, vh = window.innerHeight / 100;
+    const pin = Math.round(4.8 * vh) + 6, mk = Math.round(5 * vh) + 4;         // 终点图钉画在点的上面；车标最多伸出 5vh
+    if (window.Peek && Peek.on) {                         // 主页左上角的小地图：右边、下边是淡出区（看得清的是左上 60% 左右）
+      return { top: Math.max(Math.round(H * 0.1), pin), left: Math.round(W * 0.1), right: Math.round(W * 0.3), bottom: Math.round(H * 0.3) };
     }
     const vis = el => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > m.top && r.top < m.bottom ? r : null; };
-    const card = vis($('rp')), srch = vis(document.querySelector('#mapEl .mo-search')), ctl = vis(document.querySelector('#mapEl .mo-ctl'));
-    const top = srch && srch.top - m.top < m.height * 0.3 ? Math.round(srch.top - m.top + Math.min(srch.height, m.height * 0.12)) + 16 : 60;
-    const right = ctl && m.right - ctl.left < m.width * 0.3 ? Math.round(m.right - ctl.left) + 16 : 60;
-    if (!card) return [{ top, left: 60, right, bottom: 60 }];
-    const lim = (a, b, total) => Math.max(40, Math.min(b, total - a - 140));    // 卡片几乎盖满时：至少留 140 像素给路线
-    const above = { top, left: 60, right, bottom: lim(top, Math.round(m.bottom - card.top) + this.GAP, m.height) };
-    const free = m.right - card.right - right;                                  // 卡片右边还空着多宽
-    if (free < m.width * 0.33) return [above];
-    return [above, { top, left: Math.round(card.right - m.left) + this.GAP, right, bottom: 60 }];
+    let top = Math.max(Math.round(H * e), pin, mk), right = Math.max(Math.round(W * e), mk);
+    ['.mo-search', '.mo-cats', '.mo-back'].forEach(q => { const r = vis(document.querySelector('#mapEl ' + q)); if (r && r.bottom - m.top < H * 0.3) top = Math.max(top, Math.round(r.bottom - m.top) + mk); });
+    const ctl = vis(document.querySelector('#mapEl .mo-ctl'));
+    if (ctl && m.right - ctl.left < W * 0.25) right = Math.max(right, Math.round(m.right - ctl.left) + mk);
+    return { top, left: Math.max(Math.round(W * e), mk), right, bottom: Math.max(Math.round(H * e), mk) };
+  },
+  /* 换另一条路线时：新路线已经整条在画面里、也没小得可怜 → 镜头不动（不乱跳） */
+  stays(p, pad) {
+    const map = MapView.map; if (MapView.engine !== 'gl' || !map) return false;
+    const c = map.getContainer(), W = c.clientWidth, H = c.clientHeight; if (!W || !H) return false;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    p.forEach(q => { const s = map.project([q[1], q[0]]); x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); });
+    const bw = W - pad.left - pad.right, bh = H - pad.top - pad.bottom;
+    const inside = x0 >= pad.left - 4 && x1 <= W - pad.right + 4 && y0 >= pad.top - 4 && y1 <= H - pad.bottom + 4;
+    return inside && ((x1 - x0) > bw * 0.7 || (y1 - y0) > bh * 0.7);
   },
   fit() {
     const p = this.pts(); if (!p.length || !MapView) return;
-    const P = this.pads(); let pad = P[0];
-    if (P.length > 1 && MapView.engine === 'gl' && MapView.map && MapView.map.cameraForBounds) {       // 宽地图：卡片只占左边，路线放右边可能大很多
-      let a = 90, b = -90, c = 180, d = -180; p.forEach(x => { a = Math.min(a, x[0]); b = Math.max(b, x[0]); c = Math.min(c, x[1]); d = Math.max(d, x[1]); });
-      const zoom = pd => { try { const cam = MapView.map.cameraForBounds([[c, a], [d, b]], { padding: pd, maxZoom: this.MAXZ }); return cam ? cam.zoom : -1; } catch (e) { return -1; } };
-      if (zoom(P[1]) > zoom(P[0]) + 0.3) pad = P[1];
-    }
+    const pad = this.pads(), key = Nav.dest ? Nav.dest.ll.join() : '', sel = Nav.sel || 0;
     try { RpGhost.solid(); } catch (e) {}
+    const swap = this.last && this.last.key === key && this.last.sel !== sel;
+    this.last = { key, sel };
+    if (swap && this.stays(p, pad)) return;
     MapView.follow(false);
     MapView.fit(p, pad, this.MAXZ);
     this.auto = true; this.pad = pad;
@@ -86,12 +94,19 @@ var RpGhost = {
   map.addEventListener('touchend', e => { if (RpGhost.on() && !e.touches.length && !RpGhost.n) RpGhost.later(); }, { capture: true, passive: true });
   map.addEventListener('wheel', () => { RouteCam.auto = false; }, { capture: true, passive: true });
   map.addEventListener('click', e => { if (Date.now() - RpGhost.eat < 600) { RpGhost.eat = 0; e.stopPropagation(); e.preventDefault(); } }, true);
-  // 卡片后来变高 / 变矮（照片载好、多了一条路线）：没人动过地图就再对准一次
+  // 取消路线预览（回到没导航）：镜头回到车上继续跟车，不留在整条路线的远景
+  let navWas = document.body.dataset.nav || '';
+  new MutationObserver(() => {
+    const now = document.body.dataset.nav || '';
+    if (navWas === 'preview' && now === '' && MapView && !MapView.state.follow) MapView.follow(true);
+    navWas = now;
+  }).observe(document.body, { attributes: true, attributeFilter: ['data-nav'] });
+  // 地图变大变小（主页小地图 ↔ 展开、拉分隔线、换页面）：没人动过地图就再对准一次（卡片高低不用管了）
   if (window.ResizeObserver) {
-    let h = 0, t = 0;
+    let w = 0, h = 0, t = 0;
     new ResizeObserver(() => {
-      const r = $('rp').getBoundingClientRect(); if (Math.abs(r.height - h) < 6) return; h = r.height;
-      clearTimeout(t); t = setTimeout(() => { if (Nav.state === 'preview' && RouteCam.auto && r.height > 0) RouteCam.fit(); }, 250);
-    }).observe($('rp'));
+      const r = map.getBoundingClientRect(); if (Math.abs(r.width - w) < 6 && Math.abs(r.height - h) < 6) return; w = r.width; h = r.height;
+      clearTimeout(t); t = setTimeout(() => { if (Nav.state === 'preview' && RouteCam.auto && r.width > 20 && r.height > 20) { RouteCam.last = null; RouteCam.fit(); } }, 450);
+    }).observe(map);
   }
 })();
