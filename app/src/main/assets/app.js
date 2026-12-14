@@ -148,6 +148,7 @@ var Alert = {
     el.className = 'glass show ' + (o.kind || 'warn');
     el.querySelector('i').innerHTML = o.emoji ? '' : o.icon ? '<svg viewBox="0 0 24 24">' + o.icon + '</svg>' : '⚠';
     if (o.emoji) el.querySelector('i').textContent = o.emoji; el.querySelector('i').classList.toggle('emo', !!o.emoji);
+    if (el.querySelector('i').classList.toggle('evb', !!(o.evi && window.EventIcons && EventIcons.has(o.evi)))) { el.querySelector('i').classList.remove('emo'); el.querySelector('i').innerHTML = EventIcons.html(o.evi); }   // 自己画的事件图标
     el.querySelector('b').textContent = o.title || ''; el.querySelector('span').textContent = o.sub || '';
     clearTimeout(this.t); this.t = setTimeout(() => this.hide(), o.ms || 8000);
   },
@@ -1843,6 +1844,7 @@ function makeClassicMap() {
       (list || []).forEach((p, i) => {
         const el = document.createElement('div'); el.className = 'tm-mk poi-mk'; el._ll = p.ll;
         el.innerHTML = '<button aria-label="' + esc(p.label || '') + '"><svg viewBox="0 0 24 24">' + (icon || '') + '</svg></button>';
+        if (window.EventIcons) EventIcons.mark(el.firstChild, p.evi);
         el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
         marks.insertBefore(el, destEl); poiEls.push(el);
       });
@@ -3570,7 +3572,7 @@ var NavSheet = {
     if (!Nav.pts) return;
     if (cat) this.cat = cat;
     this.open('stop', '途中加一站');
-    $('nsChips').innerHTML = CATS.filter(c => c.k !== 'hotel').map(c => '<button data-sc="' + c.k + '" class="' + (c.k === this.cat ? 'on' : '') + '"><svg viewBox="0 0 24 24">' + c.ico + '</svg>' + c.n + '</button>').join('');
+    $('nsChips').innerHTML = CATS.filter(c => c.k !== 'hotel').map(c => '<button data-sc="' + c.k + '" class="' + (c.k === this.cat ? 'on' : '') + '">' + EventIcons.or(c.k, c.ico) + c.n + '</button>').join('');
     this.search();
   },
   async search() {
@@ -3587,7 +3589,7 @@ var NavSheet = {
     } });
   },
   renderStops(c) {
-    $('nsBody').innerHTML = this.list.length ? this.list.map((x, i) => '<div class="it" data-si="' + i + '"><div class="ar"><svg viewBox="0 0 24 24">' + c.ico + '</svg></div><div class="tx"><b>' + esc(x.name) + '</b><span>' + (x.brand ? esc(x.brand) + ' · ' : '')
+    $('nsBody').innerHTML = this.list.length ? this.list.map((x, i) => '<div class="it" data-si="' + i + '"><div class="ar">' + EventIcons.or(c.k, c.ico) + '</div><div class="tx"><b>' + esc(x.name) + '</b><span>' + (x.brand ? esc(x.brand) + ' · ' : '')
       + (x.detour != null ? (x.detour < 30 ? '就在路边' : '绕路约 ' + Math.max(1, Math.round(x.detour / 60)) + ' 分钟') : x.off < 80 ? '就在路边' : '绕路约 ' + fmtDist(x.off * 2)) + '</span></div><div class="d">前方 ' + fmtDist(Math.max(0, x.ahead)) + '</div></div>').join('')
       : '<div class="msg">前方路线附近没找到' + c.n + '</div>';
   },
@@ -3786,13 +3788,13 @@ var Incidents = {
       const p = x.properties || {}, g = x.geometry || {}, c = g.type === 'Point' ? g.coordinates : (g.coordinates || [])[0];
       if (!c || !isFinite(c[0])) return;
       const t = this.T[p.iconCategory] || this.T[0];
-      out.push({ id: p.id, cat: p.iconCategory, name: t[0], icon: ICONS[t[1]], cls: t[2], ll: [c[1], c[0]], line: g.type === 'LineString' ? g.coordinates.map(q => [q[1], q[0]]) : null,
+      out.push({ id: p.id, cat: p.iconCategory, name: t[0], icon: ICONS[t[1]], evi: EventIcons.inc(p.iconCategory), cls: t[2], ll: [c[1], c[0]], line: g.type === 'LineString' ? g.coordinates.map(q => [q[1], q[0]]) : null,
         desc: ((p.events || []).map(e => e.description).filter(Boolean)).join('，'), from: p.from || '', to: p.to || '', road: (p.roadNumbers || []).join(' / '), end: p.endTime || '', delay: p.delay || 0, len: p.length || 0, mag: p.magnitudeOfDelay || 0 });
     });
     // 导航中：只要路线附近的（1 公里内），算出在前方多远
     if (Nav.state === 'active' && Nav.pts) out.forEach(x => { const a = alongRoute(x.ll); x.ahead = a[0] - (Nav.done || 0); x.off = a[1]; });
     this.list = out.filter(x => x.cat !== 6 || x.mag >= 2).slice(0, 150);    // 轻微塞车太多，地图上有路况颜色了
-    MapView.setIncidents(this.list.map(x => ({ ll: x.ll, icon: x.icon, cls: x.cls, label: x.name })), i => this.tap(i));
+    MapView.setIncidents(this.list.map(x => ({ ll: x.ll, icon: x.icon, evi: x.evi, cls: x.cls, label: x.name })), i => this.tap(i));
     this.checkClosed();
   },
   text(x) { return [x.road, x.from && x.to ? x.from + ' → ' + x.to : x.from || x.to].filter(Boolean).join(' · '); },
@@ -3970,7 +3972,7 @@ const FuelMap = {
   show(list) {
     this.list = list.slice(0, 80);
     const c = CATS.find(x => x.k === 'fuel');
-    MapView.setFuel(this.list.map(x => ({ ll: x.ll, label: x.name })), c.ico, i => this.pick(i));
+    MapView.setFuel(this.list.map(x => ({ ll: x.ll, label: x.name, evi: 'fuel' })), c.ico, i => this.pick(i));
   },
   pick(i) {
     const x = this.list[i]; if (!x) return;
@@ -4010,7 +4012,7 @@ const Park = {
       $('parkList').innerHTML = this.list.slice(0, 3).map((x, i) => '<div class="pk" data-pk="' + i + '"><b>' + esc(x.name) + '</b><span>离终点 ' + fmtDist(x.d) + '</span></div>').join('');
       $('parkCard').classList.add('show'); clearTimeout(this.t); this.t = setTimeout(() => this.hide(), 45000);
     } else if (NavSheet.mode === 'park') {
-      $('nsBody').innerHTML = this.list.length ? this.list.map((x, i) => '<div class="it" data-pk2="' + i + '"><div class="ar"><svg viewBox="0 0 24 24">' + CATS.find(c => c.k === 'parking').ico + '</svg></div><div class="tx"><b>' + esc(x.name) + '</b><span>' + esc(x.sub || '') + '</span></div><div class="d">离终点 ' + fmtDist(x.d) + '</div></div>').join('') : '<div class="msg">终点 700 米内没找到停车场</div>';
+      $('nsBody').innerHTML = this.list.length ? this.list.map((x, i) => '<div class="it" data-pk2="' + i + '"><div class="ar">' + EventIcons.or('parking') + '</div><div class="tx"><b>' + esc(x.name) + '</b><span>' + esc(x.sub || '') + '</span></div><div class="d">离终点 ' + fmtDist(x.d) + '</div></div>').join('') : '<div class="msg">终点 700 米内没找到停车场</div>';
     }
   },
   pick(i) {
@@ -4139,7 +4141,7 @@ const Cams = {
       const say = '前方' + fmtDist(Math.round(c.d / 50) * 50) + '有测速照相' + (c.max ? '，限速' + c.max : '');
       try { NavLog.add('cam', say); } catch (e) {}
       setTimeout(() => sayAdd(say), CFG.camSound !== false ? 700 : 0);   // 排在导航语音后面，不切掉正在念的
-      Alert.show({ title: '前方 ' + fmtDist(Math.round(c.d / 50) * 50) + ' 测速照相', sub: (c.max ? '限速 ' + c.max + ' km/h' : '注意车速') + (c.src === 'jpj' ? ' · AwAS' : ''), icon: ICONS.camera, kind: 'warn', ms: 8000 });
+      Alert.show({ title: '前方 ' + fmtDist(Math.round(c.d / 50) * 50) + ' 测速照相', sub: (c.max ? '限速 ' + c.max + ' km/h' : '注意车速') + (c.src === 'jpj' ? ' · AwAS' : ''), icon: ICONS.camera, evi: 'camera', kind: 'warn', ms: 8000 });
     } else if (!w.s2 && near) {                                                        // 第二次：快到了
       w.s2 = true;
       if (CFG.camSound !== false) chime('cam2');
@@ -4191,7 +4193,7 @@ var Waze = {
     document.querySelectorAll('[data-wzr]').forEach(el => {
       const r = Nav.routes[+el.dataset.wzr]; if (!r) return;
       const k = pol.filter(a => this.onRoute(Object.assign({}, a), r.pts)).length;
-      el.textContent = k ? '👮🏻‍♀️ ' + k : '';
+      el.innerHTML = k ? EventIcons.html('police') + ' ' + k : '';
     });
   },
   clear() { this.list = []; this.q1 = this.q2 = false; this.paint(); },
@@ -4250,7 +4252,7 @@ var Waze = {
   },
   paint() {
     if (!MapView || !MapView.setMarks) return;
-    MapView.setMarks('wz', this.list.map(a => ({ ll: a.ll, emoji: a.type === 'POLICE' ? '👮🏻‍♀️' : null, icon: ICONS[(this.KIND[a.type] || ['warn'])[0]] || ICONS.warn, label: 'Waze：' + this.name(a), cls: a.type === 'POLICE' ? 'wz-pol' : '' })),
+    MapView.setMarks('wz', this.list.map(a => ({ ll: a.ll, emoji: a.type === 'POLICE' ? '👮🏻‍♀️' : null, evi: EventIcons.waze(a), icon: ICONS[(this.KIND[a.type] || ['warn'])[0]] || ICONS.warn, label: 'Waze：' + this.name(a), cls: a.type === 'POLICE' ? 'wz-pol' : '' })),
       i => { const a = this.list[i]; if (a) toast('Waze：' + this.name(a) + (a.at ? ' · ' + Math.max(1, Math.round((Date.now() - a.at) / 60000)) + ' 分钟前有人报' : '') + (a.street ? ' · ' + a.street : ''), 3500); });
   },
   onFix(f) {
@@ -4284,7 +4286,7 @@ var Waze = {
     }
     if (live) {
       const a = live.a, ago = a.at ? Math.max(1, Math.round((Date.now() - a.at) / 60000)) : null;
-      Alert.show({ title: live.d > 15 ? '前方 ' + fmtDist(Math.max(10, Math.round(live.d / 10) * 10)) + ' 有警察' : '警察就在这里', sub: 'Waze 用户报的' + (ago ? ' · ' + ago + ' 分钟前' : ''), emoji: '👮🏻‍♀️', kind: 'warn', ms: 4000 });
+      Alert.show({ title: live.d > 15 ? '前方 ' + fmtDist(Math.max(10, Math.round(live.d / 10) * 10)) + ' 有警察' : '警察就在这里', sub: 'Waze 用户报的' + (ago ? ' · ' + ago + ' 分钟前' : ''), emoji: '👮🏻‍♀️', evi: 'police', kind: 'warn', ms: 4000 });
       this.liveId = a.id;
     } else if (this.liveId) { this.liveId = null; Alert.hide(); }
   },
@@ -5280,7 +5282,7 @@ const MyCams = {
   manage() {
     NavSheet.open('cams', '自己标记的测速');
     const here = TT.here();
-    $('nsBody').innerHTML = this.list.length ? this.list.map(c => '<div class="it"><div class="ar"><svg viewBox="0 0 24 24">' + ICONS.camera + '</svg></div><div class="tx"><b>' + (c.max ? '限速 ' + c.max : '测速照相') + (c.hdg != null ? ' · 单方向' : '') + '</b><span>' + new Date(c.at).toLocaleDateString('zh-CN') + (here ? ' · 离你 ' + fmtDist(haversine(here, c.ll)) : '') + '</span></div><button class="pbtn" data-camgo="' + c.id + '">看</button><button class="pbtn dng" data-camdel="' + c.id + '">删除</button></div>').join('')
+    $('nsBody').innerHTML = this.list.length ? this.list.map(c => '<div class="it"><div class="ar">' + EventIcons.or('camera') + '</div><div class="tx"><b>' + (c.max ? '限速 ' + c.max : '测速照相') + (c.hdg != null ? ' · 单方向' : '') + '</b><span>' + new Date(c.at).toLocaleDateString('zh-CN') + (here ? ' · 离你 ' + fmtDist(haversine(here, c.ll)) : '') + '</span></div><button class="pbtn" data-camgo="' + c.id + '">看</button><button class="pbtn dng" data-camdel="' + c.id + '">删除</button></div>').join('')
       : '<div class="msg">还没有标记。开车经过测速照相时，点地图右边的相机按钮就会记下来。</div>';
   }
 };
@@ -5288,7 +5290,7 @@ $('nsBody').addEventListener('click', e => {
   const d = e.target.closest('[data-camdel]'); if (d) { MyCams.list = MyCams.list.filter(c => c.id !== d.dataset.camdel); MyCams.save(); MyCams.manage(); return; }
   const sd = e.target.closest('[data-scdel]'); if (sd) { Shortcuts.list = Shortcuts.list.filter(x => x.id !== sd.dataset.scdel); Shortcuts.save(); Shortcuts.manage(); return; }
   const sg = e.target.closest('[data-scgo]'); if (sg) { const x = Shortcuts.list.find(y => y.id === sg.dataset.scgo); if (x) { NavSheet.close(); Pages.go('map'); setTimeout(() => { MapView.fit(x.pts, 120); if (MapView.setNextLeg && Nav.state !== 'active') { MapView.setNextLeg(x.pts); clearTimeout(Shortcuts.vt); Shortcuts.vt = setTimeout(() => { if (!Nav.next) MapView.setNextLeg(null); }, 15000); } }, 400); } return; }
-  const g = e.target.closest('[data-camgo]'); if (g) { const c = MyCams.list.find(x => x.id === g.dataset.camgo); if (c) { NavSheet.close(); Pages.go('map'); setTimeout(() => { MapView.fit([c.ll]); MapView.setPois([{ ll: c.ll, label: '测速' }], ICONS.camera, () => {}); }, 400); } }
+  const g = e.target.closest('[data-camgo]'); if (g) { const c = MyCams.list.find(x => x.id === g.dataset.camgo); if (c) { NavSheet.close(); Pages.go('map'); setTimeout(() => { MapView.fit([c.ll]); MapView.setPois([{ ll: c.ll, label: '测速', evi: 'camera' }], ICONS.camera, () => {}); }, 400); } }
 });
 
 /* =====================================================================
@@ -5817,7 +5819,7 @@ const CATS = [
 ];
 const Nearby = {
   cat: null, list: [], ctl: null,
-  render() { $('cats').innerHTML = CATS.map(c => '<button class="cat glass' + (this.cat === c.k ? ' on' : '') + '" data-cat="' + c.k + '"><svg viewBox="0 0 24 24">' + c.ico + '</svg>' + c.n + '</button>').join(''); },
+  render() { $('cats').innerHTML = CATS.map(c => '<button class="cat glass' + (this.cat === c.k ? ' on' : '') + '" data-cat="' + c.k + '">' + EventIcons.or(c.k, c.ico) + c.n + '</button>').join(''); },
   clear() { this.cat = null; this.list = []; if (this.ctl) this.ctl.abort(); MapView.setPois(null); this.render(); if ($('results').querySelector('[data-ni]')) $('results').classList.remove('show'); },
   async query(c, center, r) {
     const parts = c.q.split(';').map(x => x + '(around:' + r + ',' + center[0].toFixed(5) + ',' + center[1].toFixed(5) + ');').join('');
@@ -5876,7 +5878,7 @@ const Nearby = {
       }
       box.innerHTML = this.list.map((x, i) => '<div class="it" data-ni="' + i + '"><b><button class="hidex" data-hn="' + i + '" aria-label="已经没了">✕</button><span class="dist">' + fmtDist(x.d) + '</span>' + srcTags(x) + esc(x.name) + '</b>' + (x.sub ? '<span>' + esc(x.sub) + '</span>' : '') + '</div>').join('')
         + (pending ? '<div class="msg ld" data-ni="-1">还在找更多…</div>' : '');
-      MapView.setPois(this.list.map(x => ({ ll: x.ll, label: x.name })), c.ico, i => this.pick(i));
+      MapView.setPois(this.list.map(x => ({ ll: x.ll, label: x.name, evi: c.k })), c.ico, i => this.pick(i));
       if (!fitted) { fitted = true; MapView.fit(this.list.slice(0, 12).map(x => x.ll).concat([center]), 90); }
     };
     const run = (key, fn) => fn().then(r => { parts[key] = r; }, e => { parts[key] = []; parts[key + 'Err'] = e; }).then(show);
@@ -9649,7 +9651,7 @@ var Highway = {
     list.forEach(x => { if (top.length < 4 && !top.includes(x)) top.push(x); }); top.sort((a, b) => a.a - b.a);
     if (!top.length) { this.hide(); return; }
     const ic = { rr: Fatigue.CAT.ico, fu: CATS.find(c => c.k === 'fuel').ico, ex: ICONS.up };
-    $('hwBox').innerHTML = '<div class="h">前方</div>' + top.map(x => '<div class="it ' + x.k + '"><svg viewBox="0 0 24 24">' + ic[x.k] + '</svg><span>' + esc(x.name) + '</span><b>' + fmtDist(x.a) + '</b></div>').join('');
+    $('hwBox').innerHTML = '<div class="h">前方</div>' + top.map(x => '<div class="it ' + x.k + '">' + EventIcons.or(x.k === 'fu' ? 'fuel' : '', ic[x.k]) + '<span>' + esc(x.name) + '</span><b>' + fmtDist(x.a) + '</b></div>').join('');
     $('hwBox').classList.add('show');
   },
   hide() { $('hwBox').classList.remove('show'); }
@@ -9799,7 +9801,7 @@ var Hazards = {
   },
   save() { store.set('hazards', this.list); this.paint(); if ($('hzN')) $('hzN').textContent = this.label(); },
   label() { return this.list.length ? '记录了 ' + this.list.length + ' 个' : '开车时点地图右边的 ⚠ 按钮记录（坑洞、积水、警察路障…）'; },
-  paint() { if (MapView.setMarks) MapView.setMarks('hz', this.list.map(h => ({ ll: h.ll, emoji: h.k === 'police' ? '👮🏻‍♀️' : null, icon: ICONS[this.type(h.k)[2]] || ICONS.warn, label: this.type(h.k)[1] })), i => this.tap(this.list[i])); },
+  paint() { if (MapView.setMarks) MapView.setMarks('hz', this.list.map(h => ({ ll: h.ll, emoji: h.k === 'police' ? '👮🏻‍♀️' : null, evi: EventIcons.hz(h.k), icon: ICONS[this.type(h.k)[2]] || ICONS.warn, label: this.type(h.k)[1] })), i => this.tap(this.list[i])); },
   tap(h) {
     if (!h) return;
     Ask.show(this.type(h.k)[1], '记录于 ' + new Date(h.at).toLocaleDateString('zh-CN') + ' ' + fmtClock(new Date(h.at)) + (h.hdg != null ? ' · 只提醒同方向' : ''), [{ t: '删除', row: true, run: () => { this.list = this.list.filter(x => x.id !== h.id); this.save(); toast('已删除'); } }, { t: '知道了', pri: true, row: true }]);
@@ -9821,7 +9823,7 @@ var Hazards = {
   },
   manage() {
     NavSheet.open('hz', '我记录的路况'); const here = TT.here();
-    $('nsBody').innerHTML = this.list.length ? this.list.slice().reverse().map(h => '<div class="it"><div class="ar"><svg viewBox="0 0 24 24">' + (ICONS[this.type(h.k)[2]] || ICONS.warn) + '</svg></div><div class="tx"><b>' + this.type(h.k)[1] + '</b><span>' + new Date(h.at).toLocaleDateString('zh-CN') + (here ? ' · 离你 ' + fmtDist(haversine(here, h.ll)) : '') + '</span></div><button class="pbtn" data-hzgo="' + h.id + '">看</button><button class="pbtn dng" data-hzdel="' + h.id + '">删除</button></div>').join('')
+    $('nsBody').innerHTML = this.list.length ? this.list.slice().reverse().map(h => '<div class="it"><div class="ar">' + EventIcons.or(EventIcons.hz(h.k), ICONS[this.type(h.k)[2]] || ICONS.warn) + '</div><div class="tx"><b>' + this.type(h.k)[1] + '</b><span>' + new Date(h.at).toLocaleDateString('zh-CN') + (here ? ' · 离你 ' + fmtDist(haversine(here, h.ll)) : '') + '</span></div><button class="pbtn" data-hzgo="' + h.id + '">看</button><button class="pbtn dng" data-hzdel="' + h.id + '">删除</button></div>').join('')
       : '<div class="msg">还没有记录。开车经过坑洞、积水、警察路障时，点地图右边的 ⚠ 按钮选类型就记下来了；也可以说「记录坑洞」。</div>';
   }
 };

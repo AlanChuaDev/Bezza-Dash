@@ -755,6 +755,7 @@
           const el = document.createElement('div'); el.className = 'poi-mk gl-poi';
           el.innerHTML = '<button aria-label=""><svg viewBox="0 0 24 24">' + (icon || '') + '</svg></button>';
           el.firstChild.setAttribute('aria-label', p.label || '');
+          if (window.EventIcons) EventIcons.mark(el.firstChild, p.evi);                // 自己画的事件图标（警察、车祸、油站…）
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           poiMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]).addTo(map));
         });
@@ -766,6 +767,7 @@
           const el = document.createElement('div'); el.className = 'fuel-mk gl-poi';
           el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (icon || '') + '</svg></button>';
           el.firstChild.setAttribute('aria-label', p.label || '油站');
+          if (window.EventIcons) EventIcons.mark(el.firstChild, p.evi);                // 自己画的事件图标（警察、车祸、油站…）
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           fuelMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]));
         });
@@ -781,6 +783,7 @@
           el.innerHTML = p.emoji ? '<button class="emo"></button>' : '<button><svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg></button>';
           if (p.emoji) el.firstChild.textContent = p.emoji;                        // 表情图示（例如警察 👮🏻‍♀️）
           el.firstChild.setAttribute('aria-label', p.label || '');
+          if (window.EventIcons) EventIcons.mark(el.firstChild, p.evi);                // 自己画的事件图标（警察、车祸、油站…）
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           { const mk = new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]); if (key === 'car') { mk.addTo(map); mk._bzOn = true; } markSets[key].push(mk); }
         });
@@ -804,6 +807,7 @@
           const el = document.createElement('div'); el.className = 'inc-mk gl-poi ' + (p.cls || '');
           el.innerHTML = '<button><svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg></button>';
           el.firstChild.setAttribute('aria-label', p.label || '');
+          if (window.EventIcons) EventIcons.mark(el.firstChild, p.evi);                // 自己画的事件图标（警察、车祸、油站…）
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(i); });
           incMks.push(new ml.Marker({ element: el }).setLngLat([p.ll[1], p.ll[0]]));
         });
