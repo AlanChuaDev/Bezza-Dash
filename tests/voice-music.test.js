@@ -1,7 +1,9 @@
 /* 歌手/歌名听错纠正 + 新说法库测试：在 vm 里跑真正的 voice-music.js / voice-phrases.js / app.js 里的 Phrases。
    运行：node tests/voice-music.test.js */
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
-const A = f => fs.readFileSync(path.join(__dirname, '../app/src/main/assets/', f), 'utf8');
+const A = f => f === 'app.js'   // app.js 已拆成 app-01…app-14，按编号拼回来
+  ? fs.readdirSync(path.join(__dirname, '../app/src/main/assets/')).filter(n => /^app-\d+-.*\.js$/.test(n)).sort().map(n => A(n)).join('\n')
+  : fs.readFileSync(path.join(__dirname, '../app/src/main/assets/', f), 'utf8');
 
 /* 每个测试都开一个全新的沙盒（带内存版 store），互不影响 */
 function boot() {
