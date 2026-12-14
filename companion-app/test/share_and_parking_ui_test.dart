@@ -13,14 +13,26 @@ Widget app(Widget child) => MaterialApp(theme: buildDarkTheme(), home: child);
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('shared link that is not a place: clear Chinese message',
+  testWidgets('shared link goes straight to the car, no place lookup',
       (tester) async {
-    await tester.pumpWidget(
-        app(const SharedPlaceScreen(text: 'https://example.com/article/123')));
+    final sent = <String>[];
+    const link = '十美传统肉骨茶\nhttps://maps.app.goo.gl/7NrjsnPdZFzUX5S86';
+    await tester.pumpWidget(app(SharedPlaceScreen(
+        text: link, sender: (t) async => sent.add(t))));
     await tester.pump();
     await tester.pump();
-    expect(find.text('认不出这个链接，试试复制地点名'), findsOneWidget);
-    expect(find.text('自己搜地点'), findsOneWidget);
+    expect(sent, [link]);
+    expect(find.text('已发送到车机'), findsOneWidget);
+    expect(find.text('改成自己搜地点'), findsOneWidget);
+  });
+
+  testWidgets('send failure shows retry', (tester) async {
+    await tester.pumpWidget(app(SharedPlaceScreen(
+        text: 'x', sender: (t) async => throw Exception('offline'))));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('发送失败，检查网络后再试'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
   });
 
   group('ParkingMemoCard', () {

@@ -101,6 +101,23 @@ class FirestoreService {
     });
   }
 
+  /// 把别的 app 分享来的原始文字 / 链接直接交给车机，车机自己解析
+  /// （和以前用 ntfy 一样）。没有坐标：车机看到 `text` 就走分享解析。
+  Future<void> sendSharedLink(String text) async {
+    final t = text.trim();
+    final first = t
+        .split(RegExp(r'\n+'))
+        .map((l) => l.trim())
+        .firstWhere((l) => l.isNotEmpty && !l.startsWith('http'),
+            orElse: () => '');
+    await _vehicleDoc.collection('status').doc('destinationQueue').set({
+      'text': t.length > 1500 ? t.substring(0, 1500) : t,
+      'address': first.length > 80 ? first.substring(0, 80) : first,
+      'sentAt': FieldValue.serverTimestamp(),
+      'status': 'pending',
+    });
+  }
+
   // ---- Trips ----
 
   /// Stream of all trips, ordered by most recent first.
