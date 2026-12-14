@@ -7,8 +7,9 @@ import '../screens/find_car_screen.dart';
 import '../screens/shared_place_screen.dart';
 import '../services/firestore_service.dart';
 import '../services/launch_links.dart';
+import '../services/park_prompt.dart';
 
-/// 包在首页外面：别的 app 分享地点进来、或者点了「已停好车？」通知，
+/// 包在首页外面：别的 app 分享地点进来、或者点了「已停好车？」通知（含 bezza://parking 深链接），
 /// 就在这里打开对应的页面。冷启动（[LaunchLinks.take]）和 app 已经开着
 /// （[LaunchLinks.changes]）走同一条路。没登录时不在树里，原生那边会一直留着等。
 class LaunchHandler extends StatefulWidget {
@@ -44,6 +45,8 @@ class _LaunchHandlerState extends State<LaunchHandler> {
       page = SharedPlaceScreen(text: e.sharedText!);
     } else if (e.route == LaunchEvent.parkingRoute) {
       page = const FindCarScreen();
+      // 点开了这次停车的提醒：后台兜底就不再补一条
+      if (e.parkAt > 0) unawaited(ParkPromptStore.markLinkOpened(e.parkAt));
     } else {
       return;
     }

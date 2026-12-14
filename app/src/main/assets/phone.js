@@ -128,19 +128,17 @@ var Phone = (function () {
   async function writeLoc(kind, f, parkedAt) {
     if (!linked()) return false;
     try {
-      const m = { lat: num(f.lat), lng: num(f.lng), speed: num(Math.max(0, f.speed || 0)), heading: num(f.heading || 0), updatedAt: ts(), parked: { booleanValue: kind === 'park' } };
+      const m = { lat: num(f.lat), lng: num(f.lng), speed: num(Math.max(0, f.speed || 0)), heading: num(f.heading || 0), updatedAt: tsv(Date.now()), parked: { booleanValue: kind === 'park' } };
       if (f.accuracy != null && isFinite(f.accuracy)) m.accuracy = num(f.accuracy);
       let mask = LOC_MASK;
-      if (kind === 'park') { m.parkedAt = { timestampValue: new Date(parkedAt || Date.now()).toISOString() }; mask = LOC_MASK.concat('parkedAt'); }
+      if (kind === 'park') { m.parkedAt = tsv(parkedAt || Date.now()); mask = LOC_MASK.concat('parkedAt'); }
       else if (kind === 'resume') mask = LOC_MASK.concat('parkedAt', 'note');    // 掩码里有、内容里没有 = 删掉这两栏
-      await api('PATCH', 'location', { fields: m }, mask);
+      await docs('PATCH', status('location'), { fields: m }, '?' + mask.map(x => 'updateMask.fieldPaths=' + x).join('&'));
       lastLoc = { lat: f.lat, lng: f.lng }; lastLocAt = Date.now();
-      if (state !== '已连接') setState('已连接');
-      failAt = 0;
+      lastOk = Date.now(); failN = 0; err = ''; mode = 'on';
       return true;
     } catch (e) {
-      failAt = failAt || Date.now();
-      setState(/INVALID|EMAIL|PASSWORD|API_KEY|CREDENTIAL/i.test(e.message) ? '登录失败：邮箱、密码或 API Key 不对' : '连不上云端（' + e.message + '）');
+      failN++; err = friendly(e); if (failN >= 3) mode = 'off';
       return false;
     }
   }
@@ -243,7 +241,7 @@ var Phone = (function () {
     nav: () => (typeof Nav !== 'undefined' ? { active: Nav.state === 'active', dest: Nav.dest && Nav.dest.ll } : null),
     load: () => store.get('phonePark', null),
     save: o => store.set('phonePark', o),
-    acct: () => cfg().mail + '|' + cfg().proj,
+    acct: () => (link && link.owner) || '',                 // 配对的手机账号：换了账号就重传一次停车位置
     lastAt: () => lastLocAt, lastLL: () => lastLoc,
     write: writeLoc
   });
@@ -553,6 +551,14 @@ var Phone = (function () {
     if (linked()) { fireReady(); loadProfile(); syncShared(); }
   }
 
-  return { start, api, sync: syncShared, carLeft: at => { if (linked()) parking.leave(at); } };
+  /* 车机已经用 ntfy 推过「已停好车？」（at = 那次蓝牙断开的时间，毫秒）：记在 location 的 parkPromptAt，
+     手机 app 的后台兜底检查看到就不再重复提醒。只写这一栏，失败就算了（手机最多多提醒一次）。 */
+  function parkPrompted(at) {
+    if (!linked() || !at) return Promise.resolve(false);
+    return docs('PATCH', status('location'), { fields: { parkPromptAt: { integerValue: String(Math.round(at)) } } }, '?updateMask.fieldPaths=parkPromptAt')
+      .then(() => true, () => false);
+  }
+
+  return { start, api, sync: syncShared, carLeft: at => { if (linked()) parking.leave(at); }, parkPrompted };
 })();
 Phone.start();

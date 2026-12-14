@@ -108,7 +108,19 @@ object CarBt {
         )
         if (!ok) return
         sp.edit().putLong("handled", offAt).apply()
-        notifyParked(c)
+        if (notifyParked(c)) markForDart(c, offAt)
+    }
+
+    /**
+     * 告诉 Dart 的后台兜底检查「这次停车手机已经提醒过了」，免得再补一条。
+     * 写进 shared_preferences 插件用的文件（键要加 flutter. 前缀，整数存 Long），Dart 里读 park_bt_at。
+     */
+    private fun markForDart(c: Context, offAt: Long) {
+        try {
+            c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                .edit().putLong("flutter.park_bt_at", offAt).apply()
+        } catch (_: Throwable) {
+        }
     }
 
     private fun alarmIntent(c: Context, offAt: Long): PendingIntent {
