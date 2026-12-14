@@ -68,6 +68,7 @@ const DEFAULTS = {
   tbAutoNext: false, carBtOn: false, carBtAddr: '', carBtName: '', obdOn: false, obdAddr: '', obdName: '', obdSpeed: true, obdShowCar: true, obdWarnHot: true, obdHotC: '105', obdWarnCharge: true, tpmsOn: false, tpmsMap: {}, tireLow: '30',
   fuelType: 'ron95', fuelPrice: null, fuelCons: 5.5, tankL: 36, oilEveryKm: 10000, oilEveryMon: 6, oilDate: '', roadTax: '', insurance: '', showFuel: true, showInc: true, backGuard: true, lyrMode: '', lyrAuto: true, showLimit: true, overBeep: false, camAlert: true, camSound: true, doorBeep: true, turnChime: true, arriveChime: true, duckMusic: true, mapillaryToken: '', nightDim: true, dimLevel: 40, brightMode: 'auto', manualBright: 60, driveLock: true,
   warnVolt: 11.8, warnTemp: 45,
+  ttCap: '2500', ttTileCap: '50000', ttAutoOfm: true, parkEnd: true, parkEndMin: '30', svcRemind: true,
   fuelWarn1: 100, fuelWarn2: 50, license: '',
   camUrl: '', camAuto: true, embedShare: 50, musicPkg: YTM_PKG,
   relayOn: true, relayServer: 'https://ntfy.sh', relayTopic: '',
@@ -1897,7 +1898,7 @@ if (CFG.mapEngine !== 'classic' && window.makeGLMap) {
       onTracking: on => document.body.classList.toggle('tracking', on),
       markOk: ll => MarkNear.ok(ll),
       puck: () => CFG.carPuck || 'red', onPuckPress: el => PuckPick.open(el),
-      ttKey: () => CFG.tomtomKey || '', base: () => (CFG.mapBase === 'tomtom' && CFG.tomtomKey) ? 'tomtom' : 'ofm', poiDense: () => CFG.poiDense || 'more',
+      ttKey: () => CFG.tomtomKey || '', base: () => window.TTUse ? TTUse.base() : (CFG.mapBase === 'tomtom' && CFG.tomtomKey) ? 'tomtom' : 'ofm', poiDense: () => CFG.poiDense || 'more',
       onBaseFail: msg => toast('TomTom 地图载入不了（' + msg + '），先用 OpenFreeMap', 4000),
       onFail: e => { if (MapView && MapView.engine === 'gl') useClassicMap(navigator.onLine === false ? '没有网络' : '地图服务器连不上'); } });
   } catch (e) { MapView = null; }
@@ -1928,7 +1929,7 @@ document.addEventListener('pointerdown', e => { const m = $('puckPick'); if (m &
 
 /* 地图按钮 */
 /* 路况：TomTom 路况图块，每 2.5 分钟刷新；没填密钥就提示去设置 */
-function applyTraffic() { MapView.setTraffic(!!CFG.traffic && !!CFG.tomtomKey, CFG.tomtomKey); $('trafBtn').classList.toggle('act', !!CFG.traffic && !!CFG.tomtomKey); }
+function applyTraffic() { const on = !!CFG.traffic && !!CFG.tomtomKey && !(window.TTUse && !TTUse.tilesOk()); MapView.setTraffic(on, CFG.tomtomKey); $('trafBtn').classList.toggle('act', on); }   // 今天 TomTom 图块快用完就先不显示路况
 $('camMark').addEventListener('click', () => MyCams.mark());
 $('trafBtn').addEventListener('click', () => {
   if (!CFG.tomtomKey) { toast('先到 设置 → 地图与导航 填 TomTom 密钥', 3000); return; }
@@ -2182,7 +2183,7 @@ const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
    ===================================================================== */
 const TT = {
   B: 'https://api.tomtom.com/search/2/',
-  on() { return !!CFG.tomtomKey; },
+  on() { return !!CFG.tomtomKey && !(window.TTUse && !TTUse.apiOk()); },   // 今天的次数快用完（见 tt-usage.js）就当成没有 TomTom，自动用免费的
   k() { return 'key=' + encodeURIComponent(CFG.tomtomKey); },
   here() { const f = GPSS.fix || (MapView.state.me && { lat: MapView.state.me[0], lng: MapView.state.me[1] }); return f ? [f.lat, f.lng] : null; },
   async get(url, ms, opt) {
@@ -2631,7 +2632,7 @@ const Routing = {
     let list = [];
     const offOK = !this.vias(opt).length && Offline.ready();
     if (navigator.onLine === false && offOK) list = [await Offline.route(from, to, opt)];   // 明确没网：直接离线算
-    if (!list.length && CFG.tomtomKey) { try { list = await this.tomtom(from, to, opt); } catch (e) { list = []; } }   // TomTom 出错就退回 OSRM
+    if (!list.length && TT.on()) { try { list = await this.tomtom(from, to, opt); } catch (e) { list = []; } }   // TomTom 出错就退回 OSRM
     // opt.via = 途经点 [lat,lng]（途中加一站）
     if (!list.length) {
       try { list = await this.osrm(from, to, opt); }
@@ -3746,7 +3747,7 @@ var Incidents = {
   list: [], at: null, lastQ: 0, spoken: {}, closedSeen: {},
   T: { 0: ['路况', 'crash', 'g'], 1: ['车祸', 'crash', 'r'], 2: ['有雾', 'warn', 'g'], 3: ['危险路况', 'warn', 'o'], 4: ['大雨', 'drop', 'g'], 5: ['路面结冰', 'warn', 'g'], 6: ['塞车', 'warn', 'o'],
        7: ['车道封闭', 'lane', 'o'], 8: ['封路', 'noentry', 'r'], 9: ['道路施工', 'cone', 'o'], 10: ['大风', 'warn', 'g'], 11: ['淹水', 'drop', 'r'], 14: ['故障车', 'warn', 'o'] },
-  on() { return CFG.showInc !== false && (!!CFG.tomtomKey || HERE.on()); },
+  on() { return CFG.showInc !== false && (TT.on() || HERE.on()); },
   clear() { this.list = []; this.at = null; if (MapView.setIncidents) MapView.setIncidents(null); },
   boxes() {                                                // 导航：整条剩下路线切成一块块（每块不超过 TomTom 的面积上限）；没导航：身边 ±12 公里
     const out = [], add = pts => { let a = 90, b = -90, c = 180, d = -180; pts.forEach(p => { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); }); out.push([c - 0.01, a - 0.01, d + 0.01, b + 0.01]); };
@@ -3769,7 +3770,7 @@ var Incidents = {
     if (this.busy) return; this.busy = true; this.lastQ = Date.now(); if (f) this.at = [f.lat, f.lng];
     const fields = '{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description,code},startTime,endTime,from,to,length,delay,roadNumbers}}}';
     try {
-      const all = {}, boxes = CFG.tomtomKey ? this.boxes() : [];
+      const all = {}, boxes = TT.on() ? this.boxes() : [];
       // HERE：身边 20 公里（导航中再加目的地附近），和 TomTom 重复的（同类型、150 米内）不要
       const hereP = HERE.on() && !TT.on() ? Promise.all([f ? [f.lat, f.lng] : null, nav && Nav.dest ? Nav.dest.ll : null].filter(Boolean).map(c => HERE.incidents(c, 20000).catch(() => []))).then(a => [].concat(...a)) : Promise.resolve([]);
       await Promise.all(boxes.map(bb => fetch('https://api.tomtom.com/traffic/services/5/incidentDetails?key=' + encodeURIComponent(CFG.tomtomKey) + '&bbox=' + bb.map(x => x.toFixed(4)).join(',') + '&fields=' + encodeURIComponent(fields) + '&language=en-GB&timeValidityFilter=present')
@@ -7780,6 +7781,7 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>地图资料和密钥</h3>'
       + tx('tomtomKey', 'TomTom 密钥（路况）', '填了之后：地图上可以开「路况」，路线规划也会算进实时路况。免费注册：developer.tomtom.com → 登录 → Dashboard → Keys → 复制 API Key', '粘贴 TomTom API Key')
+      + (window.TTUse ? TTUse.settingsHtml(sw, sl) : '')
       + tx('mapillaryToken', 'Mapillary 街景（可选）', '地点卡里没照片时显示附近街景。免费注册 mapillary.com → Developers → 复制 Client Token', '粘贴 Client Token')
       + '<p class="note" style="margin-top:0">填了密钥才会用：搜索和附近会和 TomTom、OpenStreetMap 一起查，重复的合并，旁边标出来源。没填就照旧。</p>'
       + tx('googleKey', 'Google 地点密钥（要绑卡，每天最多用 150 次）', '搜不到的店再问 Google。console.cloud.google.com → 建项目 → 绑付款方式 → 启用 Places API (New) → 凭据 → 创建 API 密钥。不想绑卡就不填，用「贴 Google 地图分享链接」', '粘贴 Google API Key（AIza…）')
@@ -7836,6 +7838,8 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="nav"><h3>开车助手</h3>'
       + sl('fatigueH', '疲劳提醒：连续开车多久提醒休息', [['0', '关'], ['1.5', '1.5 小时'], ['2', '2 小时'], ['2.5', '2.5 小时'], ['3', '3 小时'], ['4', '4 小时']])
+      + sw('parkEnd', '停车太久自动结束导航', '导航中车子停着不动（50 米内）超过下面的时间，就自动结束导航。等红灯、塞车只要有动就重新算；没有 GPS 信号时不算')
+      + sl('parkEndMin', '停多久算太久', [['15', '15 分钟'], ['30', '30 分钟'], ['60', '60 分钟']])
       + sw('morningCard', '早上出门卡', '早上 5–11 点第一次上车：今天天气、会不会下雨、去公司要多久')
       + sw('morningVoice', '早上出门卡要读出来', '')
       + sw('arrivePhoto', '快到目的地时显示街景', '剩 300 米弹出目的地前面那段路的照片（和车头同方向拍的），比较好认路口和门口；要填 Mapillary Token')
@@ -7946,6 +7950,7 @@ const Settings = {
       + nm('warnTemp', '车内温度高于（°C）', '建议 45', 1)
       + '</div>'
       + '<div class="cardx card" data-tab="log"><h3>保养和路税</h3>'
+      + sw('svcRemind', '保养提醒', '机油、路税、保险快到期或过期时，开机或开始行程时提醒一次（每样每天最多一次）')
       + '<div class="sline"><div class="lb">现在状况<small id="svcState">—</small></div><div class="row"><button class="pbtn" id="svcOil">刚换了机油</button></div></div>'
       + nm('oilEveryKm', '每多少公里换机油', 'Bezza 一般 10000（半合成 5000）', 500)
       + nm('oilEveryMon', '或每几个月换', '一般 6', 1)
@@ -8121,7 +8126,9 @@ const Settings = {
     else if (['heatSave', 'heatRes', 'heatAt', 'heatAtC', 'heatBack', 'heatBackC', 'heatThermal'].includes(k)) { if (Heat.on) { if (CFG.heatSave === false) Heat.exit(); else Heat.res(true); } if (Battery.temp != null) Heat.onTemp(Battery.temp); }
     else if (k === 'tileCache' || k === 'tileCacheMb') OfflineTiles.sync();
     else if (k === 'msgCards') ChatMsg.sync();
-    else if (k === 'mapBase') { if (CFG.mapBase === 'tomtom' && !CFG.tomtomKey) { toast('要先在上面填 TomTom 密钥', 3000); CFG.mapBase = 'ofm'; } saveCfg(); if (MapView.setBase) MapView.setBase(CFG.mapBase); }
+    else if (k === 'mapBase') { if (CFG.mapBase === 'tomtom' && !CFG.tomtomKey) { toast('要先在上面填 TomTom 密钥', 3000); CFG.mapBase = 'ofm'; } saveCfg();
+      if (CFG.mapBase === 'tomtom' && window.TTUse && !TTUse.tilesOk()) toast('TomTom 地图图块今天快用完了，先用 OpenFreeMap，明天自动换成 TomTom', 5000);
+      if (MapView.setBase) MapView.setBase(window.TTUse ? TTUse.base() : CFG.mapBase); }
     else if (k === 'poiDense' || k === 'poiDrive') { saveCfg(); if (MapView.setPoiMode) MapView.setPoiMode({ dense: CFG.poiDense, drive: CFG.poiDrive !== false && (currentSpeed().v || 0) > 20 }); }
     else if (k === 'headingUp') MapView.setHeadingUp(CFG.headingUp);
     else if (k === 'keepAwake') applyKeepAwake();
@@ -8968,15 +8975,17 @@ var Service = {
     return parts.join(' · ');
   },
   check() {
-    if ((GPSS.fix && (GPSS.fix.speed || 0) * 3.6 > 5) || Nav.state === 'active') return;      // 开车时不弹
+    if (CFG.svcRemind === false) return;
+    if ((GPSS.fix && (GPSS.fix.speed || 0) * 3.6 > 5) || Nav.state === 'active') return;      // 开车时不弹（开始行程时改用不挡画面的小卡片，见 svc-remind.js）
     const today = Drives.dayKey(Date.now()), told = store.get('svcTold', {});
     const list = this.items().filter(x => told[x.k] !== today); if (!list.length) return;
     list.forEach(x => told[x.k] = today); store.set('svcTold', told);
     const x = list[0];
     Ask.show(x.t, x.s + (list.length > 1 ? '\n另外：' + list.slice(1).map(y => y.t).join('、') : ''), x.k === 'oil'
-      ? [{ t: '知道了', row: true }, { t: '已经换了', pri: true, row: true, run: () => this.oilDone() }] : [{ t: '知道了', pri: true }]);
+      ? [{ t: '知道了', row: true }, { t: '看保养', row: true, run: () => this.openPage() }, { t: '已经换了', pri: true, row: true, run: () => this.oilDone() }] : [{ t: '看保养', row: true, run: () => this.openPage() }, { t: '知道了', pri: true, row: true }]);
     $('askS').style.whiteSpace = 'pre-line';
   },
+  openPage() { Pages.go('hub', 'set'); Settings.goCard('保养和路税'); },
   oilDone() { CFG.oilGps = Math.round(Drives.odo); CFG.oilDate = Drives.dayKey(Date.now()); saveCfg(); toast('已记下：今天换了机油', 2500); if ($('svcState')) Settings.refresh(); },
   fillDone() { if (window.FuelState) { if (FuelState.fill()) toast('已记下：刚加满油', 2000); return; } CFG.fillGps = Math.round(Drives.odo); saveCfg(); toast('已记下：刚加满油', 2000); if ($('svcState')) Settings.refresh(); },
   rangeLeft() { if (window.FuelState) return FuelState.rangeKm(); if (CFG.fillGps == null) return null; return (+CFG.tankL || 36) * 100 / (+CFG.fuelCons || 5.5) - (Drives.odo - CFG.fillGps) / 1000; }
