@@ -5,7 +5,7 @@
    · 断开约 12 秒还没连回来，另外推一条「已停好车？」到手机（park-prompt.js，要开「停车后把位置发到手机」）。
    · 设置里的开关 carBtOn；设备 carBtAddr / carBtName。 */
 var CarBt = (function () {
-  const POLL = 3000, GRACE = 45000;
+  const POLL = 1000, GRACE = 45000;
   let st = {}, timer = 0;
   const handled = () => store.get('carBtLeft', 0);
 
@@ -40,8 +40,8 @@ var CarBt = (function () {
     if (s) s.textContent = t; if (w) w.textContent = why;
   }
 
-  /* 下车提醒（park-prompt.js）：断开约 12 秒就推「已停好车？」到手机，和上面 45 秒的「下车」各算各的。
-     除了每 3 秒的 tick，再按这次断开排一个刚好到点的计时器；连回来了就取消。 */
+  /* 下车提醒（park-prompt.js）：一断开就推「已停好车？」到手机，和上面 45 秒的「下车」各算各的。
+     除了每 1 秒的 tick，再按这次断开排一个刚好到点的计时器；连回来了就取消。 */
   let promptTimer = 0, promptFor = 0;
   function prompt() {
     if (typeof ParkPrompt === 'undefined') return;

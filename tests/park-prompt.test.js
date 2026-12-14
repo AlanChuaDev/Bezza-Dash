@@ -1,4 +1,4 @@
-/* 下车提醒（蓝牙断开约 12 秒 → ntfy「已停好车？」）：纯函数 ParkPromptCore。
+/* 下车提醒（蓝牙一断开 → ntfy「已停好车？」）：纯函数 ParkPromptCore。
    运行：node tests/park-prompt.test.js */
 const assert = require('assert');
 const C = require('../app/src/main/assets/park-prompt.js');
@@ -6,11 +6,10 @@ let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
 const T0 = 1700000000000, off = { known: true, on: false, offAt: T0 };
 const due = (st, o) => C.due(st, Object.assign({ enabled: true, sent: 0, now: T0 + 13000 }, o));
 
-t('断开不到 10 秒不发，12 秒后发', () => {
-  assert.strictEqual(due(off, { now: T0 + 5000 }), false);
-  assert.strictEqual(due(off, { now: T0 + 11999 }), false);
-  assert.strictEqual(due(off, { now: T0 + 12000 }), true);
-  assert.ok(C.DELAY >= 10000 && C.DELAY <= 15000);
+t('断开后马上发（不等）', () => {
+  assert.strictEqual(C.DELAY, 0);
+  assert.strictEqual(due(off, { now: T0 }), true);
+  assert.strictEqual(due(off, { now: T0 + 1000 }), true);
 });
 
 t('又连上了 / 还不知道状态：不发', () => {
