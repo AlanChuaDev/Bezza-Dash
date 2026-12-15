@@ -342,6 +342,7 @@ const Settings = {
       + '<div class="cardx card" data-tab="snd"><h3>提示声</h3>'
       + snd('overBeep', '超速提示', '超过限速 5 km/h 时（每 30 秒最多一次）', ['over'])
       + snd('camSound', 'AES / 测速照相', '左：约 500 米前；右：快到了（150 米）', ['cam1', 'cam2'])
+      + '<div class="sline"><div class="lb">试听测速语音<small>念两句：官方确认的、可能有的。声音是平板系统的「文字转语音」，要换声音到系统设置里换</small></div><button class="pbtn" id="camVoiceTest">试听</button></div>'
       + snd('doorBeep', '车门 / 尾箱没关好', '行驶中有门没关时（要接上 ESP32 才知道车门状态）', ['door'])
       + snd('turnChime', '快到路口', '离转弯约 120 米时轻轻一声', ['turn'])
       + snd('arriveChime', '到达目的地', '', ['arrive'])
@@ -497,6 +498,7 @@ const Settings = {
       else if (id === 'heatClr') { Heat.log = []; store.set('heatLog', []); Heat.paint(); }
       else if (id === 'tcClear') { if (confirm('清除离线地图？之后要重新上网下载。')) { const br = BRIDGE(); try { br && br.tileCacheClear && br.tileCacheClear(); } catch (_) {} setTimeout(() => OfflineTiles.paint(), 800); toast('已清除离线地图'); } }
       else if (id === 'camDataUpd') CamData.update(true);
+      else if (id === 'camVoiceTest') { chime('cam1'); setTimeout(() => { sayNow('前方500米有测速，限速110'); sayAdd('前方可能有测速，800米'); }, 700); }
       else if (id === 'cnClr') { if (confirm('清除记住的中文地名？')) { CnName.learnt = {}; CnName.aiCache = {}; store.set('cnLearn', {}); store.set('cnAI', {}); this.refresh(); } }
       else if (id === 'depAdd') { DepRemind.list().push({ time: '08:00', days: 'work', to: 'work' }); saveCfg(); DepRemind.paint(); if (!CFG.work) toast('还没设公司地址：在「导航」卡片设置住宅 / 公司', 3500); }
       else if (b.dataset.depdel != null) { DepRemind.list().splice(+b.dataset.depdel, 1); saveCfg(); DepRemind.paint(); }
