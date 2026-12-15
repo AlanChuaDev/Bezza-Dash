@@ -1471,6 +1471,20 @@ body[data-page=map] .navcard{display:none}
 /* 大警告卡 */
 #alertBox{position:fixed;left:50%;top:18vh;z-index:95;display:flex;align-items:center;gap:2vh;min-width:min(70vh,80vw);max-width:min(110vh,90vw);padding:2.2vh 3vh;border-radius:2.4vh;transform:translate(-50%,-2vh);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;border:3px solid #ff9d2a}
 #alertBox.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+/* 测速提醒卡：缓缓「呼吸」（轻轻放大再缩回，外面一圈光晕散开）；过热省电时不动 */
+@keyframes camBreathe{0%,100%{transform:translate(-50%,0) scale(1);box-shadow:0 0 0 0 rgba(255,157,42,.55)}50%{transform:translate(-50%,0) scale(1.035);box-shadow:0 0 0 1.6vh rgba(255,157,42,0)}}
+@keyframes camBreatheI{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+#alertBox.show.breathe{animation:camBreathe 1.8s ease-in-out infinite}
+#alertBox.show.breathe i{animation:camBreatheI 1.8s ease-in-out infinite}
+body.heatsave #alertBox.show.breathe,body.heatsave #alertBox.show.breathe i{animation:none}
+/* 地图上的测速相机图钉：官方确认 / 自己标的 = 红圈（向外扩散），可能有 = 橙色虚线圈加「？」 */
+@keyframes camPulse{0%{transform:scale(.85);opacity:.9}100%{transform:scale(1.9);opacity:0}}
+.mk-cam button.evb::before,.mk-cam button.evb::after{content:'';position:absolute;inset:-.6vh;border-radius:50%;border:.35vh solid #ff4a3a;pointer-events:none}
+.mk-cam button.evb::after{animation:camPulse 1.8s ease-out infinite}
+.mk-cam.cam-maybe button.evb::before{border-style:dashed;border-color:#f0a030}
+.mk-cam.cam-maybe button.evb::after{border-color:#f0a030}
+.mk-cam.cam-maybe::after{content:'?';position:absolute;left:1.1vh;top:-2.9vh;width:2vh;height:2vh;border-radius:50%;background:#f0a030;color:#fff;font:700 1.4vh/2vh system-ui;text-align:center;pointer-events:none}
+body.heatsave .mk-cam button.evb::after{animation:none;opacity:0}
 #alertBox.danger{border-color:#e5383b}
 #alertBox i{flex:none;width:7vh;height:7vh;border-radius:50%;background:#ff9d2a;color:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:3.6vh}
 #alertBox.danger i{background:#e5383b}

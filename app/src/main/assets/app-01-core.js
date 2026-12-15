@@ -147,14 +147,20 @@ var Alert = {
   show(o) {
     let el = $('alertBox');
     if (!el) { el = document.createElement('div'); el.id = 'alertBox'; el.className = 'glass'; el.innerHTML = '<i></i><div><b></b><span></span></div>'; document.body.appendChild(el); el.addEventListener('click', () => this.hide()); }
-    el.className = 'glass show ' + (o.kind || 'warn');
+    el.className = 'glass show ' + (o.kind || 'warn') + (o.breathe ? ' breathe' : ''); this.owner = o.owner || null;
     el.querySelector('i').innerHTML = o.emoji ? '' : o.icon ? '<svg viewBox="0 0 24 24">' + o.icon + '</svg>' : '⚠';
     if (o.emoji) el.querySelector('i').textContent = o.emoji; el.querySelector('i').classList.toggle('emo', !!o.emoji);
     if (el.querySelector('i').classList.toggle('evb', !!(o.evi && window.EventIcons && EventIcons.has(o.evi)))) { el.querySelector('i').classList.remove('emo'); el.querySelector('i').innerHTML = EventIcons.html(o.evi); }   // 自己画的事件图标
     el.querySelector('b').textContent = o.title || ''; el.querySelector('span').textContent = o.sub || '';
     clearTimeout(this.t); this.t = setTimeout(() => this.hide(), o.ms || 8000);
   },
-  hide() { const el = $('alertBox'); if (el) el.classList.remove('show'); clearTimeout(this.t); }
+  /* 同一张卡片原地改字（不重新弹出）：测速的距离倒数用；卡片被点掉了就不动；ms = 之后再留多久 */
+  set(owner, title, sub, ms) {
+    const el = $('alertBox'); if (!el || this.owner !== owner || !el.classList.contains('show')) return;
+    el.querySelector('b').textContent = title || ''; el.querySelector('span').textContent = sub || '';
+    clearTimeout(this.t); this.t = setTimeout(() => this.hide(), ms || 6000);
+  },
+  hide() { const el = $('alertBox'); if (el) el.classList.remove('show'); clearTimeout(this.t); this.owner = null; }
 };
 
 $('toast').addEventListener('click', () => { $('toast').classList.remove('show'); clearTimeout(_tt); });
