@@ -395,6 +395,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">顶栏布局<small>恢复成：天气 · 时间 | 续航 · 登录 · 路牌 | 平板温度 · 电量</small></div><button class="pbtn" id="tbReset">恢复默认</button></div></div>'
       + '<div class="cardx card" data-tab="car"><h3>上车蓝牙（自动判断上下车）</h3>'
       + sw('carBtOn', '用蓝牙判断上下车', '选一个每次上车都会连上的蓝牙（车上音响）。连着 = 在车上；断开 45 秒 = 下车：自动结束行程和导航，并记下停车位置。没连着的时候不记行程。app 关着也有效')
+      + sw('carBtPlay', '蓝牙连上自动播放音乐', '车机一开机、蓝牙一连上，就自动按播放（手点常常点不到）。播过之后你自己按暂停就不会再动')
       + '<div class="sline"><div class="lb">蓝牙设备<small id="cbDev">还没选</small></div><div class="row"><button class="pbtn" id="cbPick">选择</button><button class="pbtn" id="cbClr">清除</button></div></div>'
       + '<div class="sline"><div class="lb">现在<small id="cbWhy"></small></div><span class="badge" id="cbState">--</span></div>'
       + '</div>'
