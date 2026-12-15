@@ -147,11 +147,18 @@ const Cams = {
   },
   /* 确认有的：官方名单（工程部 / JPJ）和自己标记的；OpenStreetMap 上别人标的只算「可能有」 */
   sure(c) { return c.src === 'jpj' || c.src === 'mine'; },
-  /* 地图上的相机小图钉：附近约 30 公里内的；官方 / 自己标的 = 红圈，可能有 = 橙色虚线圈加「？」（显示范围跟警察、收费站一样，由地图统一管） */
+  /* 地图上的相机小图钉：导航 / 选路线时整条路线两边的，平时车周围约 30 公里内的（缩小地图也显示，跟 Waze 警察一样）；官方 / 自己标的 = 红圈，可能有 = 橙色虚线圈加「？」 */
   _pinAt: 0, _pinSig: '',
   pins(here) {
     if (!MapView || !MapView.setMarks || Date.now() - this._pinAt < 5000) return; this._pinAt = Date.now();
-    const list = this.all(here).filter(c => c.kind !== 'red' && Math.abs(c.ll[0] - here[0]) < 0.3 && Math.abs(c.ll[1] - here[1]) < 0.3).slice(0, 150);
+    // 导航 / 选路线时：整条路线两边 1 公里内的全部显示；平时：车周围约 30 公里内
+    let bb = null; const P = Nav.state === 'active' && Nav.pts ? Nav.pts : Nav.state === 'preview' && Nav.routes && Nav.routes.length ? [].concat(...Nav.routes.map(r => r.pts)) : null;
+    if (P && P.length > 1) { let s = 90, w = 180, n = -90, e = -180; for (const p of P) { s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); } bb = [s - 0.02, w - 0.02, n + 0.02, e + 0.02]; }
+    const list = this.all(null).filter(c => {
+      if (c.kind === 'red') return false;
+      if (bb) return c.ll[0] > bb[0] && c.ll[0] < bb[2] && c.ll[1] > bb[1] && c.ll[1] < bb[3] && MarkNear.ok(c.ll, 'cam');
+      return Math.abs(c.ll[0] - here[0]) < 0.28 && Math.abs(c.ll[1] - here[1]) < 0.28;
+    }).slice(0, 400);
     const sig = list.map(c => c.id + (this.sure(c) ? 's' : 'p')).join(',');
     if (sig === this._pinSig) return; this._pinSig = sig;
     MapView.setMarks('cam', list.map(c => ({ ll: c.ll, evi: 'camera', icon: ICONS.camera, label: this.sure(c) ? '测速' : '可能有测速', cls: this.sure(c) ? 'cam-sure' : 'cam-maybe' })), i => {
