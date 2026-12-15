@@ -92,6 +92,17 @@ class FuelService {
     return batch.commit().timeout(writeWait);
   }
 
+  /// Edit an existing record; the car picks the change up and re-applies it when
+  /// it is the newest fill-up. [newPrice] updates the shared price in the same batch.
+  Future<void> updateRecord(FuelRecord record, {double? newPrice}) {
+    final batch = _db.batch();
+    batch.update(_records.doc(record.id), record.toUpdate());
+    if (newPrice != null) {
+      batch.set(_settings, _priceFields(newPrice), SetOptions(merge: true));
+    }
+    return batch.commit().timeout(writeWait);
+  }
+
   Future<void> deleteRecord(String id) =>
       _records.doc(id).delete().timeout(writeWait);
 }

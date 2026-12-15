@@ -10,6 +10,7 @@
                     车机是唯一真相；手机想改续航就写 setRangeKm + setAt，车机处理后用栏位遮罩把 setRangeKm 删掉
       status/range  {rangeKm, litres, pct, odoM, at(ms)}  车机约每 60 秒、或续航变化 ≥ 1 km 时写，手机只看
       fuelRecords   手机记的加油：加满（fullTank===true）= 油箱满；没加满 = 现有升数 + 加的升数（不超过油箱）
+                    手机上改了最近那一笔（updatedAt 变了）：把那一笔的油量差换成新的（st.lr 记着那一笔加油前后的升数）
       status/docs   {roadTaxDate, insuranceDate, licenseDate, updatedAt}  ⇄ CFG.roadTax / insurance / license，以 updatedAt 新的为准
    ③ 两次低油提醒：续航 ≤ 第一阈值响一次，≤ 第二阈值再响一次；续航回到阈值以上（加油 / 重设）自动重新生效
    ④ 点顶栏上的续航（圆环、大数字…）→ 弹出「对准仪表板」，填仪表板上的 RANGE
@@ -77,10 +78,23 @@
     km = +km; if (!isFinite(km) || km < 0 || km > 1000) return false;
     commit(km * consL() / 100, by || 'car', quiet); return true;
   }
-  function refuel(liters, full, quiet) {                   // 加油记录：加满 = 满箱；没加满 = 现在剩余 + 加的升数
-    if (full) return fill(quiet);
+  function refuel(liters, full, quiet, id) {               // 加油记录：加满 = 满箱；没加满 = 现在剩余 + 加的升数；id = 手机那笔记录（以后被修改时要重算）
+    const before = has() ? litresNow() : null;
+    if (full) { const ok = fill(quiet); if (ok && id) st.lr = { id, before, after: tankL() }; if (ok) save(); return ok; }
     liters = +liters; if (!isFinite(liters) || liters <= 0 || !has()) return false;   // 还不知道油箱里原来有多少：没加满的记录没法算
-    commit((litresNow() || 0) + liters, 'car', quiet); return true;
+    commit((litresNow() || 0) + liters, 'car', quiet);
+    if (id) { st.lr = { id, before, after: litresNow() }; save(); }
+    return true;
+  }
+  /* 手机上改了最近那一笔加油（升数 / 加满）：把那一笔造成的油量差换成新的，开过的路照旧扣；只处理最近一笔，更早的记录改了不回头重算 */
+  function reapply(r) {
+    const lr = st.lr; if (!lr || lr.id !== r.id || !has()) return false;
+    const liters = +r.liters, full = r.fullTank === true;
+    let after = null;
+    if (full) after = tankL(); else if (lr.before != null && isFinite(liters) && liters > 0) after = Math.min(tankL(), lr.before + liters);
+    if (after == null || Math.abs(after - lr.after) < 0.01) return false;
+    commit((litresNow() || 0) + (after - lr.after), 'car', true);
+    st.lr = { id: lr.id, before: lr.before, after }; save(); return true;
   }
 
   function label() {
@@ -176,6 +190,11 @@
   async function syncRecords() {
     const all = (await api.list(REC, 300)).filter(r => r && r.id), first = !Array.isArray(st.done), t0 = now();
     const done = new Set(st.done || []);
+    // 已处理过的记录被改了（手机写了新的 updatedAt）：第一次对账只记下，之后有变化才处理最近那一笔
+    const ed = st.ed || (st.ed = {}), firstEd = st.edInit !== 1; let edited = 0;
+    all.forEach(r => { const u = ms(r.updatedAt); if (!u || ed[r.id] === u || !done.has(r.id)) return; ed[r.id] = u; if (!firstEd && r.source !== 'car' && reapply(r)) edited++; });
+    st.edInit = 1;
+    if (edited) { save(); refresh(); await pushNow(false); }
     const list = all.filter(r => !done.has(r.id)).map(r => ({ r, t: ms(r.createdAt) || ms(r.date) })).sort((a, b) => a.t - b.t);
     if (!list.length) { if (first) { st.done = []; save(); } return; }
     let n = 0;
@@ -184,7 +203,8 @@
       if (r.source === 'car') return;                       // 车机自己记的，记的时候已经算过了
       if (first && t0 - x.t > FRESH_MS) return;            // 第一次不翻旧账，只看最近一天内的
       if (has() && x.t && x.t < (+CFG.fuelRefAt || 0) - 60000) return;   // 记的时间比车机上次重设还早：已经被后来的重设盖过了
-      if (refuel(r.liters, r.fullTank === true, true)) n++;
+      if (r.updatedAt) { const u = ms(r.updatedAt); if (u) ed[r.id] = u; }
+      if (refuel(r.liters, r.fullTank === true, true, r.id)) n++;
     });
     st.done = Array.from(done).slice(-KEEP_IDS); save();
     if (n) { refresh(); await pushNow(false); }

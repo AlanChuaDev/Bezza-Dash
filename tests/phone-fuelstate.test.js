@@ -47,6 +47,7 @@ function boot(opts) {
   return t;
 }
 let n = 0; const test = async (name, fn) => { await fn(); n++; console.log('ok  ' + name); };
+const round2 = v => Math.round(v * 100) / 100;
 const near = (a, b, e) => assert(Math.abs(a - b) <= (e == null ? 0.01 : e), a + ' ≠ ' + b);
 const M = 'status/fuel', R = 'status/range', D = 'status/docs';
 
@@ -214,6 +215,26 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     t.clock.now += 1000; await t.tick(); near(t.F.litres(), 36); assert.strictEqual(t.cloud[M].litres, 36); assert.strictEqual(t.cfg().fuelRefOdo, t.sb.Drives.odo);
     await t.tick(); assert.strictEqual(t.sets.filter(s => s.p === M && s.obj.litres === 36).length, 1);
     assert.deepStrictEqual(JSON.parse(t.mem.fuelSt).done, ['r1', 'r2']);
+  });
+
+  await test('手机改了最近一笔：误标加满 → 改成没加满，油量回到「之前 + 升数」；开过的路照扣；只处理最近一笔', async () => {
+    const t = boot({ cfg: { fuelLitres: 10, fuelRefOdo: 100000000, fuelRefAt: Date.parse('2026-03-10T07:00:00Z') } });
+    const D = n => new t.sb.Date(t.clock.now + n);
+    t.records.push({ id: 'a', liters: 15, fullTank: true, source: 'phone', createdAt: D(-60000), date: D(-60000) });   // 其实没加满，却标了加满
+    await t.tick(); near(t.F.litres(), 36);
+    t.drive(30);                                                                // 开 30 km：6 L/100km → 用 1.8 L
+    await t.tick(); near(t.F.litres(), 34.2);
+    t.records[0] = Object.assign({}, t.records[0], { fullTank: false, updatedAt: D(500) });   // 在手机上改成「没加满」
+    t.clock.now += 1000; await t.tick();
+    near(t.F.litres(), 10 + 15 - 1.8);                                         // 之前 10 + 加的 15，再扣开过的 1.8
+    assert.strictEqual(t.cloud[M].litres, round2(t.F.litres()));
+    await t.tick(); near(t.F.litres(), 23.2);                                  // 同一个 updatedAt 不会重复处理
+    t.records[0] = Object.assign({}, t.records[0], { liters: 20, updatedAt: D(9000) });       // 再改升数：15 → 20
+    t.clock.now += 10000; await t.tick(); near(t.F.litres(), 28.2);
+    t.records.push({ id: 'b', liters: 5, fullTank: false, source: 'phone', createdAt: D(20000), date: D(20000) });
+    t.clock.now += 30000; await t.tick(); near(t.F.litres(), 33.2);
+    t.records[0] = Object.assign({}, t.records[0], { liters: 1, updatedAt: D(90000) });       // 改的是更早的一笔：不回头重算
+    t.clock.now += 100000; await t.tick(); near(t.F.litres(), 33.2);
   });
 
   await test('加油记录：旧记录没有 fullTank 字段 → 当作没加满；第一次不翻旧账（>1 天的只标记已处理）', async () => {

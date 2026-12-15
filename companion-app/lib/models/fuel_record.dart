@@ -19,6 +19,10 @@ class FuelRecord {
   final String source;
   final DateTime? createdAt;
 
+  /// Set when a record is edited afterwards (phone or car); the car re-applies
+  /// an edit of the newest fill-up when it sees a newer value.
+  final DateTime? updatedAt;
+
   const FuelRecord({
     required this.id,
     required this.date,
@@ -30,6 +34,7 @@ class FuelRecord {
     this.fullTank = true,
     this.source = 'phone',
     this.createdAt,
+    this.updatedAt,
   });
 
   /// Tolerant parser: a malformed document must never break the whole list.
@@ -52,6 +57,7 @@ class FuelRecord {
       fullTank: data['fullTank'] is bool ? data['fullTank'] as bool : true,
       source: (data['source'] as String?) ?? 'phone',
       createdAt: created,
+      updatedAt: timeOf(data['updatedAt']),
     );
   }
 
@@ -67,5 +73,18 @@ class FuelRecord {
         'fullTank': fullTank,
         'source': source,
         'createdAt': FieldValue.serverTimestamp(),
+      };
+
+  /// Fields to write when an existing record is edited (createdAt / source stay).
+  /// A cleared odometer is deleted from the document.
+  Map<String, dynamic> toUpdate() => {
+        'date': Timestamp.fromDate(date),
+        'station': station,
+        'liters': liters,
+        'pricePerLiter': pricePerLiter,
+        'total': total,
+        'odometerKm': odometerKm ?? FieldValue.delete(),
+        'fullTank': fullTank,
+        'updatedAt': FieldValue.serverTimestamp(),
       };
 }

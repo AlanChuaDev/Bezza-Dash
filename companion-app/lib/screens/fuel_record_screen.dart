@@ -69,6 +69,20 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
     if (msg != null && mounted) _toast(msg);
   }
 
+  Future<void> _edit(FuelRecord r) async {
+    final msg = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddFuelScreen(
+          service: _service!,
+          currentPrice: _priceInfo.price,
+          editing: r,
+        ),
+      ),
+    );
+    if (msg != null && mounted) _toast(msg);
+  }
+
   Future<void> _editPrice() async {
     final ctrl = TextEditingController(
         text: _priceInfo.price?.toStringAsFixed(2) ?? '');
@@ -231,7 +245,8 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
         else ...[
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text('历史', style: TextStyle(color: ac.muted, fontSize: 13)),
+            child: Text('历史 · 点一笔可以修改，左滑删除',
+                style: TextStyle(color: ac.muted, fontSize: 13)),
           ),
           for (final r in sorted) _historyItem(r, consumption[r.id]),
         ],
@@ -372,6 +387,7 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
         margin: const EdgeInsets.only(bottom: 10),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
+          onTap: () => _edit(r),
           onLongPress: () async {
             if (await _confirmDelete(r)) _delete(r);
           },

@@ -26,6 +26,7 @@ class AddFuelScreen extends StatefulWidget {
     required this.service,
     this.currentPrice,
     this.lastOdometerKm,
+    this.editing,
   });
 
   final FuelService service;
@@ -35,6 +36,9 @@ class AddFuelScreen extends StatefulWidget {
 
   /// Odometer of the newest record, shown as a hint.
   final double? lastOdometerKm;
+
+  /// When set, the form edits this record instead of adding a new one.
+  final FuelRecord? editing;
 
   @override
   State<AddFuelScreen> createState() => _AddFuelScreenState();
@@ -48,7 +52,8 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
   final _odo = TextEditingController();
 
   _Source _source = _Source.liters;
-  bool _fullTank = true;
+  // Nobody knows for sure when the tank is really full, so it starts off.
+  bool _fullTank = false;
   DateTime _date = DateTime.now();
   bool _saving = false;
 
@@ -67,9 +72,21 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
   @override
   void initState() {
     super.initState();
-    final p = widget.currentPrice;
-    if (p != null) _price.text = p.toStringAsFixed(2);
-    _findStations();
+    final e = widget.editing;
+    if (e != null) {
+      _station.text = e.station;
+      _price.text = e.pricePerLiter.toStringAsFixed(2);
+      _liters.text = _fmt(e.liters);
+      _total.text = _fmt(e.total);
+      if (e.odometerKm != null) _odo.text = e.odometerKm!.round().toString();
+      _fullTank = e.fullTank;
+      _date = e.date;
+      _phase = _Phase.done; // no station search when editing
+    } else {
+      final p = widget.currentPrice;
+      if (p != null) _price.text = p.toStringAsFixed(2);
+      _findStations();
+    }
   }
 
   @override
@@ -380,8 +397,9 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       return;
     }
     final name = _station.text.trim();
+    final editing = widget.editing;
     final record = FuelRecord(
-      id: '',
+      id: editing?.id ?? '',
       date: _date,
       station: name.isEmpty ? '未命名加油站' : name,
       liters: liters,
@@ -389,15 +407,20 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       total: total,
       odometerKm: odo,
       fullTank: _fullTank,
-      source: 'phone',
+      source: editing?.source ?? 'phone',
     );
     final cur = widget.currentPrice;
     final priceChanged = cur == null || (price - cur).abs() > 0.0004;
     setState(() => _saving = true);
     var offline = false;
     try {
-      await widget.service
-          .addRecord(record, newPrice: priceChanged ? price : null);
+      if (editing != null) {
+        await widget.service
+            .updateRecord(record, newPrice: priceChanged ? price : null);
+      } else {
+        await widget.service
+            .addRecord(record, newPrice: priceChanged ? price : null);
+      }
     } on TimeoutException {
       offline = true; // queued locally, sent when the network is back
     } catch (e) {
@@ -407,7 +430,13 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       return;
     }
     if (!mounted) return;
-    Navigator.pop(context, offline ? '没有网络，已记在手机上，联网后自动同步' : '已保存加油记录，车机会自动更新续航');
+    Navigator.pop(
+        context,
+        offline
+            ? '没有网络，已记在手机上，联网后自动同步'
+            : editing != null
+                ? '已修改，车机会同步'
+                : '已保存加油记录，车机会自动更新续航');
   }
 
   // ---- UI ----
@@ -419,7 +448,8 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
     final priceChanged =
         price != null && price > 0 && (cur == null || (price - cur).abs() > 0.0004);
     return AuroraScaffold(
-      appBar: AppBar(title: const Text('添加加油')),
+      appBar: AppBar(
+          title: Text(widget.editing != null ? '修改加油记录' : '添加加油')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [

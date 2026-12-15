@@ -35,6 +35,8 @@ class _FindCarScreenState extends State<FindCarScreen> {
   bool _mapReady = false;
   bool _follow = true;
   LatLng? _lastPoint;
+  int _tileGen = 0; // bumping it rebuilds the tile layer = every tile is asked for again
+  final List<Timer> _tileTimers = [];
 
   AppColors get c => context.appColors;
 
@@ -57,8 +59,21 @@ class _FindCarScreenState extends State<FindCarScreen> {
     }
   }
 
+  /// The first tile requests often fail or stall right after the screen opens
+  /// (the map showed grey until it was moved); ask again shortly afterwards.
+  void _reloadTiles() {
+    for (final d in const [1500, 5000]) {
+      _tileTimers.add(Timer(Duration(milliseconds: d), () {
+        if (mounted) setState(() => _tileGen++);
+      }));
+    }
+  }
+
   @override
   void dispose() {
+    for (final t in _tileTimers) {
+      t.cancel();
+    }
     _clock?.cancel();
     _map.dispose();
     super.dispose();
@@ -201,13 +216,14 @@ class _FindCarScreenState extends State<FindCarScreen> {
             onMapReady: () {
               _mapReady = true;
               if (car != null) _centerOn(point, zoom: 16);
+              _reloadTiles();
             },
             onPositionChanged: (camera, hasGesture) {
               if (hasGesture) _follow = false;
             },
           ),
           children: [
-            osmTileLayer(),
+            osmTileLayer(key: ValueKey(_tileGen)),
             if (car != null && acc != null && acc > 5)
               CircleLayer(circles: [
                 CircleMarker(
