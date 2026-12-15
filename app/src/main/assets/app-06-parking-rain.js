@@ -112,7 +112,7 @@ const Cams = {
     return out;
   },
   onFix(f) {
-    if (!CFG.camAlert) { this.show(null); return; }
+    if (!CFG.camAlert) { this.show(null); if (this._pinSig) { this._pinSig = ''; try { MapView.setMarks('cam', []); } catch (e) {} } return; }
     const here = [f.lat, f.lng], nav = Nav.state === 'active' && Nav.pts;
     if (nav) {
       const key = Nav.pts;
@@ -128,6 +128,7 @@ const Cams = {
     let best = null, bd = far;
     for (const c of this.all(here)) {
       if (Math.abs(c.ll[0] - here[0]) > 0.02 || Math.abs(c.ll[1] - here[1]) > 0.02) continue;   // 2 公里外的不用算
+      if (c.kind === 'red') continue;                                                          // 红灯相机不提醒（只提醒测速）
       if (c.hdg != null && f.heading != null && angDiff(c.hdg, f.heading) > 50) continue;      // 自己标的有方向：对面车道的不提醒
       let d;
       if (nav) {
@@ -140,30 +141,52 @@ const Cams = {
       }
       if (d < bd) { bd = d; best = c; }
     }
-    this.show(best ? { d: Math.max(0, bd), max: best.max, id: best.id, approx: best.src === 'jpj' } : null);
+    const sure = !!best && this.sure(best);
+    this.show(best ? { d: Math.max(0, bd), max: best.max || (sure ? SpeedLimit.cur : null) || null, id: best.id, approx: best.src === 'jpj', sure, src: best.src } : null);
+    try { this.pins(here); } catch (e) {}
   },
+  /* 确认有的：官方名单（工程部 / JPJ）和自己标记的；OpenStreetMap 上别人标的只算「可能有」 */
+  sure(c) { return c.src === 'jpj' || c.src === 'mine'; },
+  /* 地图上的相机小图钉：附近约 30 公里内的；官方 / 自己标的 = 红圈，可能有 = 橙色虚线圈加「？」（显示范围跟警察、收费站一样，由地图统一管） */
+  _pinAt: 0, _pinSig: '',
+  pins(here) {
+    if (!MapView || !MapView.setMarks || Date.now() - this._pinAt < 5000) return; this._pinAt = Date.now();
+    const list = this.all(here).filter(c => c.kind !== 'red' && Math.abs(c.ll[0] - here[0]) < 0.3 && Math.abs(c.ll[1] - here[1]) < 0.3).slice(0, 150);
+    const sig = list.map(c => c.id + (this.sure(c) ? 's' : 'p')).join(',');
+    if (sig === this._pinSig) return; this._pinSig = sig;
+    MapView.setMarks('cam', list.map(c => ({ ll: c.ll, evi: 'camera', icon: ICONS.camera, label: this.sure(c) ? '测速' : '可能有测速', cls: this.sure(c) ? 'cam-sure' : 'cam-maybe' })), i => {
+      const c = list[i]; if (!c) return;
+      toast(this.sure(c) ? '测速照相' + (c.max ? ' · 限速 ' + c.max : '') + (c.src === 'jpj' ? ' · 官方名单' : c.src === 'mine' ? ' · 你标记的' : '') : '可能有测速（OpenStreetMap 上有人标，还没确认）', 3500);
+    });
+  },
+  /* 提醒卡的字：距离一路倒数 */
+  title(c) { return c.d < 30 ? '测速就在这里' : c.sure ? '前方 ' + fmtDist(Math.max(10, Math.round(c.d / 10) * 10)) + ' 有测速' : '前方可能有测速 · ' + fmtDist(Math.max(10, Math.round(c.d / 10) * 10)); },
+  subtitle(c) { return c.sure ? (c.max ? '限速 ' + c.max + ' km/h' : '注意车速') + (c.src === 'jpj' ? ' · AwAS 官方' : c.src === 'mine' ? ' · 你标记的' : '') : '位置不确定 · 注意车速'; },
   show(c) {
-    const txt = c ? '测速 ' + fmtDist(c.d) + (c.max ? ' · 限 ' + c.max : '') : '';
+    const txt = c ? (c.sure ? '测速 ' : '可能有测速 ') + fmtDist(c.d) + (c.max ? ' · 限 ' + c.max : '') : '';
     $('spdCam').classList.toggle('show', !!c); $('spdCamT').textContent = txt;
     $('mapCam').classList.toggle('show', !!c); $('mapCamT').textContent = txt;
     const near = !!c && c.d < 160;
     $('spdCam').classList.toggle('near', near); $('mapCam').classList.toggle('near', near);
     $('mapLim').classList.toggle('on', !!c || $('mapLim').querySelector('.lim').classList.contains('show'));
-    if (!c) return;
+    if (!c) { if (this.liveId) { this.liveId = null; if (Alert.owner === 'cam') Alert.hide(); } return; }
     const w = this.warned[c.id] || (this.warned[c.id] = { at: Date.now() });
     if (Date.now() - w.at > 600000) { w.s1 = w.s2 = false; w.at = Date.now(); }        // 10 分钟后再经过同一个，重新提醒
     if (!w.s1) {                                                                       // 第一次：约 500 米前
       w.s1 = true;
       if (CFG.camSound !== false) chime('cam1');
-      // 测速照相一定要讲（导航提示就算设成静音也照讲），同时弹大卡片 8 秒
-      const say = '前方' + fmtDist(Math.round(c.d / 50) * 50) + '有测速照相' + (c.max ? '，限速' + c.max : '');
+      // 测速照相一定要讲（导航提示就算设成静音也照讲）：确认有的「前方 X 有测速，限速 Y」，可能有的「前方可能有测速，X」；同时弹呼吸的大卡片，距离一路倒数
+      const dist = fmtDist(Math.max(50, Math.round(c.d / 50) * 50));
+      const say = c.sure ? '前方' + dist + '有测速' + (c.max ? '，限速' + c.max : '') : '前方可能有测速，' + dist;
       try { NavLog.add('cam', say); } catch (e) {}
       setTimeout(() => sayAdd(say), CFG.camSound !== false ? 700 : 0);   // 排在导航语音后面，不切掉正在念的
-      Alert.show({ title: '前方 ' + fmtDist(Math.round(c.d / 50) * 50) + ' 测速照相', sub: (c.max ? '限速 ' + c.max + ' km/h' : '注意车速') + (c.src === 'jpj' ? ' · AwAS' : ''), icon: ICONS.camera, evi: 'camera', kind: 'warn', ms: 8000 });
+      this.liveId = c.id;
+      Alert.show({ title: this.title(c), sub: this.subtitle(c), icon: ICONS.camera, evi: 'camera', kind: 'warn', ms: 15000, owner: 'cam', breathe: true });
     } else if (!w.s2 && near) {                                                        // 第二次：快到了
       w.s2 = true;
       if (CFG.camSound !== false) chime('cam2');
     }
+    if (this.liveId === c.id) Alert.set('cam', this.title(c), this.subtitle(c), 6000);   // 倒数：每次定位更新一下卡片上的距离
   }
 };
 
