@@ -155,6 +155,7 @@ void main() {
           onMaintenance: () => log.add('maint'),
           onTire: () => log.add('tire'),
           onFuel: () => log.add('fuel'),
+          onAddFuel: () => log.add('addfuel'),
           onNav: (n) => log.add('nav:${n.name}'),
         ),
         textScale: scale,
