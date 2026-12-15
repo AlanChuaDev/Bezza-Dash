@@ -47,6 +47,7 @@ function boot(opts) {
   return t;
 }
 let n = 0; const test = async (name, fn) => { await fn(); n++; console.log('ok  ' + name); };
+const round2 = v => Math.round(v * 100) / 100;
 const near = (a, b, e) => assert(Math.abs(a - b) <= (e == null ? 0.01 : e), a + ' ≠ ' + b);
 const M = 'status/fuel', R = 'status/range', D = 'status/docs';
 
@@ -87,8 +88,19 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     const t = boot({ link: false }); assert.strictEqual(t.F.refuel(20, false), false); assert.strictEqual(t.F.has(), false);
     t.F.setRange(120); near(t.F.litres(), 7.2); t.drive(50);                  // 现在 70 km = 4.2 L
     t.F.refuel(10, false); near(t.F.litres(), 14.2); near(t.F.rangeKm(), 14.2 / 6 * 100);
-    t.F.refuel(40, false); near(t.F.litres(), 36);                           // 超过油箱：封顶
-    t.F.setRange(60); t.F.refuel(20, true); near(t.F.litres(), 36);          // 加满 = 满箱，不管升数
+    t.F.refuel(40, false); near(t.F.litres(), 54.2); near(t.cfg().tankL, 54.2);   // 比以前最高的（36）还高：这次就是新的满油，油箱大小跟着升
+    t.F.setRange(60); t.F.refuel(20, true); near(t.F.litres(), 54.2);        // 车机上手按「刚加满油」= 满箱（现在的油箱大小）
+  });
+
+  await test('满油学习：加油后没超过最高的 → 不算加满；超过 → 新的满油；只升不降', async () => {
+    const t = boot({ link: false }); t.F.setRange(100);                       // 6 L，油箱默认 36 L
+    t.F.refuel(15, false); near(t.F.litres(), 21); near(t.cfg().tankL, 36);    // 21 L：没超过 36，不当满油
+    t.F.refuel(20, false); near(t.F.litres(), 41); near(t.cfg().tankL, 41);    // 41 > 36：新满油 41 L，续航 = 41 / 6 × 100
+    near(t.F.rangeKm(), 41 / 6 * 100);
+    t.drive(50); near(t.F.litres(), 41 - 3);                                   // 开 50 km 用 3 L → 38
+    t.F.refuel(5, false); near(t.F.litres(), 43); near(t.cfg().tankL, 43);      // 38 + 5 = 43 > 41：又升到 43
+    t.F.refuel(1, false); near(t.F.litres(), 44); near(t.cfg().tankL, 44);      // 43 + 1 = 44 > 43 → 44
+    t.drive(100); near(t.F.litres(), 38); t.F.refuel(3, false); near(t.F.litres(), 41); near(t.cfg().tankL, 44);   // 41 没超过 44：不是满油，油箱大小不变（只升不降）
   });
 
   await test('旧版迁移：只有 fillGps（开了 150 km）→ 当成满箱起点，续航 450 km', async () => {
@@ -205,15 +217,35 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     t2.setOffline(false); await t2.tick(); assert.strictEqual(t2.cfg().tankL, 50); assert.strictEqual(t2.cloud[M].tankL, 50);
   });
 
-  await test('手机记的加油：加满 → 满箱；没加满 → 现有 + 升数；每笔只算一次', async () => {
+  await test('手机记的加油：加油后 = 现有 + 升数（不看加满开关）；超过最高的 = 新满油；每笔只算一次', async () => {
     const t = boot({ cfg: { fuelLitres: 12, fuelRefOdo: 100000000, fuelRefAt: Date.parse('2026-03-10T07:00:00Z') } });
     t.records.push({ id: 'r1', liters: 10, fullTank: false, source: 'phone', createdAt: new t.sb.Date(t.clock.now - 60000), date: new t.sb.Date(t.clock.now - 60000) });
     await t.tick(); near(t.F.litres(), 22); assert.strictEqual(t.cloud[M].litres, 22); assert.strictEqual(t.cloud[M].by, 'car');
     await t.tick(); near(t.F.litres(), 22);                                    // 第二次拉取不会再加
     t.drive(60); t.records.push({ id: 'r2', liters: 30, fullTank: true, source: 'phone', createdAt: new t.sb.Date(t.clock.now), date: new t.sb.Date(t.clock.now) });
-    t.clock.now += 1000; await t.tick(); near(t.F.litres(), 36); assert.strictEqual(t.cloud[M].litres, 36); assert.strictEqual(t.cfg().fuelRefOdo, t.sb.Drives.odo);
-    await t.tick(); assert.strictEqual(t.sets.filter(s => s.p === M && s.obj.litres === 36).length, 1);
+    t.clock.now += 1000; await t.tick(); near(t.F.litres(), 48.4); near(t.cfg().tankL, 48.4); assert.strictEqual(t.cloud[M].litres, 48.4); assert.strictEqual(t.cfg().fuelRefOdo, t.sb.Drives.odo);   // 22 - 3.6 + 30 = 48.4 > 36：新满油
+    await t.tick(); assert.strictEqual(t.sets.filter(s => s.p === M && s.obj.litres === 48.4).length, 1);
     assert.deepStrictEqual(JSON.parse(t.mem.fuelSt).done, ['r1', 'r2']);
+  });
+
+  await test('手机改了最近一笔：升数改小 / 改大，油量跟着重算；开过的路照扣；抬高过的油箱跟着退回；只处理最近一笔', async () => {
+    const t = boot({ cfg: { fuelLitres: 10, fuelRefOdo: 100000000, fuelRefAt: Date.parse('2026-03-10T07:00:00Z') } });
+    const D = n => new t.sb.Date(t.clock.now + n);
+    t.records.push({ id: 'a', liters: 40, fullTank: true, source: 'phone', createdAt: D(-60000), date: D(-60000) });   // 手滑多填了：10 + 40 = 50 > 36，被当成新满油
+    await t.tick(); near(t.F.litres(), 50); near(t.cfg().tankL, 50);
+    t.drive(30);                                                                // 开 30 km：6 L/100km → 用 1.8 L
+    await t.tick(); near(t.F.litres(), 48.2);
+    t.records[0] = Object.assign({}, t.records[0], { liters: 15, updatedAt: D(500) });          // 改成 15 L
+    t.clock.now += 1000; await t.tick();
+    near(t.F.litres(), 10 + 15 - 1.8); near(t.cfg().tankL, 36);                // 之前 10 + 15，再扣开过的 1.8；油箱退回 36
+    assert.strictEqual(t.cloud[M].litres, round2(t.F.litres()));
+    await t.tick(); near(t.F.litres(), 23.2);                                  // 同一个 updatedAt 不会重复处理
+    t.records[0] = Object.assign({}, t.records[0], { liters: 20, updatedAt: D(9000) });       // 再改：15 → 20
+    t.clock.now += 10000; await t.tick(); near(t.F.litres(), 28.2);
+    t.records.push({ id: 'b', liters: 5, fullTank: false, source: 'phone', createdAt: D(20000), date: D(20000) });
+    t.clock.now += 30000; await t.tick(); near(t.F.litres(), 33.2);
+    t.records[0] = Object.assign({}, t.records[0], { liters: 1, updatedAt: D(90000) });       // 改的是更早的一笔：不回头重算
+    t.clock.now += 100000; await t.tick(); near(t.F.litres(), 33.2);
   });
 
   await test('加油记录：旧记录没有 fullTank 字段 → 当作没加满；第一次不翻旧账（>1 天的只标记已处理）', async () => {
@@ -237,6 +269,18 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     t.records.push({ id: 'f1', liters: 30, fullTank: true, source: 'phone', createdAt: new t.sb.Date(t.clock.now) });
     t.F.fill(); const w = t.cfg().fuelRefAt; t.clock.now += 20000; assert.strictEqual(t.F.fill(), false);   // phone-fuel.js 又调一次 fillDone：不重复
     await t.tick(); assert.strictEqual(t.cfg().fuelRefAt, w); near(t.F.litres(), 36);
+  });
+
+  await test('门铃：手机一碰 status/fuelPing，车机马上对记录（不等整表轮询），同一个铃不重复处理', async () => {
+    const t = boot({ cfg: { fuelLitres: 10, fuelRefOdo: 100000000, fuelRefAt: t0() } });
+    function t0() { return Date.parse('2026-03-10T07:00:00Z'); }
+    const ring = k => { t.cloud['status/fuelPing'] = { at: new t.sb.Date(t.clock.now + k), by: 'phone' }; };
+    ring(0); await t.tick(); await t.F._bell(); await t.flush();             // 第一次只记下
+    t.clock.now += 1000;
+    t.records.push({ id: 'p1', liters: 5, fullTank: false, source: 'phone', createdAt: new t.sb.Date(t.clock.now), date: new t.sb.Date(t.clock.now) });
+    await t.F._bell(); await t.flush(); near(t.F.litres(), 10);               // 没响：不动
+    ring(2000); await t.F._bell(); await t.flush(); near(t.F.litres(), 15);   // 响了：马上 +5
+    await t.F._bell(); await t.flush(); near(t.F.litres(), 15);               // 同一个铃：不重复
   });
 
   await test('离线：本地照常算、照常提醒；联网后补写', async () => {

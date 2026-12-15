@@ -36,6 +36,14 @@ class FuelService {
   DocumentReference<Map<String, dynamic>> get _settings =>
       _vehicle.collection('status').doc('vehicleSettings');
 
+  /// A tiny "doorbell" document: every fuel write also touches it, so the car
+  /// can poll this one document every few seconds instead of the whole list.
+  DocumentReference<Map<String, dynamic>> get _ping =>
+      _vehicle.collection('status').doc('fuelPing');
+
+  Map<String, dynamic> get _pingFields =>
+      {'at': FieldValue.serverTimestamp(), 'by': 'phone'};
+
   Stream<List<FuelRecord>> recordsStream() =>
       _records
           .orderBy('date', descending: true)
@@ -77,21 +85,41 @@ class FuelService {
       };
 
   /// Set the shared price. The car picks it up within about 30 seconds.
-  Future<void> setPrice(double price) => _settings
-      .set(_priceFields(price), SetOptions(merge: true))
-      .timeout(writeWait);
+  Future<void> setPrice(double price) {
+    final batch = _db.batch();
+    batch.set(_settings, _priceFields(price), SetOptions(merge: true));
+    batch.set(_ping, _pingFields);
+    return batch.commit().timeout(writeWait);
+  }
 
   /// Add a record; when [newPrice] is given (the user changed the price in the
   /// form) the shared price is updated in the same batch.
   Future<void> addRecord(FuelRecord record, {double? newPrice}) {
     final batch = _db.batch();
     batch.set(_records.doc(), record.toFirestore());
+    batch.set(_ping, _pingFields);
     if (newPrice != null) {
       batch.set(_settings, _priceFields(newPrice), SetOptions(merge: true));
     }
     return batch.commit().timeout(writeWait);
   }
 
-  Future<void> deleteRecord(String id) =>
-      _records.doc(id).delete().timeout(writeWait);
+  /// Edit an existing record; the car picks the change up and re-applies it when
+  /// it is the newest fill-up. [newPrice] updates the shared price in the same batch.
+  Future<void> updateRecord(FuelRecord record, {double? newPrice}) {
+    final batch = _db.batch();
+    batch.update(_records.doc(record.id), record.toUpdate());
+    batch.set(_ping, _pingFields);
+    if (newPrice != null) {
+      batch.set(_settings, _priceFields(newPrice), SetOptions(merge: true));
+    }
+    return batch.commit().timeout(writeWait);
+  }
+
+  Future<void> deleteRecord(String id) {
+    final batch = _db.batch();
+    batch.delete(_records.doc(id));
+    batch.set(_ping, _pingFields);
+    return batch.commit().timeout(writeWait);
+  }
 }

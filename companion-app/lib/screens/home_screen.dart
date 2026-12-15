@@ -16,6 +16,7 @@ import '../services/reminder_service.dart';
 import '../services/fuel_service.dart';
 import '../widgets/home_view.dart';
 import 'find_car_screen.dart';
+import 'add_fuel_screen.dart';
 import 'fuel_record_screen.dart';
 import 'maintenance_screen.dart';
 import 'more_screen.dart';
@@ -95,6 +96,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// 页面是从首页 push 出去的，要把 FirestoreService 一起带过去。
+  /// 主页「本月加油」右上角的 +：直接打开「记一笔加油」。
+  Future<void> _addFuel() async {
+    final svc = FuelService(_fs.vehicleId);
+    double? price;
+    try {
+      price = (await svc.priceStream().first.timeout(const Duration(seconds: 2)))
+          .price;
+    } catch (_) {}
+    final withOdo = (_fuel ?? const <FuelRecord>[])
+        .where((r) => r.odometerKm != null)
+        .toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    if (!mounted) return;
+    final msg = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Provider<FirestoreService>.value(
+          value: _fs,
+          child: AddFuelScreen(
+            service: svc,
+            currentPrice: price,
+            lastOdometerKm: withOdo.isEmpty ? null : withOdo.first.odometerKm,
+          ),
+        ),
+      ),
+    );
+    if (msg != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
+
   void _open(Widget screen) {
     Navigator.push(
       context,
@@ -250,6 +282,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onMaintenance: () => _open(const MaintenanceScreen()),
       onTire: () => _open(const TirePressureScreen()),
       onFuel: () => _open(const FuelRecordScreen()),
+      onAddFuel: _addFuel,
       onNav: _onNav,
     );
   }

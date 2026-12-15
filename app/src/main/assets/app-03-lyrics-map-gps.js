@@ -361,7 +361,7 @@ if (CFG.mapEngine !== 'classic' && window.makeGLMap) {
       autoZoom: () => CFG.autoZoom !== false, followDrive: () => CFG.followDrive !== false, holdCamera: () => { try { return Nav.state === 'preview'; } catch (e) { return false; } }, fpsMode: () => (window.Heat && Heat.on) ? '30' : (CFG.mapFps || 'auto'),
       onFps: n => { if (CFG.showFps) { const e = $('fpsM'); if (!onFpsT || Date.now() - onFpsT > 500) { onFpsT = Date.now(); e.textContent = n + ' 帧/秒'; e.classList.toggle('low', n < 40); } } },
       onTracking: on => document.body.classList.toggle('tracking', on),
-      markOk: ll => MarkNear.ok(ll),
+      markOk: (ll, key) => MarkNear.ok(ll, key),
       puck: () => CFG.carPuck || 'red', onPuckPress: el => PuckPick.open(el),
       ttKey: () => CFG.tomtomKey || '', base: () => window.TTUse ? TTUse.base() : (CFG.mapBase === 'tomtom' && CFG.tomtomKey) ? 'tomtom' : 'ofm', poiDense: () => CFG.poiDense || 'more',
       onBaseFail: msg => toast('TomTom 地图载入不了（' + msg + '），先用 OpenFreeMap', 4000),

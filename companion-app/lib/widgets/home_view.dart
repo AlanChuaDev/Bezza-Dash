@@ -105,6 +105,7 @@ class HomeView extends StatelessWidget {
     required this.onTire,
     required this.onFuel,
     required this.onNav,
+    this.onAddFuel,
   });
 
   final HomeData data;
@@ -116,6 +117,9 @@ class HomeView extends StatelessWidget {
   final VoidCallback onTire;
   final VoidCallback onFuel;
   final ValueChanged<HomeNav> onNav;
+
+  /// 「本月加油」格子右上角的 +：直接打开「记一笔加油」。
+  final VoidCallback? onAddFuel;
 
   static const _navItems = [
     FloatingNavItem(icon: Icons.home_rounded, label: '首页'),
@@ -155,7 +159,8 @@ class HomeView extends StatelessWidget {
                 _row(
                   _tile(
                       context, '胎压（psi）', Icons.tire_repair, data.tire, onTire),
-                  _tile(context, '本月加油', Icons.receipt_long, data.fuel, onFuel),
+                  _tile(context, '本月加油', Icons.receipt_long, data.fuel, onFuel,
+                      onAdd: onAddFuel),
                 ),
               ],
             ),
@@ -310,9 +315,10 @@ class HomeView extends StatelessWidget {
       );
 
   Widget _tile(BuildContext context, String label, IconData icon, HomeTile t,
-      VoidCallback onTap) {
+      VoidCallback onTap,
+      {VoidCallback? onAdd}) {
     final c = context.appColors;
-    return GlassCard(
+    final card = GlassCard(
       radius: 18,
       padding: const EdgeInsets.all(12),
       onTap: onTap,
@@ -364,6 +370,35 @@ class HomeView extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (onAdd == null) return card;
+    return Stack(
+      children: [
+        card,
+        Positioned(
+          right: 2,
+          top: 2,
+          child: Semantics(
+            button: true,
+            label: '记一笔加油',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onAdd,
+              child: Container(
+                margin: const EdgeInsets.all(8),
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                      colors: [c.gradientStart, c.gradientEnd]),
+                ),
+                child: const Icon(Icons.add, size: 22, color: Colors.black87),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

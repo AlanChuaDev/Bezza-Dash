@@ -342,6 +342,7 @@ const Settings = {
       + '<div class="cardx card" data-tab="snd"><h3>提示声</h3>'
       + snd('overBeep', '超速提示', '超过限速 5 km/h 时（每 30 秒最多一次）', ['over'])
       + snd('camSound', 'AES / 测速照相', '左：约 500 米前；右：快到了（150 米）', ['cam1', 'cam2'])
+      + sw('wifiWarn', '没连 WiFi 时弹出提醒', '开机约 15 秒后还没连上 WiFi 就弹窗，可以直接在车机上选 WiFi、输密码连接。连上后自动消失')
       + '<div class="sline"><div class="lb">试听测速语音<small>念两句：官方确认的、可能有的。声音是平板系统的「文字转语音」，要换声音到系统设置里换</small></div><button class="pbtn" id="camVoiceTest">试听</button></div>'
       + snd('doorBeep', '车门 / 尾箱没关好', '行驶中有门没关时（要接上 ESP32 才知道车门状态）', ['door'])
       + snd('turnChime', '快到路口', '离转弯约 120 米时轻轻一声', ['turn'])
@@ -395,6 +396,7 @@ const Settings = {
       + '<div class="sline"><div class="lb">顶栏布局<small>恢复成：天气 · 时间 | 续航 · 登录 · 路牌 | 平板温度 · 电量</small></div><button class="pbtn" id="tbReset">恢复默认</button></div></div>'
       + '<div class="cardx card" data-tab="car"><h3>上车蓝牙（自动判断上下车）</h3>'
       + sw('carBtOn', '用蓝牙判断上下车', '选一个每次上车都会连上的蓝牙（车上音响）。连着 = 在车上；断开 45 秒 = 下车：自动结束行程和导航，并记下停车位置。没连着的时候不记行程。app 关着也有效')
+      + sw('carBtPlay', '蓝牙连上自动播放音乐', '车机一开机、蓝牙一连上，就自动按播放（手点常常点不到）。播过之后你自己按暂停就不会再动')
       + '<div class="sline"><div class="lb">蓝牙设备<small id="cbDev">还没选</small></div><div class="row"><button class="pbtn" id="cbPick">选择</button><button class="pbtn" id="cbClr">清除</button></div></div>'
       + '<div class="sline"><div class="lb">现在<small id="cbWhy"></small></div><span class="badge" id="cbState">--</span></div>'
       + '</div>'

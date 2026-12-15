@@ -55,7 +55,7 @@ const SpeedLimit = {
 /* 地图小标记显示范围：导航中 = 路线两边 1 公里内；不导航 = 离车 3 公里内（没定位就都显示） */
 var MarkNear = {
   cache: new Map(),
-  ok(ll) {
+  ok(ll, key) {
     if (Nav.state === 'active' && Nav.pts && Nav.pts.length > 1) {
       const k = ll[0].toFixed(5) + ',' + ll[1].toFixed(5); let c = this.cache.get(k);
       if (!c || c.p !== Nav.pts) { c = { p: Nav.pts, off: alongRoute(ll)[1] }; this.cache.set(k, c); if (this.cache.size > 3000) this.cache.clear(); }
@@ -67,7 +67,7 @@ var MarkNear = {
       if (c.off <= 1000) return true;
     }
     const f = GPSS.fix; if (!f) return true;
-    return haversine([f.lat, f.lng], ll) <= 3000;
+    return haversine([f.lat, f.lng], ll) <= (key === 'cam' ? 30000 : 3000);      // 测速相机图钉：不导航时车周围 30 公里内
   }
 };
 /* 点离一条折线多远（米）：先用方框快速跳过远的段 */

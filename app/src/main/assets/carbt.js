@@ -54,9 +54,30 @@ var CarBt = (function () {
     if (off) ParkPrompt.check(st, () => { const n = read(); return n.known && !n.on && n.offAt === off; });
   }
 
+  /* 蓝牙一连上（或开机时已经连着）就自动播放：车机刚开机时手点播放常常点不到。
+     3 秒后还没在播就按一次播放，12 秒后再补一次；中途已经在播了 / 你自己按了暂停就不再动。开关 carBtPlay（默认开）。 */
+  let prevOn = null, playT = [], seenPlaying = false;
+  function autoPlay() {
+    playT.forEach(clearTimeout); playT = []; seenPlaying = false;
+    const go = () => {
+      if (!CFG.carBtOn || CFG.carBtPlay === false || !st.on) return;
+      if (typeof MEDIA !== 'undefined' && MEDIA.playing) { seenPlaying = true; return; }
+      if (seenPlaying) return;                                // 播过又停了：是你按的暂停，别再动
+      try { if (typeof quickPlay === 'function') quickPlay(); } catch (e) { console.error('CarBt.autoPlay', e); }
+    };
+    playT.push(setTimeout(go, 3000), setTimeout(go, 12000));
+  }
+  function watchOn() {
+    if (!active() || !st.known) return;
+    if (st.on && prevOn !== true) autoPlay();
+    if (!st.on) { playT.forEach(clearTimeout); playT = []; }
+    prevOn = !!st.on;
+  }
+
   function tick() {
     const b = bridge(); if (!b) { paint(); return; }
     st = read();
+    watchOn();
     if (CFG.carBtAddr && st.addr !== CFG.carBtAddr) { try { b.carBtSet(CFG.carBtAddr, CFG.carBtName || ''); } catch (e) {} st = read(); }
     if (active()) prompt();
     if (active() && st.known && !st.on && st.offAt && st.offAt > handled() && Date.now() - st.offAt >= GRACE) {
@@ -102,5 +123,5 @@ var CarBt = (function () {
   if (bridge()) { try { bridge().carBtRefresh(); } catch (e) {} }
   setTimeout(tick, 1500);
   timer = setInterval(tick, POLL);
-  return { pick, clear, tick, leave, state: () => st, blocked, prompted: () => typeof ParkPrompt !== 'undefined' && ParkPrompt.recent() };
+  return { pick, clear, tick, leave, _auto: autoPlay, state: () => st, blocked, prompted: () => typeof ParkPrompt !== 'undefined' && ParkPrompt.recent() };
 })();

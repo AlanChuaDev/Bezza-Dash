@@ -9,7 +9,8 @@
       status/fuel   {tankL, consL100, litres, refAt(ms), refOdoM, warn1Km, warn2Km, by, updatedAt, setRangeKm?, setAt?}
                     车机是唯一真相；手机想改续航就写 setRangeKm + setAt，车机处理后用栏位遮罩把 setRangeKm 删掉
       status/range  {rangeKm, litres, pct, odoM, at(ms)}  车机约每 60 秒、或续航变化 ≥ 1 km 时写，手机只看
-      fuelRecords   手机记的加油：加满（fullTank===true）= 油箱满；没加满 = 现有升数 + 加的升数（不超过油箱）
+      fuelRecords   手机记的加油：加油后 = 之前剩余 + 加的升数；比以前最高的还高 → 这次就是新的「满油」（CFG.tankL 跟着升高，只升不降）；不看 fullTank
+                    手机上改了最近那一笔（updatedAt 变了）：把那一笔的油量差换成新的（st.lr 记着那一笔加油前后的升数和抬高前的油箱大小）
       status/docs   {roadTaxDate, insuranceDate, licenseDate, updatedAt}  ⇄ CFG.roadTax / insurance / license，以 updatedAt 新的为准
    ③ 两次低油提醒：续航 ≤ 第一阈值响一次，≤ 第二阈值再响一次；续航回到阈值以上（加油 / 重设）自动重新生效
    ④ 点顶栏上的续航（圆环、大数字…）→ 弹出「对准仪表板」，填仪表板上的 RANGE
@@ -23,6 +24,7 @@
   if (typeof window === 'undefined' || window.FuelState) return;
 
   const PATH = 'status/fuel', RANGE_PATH = 'status/range', DOCS_PATH = 'status/docs', REC = 'fuelRecords';
+  const PING_PATH = 'status/fuelPing';
   const PULL_MS = 60000, WATCH_MS = 10000, ALERT_MS = 5000, RANGE_MS = 60000, FRESH_MS = 24 * 3600e3, KEEP_IDS = 400;
   const ISO = /^\d{4}-\d{2}-\d{2}$/;
   const DOC_CFG = { roadTaxDate: 'roadTax', insuranceDate: 'insurance', licenseDate: 'license' };
@@ -77,10 +79,31 @@
     km = +km; if (!isFinite(km) || km < 0 || km > 1000) return false;
     commit(km * consL() / 100, by || 'car', quiet); return true;
   }
-  function refuel(liters, full, quiet) {                   // 加油记录：加满 = 满箱；没加满 = 现在剩余 + 加的升数
-    if (full) return fill(quiet);
-    liters = +liters; if (!isFinite(liters) || liters <= 0 || !has()) return false;   // 还不知道油箱里原来有多少：没加满的记录没法算
-    commit((litresNow() || 0) + liters, 'car', quiet); return true;
+  function refuel(liters, full, quiet, id) {               // 加油记录：加油后 = 之前剩余 + 加的升数；比以前最高的还高 = 这次就是新的「满油」（油箱大小跟着更新）
+    const before = has() ? litresNow() : null;
+    if (full) { const ok = fill(quiet); if (ok && id) { st.lr = { id, before, after: tankL() }; save(); } return ok; }   // 只有车机上手按「刚加满油」才走这里
+    liters = +liters; if (!isFinite(liters) || liters <= 0 || !has()) return false;   // 还不知道油箱里原来有多少：算不出来
+    if (id && +CFG.fuelLitres >= tankL() - 0.01 && CFG.fuelBy === 'car' && now() - (+CFG.fuelRefAt || 0) < 90000 && Math.abs(odoNow() - CFG.fuelRefOdo) < 100) return false;   // 车机刚按过「刚加满油」，手机记的是同一次：不重复
+    const raw = before + liters, prev = tankL(), learned = raw > prev + 0.05;
+    if (learned) CFG.tankL = round(raw, 1);                  // 新的满油
+    commit(raw, 'car', quiet);
+    if (id) { st.lr = { id, before, after: Math.min(tankL(), raw), prevTank: learned ? prev : null }; save(); }
+    if (learned) { try { toast('满油更新：油箱约 ' + round(raw, 1) + ' 升，满油约 ' + Math.round(raw / consL() * 100) + ' 公里', 4200); } catch (e) {} }
+    return true;
+  }
+  /* 手机上改了最近那一笔加油（升数）：把那一笔造成的油量差换成新的，开过的路照扣；这一笔抬高过的油箱大小也跟着改（最多退回这笔之前）。
+     只处理最近一笔，更早的记录改了不回头重算 */
+  function reapply(r) {
+    const lr = st.lr; if (!lr || lr.id !== r.id || !has() || lr.before == null) return false;
+    const liters = +r.liters; if (!isFinite(liters) || liters <= 0) return false;
+    const raw = lr.before + liters, cur = litresNow() || 0, oldAfter = lr.after;
+    let prev = lr.prevTank == null ? null : lr.prevTank;
+    if (prev != null) CFG.tankL = round(Math.max(prev, raw), 1);
+    else if (raw > tankL() + 0.05) { prev = tankL(); CFG.tankL = round(raw, 1); }
+    const after = Math.min(tankL(), raw);
+    st.lr = { id: lr.id, before: lr.before, after, prevTank: prev }; save();
+    if (Math.abs(after - oldAfter) < 0.01) return false;
+    commit(Math.max(0, cur + (after - oldAfter)), 'car', true); return true;
   }
 
   function label() {
@@ -176,6 +199,11 @@
   async function syncRecords() {
     const all = (await api.list(REC, 300)).filter(r => r && r.id), first = !Array.isArray(st.done), t0 = now();
     const done = new Set(st.done || []);
+    // 已处理过的记录被改了（手机写了新的 updatedAt）：第一次对账只记下，之后有变化才处理最近那一笔
+    const ed = st.ed || (st.ed = {}), firstEd = st.edInit !== 1; let edited = 0;
+    all.forEach(r => { const u = ms(r.updatedAt); if (!u || ed[r.id] === u || !done.has(r.id)) return; ed[r.id] = u; if (!firstEd && r.source !== 'car' && reapply(r)) edited++; });
+    st.edInit = 1;
+    if (edited) { save(); refresh(); await pushNow(false); }
     const list = all.filter(r => !done.has(r.id)).map(r => ({ r, t: ms(r.createdAt) || ms(r.date) })).sort((a, b) => a.t - b.t);
     if (!list.length) { if (first) { st.done = []; save(); } return; }
     let n = 0;
@@ -184,7 +212,8 @@
       if (r.source === 'car') return;                       // 车机自己记的，记的时候已经算过了
       if (first && t0 - x.t > FRESH_MS) return;            // 第一次不翻旧账，只看最近一天内的
       if (has() && x.t && x.t < (+CFG.fuelRefAt || 0) - 60000) return;   // 记的时间比车机上次重设还早：已经被后来的重设盖过了
-      if (refuel(r.liters, r.fullTank === true, true)) n++;
+      if (r.updatedAt) { const u = ms(r.updatedAt); if (u) ed[r.id] = u; }
+      if (refuel(r.liters, false, true, r.id)) n++;                 // 不再看「加满」：新逻辑里没有这个开关
     });
     st.done = Array.from(done).slice(-KEEP_IDS); save();
     if (n) { refresh(); await pushNow(false); }
@@ -242,7 +271,29 @@
     if (api) return; api = a;                                // 配对多次也只启动一次
     gFuel = a.guard(() => syncFuel()); gRecs = a.guard(() => syncRecords()); gDocs = a.guard(() => syncDocs()); gRange = a.guard(f => writeRange(f));
     tickAll(); setInterval(tickAll, PULL_MS); setInterval(watch, WATCH_MS);
+    startBell();
   });
+
+  /* ---- 「门铃」：手机每次记 / 改 / 删加油都碰一下 status/fuelPing，车机只轮询这一小份文档（蓝牙连着约 3 秒一次，没连约 15 秒一次）；
+         一变就马上重对加油记录和价格，不用等 60 秒的整表轮询 ---- */
+  const BELL_ON_MS = 3000, BELL_OFF_MS = 15000;
+  let bellAt = null, bellBusy = false, bellLast = 0;
+  const carOn = () => { try { const c = typeof CarBt !== 'undefined' && CarBt.state && CarBt.state(); return !!(c && c.known && c.on); } catch (e) { return false; } };
+  async function bell() {
+    if (bellBusy || !api) return; bellBusy = true;
+    try {
+      const d = await api.get(PING_PATH), at = d ? ms(d.at) : 0;
+      if (!at) return;
+      if (bellAt == null) { bellAt = at; return; }          // 第一次只记下：开机时的 tickAll 已经对过了
+      if (at === bellAt) return;
+      bellAt = at;
+      if (typeof window !== 'undefined' && window.PhoneFuelTick) { try { window.PhoneFuelTick(); } catch (e) {} }
+      await gRecs();
+    } catch (e) {} finally { bellBusy = false; }
+  }
+  function startBell() {
+    setInterval(() => { const t = now(); if (t - bellLast >= (carOn() ? BELL_ON_MS : BELL_OFF_MS) - 200) { bellLast = t; bell(); } }, 1000);
+  }
 
   /* ---------- ⑤ 对准仪表板：自动学比例 ---------- */
   const cal = () => Array.isArray(CFG.fuelCal) ? CFG.fuelCal.filter(x => x && +x.km > 0 && isFinite(+x.drop)) : [];
@@ -356,5 +407,5 @@
   function armSilentlyIfNew() { if (!st.al) armSilently(); }
   setInterval(() => { try { checkAlarm(); } catch (e) { console.error('FuelState', e); } }, ALERT_MS);
 
-  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, ratio, calInfo, ratioLabel, clearRatio, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch };
+  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, ratio, calInfo, ratioLabel, clearRatio, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch, _bell: bell };
 })();
