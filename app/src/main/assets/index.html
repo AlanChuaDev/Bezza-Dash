@@ -1026,12 +1026,21 @@ body[data-nav=on] #pg-home.mapoff .trip{display:flex}
 .trip .ico,.eta .more .ico{width:2.4vh;height:2.4vh}
 .eta button.more{padding:1.2vh 1.2vh;display:flex;align-items:center}
 /* 导航菜单（行程卡 / 地图到达卡的「⋯」） */
-#navMenu{position:fixed;z-index:60;display:none;flex-direction:column;min-width:24vh;padding:.6vh;border-radius:1.6vh}
-#navMenu.show{display:flex}
-#navMenu button{display:flex;align-items:center;justify-content:space-between;gap:2vh;padding:1.3vh 1.6vh;border-radius:1vh;font-size:1.65vh;text-align:left;white-space:nowrap}
-#navMenu button:active{background:var(--card2)}
-#navMenu button small{color:var(--dim);font-size:1.4vh}
-#navMenu hr{border:0;border-top:1px solid var(--edge);margin:.4vh .6vh}
+#navMenu{position:fixed;z-index:60;display:none;grid-template-columns:1fr 1fr;gap:.6vh;width:min(58vh,calc(100vw - 2vh));padding:.8vh;border-radius:2vh}
+#navMenu.show{display:grid}
+#navMenu .nm-b{display:flex;align-items:center;gap:1.3vh;min-height:7.6vh;padding:.9vh 1.3vh;border-radius:1.4vh;text-align:left;background:var(--card2);border:1px solid transparent}
+#navMenu .nm-b:active{background:var(--edge)}
+#navMenu .nm-i{flex:none;width:4.6vh;height:4.6vh;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(74,163,255,.16);color:var(--accent)}
+#navMenu .nm-i .ico{width:2.6vh;height:2.6vh;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#navMenu .nm-t{display:flex;flex-direction:column;min-width:0}
+#navMenu .nm-t b{font-size:1.8vh;font-weight:600;line-height:1.25}
+#navMenu .nm-t small{color:var(--dim);font-size:1.4vh;line-height:1.25;margin-top:.2vh;white-space:normal}
+#navMenu .nm-b.danger .nm-i{background:rgba(229,72,77,.16);color:#e5484d}
+#navMenu .nm-b.danger .nm-t b{color:#e5484d}
+#navMenu .nm-sep{grid-column:1/-1;display:flex;align-items:center;gap:1vh;margin:.6vh .4vh 0;color:var(--dim);font-size:1.35vh;letter-spacing:.2em}
+#navMenu .nm-sep::before,#navMenu .nm-sep::after{content:"";flex:1;border-top:1px dashed var(--edge)}
+#navMenu .nm-sep span{padding:.2vh 1vh;border-radius:99px;background:var(--card2)}
+#navMenu.nm-list{grid-template-columns:1fr;width:min(40vh,calc(100vw - 2vh))}
 /* 导航面板（转弯列表 / 途中加一站 / 停车场）：浮在最上层，哪个页面都能开 */
 #navSheet{position:fixed;z-index:61;display:none;flex-direction:column;width:min(54vh,calc(100vw - 4vh));max-height:min(72vh,calc(100vh - 6vh));border-radius:2vh;overflow:hidden}
 #navSheet.show{display:flex}

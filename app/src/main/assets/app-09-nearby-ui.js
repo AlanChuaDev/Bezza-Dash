@@ -31,7 +31,7 @@ const NavSnd = {
 };
 NavSnd.paint();
 if ($('sndBtn')) $('sndBtn').addEventListener('click', () => NavSnd.next());
-NavMenu.add(() => ({ label: '导航提示', sub: { voice: '语音播报', chime: '提示音', mute: '静音' }[NavSnd.mode()], run() { NavSnd.next(); } }));
+NavMenu.add(() => ({ label: '导航提示', ico: NavSnd.mode() === 'mute' ? 'mute' : 'beep', sub: { voice: '语音播报', chime: '提示音', mute: '静音' }[NavSnd.mode()], run() { NavSnd.next(); } }));
 $('ncSearch').addEventListener('click', () => { Pages.go('map'); setTimeout(() => $('q').focus(), 350); });
 $('mapBack').addEventListener('click', () => { if (PlacePick.kind) PlacePick.exit(); if (window.Drives && Drives.viewing) { Drives.back(); return; } Pages.go('home'); });   // 正在看某趟路线：回行程页
 /* =====================================================================
