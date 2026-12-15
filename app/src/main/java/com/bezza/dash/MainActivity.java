@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
     private static final int REQ_ALL = 89;
     /* 蓝牙：OBD 插头、胎压传感器 */
     private CarLink car;
+    private WifiHelper wifi;
     private boolean btHasPerm() {
         if (Build.VERSION.SDK_INT < 31) return hasLocationPermission();
         return checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
@@ -2153,6 +2154,25 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
             }).start();
         }
+
+        /* ---------- WiFi：车机自己的列表 / 连接（不用系统设置页） ---------- */
+        private WifiHelper wifiH() { if (wifi == null) wifi = new WifiHelper(MainActivity.this, MainActivity.this::jsCall); return wifi; }
+        /** {"hw","on","connected","ssid","connecting"} */
+        @JavascriptInterface
+        public String wifiState() { try { return wifiH().state(); } catch (Throwable t) { return "{}"; } }
+        /** 附近的 WiFi（JSON 数组）；没有定位权限时先申请，返回 "[]" */
+        @JavascriptInterface
+        public String wifiScan() {
+            try {
+                if (!hasLocationPermission()) { runOnUiThread(() -> requestLocationPermission()); return "[]"; }
+                return wifiH().scan();
+            } catch (Throwable t) { return "[]"; }
+        }
+        /** 连接；结果送 window.onWifiResult({ok, ssid, err}) */
+        @JavascriptInterface
+        public void wifiConnect(String ssid, String pwd) { try { wifiH().connect(ssid, pwd); } catch (Throwable t) { jsCall("onWifiResult", "{\"ok\":false,\"err\":\"error\"}"); } }
+        @JavascriptInterface
+        public void wifiSettings() { try { Intent i = new Intent(Settings.ACTION_WIFI_SETTINGS); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); } catch (Exception ignored) { } }
 
         /* ---------- 蓝牙：OBD 插头、胎压传感器 ---------- */
         private CarLink link() { if (car == null) car = new CarLink(MainActivity.this, MainActivity.this::jsCall); return car; }
