@@ -24,6 +24,7 @@
   if (typeof window === 'undefined' || window.FuelState) return;
 
   const PATH = 'status/fuel', RANGE_PATH = 'status/range', DOCS_PATH = 'status/docs', REC = 'fuelRecords';
+  const PING_PATH = 'status/fuelPing';
   const PULL_MS = 60000, WATCH_MS = 10000, ALERT_MS = 5000, RANGE_MS = 60000, FRESH_MS = 24 * 3600e3, KEEP_IDS = 400;
   const ISO = /^\d{4}-\d{2}-\d{2}$/;
   const DOC_CFG = { roadTaxDate: 'roadTax', insuranceDate: 'insurance', licenseDate: 'license' };
@@ -270,7 +271,29 @@
     if (api) return; api = a;                                // 配对多次也只启动一次
     gFuel = a.guard(() => syncFuel()); gRecs = a.guard(() => syncRecords()); gDocs = a.guard(() => syncDocs()); gRange = a.guard(f => writeRange(f));
     tickAll(); setInterval(tickAll, PULL_MS); setInterval(watch, WATCH_MS);
+    startBell();
   });
+
+  /* ---- 「门铃」：手机每次记 / 改 / 删加油都碰一下 status/fuelPing，车机只轮询这一小份文档（蓝牙连着约 3 秒一次，没连约 15 秒一次）；
+         一变就马上重对加油记录和价格，不用等 60 秒的整表轮询 ---- */
+  const BELL_ON_MS = 3000, BELL_OFF_MS = 15000;
+  let bellAt = null, bellBusy = false, bellLast = 0;
+  const carOn = () => { try { const c = typeof CarBt !== 'undefined' && CarBt.state && CarBt.state(); return !!(c && c.known && c.on); } catch (e) { return false; } };
+  async function bell() {
+    if (bellBusy || !api) return; bellBusy = true;
+    try {
+      const d = await api.get(PING_PATH), at = d ? ms(d.at) : 0;
+      if (!at) return;
+      if (bellAt == null) { bellAt = at; return; }          // 第一次只记下：开机时的 tickAll 已经对过了
+      if (at === bellAt) return;
+      bellAt = at;
+      if (typeof window !== 'undefined' && window.PhoneFuelTick) { try { window.PhoneFuelTick(); } catch (e) {} }
+      await gRecs();
+    } catch (e) {} finally { bellBusy = false; }
+  }
+  function startBell() {
+    setInterval(() => { const t = now(); if (t - bellLast >= (carOn() ? BELL_ON_MS : BELL_OFF_MS) - 200) { bellLast = t; bell(); } }, 1000);
+  }
 
   /* ---------- ⑤ 对准仪表板：自动学比例 ---------- */
   const cal = () => Array.isArray(CFG.fuelCal) ? CFG.fuelCal.filter(x => x && +x.km > 0 && isFinite(+x.drop)) : [];
@@ -384,5 +407,5 @@
   function armSilentlyIfNew() { if (!st.al) armSilently(); }
   setInterval(() => { try { checkAlarm(); } catch (e) { console.error('FuelState', e); } }, ALERT_MS);
 
-  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, ratio, calInfo, ratioLabel, clearRatio, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch };
+  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, ratio, calInfo, ratioLabel, clearRatio, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch, _bell: bell };
 })();

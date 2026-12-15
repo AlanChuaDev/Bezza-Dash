@@ -60,13 +60,29 @@ class _FindCarScreenState extends State<FindCarScreen> {
   }
 
   /// The first tile requests often fail or stall right after the screen opens
-  /// (the map showed grey until it was moved); ask again shortly afterwards.
+  /// (the map showed grey until it was moved); ask again as fast as possible:
+  /// a few early timers, plus an immediate retry whenever a tile reports an error.
   void _reloadTiles() {
-    for (final d in const [1500, 5000]) {
+    for (final d in const [250, 700, 1500, 4000]) {
       _tileTimers.add(Timer(Duration(milliseconds: d), () {
         if (mounted) setState(() => _tileGen++);
       }));
     }
+  }
+
+  int _tileRetries = 0;
+  Timer? _errTimer;
+
+  /// A tile failed: rebuild the tile layer ~0.3 s later (several failing tiles
+  /// in one burst only cause one rebuild), at most 8 times per screen visit.
+  void _onTileError() {
+    if (_errTimer != null || _tileRetries >= 8) return;
+    _errTimer = Timer(const Duration(milliseconds: 300), () {
+      _errTimer = null;
+      if (!mounted) return;
+      _tileRetries++;
+      setState(() => _tileGen++);
+    });
   }
 
   @override
@@ -74,6 +90,7 @@ class _FindCarScreenState extends State<FindCarScreen> {
     for (final t in _tileTimers) {
       t.cancel();
     }
+    _errTimer?.cancel();
     _clock?.cancel();
     _map.dispose();
     super.dispose();
@@ -223,7 +240,7 @@ class _FindCarScreenState extends State<FindCarScreen> {
             },
           ),
           children: [
-            osmTileLayer(key: ValueKey(_tileGen)),
+            osmTileLayer(key: ValueKey(_tileGen), onTileError: _onTileError),
             if (car != null && acc != null && acc > 5)
               CircleLayer(circles: [
                 CircleMarker(

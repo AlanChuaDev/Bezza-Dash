@@ -271,6 +271,18 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     await t.tick(); assert.strictEqual(t.cfg().fuelRefAt, w); near(t.F.litres(), 36);
   });
 
+  await test('门铃：手机一碰 status/fuelPing，车机马上对记录（不等整表轮询），同一个铃不重复处理', async () => {
+    const t = boot({ cfg: { fuelLitres: 10, fuelRefOdo: 100000000, fuelRefAt: t0() } });
+    function t0() { return Date.parse('2026-03-10T07:00:00Z'); }
+    const ring = k => { t.cloud['status/fuelPing'] = { at: new t.sb.Date(t.clock.now + k), by: 'phone' }; };
+    ring(0); await t.tick(); await t.F._bell(); await t.flush();             // 第一次只记下
+    t.clock.now += 1000;
+    t.records.push({ id: 'p1', liters: 5, fullTank: false, source: 'phone', createdAt: new t.sb.Date(t.clock.now), date: new t.sb.Date(t.clock.now) });
+    await t.F._bell(); await t.flush(); near(t.F.litres(), 10);               // 没响：不动
+    ring(2000); await t.F._bell(); await t.flush(); near(t.F.litres(), 15);   // 响了：马上 +5
+    await t.F._bell(); await t.flush(); near(t.F.litres(), 15);               // 同一个铃：不重复
+  });
+
   await test('离线：本地照常算、照常提醒；联网后补写', async () => {
     const t = boot(); await t.tick(); t.setOffline(true);
     t.F.setRange(80); t.drive(10); near(t.F.rangeKm(), 70); await t.flush(); await t.tick();

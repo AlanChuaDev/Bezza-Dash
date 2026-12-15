@@ -53,7 +53,6 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
 
   _Source _source = _Source.liters;
   // Nobody knows for sure when the tank is really full, so it starts off.
-  bool _fullTank = false;
   DateTime _date = DateTime.now();
   bool _saving = false;
 
@@ -79,7 +78,6 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       _liters.text = _fmt(e.liters);
       _total.text = _fmt(e.total);
       if (e.odometerKm != null) _odo.text = e.odometerKm!.round().toString();
-      _fullTank = e.fullTank;
       _date = e.date;
       _phase = _Phase.done; // no station search when editing
     } else {
@@ -406,7 +404,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       pricePerLiter: price,
       total: total,
       odometerKm: odo,
-      fullTank: _fullTank,
+      fullTank: false, // 不再有「加满」开关：车机自己学满油
       source: editing?.source ?? 'phone',
     );
     final cur = widget.currentPrice;
@@ -515,15 +513,6 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
             ),
             child: Column(
               children: [
-                SwitchListTile(
-                  value: _fullTank,
-                  onChanged: (v) => setState(() => _fullTank = v),
-                  title: const Text('加满'),
-                  subtitle: Text('加满的记录用来算油耗，也会让车机重新估算还能开多远',
-                      style: TextStyle(color: ac.muted, fontSize: 12)),
-                  activeColor: ac.accent,
-                ),
-                Divider(height: 1, color: ac.border),
                 ListTile(
                   leading: Icon(Icons.schedule, color: ac.muted),
                   title: const Text('时间'),

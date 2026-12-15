@@ -73,7 +73,7 @@ Phone.api.ready(function (api) {
 
   /* ---------- 定时 ---------- */
   function tick() { pullPrice().then(() => pullFuel()); }
-  tick();
+  tick(); window.PhoneFuelTick = tick;                  // phone-fuelstate.js 的「门铃」响了就直接调
   setInterval(tick, PULL_MS);
   setInterval(watch, WATCH_MS);
 });
