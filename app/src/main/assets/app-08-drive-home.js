@@ -860,8 +860,14 @@ var NavMenu = {
   items: [],
   add(fn) { this.items.push(fn); },            // fn() 返回 null（不显示）或 { label, sub, run, sep }
   open(btn) {
-    const m = $('navMenu'), list = this.items.map(f => { try { return f(); } catch (e) { return null; } }).filter(Boolean);
-    m.innerHTML = list.map((it, i) => (it.sep ? '<hr>' : '') + '<button data-i="' + i + '">' + esc(it.label) + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</button>').join('');
+    const m = $('navMenu'), all = this.items.map(f => { try { return f(); } catch (e) { return null; } }).filter(Boolean);
+    const list = all.filter(it => !it.demo).concat(CFG.demo ? all.filter(it => it.demo) : []);    // 演示功能只在演示模式才有
+    const b = (it, i) => '<button data-i="' + i + '" class="nm-b' + (it.danger ? ' danger' : '') + '">'
+      + '<i class="nm-i"><svg class="ico" viewBox="0 0 24 24" data-ico="' + (it.ico || 'more') + '"></svg></i>'
+      + '<span class="nm-t"><b>' + esc(it.label) + '</b>' + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</span></button>';
+    const firstDemo = list.findIndex(it => it.demo);
+    m.innerHTML = list.map((it, i) => (i === firstDemo ? '<div class="nm-sep"><span>演示模式</span></div>' : '') + b(it, i)).join('');
+    fillIcons(m);
     m._list = list; m.classList.add('show');
     const r = btn.getBoundingClientRect(), mr = m.getBoundingClientRect();
     const x = Math.max(8, Math.min(innerWidth - mr.width - 8, r.right - mr.width)), y = r.top - mr.height - 8 > 8 ? r.top - mr.height - 8 : Math.min(innerHeight - mr.height - 8, r.bottom + 8);
@@ -873,16 +879,16 @@ $('navMenu').addEventListener('click', e => { const b = e.target.closest('button
 document.addEventListener('pointerdown', e => { if ($('navMenu').classList.contains('show') && !e.target.closest('#navMenu,#navMore,#tcMore')) NavMenu.close(); }, true);
 $('navMore').addEventListener('click', e => { e.stopPropagation(); $('navMenu').classList.contains('show') ? NavMenu.close() : NavMenu.open(e.currentTarget); });
 $('tcMore').addEventListener('click', e => { e.stopPropagation(); $('navMenu').classList.contains('show') ? NavMenu.close() : NavMenu.open(e.currentTarget); });
-NavMenu.add(() => ({ label: '全程路线', run() {
+NavMenu.add(() => ({ label: '全程路线', ico: 'trip', run() {
   if (!Nav.pts) return;
   if (Pages.cur === 'home' && Split.get() < 0.3) Split.set(Split.MAX);
   setTimeout(() => { MapView.follow(false); MapView.fit(Nav.pts, 90); }, 380);              // 5 秒没动手会自动回到跟随
 } }));
-NavMenu.add(() => Nav.pts ? { label: '转弯列表', run() { NavSheet.steps(); } } : null);
-NavMenu.add(() => Nav.state === 'active' ? { label: '分享到达时间', sub: CFG.shareTo ? '发给 ' + CFG.shareTo : 'WhatsApp 小窗，选人后按发送', run() { NavPlus.share(); } } : null);
-NavMenu.add(() => Nav.pts ? { label: '途中加一站', sub: Nav.via ? '已加：' + Nav.via.name : '油站、餐厅…', run() { NavSheet.stop(); } } : null);
-NavMenu.add(() => Nav.via ? { label: '取消途经点', sub: Nav.via.name, run() { Nav.via = null; Nav.paintStops(); toast('已取消途经点'); Nav.reroute(true); } } : null);
-NavMenu.add(() => Nav.next ? { label: '取消下一站', sub: '到达后再去 ' + Nav.next.name, run() { Nav.next = null; Nav.paintStops(); toast('已取消下一站'); } } : null);
-NavMenu.add(() => Nav.dest ? { label: '目的地附近停车场', run() { Park.near(Nav.dest.ll, false); } } : null);
-NavMenu.add(() => GPS.driving() ? { sep: true, label: '模拟速度', sub: GPS.mult() + '×', run() { const m = GPS.driveMult(); toast('模拟速度 ' + m + '×'); } } : null);
-NavMenu.add(() => GPS.driving() ? { label: '模拟开错路', sub: '测试重新规划', run() { GPS.wrongTurn(); } } : null);
+NavMenu.add(() => Nav.pts ? { label: '转弯列表', ico: 'list', run() { NavSheet.steps(); } } : null);
+NavMenu.add(() => Nav.state === 'active' ? { label: '分享到达时间', ico: 'share', sub: CFG.shareTo ? '发给 ' + CFG.shareTo : 'WhatsApp 小窗，选人后按发送', run() { NavPlus.share(); } } : null);
+NavMenu.add(() => Nav.pts ? { label: '途中加一站', ico: 'plus', sub: Nav.via ? '已加：' + Nav.via.name : '油站、餐厅…', run() { NavSheet.stop(); } } : null);
+NavMenu.add(() => Nav.via ? { label: '取消途经点', ico: 'x', danger: true, sub: Nav.via.name, run() { Nav.via = null; Nav.paintStops(); toast('已取消途经点'); Nav.reroute(true); } } : null);
+NavMenu.add(() => Nav.next ? { label: '取消下一站', ico: 'x', danger: true, sub: '到达后再去 ' + Nav.next.name, run() { Nav.next = null; Nav.paintStops(); toast('已取消下一站'); } } : null);
+NavMenu.add(() => Nav.dest ? { label: '目的地附近停车场', ico: 'park', run() { Park.near(Nav.dest.ll, false); } } : null);
+NavMenu.add(() => GPS.driving() ? { demo: true, ico: 'gauge', label: '模拟速度', sub: GPS.mult() + '×', run() { const m = GPS.driveMult(); toast('模拟速度 ' + m + '×'); } } : null);
+NavMenu.add(() => GPS.driving() ? { demo: true, ico: 'warn', label: '模拟开错路', sub: '测试重新规划', run() { GPS.wrongTurn(); } } : null);

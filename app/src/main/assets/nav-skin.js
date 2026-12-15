@@ -3,7 +3,7 @@
    · 只换外观：全部样式挂在 body.navskin 下面，而且只在导航中（body[data-nav=on]）生效；关掉 = 原来的样子
    · 转弯卡：大箭头 + 大字距离 + 路名；不到 200 米整张卡变亮蓝（#turn.soon，app.js 里加的 class）
    · 车道条：原来在转弯卡里面那一排（#turnLanes），搬到卡片下面自成一条；有车道资料才会出现
-   · 左下角：圆形车速 + 圆形限速牌（#mapLim 原来在右下角）；超速时车速变红、限速牌脉动
+   · 左下角：圆形车速 + 圆形限速牌（#mapLim 原来在右下角）；超速时车速变红、限速牌脉动。主页分屏的地图不画这两个圆牌（右上角已经有），只在全屏地图页 / 分屏让出屏幕时画
    · 底部到达条：到达时间大字 + 剩余距离 / 时间；「＋ 加一站」「结束」「更多」还是原来那几个按钮
    · 路线：MapView.setRouteSkin（map-gl.js）= 更粗的亮蓝线 + 深蓝描边 + 白色方向箭头；车标放大加光圈
    · 颜色、版式都是自己用 CSS 画的，没有用别家的图标和素材
@@ -69,6 +69,10 @@ var NavSkin = {
     N + '.mo-lim .camw{font-size:1.9vh;padding:1vh 1.6vh}',
     '@keyframes wzOver{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(229,72,77,.7)}50%{transform:scale(1.1);box-shadow:0 0 0 1.4vh rgba(229,72,77,0)}}',
     'body.navskin.radar[data-nav=on] .mo-lim{bottom:14vh}',
+    /* 主页分屏的地图：右上角已经有车速和限速牌，左下角这两个圆牌就不重复画（全屏地图页、分屏让出屏幕的时候才要）；测速提醒小条还是留着 */
+    'body[data-page=home]:not(.embedded)[data-nav=on].navskin #wzSpd,body[data-page=home]:not(.embedded)[data-nav=on].navskin .mo-lim .lim{display:none!important}',
+    'body[data-page=home]:not(.embedded)[data-nav=on].navskin .mo-lim{left:1.6vh}',
+    'body[data-page=home]:not(.embedded)[data-nav=on].navskin .hwbox{left:1.6vh}',
     N + '.hwbox{left:22.4vh;bottom:14vh}',                       // 「前方 R&R / 油站 / 出口」那块：让到车速、限速右边
     N + '.mo-rain{bottom:14vh}',
 
