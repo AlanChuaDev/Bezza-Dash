@@ -296,7 +296,7 @@ fillIcons(); Nearby.render(); Weather.render(); Battery.start(); Relay.connect()
 MapView.setHeadingUp(CFG.headingUp !== false);
 Theme.apply(); Settings.build(); Settings.refresh();
 if (CFG.heatAt === '42' && !store.get('heatMig35')) { CFG.heatAt = '35'; saveCfg(); } store.set('heatMig35', 1);   // 旧默认 42°C 太晚：改成 35°C（只改一次，之后照你选的）
-OfflineTiles.sync(); ChatMsg.sync(); setTimeout(() => { try { CamData.update(false); } catch (e) {} }, 60000);
+OfflineTiles.sync(); try { const kb = BRIDGE(); if (kb && kb.keepBgSet) kb.keepBgSet(CFG.keepBg !== false); } catch (e) {} ChatMsg.sync(); setTimeout(() => { try { CamData.update(false); } catch (e) {} }, 60000);
 /* =====================================================================
    油价：data.gov.my 每周公布的官方油价（RON95 / RON97 / 柴油）；设置里可以自己填（例如补贴价）
    ===================================================================== */
