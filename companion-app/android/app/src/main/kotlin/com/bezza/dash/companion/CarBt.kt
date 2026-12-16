@@ -134,8 +134,8 @@ object CarBt {
 
     /**
      * 用系统闹钟而不是 app 里的计时器：广播收完进程随时会被收掉，闹钟还在。
-     * Android 12 以上没有「精确闹钟」权限，用不精确的（手机醒着时通常晚不超过半分钟）；
-     * 旧系统直接用精确的。
+     * 优先用精确闹钟（清单里要了 USE_EXACT_ALARM / SCHEDULE_EXACT_ALARM）；万一系统没给，退而用 setAlarmClock，
+     * 它也是准时的。不用「不精确闹钟」：熄屏打盹时它可能晚好几分钟，响的时候你已亮屏，通知就只剩横幅。
      */
     private fun scheduleAlarm(c: Context, offAt: Long, graceMs: Long) {
         try {
@@ -146,7 +146,12 @@ object CarBt {
             when {
                 Build.VERSION.SDK_INT < 23 -> am.set(AlarmManager.RTC_WAKEUP, at, pi)
                 exact -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-                else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                // 没有精确闹钟权限：用「闹钟类」的，也是准时的，熄屏打盹时也照响（只会在状态栏闪一下闹钟图标）
+                else -> {
+                    val show = PendingIntent.getActivity(
+                        c, OPEN_REQ, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or immutable())
+                    am.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi)
+                }
             }
         } catch (_: Throwable) {
         }

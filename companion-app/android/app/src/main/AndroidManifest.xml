@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- 停好车弹窗：锁屏 / 熄屏时全屏弹出（像来电） -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+    <!-- 断开 3 秒后的闹钟要准时（不准的话熄屏时会晚好几分钟才响，那时你已经亮屏，只剩横幅不会整屏弹） -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- 上车蓝牙：看已配对的设备、收它连上 / 断开的广播（Android 12+ 要用户点允许「附近的设备」） -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
