@@ -158,6 +158,6 @@ class CarBt {
   static Future<void> openBluetoothSettings() => _call<void>('openBluetooth');
 
   /// 马上弹一次停车通知，用来试通知和「点进去」对不对。回有没有弹出来。
-  static Future<bool> testNotify() async =>
-      await _call<bool>('testNotify') ?? false;
+  static Future<bool> testNotify({int delayMs = 0}) async =>
+      await _call<bool>('testNotify', {'delayMs': delayMs}) ?? false;
 }

@@ -145,6 +145,17 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
     await _refresh();
   }
 
+  /// 8 秒后再弹：点完马上按电源键锁屏，才能看到锁屏时的全屏弹窗。
+  Future<void> _testLater() async {
+    if (!await NotificationService.instance.requestPermission()) {
+      _toast('通知没打开：到系统设置里允许本 app 发通知');
+      await _refresh();
+      return;
+    }
+    await CarBt.testNotify(delayMs: 8000);
+    _toast('8 秒后弹出：现在马上按电源键锁屏');
+  }
+
   Future<void> _test() async {
     if (!await NotificationService.instance.requestPermission()) {
       _toast('通知没打开：到系统设置里允许本 app 发通知');
@@ -234,6 +245,12 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
             onPressed: _test,
             icon: const Icon(Icons.notifications_active_outlined),
             label: const Text('试一下通知'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _testLater,
+            icon: const Icon(Icons.lock_clock_outlined),
+            label: const Text('8 秒后试（先锁屏，试全屏弹窗）'),
           ),
         ],
       ),
