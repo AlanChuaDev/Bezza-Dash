@@ -148,6 +148,12 @@ class CarBt {
   static Future<bool> batteryUnrestricted() async =>
       await _call<bool>('batteryUnrestricted') ?? false;
 
+  /// 能不能全屏弹出（Android 14 起要在系统里允许「全屏通知」）。
+  static Future<bool> canFullScreen() async =>
+      await _call<bool>('canFullScreen') ?? true;
+
+  static Future<void> openFullScreenSettings() => _call<void>('openFullScreen');
+
   static Future<void> openBatterySettings() => _call<void>('openBattery');
   static Future<void> openBluetoothSettings() => _call<void>('openBluetooth');
 

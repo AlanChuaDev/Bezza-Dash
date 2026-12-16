@@ -35,9 +35,10 @@ import android.os.Build
 object CarBt {
     private const val PREF = "carbt"
     private const val CHANNEL = "bezza_parking"
-    private const val NOTIFY_ID = 4501
+    const val NOTIFY_ID = 4501
     private const val ALARM_REQ = 4501
     private const val OPEN_REQ = 4502
+    private const val POPUP_REQ = 4503
 
     const val ACTION_CHECK = "com.bezza.dash.companion.CARBT_CHECK"
     const val ACTION_OPEN_PARKING = "com.bezza.dash.companion.OPEN_PARKING"
@@ -187,6 +188,12 @@ object CarBt {
                 c, OPEN_REQ, open, PendingIntent.FLAG_UPDATE_CURRENT or immutable())
 
             val sp = prefs(c)
+            // 全屏弹窗（锁屏 / 熄屏时像来电一样弹出）；亮屏时系统自动改成顶部横幅。Android 14 起要用户在系统里允许「全屏通知」
+            val pop = Intent(c, ParkPopupActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(ParkPopupActivity.EXTRA_OFF_AT, sp.getLong("offAt", 0L))
+            val popPi = PendingIntent.getActivity(
+                c, POPUP_REQ, pop, PendingIntent.FLAG_UPDATE_CURRENT or immutable())
             val title = sp.getString("title", null) ?: CarBtLogic.TITLE
             val body = sp.getString("body", null) ?: CarBtLogic.BODY
             @Suppress("DEPRECATION")
@@ -198,6 +205,7 @@ object CarBt {
                 .setAutoCancel(true)
                 .setWhen(System.currentTimeMillis())
                 .setShowWhen(true)
+                .setFullScreenIntent(popPi, true)
             if (Build.VERSION.SDK_INT < 26) {
                 @Suppress("DEPRECATION")
                 b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
@@ -207,6 +215,14 @@ object CarBt {
         } catch (_: Throwable) {
             return false
         }
+    }
+
+    /** 能不能全屏弹出（Android 14 起要用户允许）。旧系统一直可以。 */
+    fun canFullScreen(c: Context): Boolean = try {
+        Build.VERSION.SDK_INT < 34 ||
+            (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()
+    } catch (_: Throwable) {
+        true
     }
 
     fun adapter(c: Context): BluetoothAdapter? = try {

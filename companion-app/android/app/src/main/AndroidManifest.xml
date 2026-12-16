@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- 停好车弹窗：锁屏 / 熄屏时全屏弹出（像来电） -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- 上车蓝牙：看已配对的设备、收它连上 / 断开的广播（Android 12+ 要用户点允许「附近的设备」） -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
@@ -58,6 +60,15 @@
             </intent-filter>
         </activity>
 
+        <!-- 「已停好车？」全屏弹窗（通知的全屏意图拉起，锁屏上也亮） -->
+        <activity android:name=".ParkPopupActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"/>
+
         <!-- 本地通知：到点弹出、重启手机后恢复排程 -->
         <receiver android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
@@ -77,7 +88,7 @@
                 <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED"/>
             </intent-filter>
         </receiver>
-        <!-- 断开 45 秒后的闹钟：还没连回来就弹「已停好车？」 -->
+        <!-- 断开 3 秒后的闹钟：还没连回来就弹「已停好车？」 -->
         <receiver android:name=".CarBtAlarmReceiver" android:exported="false"/>
         <!-- In-app update: lets the system installer read the downloaded APK -->
         <provider

@@ -24,6 +24,7 @@ class CarBtScreen extends StatefulWidget {
 class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
   CarBtState _state = const CarBtState();
   bool _notifyOk = true;
+  bool _fullOk = true;
   bool _batteryOk = false;
   bool _busy = false;
 
@@ -52,9 +53,11 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
     final s = await CarBt.state();
     final n = await NotificationService.instance.enabled();
     final b = await CarBt.batteryUnrestricted();
+    final f = await CarBt.canFullScreen();
     if (!mounted) return;
     setState(() {
       _state = s;
+      _fullOk = f;
       _notifyOk = n;
       _batteryOk = b;
     });
@@ -206,13 +209,17 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
           const SizedBox(height: 12),
           Text(
             '手机和车上的蓝牙一断开，几秒后手机会弹「$parkingNotifyTitle$parkingNotifyBody」，'
-            '点进去就能拍照、记楼层。几秒内又连上就不弹。',
+            '锁屏时会整屏弹出，点「拍照 / 记楼层」就能记停车位。几秒内又连上就不弹。',
             style: TextStyle(color: c.muted, fontSize: 13, height: 1.5),
           ),
           if (!_notifyOk) ...[
             const SizedBox(height: 12),
             _hint(Icons.notifications_off_outlined, '通知没打开，停好车不会弹出来', '允许通知',
                 _allowNotify),
+          ],
+          if (_notifyOk && !_fullOk) ...[
+            const SizedBox(height: 12),
+            _hint(Icons.fullscreen, '没开「全屏通知」，锁屏时只有一条小通知，不会整屏弹出', '去打开', CarBt.openFullScreenSettings),
           ],
           const SizedBox(height: 12),
           _hint(
