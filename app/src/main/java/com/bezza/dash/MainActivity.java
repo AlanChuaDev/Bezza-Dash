@@ -1556,6 +1556,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        TrackService.hold(false);                         // 回到前台：放掉唤醒锁
         try { startService(new Intent(this, ExitWatch.class)); } catch (Exception ignored) { }   // 从最近任务划掉本 app 时顺便暂停音乐
         if (web != null) web.onResume();
         startSplitWatch();
@@ -1590,6 +1591,7 @@ public class MainActivity extends Activity {
         stopLight();
         stopSplitWatch();
         if (!trackOn) web.onPause();                      // 真正退到后台才暂停网页（开了后台记录就不暂停）
+        else TrackService.hold(true);                     // 后台记录：只在被盖住时才不让平板打盹
         super.onStop();
     }
 

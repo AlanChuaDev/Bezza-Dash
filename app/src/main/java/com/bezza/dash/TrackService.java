@@ -15,13 +15,31 @@ import android.os.PowerManager;
  * 后台继续记录行程：Grab 全屏盖住 Bezza Dash 时，让本 app 的进程、定位和网页都继续跑，行程照常记。
  * 做法就是一个「前台服务」（类型：定位）：系统看到有它在，就不会把本 app 当成后台 app 掐掉定位。
  * · 通知栏会常驻一条「Bezza Dash 正在后台记录行程」（系统要求前台服务必须有）
- * · 持有一个「部分唤醒锁」，平板息屏打盹时也不会停（平板接着车上电源；不想要就在设置里关掉「后台继续记录」）
+ * · 只在被盖住（退到后台）时持有「部分唤醒锁」，平板息屏打盹时也不会停；回到前台就放掉（平板接着车上电源；不想要就在设置里关掉「后台继续记录」）
  * · 由 MainActivity 的 keepBgSet 开关；设置里关掉、或从最近任务划掉本 app，就自己停
  */
 public class TrackService extends Service {
     private static final String CHANNEL = "track";
     private static final int NOTIFY_ID = 4701;
     private PowerManager.WakeLock wl;
+    private static volatile TrackService inst;
+
+    /** 只在 Bezza Dash 被盖住（退到后台）时才占唤醒锁；回到前台就放掉，全屏用的时候和原来一样 */
+    static void hold(boolean on) {
+        TrackService s = inst; if (s != null) s.wake(on);
+    }
+    private synchronized void wake(boolean on) {
+        try {
+            if (on) {
+                if (wl == null) {
+                    PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                    wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bezza:track");
+                    wl.setReferenceCounted(false);
+                }
+                if (!wl.isHeld()) wl.acquire(12 * 60 * 60 * 1000L);   // 最多 12 小时，忘了关也不会一直占着
+            } else if (wl != null && wl.isHeld()) wl.release();
+        } catch (Throwable ignored) { }
+    }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -48,12 +66,7 @@ public class TrackService extends Service {
             Notification n = b.build();
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFY_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             else startForeground(NOTIFY_ID, n);
-            if (wl == null) {
-                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-                wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bezza:track");
-                wl.setReferenceCounted(false);
-            }
-            if (!wl.isHeld()) wl.acquire(12 * 60 * 60 * 1000L);   // 最多 12 小时，忘了关也不会一直占着；设置页每次打开 app 会重新启动它
+            inst = this;
         } catch (Throwable t) {
             stopSelf();
         }
@@ -68,8 +81,9 @@ public class TrackService extends Service {
 
     @Override
     public void onDestroy() {
-        try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable ignored) { }
+        wake(false);
         wl = null;
+        if (inst == this) inst = null;
         super.onDestroy();
     }
 }
