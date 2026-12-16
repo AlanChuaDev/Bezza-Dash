@@ -454,6 +454,8 @@ const Settings = {
       + sw('fuelAuto', '油耗用 OBD 自动算', '接了 OBD 插头：按引擎实际用的油，算最近约 300 公里的平均，自动更新下面的油耗（开满 30 公里后才开始更新）')
       + '<div class="sline"><div class="lb">OBD 算出来的平均油耗<small id="fuelAvgInfo">—</small></div></div>'
       + nm('fuelCons', '油耗（升 / 100 公里）', '仪表板 AVG 是 km/L 的话：100 ÷ 那个数字 = 这里的数字；开了「自动算」会自己更新', 0.1)
+      + sw('fuelIdle', '停着开引擎也扣油', '接了 OBD、引擎开着但车不动（红灯、等人）时，也从剩余油量里扣，不然只有开动了才扣。没接 OBD 不扣')
+      + nm('idleLph', '怠速每小时烧多少升', 'OBD 没读到实际油耗时用这个数；Bezza 1.3 大约 0.6–1，开冷气偏高。默认 0.8', 0.1)
       + nm('tankL', '油箱多少升', 'Bezza 36', 1)
       + '<div class="sline"><div class="lb">对准仪表板（现在还能跑多少公里）<small id="fillState">看仪表板上的 RANGE，填进来按「对准」</small></div><div class="row"><input type="number" id="fsRange" inputmode="numeric" min="0" max="1000" step="1" placeholder="公里" style="width:14vh"><button class="pbtn" id="fsSet">对准</button></div></div>'
       + '<div class="sline"><div class="lb">学到的比例<small id="fsRatio">每次对准后，车机自己学仪表板续航减少的速度</small></div><div class="row"><button class="pbtn" id="fsRatioClr">清除</button></div></div>'

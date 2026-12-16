@@ -336,7 +336,7 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     assert.strictEqual(t.F.submit('89', 'top'), true); near(t.F.rangeKm(), 89); near(t.F.litres(), 89 * 6 / 100);
     t.drive(10); near(t.F.rangeKm(), 79); assert.strictEqual(t.F.ratio(), 1);
     assert.strictEqual(t.toasts[t.toasts.length - 1], '已对准：现在还能跑 89 公里');
-    assert.deepStrictEqual(JSON.parse(JSON.stringify(t.cfg().fuelCalAt)), { odo: 100000000, km: 89, at: t.clock.now }); assert.strictEqual(t.cfg().fuelCalN, 1);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(t.cfg().fuelCalAt)), { odo: 100000000, km: 89, at: t.clock.now, idle: 0 }); assert.strictEqual(t.cfg().fuelCalN, 1);
     assert(!t.F.calInfo().learned); assert(/还没学到/.test(t.F.calInfo().head)); assert(/还没学到/.test(t.F.ratioLabel()));
   });
 
@@ -408,6 +408,47 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
   await test('坏掉的比例（手改 / 旧数据）按 1 算', async () => {
     const t = boot({ link: false, cfg: { fuelRatio: 7, fuelCal: 'x', fuelCalAt: { odo: null, km: 5 } } }); t.F.setRange(100); t.drive(10); near(t.F.rangeKm(), 90);
     assert.strictEqual(t.F.ratio(), 1); assert(!t.F.calInfo().learned); t.F.submit('80'); assert.strictEqual(t.F.ratio(), 1);
+  });
+
+
+  /* ---------- 怠速扣油 ---------- */
+  const idleFor = (t, sec) => { for (let i = 0; i < sec / 5; i++) { t.clock.now += 5000; t.F._idle(); } };
+  const obd = (t, d, fresh) => { t.sb.Obd = { fresh: () => fresh !== false, d }; };
+
+  await test('怠速：引擎开着、车不动，按 OBD 实测每小时油耗扣（0.9 L/h × 10 分钟 = 0.15 升），里程没动也扣', async () => {
+    const t = boot({ link: false }); t.F.setRange(100); const before = t.F.litres();
+    t.clock.now += 130000; obd(t, { rpm: 800, speed: 0, lph: 0.9 }); t.F._idle();
+    idleFor(t, 600);
+    near(before - t.F.litres(), 0.15, 0.03); near(t.cfg().fuelIdleL, before - t.F.litres(), 0.001);
+  });
+
+  await test('怠速：OBD 没给油耗就用设置里的（默认 0.8 L/h）；开着的车、熄火的车、OBD 断线、关掉开关都不扣', async () => {
+    const t = boot({ link: false }); t.F.setRange(100); t.clock.now += 130000; t.F._idle();
+    const l0 = t.F.litres();
+    obd(t, { rpm: 800, speed: 0 }); idleFor(t, 900); near(l0 - t.F.litres(), 0.2, 0.03);          // 15 分钟 × 0.8
+    const l1 = t.F.litres();
+    obd(t, { rpm: 2000, speed: 50, lph: 3 }); idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);   // 在开：靠里程
+    obd(t, { rpm: 0, speed: 0 }); idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);              // 熄火
+    obd(t, { rpm: 800, speed: 0 }, false); idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);     // OBD 数据过期
+    obd(t, { rpm: 800, speed: 0 }); t.cfg().fuelIdle = false; idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);
+    delete t.sb.Obd; t.cfg().fuelIdle = true; idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);   // 没接 OBD
+  });
+
+  await test('怠速：刚加油 / 重设后两分钟不扣；油量不会扣成负数；扣完会推给云端', async () => {
+    const t = boot({ link: true }); t.F.setRange(100); obd(t, { rpm: 800, speed: 0, lph: 1.2 });
+    const l0 = t.F.litres(); idleFor(t, 100); assert.strictEqual(t.F.litres(), l0);                    // 才过 100 秒
+    idleFor(t, 1200); assert(t.F.litres() < l0);
+    const t2 = boot({ link: false }); t2.F.setRange(0.1); obd(t2, { rpm: 800, speed: 0, lph: 4 }); t2.clock.now += 130000; t2.F._idle(); idleFor(t2, 3600);
+    assert.strictEqual(t2.F.litres(), 0);
+    assert.strictEqual(t.F._st().dirty, 1);
+  });
+
+  await test('怠速：对准仪表板学比例时，怠速那份先扣掉，不算两遍', async () => {
+    const t = boot({ link: false }); t.F.submit('300'); obd(t, { rpm: 800, speed: 0, lph: 1.2 });
+    t.clock.now += 130000; t.F._idle(); idleFor(t, 3600);                                              // 怠速 1 小时 ≈ 1.2 L ≈ 20 km 续航（油耗 6）
+    const idleKm = t.cfg().fuelIdleL / 6 * 100; assert(idleKm > 15 && idleKm < 25, idleKm);
+    t.drive(20); const dash = 300 - idleKm - 20 * 0.8;                                                 // 仪表板：怠速那份 + 开了 20 公里每公里少 0.8
+    t.F.submit(String(dash), 'top'); near(t.F.ratio(), 0.8, 0.02);
   });
 
   console.log('\n' + n + ' 项通过');
