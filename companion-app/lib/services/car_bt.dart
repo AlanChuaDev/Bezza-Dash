@@ -3,10 +3,10 @@ import 'package:flutter/services.dart';
 /// 「上车蓝牙」的纯逻辑（和车机的 carbt.js / CarBt.java 同一套规矩）：
 /// 选一个每次上车都会连上的蓝牙；它断开超过 [carBtGrace] 还没连回来 = 停好车了。
 /// app 关着的时候真正做判断的是原生的 CarBtLogic.kt，两边写法一样，这里的由单测看着。
-const carBtGrace = Duration(seconds: 45);
+const carBtGrace = Duration(seconds: 3);
 
 /// 闹钟可能早到一点点，差这么多以内都算到点。
-const carBtSlack = Duration(seconds: 5);
+const carBtSlack = Duration(seconds: 1);
 
 const parkingNotifyTitle = '已停好车？';
 const parkingNotifyBody = '点这里记录停车位置';

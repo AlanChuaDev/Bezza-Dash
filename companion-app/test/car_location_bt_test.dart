@@ -8,15 +8,15 @@ void main() {
   CarBtState bt({bool on = false, int? offAt, bool known = true, String addr = 'AA:BB'}) =>
       CarBtState(addr: addr, name: 'car', on: on, known: known, offAt: offAt ?? t0.millisecondsSinceEpoch);
 
-  test('蓝牙断开满 20 秒、车机还说在开 → 显示已停车，停车时间 = 断开那一刻', () {
-    final c = car().withBtOff(bt(), t0.add(const Duration(seconds: 25)));
+  test('蓝牙断开满 3 秒、车机还说在开 → 显示已停车，停车时间 = 断开那一刻', () {
+    final c = car().withBtOff(bt(), t0.add(const Duration(seconds: 5)));
     expect(c.parked, true);
     expect(c.parkedAt, t0);
-    expect(c.statusAt(t0.add(const Duration(seconds: 25))), CarStatus.parked);
+    expect(c.statusAt(t0.add(const Duration(seconds: 5))), CarStatus.parked);
   });
 
-  test('断开不到 20 秒（蓝牙抖一下）不算', () {
-    expect(car().withBtOff(bt(), t0.add(const Duration(seconds: 10))).parked, false);
+  test('断开不到 3 秒不算', () {
+    expect(car().withBtOff(bt(), t0.add(const Duration(seconds: 1))).parked, false);
   });
 
   test('蓝牙连着 / 没选 / 还不确定 → 不改', () {

@@ -39,8 +39,8 @@ void main() {
   });
 
   group('debounce', () {
-    test('grace is 45 seconds, like the head unit', () {
-      expect(carBtGrace, const Duration(seconds: 45));
+    test('grace is 3 seconds, like the head unit', () {
+      expect(carBtGrace, const Duration(seconds: 3));
     });
 
     test('still disconnected after the grace: notify', () {
@@ -49,8 +49,8 @@ void main() {
     });
 
     test('alarm a little early still counts, much too early does not', () {
-      expect(ask(now: t0 + grace - 2000), isTrue);
-      expect(ask(now: t0 + 10000), isFalse);
+      expect(ask(now: t0 + grace - 500), isTrue);
+      expect(ask(now: t0 + 1000), isFalse);
     });
 
     test('reconnected within the grace: nothing', () {

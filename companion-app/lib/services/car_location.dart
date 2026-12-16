@@ -33,7 +33,7 @@ class CarLocation {
   });
 
   /// 蓝牙断开多久才在手机上显示「已停车」。
-  static const Duration btParkAfter = Duration(seconds: 20);
+  static const Duration btParkAfter = Duration(seconds: 3);
 
   /// 断开之后车机又传了位置，超过这么久就当作还在开。
   static const Duration btParkSlack = Duration(minutes: 2);
@@ -78,7 +78,7 @@ class CarLocation {
 
   /// 手机自己的「上车蓝牙」（固定连车的那个）断开了，而车机还没来得及传「已停车」：
   /// 按蓝牙断开的那一刻算停车，不用等车机的网络。条件：
-  /// · 选了蓝牙、系统确认没连着、断开已满 [btParkAfter]（蓝牙抖一下不算）
+  /// · 选了蓝牙、系统确认没连着、断开已满 [btParkAfter]
   /// · 车机最后一次上传不比断开晚 [btParkSlack] 以上（断开以后还在上传位置 = 其实还在开）
   CarLocation withBtOff(CarBtState bt, DateTime now) {
     if (parked || !bt.chosen || !bt.known || bt.on || bt.offAt <= 0) return this;

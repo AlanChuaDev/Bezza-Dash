@@ -19,7 +19,7 @@ import android.os.Build
 /**
  * 「上车蓝牙」：照车机 CarBt.java 的做法，用户选一个每次上车都会连上的蓝牙。
  * 连上 / 断开由清单里登记的 [CarBtReceiver] 记下（app 关着也收得到）。
- * 手机这边多做一件事：断开后排一个 45 秒的闹钟（[CarBtAlarmReceiver]），
+ * 手机这边多做一件事：断开后排一个 3 秒的闹钟（[CarBtAlarmReceiver]），
  * 到点还没连回来就弹「已停好车？」；期间连回来就把闹钟取消。
  *
  * 新系统（Android 12–16）上的限制，都不是代码绕得过去的：
@@ -28,7 +28,7 @@ import android.os.Build
  * · 在系统设置里「强行停止」过，直到下次手动打开 app 之前，广播和闹钟都收不到。
  * · 电池是「受限」、或者 app 很久没开被系统排到后面时，闹钟会被系统延后甚至不给。
  *   所以设置页请用户把电池设成「不限制」。
- * · 没有「精确闹钟」权限（Android 14 起默认不给），45 秒到点后可能再晚几十秒；
+ * · 没有「精确闹钟」权限（Android 14 起默认不给），3 秒到点后可能再晚几十秒；
  *   手机已经进入休眠时可能晚几分钟。
  * · 手机刚重启、还没解锁过，收不到。
  */
@@ -93,7 +93,7 @@ object CarBt {
         }
     }
 
-    /** 45 秒的闹钟到了。 */
+    /** 3 秒的闹钟到了。 */
     fun onAlarm(c: Context, alarmOffAt: Long, now: Long) {
         val sp = prefs(c)
         val offAt = sp.getLong("offAt", 0L)

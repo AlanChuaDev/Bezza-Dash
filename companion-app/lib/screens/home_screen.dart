@@ -54,7 +54,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final s = await CarBt.state();
     if (!mounted) return;
     final changed = s.on != _bt.on || s.offAt != _bt.offAt || s.known != _bt.known || s.addr != _bt.addr;
-    // 刚断开的 1 分钟里每次都重画一下：满 20 秒那一刻就显示「已停车」
+    // 刚断开的 1 分钟里每次都重画一下：满 3 秒那一刻就显示「已停车」
     final justOff = !s.on && s.offAt > 0 && DateTime.now().millisecondsSinceEpoch - s.offAt < 60000;
     if (changed || justOff) setState(() => _bt = s);
   }

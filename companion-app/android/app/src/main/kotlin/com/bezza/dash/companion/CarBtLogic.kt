@@ -6,11 +6,11 @@ package com.bezza.dash.companion
  * 改一边要记得改另一边。
  */
 object CarBtLogic {
-    /** 断开多久还没连回来才算「停好车」。和车机一样 45 秒。 */
-    const val GRACE_MS = 45_000L
+    /** 断开多久还没连回来才算「停好车」。和车机一样 3 秒（蓝牙几乎不会抖）。 */
+    const val GRACE_MS = 3_000L
 
     /** 闹钟可能早到一点点，差这么多以内都算到点。 */
-    const val SLACK_MS = 5_000L
+    const val SLACK_MS = 1_000L
 
     const val TITLE = "已停好车？"
     const val BODY = "点这里记录停车位置"
@@ -47,5 +47,5 @@ object CarBtLogic {
 
     /** Dart 交过来的防抖时间：不合理的（太短 / 太长）就用默认的。 */
     fun cleanGrace(ms: Long?): Long =
-        if (ms == null || ms < 5_000L || ms > 600_000L) GRACE_MS else ms
+        if (ms == null || ms < 1_000L || ms > 600_000L) GRACE_MS else ms
 }
