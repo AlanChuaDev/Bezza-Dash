@@ -391,6 +391,9 @@ const Settings = {
       + '<div class="sline"><div class="lb">系统支持<small>快捷应用里打开「嵌入」的应用会盖在地图上（系统支持时），不支持就左右分屏</small></div><span class="badge" id="embedSup"></span></div>'
       + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
       + '</div>'
+      + '<div class="cardx card" data-tab="car"><h3>后台记录行程</h3>'
+      + sw('keepBg', '被别的 app 盖住也继续记录', '开 Grab 全屏、锁屏时，行程、里程、油耗照样记，不会断。通知栏会常驻一条「正在后台记录行程」，平板也不会打盹（接着车上电源才建议开）。关掉的话，退到后台就暂停')
+      + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>顶栏</h3>'
       + sw('tbAutoNext', '导航时自动显示下一步', '长按顶栏任意一块可以换成别的内容。默认关闭，你选什么就显示什么。打开后，导航中如果顶栏上没有「下一步」，中间右边那块会自动换成下一步指示')
       + '<div class="sline"><div class="lb">顶栏布局<small>恢复成：天气 · 时间 | 续航 · 登录 · 路牌 | 平板温度 · 电量</small></div><button class="pbtn" id="tbReset">恢复默认</button></div></div>'
@@ -620,6 +623,7 @@ const Settings = {
     else if (k === 'bootStyle') BootFx.preview(CFG.bootStyle);
     else if (['heatSave', 'heatRes', 'heatMapLite', 'heatAt', 'heatAtC', 'heatBack', 'heatBackC', 'heatThermal'].includes(k)) { if (Heat.on) { if (CFG.heatSave === false) Heat.exit(); else { Heat.res(true); Heat.lite(true); } } if (Battery.temp != null) Heat.onTemp(Battery.temp); }
     else if (k === 'tileCache' || k === 'tileCacheMb') OfflineTiles.sync();
+    else if (k === 'keepBg') { const b = BRIDGE(); if (b && b.keepBgSet) try { b.keepBgSet(CFG.keepBg !== false); } catch (e) {} }
     else if (k === 'msgCards') ChatMsg.sync();
     else if (k === 'mapBase') { if (CFG.mapBase === 'tomtom' && !CFG.tomtomKey) { toast('要先在上面填 TomTom 密钥', 3000); CFG.mapBase = 'ofm'; } saveCfg();
       if (CFG.mapBase === 'tomtom' && window.TTUse && !TTUse.tilesOk()) toast('TomTom 地图图块今天快用完了，先用 OpenFreeMap，明天自动换成 TomTom', 5000);

@@ -1386,6 +1386,9 @@ body[data-page=map] .navcard{display:none}
   .spd .n{font-size:calc(8vh * var(--spdS,1))}
   .carpanel{padding:0}
 }
+@media (max-aspect-ratio:6/10){   /* 拉得很窄（和别的 app 分屏、本 app 只占三分之一以下）：下面只留音乐卡，导航卡先让出来 */
+  #pg-home .hc-nav,body[data-page=home] .navcard{display:none!important}
+}
 @media (max-aspect-ratio:9/10){
   .tc .brand{display:none}
   .dk-l .vol button:not(.sp){display:none}

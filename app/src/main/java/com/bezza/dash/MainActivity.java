@@ -1556,6 +1556,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        TrackService.hold(false);                         // 回到前台：放掉唤醒锁
         try { startService(new Intent(this, ExitWatch.class)); } catch (Exception ignored) { }   // 从最近任务划掉本 app 时顺便暂停音乐
         if (web != null) web.onResume();
         startSplitWatch();
@@ -1564,12 +1565,33 @@ public class MainActivity extends Activity {
         startLight();
     }
 
+    /* 后台继续记录行程（设置里的开关）：开着时，被 Grab 等 app 全屏盖住也不暂停定位和网页，行程照记 */
+    private volatile boolean keepBg = false, trackOn = false;
+
+    private void syncTrackService() {
+        try {
+            Intent it = new Intent(this, TrackService.class);
+            if (keepBg && hasLocationPermission()) {
+                startForegroundService(it);
+                trackOn = true;
+                if (Build.VERSION.SDK_INT >= 26 && web != null) web.setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, false);   // 看不见时也别把网页进程降级
+            } else {
+                stopService(it);
+                trackOn = false;
+                if (Build.VERSION.SDK_INT >= 26 && web != null) web.setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, true);
+            }
+        } catch (Throwable t) {
+            trackOn = false;
+        }
+    }
+
     @Override
     protected void onStop() {
-        stopNativeLocation();                             // 退到后台不耗电
+        if (!trackOn) stopNativeLocation();               // 退到后台不耗电（开了后台记录就留着）
         stopLight();
         stopSplitWatch();
-        web.onPause();                                    // 真正退到后台才暂停网页
+        if (!trackOn) web.onPause();                      // 真正退到后台才暂停网页（开了后台记录就不暂停）
+        else TrackService.hold(true);                     // 后台记录：只在被盖住时才不让平板打盹
         super.onStop();
     }
 
@@ -2236,6 +2258,7 @@ public class MainActivity extends Activity {
                 return o.toString();
             } catch (Exception e) { return "{}"; }
         }
+        @JavascriptInterface public void keepBgSet(boolean on) { keepBg = on; runOnUiThread(() -> syncTrackService()); }
         @JavascriptInterface public void tileCacheSet(boolean on, int limitMb) { tileCacheOn = on; if (tiles != null) tiles.setLimitMb(limitMb); }
         @JavascriptInterface public void tileCacheClear() { if (tiles != null) tiles.clear(); }
         @JavascriptInterface

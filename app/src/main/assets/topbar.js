@@ -159,6 +159,7 @@ var TopBar = (function () {
     + '@keyframes tbDo{to{transform:translateY(-140%);filter:blur(3px)}}@keyframes tbDn{0%{transform:translateY(140%);filter:blur(4px)}60%{filter:blur(0)}to{transform:none}}@keyframes tbEf{0%{transform:rotateX(0)}45%{transform:rotateX(-90deg)}55%{transform:rotateX(-90deg)}100%{transform:rotateX(0)}}'
     + '@keyframes tbBf{0%{transform:rotateX(0)}50%{transform:rotateX(-90deg)}51%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}@keyframes tbFo{to{transform:translateY(-130%);opacity:0}}@keyframes tbFi{from{transform:translateY(140%);opacity:0}to{transform:none;opacity:1}}'
     + '.rnw .ch{display:inline-block;white-space:pre}.rnw .ch.bx{background:rgba(0,0,0,.25);border-radius:3px;min-width:.72em;text-align:center}'
+    + '.top.fh-pills .pills,.top.fh-r1 .tbs[data-k=r1],.top.fh-ph #phBtn,.top.fh-c2 .tbs[data-k=c2],.top.fh-l1 .tbs[data-k=l1],.top.fh-c1 .tbs[data-k=c1]{display:none!important}'
     + '#tbOv{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center}#tbOv.on{display:flex}#tbSh{width:min(960px,96vw);max-height:84vh;overflow:auto;background:var(--card);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border:1px solid var(--edge);border-radius:24px 24px 0 0;padding:16px 16px 22px;color:var(--txt)}'
     + '#tbSh .sh{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 12px;gap:10px}#tbSh h3{margin:0;font-size:17px}#tbSh h3 small{display:block;color:var(--dim);font-weight:400;font-size:13px;margin-top:2px}#tbSh .bk{background:var(--card2);border:0;color:var(--txt);height:36px;padding:0 16px;border-radius:99px;font-size:14px;cursor:pointer}'
     + '#tbSh .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}#tbSh .tile{background:var(--card2);border:1.5px solid var(--edge);border-radius:14px;padding:10px 12px 9px;cursor:pointer;display:flex;flex-direction:column;gap:6px;min-height:100px;position:relative}#tbSh .tile.sel{border-color:var(--accent);background:rgba(74,163,255,.1)}#tbSh .tile.sel:after{content:"✓";position:absolute;right:10px;top:7px;color:var(--accent)}'
@@ -342,11 +343,31 @@ var TopBar = (function () {
     top.addEventListener('contextmenu', e => { if (e.target.closest('.tbs')) e.preventDefault(); });
   }
 
+  /* ---------- 窄屏自适应：和别的 app 分屏、窗口变窄时，顶栏放不下就一级一级缩小、再按重要性往外收（时钟和电量一直留着） ----------
+     判断「放不下」= 左 / 中 / 右三块里有哪一块的内容比它的格子宽（这时它们就会叠在一起）。每次都从完整样子开始试，所以窗口拉宽后会自动恢复 */
+  const FIT_ZOOM = [1, .9, .82, .76, .72, .7, .7], FIT_HIDE = [0, 0, 1, 2, 3, 4, 5], FIT_ORDER = ['pills', 'r1', 'ph', 'c2', 'l1', 'c1'];
+  function fit() {
+    const top = document.querySelector('.top'); if (!top || !top.dataset.tb) return;
+    const cells = ['.tl', '.tc', '.tr'].map(q => top.querySelector(q)).filter(Boolean);
+    const over = () => cells.some(e => e.scrollWidth > e.clientWidth + 1);
+    let lv = 0;
+    for (; lv < FIT_ZOOM.length; lv++) {
+      top.style.zoom = FIT_ZOOM[lv] === 1 ? '' : String(FIT_ZOOM[lv]);
+      FIT_ORDER.forEach((n, i) => top.classList.toggle('fh-' + n, i < FIT_HIDE[lv]));
+      if (!over()) break;
+    }
+    top.dataset.fit = String(Math.min(lv, FIT_ZOOM.length - 1));
+  }
+  let fitRaf = 0;
+  const fitSoon = () => { if (fitRaf) return; fitRaf = requestAnimationFrame(() => { fitRaf = 0; try { fit(); } catch (e) { console.error('TopBar.fit', e); } }); };
+
   if (mount()) {
-    bind(); render(true);
+    bind(); render(true); fitSoon();
+    setInterval(fitSoon, 2000);
+    window.addEventListener('resize', fitSoon);
     setInterval(() => { try { render(false); } catch (e) { console.error('TopBar', e); } }, 1000);
     setInterval(() => { try { roadTick(); } catch (e) {} }, 5000); setTimeout(() => { try { roadTick(); } catch (e) {} }, 3000);
     window.addEventListener('resize', () => render(true));
   }
-  return { open, render, state: () => S, data, road: (n, a) => { RD.name = n; RD.area = a || ''; RD.at = Date.now(); RD.ll = null; render(false); } };
+  return { open, render, fit, state: () => S, data, road: (n, a) => { RD.name = n; RD.area = a || ''; RD.at = Date.now(); RD.ll = null; render(false); } };
 })();
