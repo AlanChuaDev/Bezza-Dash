@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/car_bt.dart';
 import '../services/car_location.dart';
 import '../services/firestore_service.dart';
 import 'connect_car_screen.dart';
@@ -32,6 +33,8 @@ class _FindCarScreenState extends State<FindCarScreen> {
   CarLocationService? _service;
   Stream<CarLocation?>? _stream;
   Timer? _clock;
+  Timer? _btClock;
+  CarBtState _bt = const CarBtState();
   bool _mapReady = false;
   bool _follow = true;
   LatLng? _lastPoint;
@@ -47,6 +50,17 @@ class _FindCarScreenState extends State<FindCarScreen> {
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
+    // 手机自己的上车蓝牙断开了 → 马上显示已停车，不等车机上传（见 CarLocation.withBtOff）
+    _refreshBt();
+    _btClock = Timer.periodic(const Duration(seconds: 3), (_) => _refreshBt());
+  }
+
+  Future<void> _refreshBt() async {
+    final s = await CarBt.state();
+    if (!mounted) return;
+    final changed = s.on != _bt.on || s.offAt != _bt.offAt || s.known != _bt.known || s.addr != _bt.addr;
+    final justOff = !s.on && s.offAt > 0 && DateTime.now().millisecondsSinceEpoch - s.offAt < 60000;
+    if (changed || justOff) setState(() => _bt = s);
   }
 
   @override
@@ -91,6 +105,7 @@ class _FindCarScreenState extends State<FindCarScreen> {
       t.cancel();
     }
     _errTimer?.cancel();
+    _btClock?.cancel();
     _clock?.cancel();
     _map.dispose();
     super.dispose();
@@ -177,7 +192,7 @@ class _FindCarScreenState extends State<FindCarScreen> {
       body: StreamBuilder<CarLocation?>(
         stream: _stream,
         builder: (context, snap) {
-          final car = snap.data;
+          final car = snap.data?.withBtOff(_bt, DateTime.now());
           final waiting = snap.connectionState == ConnectionState.waiting;
           final now = DateTime.now();
           final status = car?.statusAt(now) ?? CarStatus.none;

@@ -231,7 +231,9 @@ var Phone = (function () {
     }
     /* 下车（蓝牙断开）：马上按停车处理，位置用最近一次好的定位；还没有任何定位就算了 */
     function leave(at) { if (P.parked || !last) return; park(env.now(), at || env.now()); }
-    return { onFix, tick, leave, state: () => ({ parked: !!P.parked, sent: !!P.sent, resume: !!P.resume, parkedAt: P.parkedAt, lat: P.lat, lng: P.lng, acc: P.acc }) };
+    /* 蓝牙很快又连回来了（抖了一下）：撤销刚才的「已停车」，回到行驶中；下一次定位 / 5 秒检查会把「行驶中」传上去 */
+    function back() { if (!P.parked) return false; resume(); return true; }
+    return { onFix, tick, leave, back, state: () => ({ parked: !!P.parked, sent: !!P.sent, resume: !!P.resume, parkedAt: P.parkedAt, lat: P.lat, lng: P.lng, acc: P.acc }) };
   }
   /* PARK-END */
 
@@ -563,6 +565,6 @@ var Phone = (function () {
       .then(() => true, () => false);
   }
 
-  return { start, api, sync: syncShared, carLeft: at => { if (linked()) parking.leave(at); }, parkPrompted };
+  return { start, api, sync: syncShared, carLeft: at => { if (linked()) parking.leave(at); }, carBack: () => { if (linked()) return parking.back(); return false; }, parkPrompted };
 })();
 Phone.start();

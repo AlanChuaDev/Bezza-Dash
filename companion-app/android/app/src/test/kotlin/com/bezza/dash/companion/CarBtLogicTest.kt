@@ -35,8 +35,8 @@ class CarBtLogicTest {
     }
 
     @Test
-    fun graceIs45SecondsLikeTheHeadUnit() {
-        assertEquals(45_000L, grace)
+    fun graceIs3SecondsLikeTheHeadUnit() {
+        assertEquals(3_000L, grace)
     }
 
     @Test
@@ -47,8 +47,8 @@ class CarBtLogicTest {
 
     @Test
     fun slightlyEarlyAlarmCountsMuchTooEarlyDoesNot() {
-        assertTrue(ask(now = t0 + grace - 2_000L))
-        assertFalse(ask(now = t0 + 10_000L))
+        assertTrue(ask(now = t0 + grace - 500L))
+        assertFalse(ask(now = t0 + 1_000L))
     }
 
     @Test
@@ -84,9 +84,9 @@ class CarBtLogicTest {
 
     @Test
     fun graceFromDartIsSanityChecked() {
-        assertEquals(45_000L, CarBtLogic.cleanGrace(null))
-        assertEquals(45_000L, CarBtLogic.cleanGrace(0L))
-        assertEquals(45_000L, CarBtLogic.cleanGrace(86_400_000L))
+        assertEquals(3_000L, CarBtLogic.cleanGrace(null))
+        assertEquals(3_000L, CarBtLogic.cleanGrace(0L))
+        assertEquals(3_000L, CarBtLogic.cleanGrace(86_400_000L))
         assertEquals(30_000L, CarBtLogic.cleanGrace(30_000L))
     }
 }

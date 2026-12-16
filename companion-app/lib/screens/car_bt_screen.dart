@@ -11,7 +11,7 @@ const carBtEntrySubtitle = '只有手机也连着车子蓝牙才用得上；停�
 const carBtOptionalNote = '这是手机自己的蓝牙，只有手机也连着你的车时才有用。'
     '停车通知已经由车机负责（车机蓝牙一断开就推到手机），不用设置这里也能收到。';
 
-/// （可选）手机蓝牙 · 上车提醒：选车上的音响 / 主机。它和「手机」断开（约 45 秒没连回来），
+/// （可选）手机蓝牙 · 上车提醒：选车上的音响 / 主机。它和「手机」断开（几秒没连回来），
 /// 手机就弹「已停好车？」，点进去记停车位置。
 /// 只有手机也连着车子的蓝牙时才有用；停车通知平常由车机负责（车机蓝牙断开 → ntfy 推到手机）。
 class CarBtScreen extends StatefulWidget {
@@ -24,6 +24,7 @@ class CarBtScreen extends StatefulWidget {
 class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
   CarBtState _state = const CarBtState();
   bool _notifyOk = true;
+  bool _fullOk = true;
   bool _batteryOk = false;
   bool _busy = false;
 
@@ -52,9 +53,11 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
     final s = await CarBt.state();
     final n = await NotificationService.instance.enabled();
     final b = await CarBt.batteryUnrestricted();
+    final f = await CarBt.canFullScreen();
     if (!mounted) return;
     setState(() {
       _state = s;
+      _fullOk = f;
       _notifyOk = n;
       _batteryOk = b;
     });
@@ -205,14 +208,18 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 12),
           Text(
-            '手机和车上的蓝牙一断开，大约 45 秒后手机会弹「$parkingNotifyTitle$parkingNotifyBody」，'
-            '点进去就能拍照、记楼层。45 秒内又连上就不弹。',
+            '手机和车上的蓝牙一断开，几秒后手机会弹「$parkingNotifyTitle$parkingNotifyBody」，'
+            '锁屏时会整屏弹出，点「拍照 / 记楼层」就能记停车位。几秒内又连上就不弹。',
             style: TextStyle(color: c.muted, fontSize: 13, height: 1.5),
           ),
           if (!_notifyOk) ...[
             const SizedBox(height: 12),
             _hint(Icons.notifications_off_outlined, '通知没打开，停好车不会弹出来', '允许通知',
                 _allowNotify),
+          ],
+          if (_notifyOk && !_fullOk) ...[
+            const SizedBox(height: 12),
+            _hint(Icons.fullscreen, '没开「全屏通知」，锁屏时只有一条小通知，不会整屏弹出', '去打开', CarBt.openFullScreenSettings),
           ],
           const SizedBox(height: 12),
           _hint(

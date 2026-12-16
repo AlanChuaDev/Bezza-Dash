@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'cache_status.dart';
+import 'car_bt.dart';
 
 /// What we can honestly say about the car, judged from `status/location`.
 enum CarStatus {
@@ -30,6 +31,12 @@ class CarLocation {
     this.parkedAt,
     this.note = '',
   });
+
+  /// 蓝牙断开多久才在手机上显示「已停车」。
+  static const Duration btParkAfter = Duration(seconds: 3);
+
+  /// 断开之后车机又传了位置，超过这么久就当作还在开。
+  static const Duration btParkSlack = Duration(minutes: 2);
 
   /// A non-parked fix older than this is "offline", never "live".
   static const Duration staleAfter = Duration(minutes: 15);
@@ -67,6 +74,29 @@ class CarLocation {
     final u = updatedAt;
     if (u == null || now.difference(u) > staleAfter) return CarStatus.offline;
     return CarStatus.driving;
+  }
+
+  /// 手机自己的「上车蓝牙」（固定连车的那个）断开了，而车机还没来得及传「已停车」：
+  /// 按蓝牙断开的那一刻算停车，不用等车机的网络。条件：
+  /// · 选了蓝牙、系统确认没连着、断开已满 [btParkAfter]
+  /// · 车机最后一次上传不比断开晚 [btParkSlack] 以上（断开以后还在上传位置 = 其实还在开）
+  CarLocation withBtOff(CarBtState bt, DateTime now) {
+    if (parked || !bt.chosen || !bt.known || bt.on || bt.offAt <= 0) return this;
+    final off = DateTime.fromMillisecondsSinceEpoch(bt.offAt);
+    if (now.difference(off) < btParkAfter) return this;
+    final u = updatedAt;
+    if (u != null && u.isAfter(off.add(btParkSlack))) return this;
+    return CarLocation(
+      lat: lat,
+      lng: lng,
+      speedMps: 0,
+      heading: heading,
+      accuracy: accuracy,
+      updatedAt: updatedAt,
+      parked: true,
+      parkedAt: off,
+      note: note,
+    );
   }
 
   /// Since when the car has been parked (falls back to the last upload).

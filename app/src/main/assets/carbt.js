@@ -1,11 +1,11 @@
 /* 上车蓝牙：用「每次上车都会连上的蓝牙」判断上车 / 下车。
-   · 连着 = 在车上；断开超过 GRACE（45 秒）= 下车：结束行程（结束时间 = 断开那一刻）、结束导航、记下停车位置。
+   · 连着 = 在车上；断开超过 GRACE（3 秒）= 下车：结束行程（结束时间 = 断开那一刻）、结束导航、记下停车位置。
    · 没连着这个蓝牙时，不开始新的行程（带平板坐别人的车、走路都不会被记成行程）。
    · 连上 / 断开由原生的 CarBt 接收器记下（app 关着也会收到）；这里每 3 秒问一次，并在启动时把关着期间发生的事补上。
    · 断开约 12 秒还没连回来，另外推一条「已停好车？」到手机（park-prompt.js，要开「停车后把位置发到手机」）。
    · 设置里的开关 carBtOn；设备 carBtAddr / carBtName。 */
 var CarBt = (function () {
-  const POLL = 1000, GRACE = 45000;
+  const POLL = 1000, GRACE = 3000;
   let st = {}, timer = 0;
   const handled = () => store.get('carBtLeft', 0);
 
@@ -40,7 +40,7 @@ var CarBt = (function () {
     if (s) s.textContent = t; if (w) w.textContent = why;
   }
 
-  /* 下车提醒（park-prompt.js）：一断开就推「已停好车？」到手机，和上面 45 秒的「下车」各算各的。
+  /* 下车提醒（park-prompt.js）：一断开就推「已停好车？」到手机，和上面 3 秒的「下车」各算各的。
      除了每 1 秒的 tick，再按这次断开排一个刚好到点的计时器；连回来了就取消。 */
   let promptTimer = 0, promptFor = 0;
   function prompt() {
@@ -67,8 +67,18 @@ var CarBt = (function () {
     };
     playT.push(setTimeout(go, 3000), setTimeout(go, 12000));
   }
+  /* 一断开就（下一个 1 秒检查）先告诉手机「已停车」：手机主页不会再长时间显示「驾驶中」。
+     GRACE（3 秒）内连回来就撤销（Phone.carBack）。结束行程 / 导航等 GRACE。 */
+  const EARLY = 0;
+  function early() {
+    if (!active() || !st.known || st.on || !st.offAt || st.offAt <= store.get('carBtEarly', 0) || Date.now() - st.offAt < EARLY) return;
+    store.set('carBtEarly', st.offAt);
+    try { if (typeof Phone !== 'undefined' && Phone.carLeft) Phone.carLeft(st.offAt); } catch (e) {}
+  }
   function watchOn() {
     if (!active() || !st.known) return;
+    if (st.on && prevOn === false) { try { if (typeof Phone !== 'undefined' && Phone.carBack) Phone.carBack(); } catch (e) {} }
+    early();
     if (st.on && prevOn !== true) autoPlay();
     if (!st.on) { playT.forEach(clearTimeout); playT = []; }
     prevOn = !!st.on;

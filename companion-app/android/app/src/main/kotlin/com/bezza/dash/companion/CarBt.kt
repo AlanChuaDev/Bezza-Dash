@@ -19,7 +19,7 @@ import android.os.Build
 /**
  * 「上车蓝牙」：照车机 CarBt.java 的做法，用户选一个每次上车都会连上的蓝牙。
  * 连上 / 断开由清单里登记的 [CarBtReceiver] 记下（app 关着也收得到）。
- * 手机这边多做一件事：断开后排一个 45 秒的闹钟（[CarBtAlarmReceiver]），
+ * 手机这边多做一件事：断开后排一个 3 秒的闹钟（[CarBtAlarmReceiver]），
  * 到点还没连回来就弹「已停好车？」；期间连回来就把闹钟取消。
  *
  * 新系统（Android 12–16）上的限制，都不是代码绕得过去的：
@@ -28,16 +28,17 @@ import android.os.Build
  * · 在系统设置里「强行停止」过，直到下次手动打开 app 之前，广播和闹钟都收不到。
  * · 电池是「受限」、或者 app 很久没开被系统排到后面时，闹钟会被系统延后甚至不给。
  *   所以设置页请用户把电池设成「不限制」。
- * · 没有「精确闹钟」权限（Android 14 起默认不给），45 秒到点后可能再晚几十秒；
+ * · 没有「精确闹钟」权限（Android 14 起默认不给），3 秒到点后可能再晚几十秒；
  *   手机已经进入休眠时可能晚几分钟。
  * · 手机刚重启、还没解锁过，收不到。
  */
 object CarBt {
     private const val PREF = "carbt"
     private const val CHANNEL = "bezza_parking"
-    private const val NOTIFY_ID = 4501
+    const val NOTIFY_ID = 4501
     private const val ALARM_REQ = 4501
     private const val OPEN_REQ = 4502
+    private const val POPUP_REQ = 4503
 
     const val ACTION_CHECK = "com.bezza.dash.companion.CARBT_CHECK"
     const val ACTION_OPEN_PARKING = "com.bezza.dash.companion.OPEN_PARKING"
@@ -93,7 +94,7 @@ object CarBt {
         }
     }
 
-    /** 45 秒的闹钟到了。 */
+    /** 3 秒的闹钟到了。 */
     fun onAlarm(c: Context, alarmOffAt: Long, now: Long) {
         val sp = prefs(c)
         val offAt = sp.getLong("offAt", 0L)
@@ -187,6 +188,12 @@ object CarBt {
                 c, OPEN_REQ, open, PendingIntent.FLAG_UPDATE_CURRENT or immutable())
 
             val sp = prefs(c)
+            // 全屏弹窗（锁屏 / 熄屏时像来电一样弹出）；亮屏时系统自动改成顶部横幅。Android 14 起要用户在系统里允许「全屏通知」
+            val pop = Intent(c, ParkPopupActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(ParkPopupActivity.EXTRA_OFF_AT, sp.getLong("offAt", 0L))
+            val popPi = PendingIntent.getActivity(
+                c, POPUP_REQ, pop, PendingIntent.FLAG_UPDATE_CURRENT or immutable())
             val title = sp.getString("title", null) ?: CarBtLogic.TITLE
             val body = sp.getString("body", null) ?: CarBtLogic.BODY
             @Suppress("DEPRECATION")
@@ -198,6 +205,7 @@ object CarBt {
                 .setAutoCancel(true)
                 .setWhen(System.currentTimeMillis())
                 .setShowWhen(true)
+                .setFullScreenIntent(popPi, true)
             if (Build.VERSION.SDK_INT < 26) {
                 @Suppress("DEPRECATION")
                 b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
@@ -207,6 +215,14 @@ object CarBt {
         } catch (_: Throwable) {
             return false
         }
+    }
+
+    /** 能不能全屏弹出（Android 14 起要用户允许）。旧系统一直可以。 */
+    fun canFullScreen(c: Context): Boolean = try {
+        Build.VERSION.SDK_INT < 34 ||
+            (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()
+    } catch (_: Throwable) {
+        true
     }
 
     fun adapter(c: Context): BluetoothAdapter? = try {

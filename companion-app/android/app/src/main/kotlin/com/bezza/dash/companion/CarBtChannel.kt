@@ -67,6 +67,15 @@ class CarBtChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 result.success(null)
             }
+            "canFullScreen" -> result.success(CarBt.canFullScreen(activity))
+            "openFullScreen" -> {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${activity.packageName}")))
+                } else {
+                    open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")))
+                }
+                result.success(null)
+            }
             "testNotify" -> result.success(CarBt.notifyParked(activity))
             else -> result.notImplemented()
         }

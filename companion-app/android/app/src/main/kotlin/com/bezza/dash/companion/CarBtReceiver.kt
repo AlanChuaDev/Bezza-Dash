@@ -23,7 +23,7 @@ class CarBtReceiver : BroadcastReceiver() {
     }
 }
 
-/** 断开 45 秒后的闹钟：还没连回来就弹通知。只有自己的 PendingIntent 进得来。 */
+/** 断开 3 秒后的闹钟：还没连回来就弹通知。只有自己的 PendingIntent 进得来。 */
 class CarBtAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         try {
