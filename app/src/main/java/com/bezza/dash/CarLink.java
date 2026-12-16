@@ -340,6 +340,98 @@ public class CarLink {
         return true;
     }
 
+    // ---------------------------------------------------------------------
+    // OBD 体检：把车子肯回答的东西全问一遍，写成一份文字报告（只读，不写、不清、不改任何设置）
+    // ---------------------------------------------------------------------
+    private static final String PID_NAMES = "01 监控状态|03 燃油系统状态|04 引擎负荷|05 水温|06 短期燃油修正1|07 长期燃油修正1|08 短期燃油修正2|09 长期燃油修正2|0A 燃油压力|0B 进气压力|0C 转速|0D 车速|0E 点火提前角|0F 进气温度|10 进气量MAF|11 油门位置|12 二次空气状态|13 氧传感器位置|14 氧传感器B1S1|15 氧传感器B1S2|1C OBD标准|1F 启动后运行时间|21 亮灯后行驶距离|22 油轨压力(相对)|23 油轨压力(高压)|24 宽域氧传感器1|2C 废气再循环指令|2D EGR误差|2E 蒸发排放净化指令|2F 油箱油量|30 清码后暖机次数|31 清码后行驶距离|32 蒸发系统蒸气压力|33 大气压力|34 宽域氧传感器2|3C 催化器温度B1S1|3D 催化器温度B2S1|3E 催化器温度B1S2|41 本次行车监控状态|42 控制模块电压|43 绝对负荷|44 指令空燃比|45 相对油门位置|46 环境温度|47 油门位置B|49 油门踏板位置D|4A 油门踏板位置E|4C 指令油门执行器|4D 亮灯后运行时间|4E 清码后运行时间|51 燃油类型|52 乙醇比例|5A 相对油门踏板位置|5C 机油温度|5D 喷油正时|5E 发动机燃油流量(升/小时)|61 驾驶员要求扭矩|62 实际扭矩|63 参考扭矩";
+
+    private static String pidName(int pid) {
+        String key = String.format(Locale.US, "%02X ", pid);
+        for (String e : PID_NAMES.split("\\|")) if (e.startsWith(key)) return e.substring(3);
+        return "";
+    }
+
+    /** 问一句，回应折成一行；车子没回应也不算错（写下来就是答案），只有插头断了才往外抛 */
+    private String ask(String c, long ms) throws IOException {
+        try {
+            String r = cmd(c, ms);
+            if (r.isEmpty()) return "(空)";
+            return r.replace("\n", " | ");
+        } catch (IOException e) {
+            if (pipe == null || obdStopping()) throw e;
+            return "(没回应：" + e.getMessage() + ")";
+        }
+    }
+    private boolean obdStopping() { return !obdWant; }
+
+    /** 回应里「41 0C」后面的数据字节，每两位隔一个空格；没找到就回原样 */
+    private static String dataOf(String raw, int mode, int pid) {
+        String h = raw.replaceAll("[^0-9A-Fa-f|]", "").toUpperCase(Locale.US);
+        String key = String.format(Locale.US, "%02X%02X", mode, pid);
+        for (String line : h.split("\\|")) {
+            int k = line.indexOf(key); if (k < 0) continue;
+            String d = line.substring(k + 4); StringBuilder sb = new StringBuilder();
+            for (int i = 0; i + 2 <= d.length(); i += 2) { if (sb.length() > 0) sb.append(' '); sb.append(d, i, i + 2); }
+            return sb.length() == 0 ? "(空)" : sb.toString();
+        }
+        return raw;
+    }
+
+    private String scan() throws IOException {
+        StringBuilder sb = new StringBuilder(8192);
+        sb.append("【插头】\n");
+        for (String c : new String[]{"ATI", "AT@1", "AT@2", "ATRV", "ATDP", "ATDPN"}) sb.append(c).append(" → ").append(ask(c, 2500)).append('\n');
+
+        // Mode 01：车子说它支持哪些，再一项一项读（0x60 以后的也要问，原来的连线流程只问到 0x60）
+        List<Integer> sup = new ArrayList<>();
+        sb.append("\n【Mode 01 支持范围】\n");
+        for (int base = 0; base <= 0xE0; base += 0x20) {
+            String r = ask(String.format(Locale.US, "01%02X", base), base == 0 ? 10000 : 4000);
+            sb.append(String.format(Locale.US, "01%02X → ", base)).append(dataOf(r, 0x41, base)).append('\n');
+            int[] b = bytesFor(r, 0x41, base, 4);
+            if (b == null) break;
+            long mask = ((long) b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];
+            for (int i = 0; i < 32; i++) if ((mask & (1L << (31 - i))) != 0) sup.add(base + i + 1);
+            if ((mask & 1) == 0) break;
+        }
+        sb.append("\n【Mode 01 当前数据】共 ").append(sup.size()).append(" 项（PID 数据字节，没换算）\n");
+        for (int p : sup) {
+            if (p % 0x20 == 0) continue;                      // 02/20/40… 是下一段的支持范围，上面问过了
+            String r = ask(String.format(Locale.US, "01%02X", p), 2500);
+            String nm = pidName(p);
+            sb.append(String.format(Locale.US, "%02X", p)).append(nm.isEmpty() ? "" : " " + nm).append(" = ").append(dataOf(r, 0x41, p)).append('\n');
+        }
+
+        sb.append("\n【故障码】\n");
+        sb.append("03 已存故障码 → ").append(ask("03", 6000)).append('\n');
+        sb.append("07 待确认故障码 → ").append(ask("07", 6000)).append('\n');
+        sb.append("0A 永久故障码 → ").append(ask("0A", 6000)).append('\n');
+        sb.append("0202 冻结画面 → ").append(ask("0202", 3000)).append('\n');
+
+        sb.append("\n【Mode 09 车辆信息】\n");
+        for (int p : new int[]{0x00, 0x02, 0x04, 0x06, 0x08, 0x0A}) {
+            sb.append(String.format(Locale.US, "09%02X → ", p)).append(ask(String.format(Locale.US, "09%02X", p), 5000)).append('\n');
+        }
+        sb.append("0600 引擎监测支持范围 → ").append(ask("0600", 4000)).append('\n');
+
+        // 开表头看一下有几个电脑在回应（引擎、变速箱、ABS 各有各的地址）
+        sb.append("\n【有哪些电脑回应（带表头）】\n");
+        try {
+            cmd("ATH1", 1500);
+            sb.append("0100 → ").append(ask("0100", 6000)).append('\n');
+            sb.append("0902 → ").append(ask("0902", 6000)).append('\n');
+        } finally {
+            try { cmd("ATH0", 1500); } catch (IOException ignored) { }
+        }
+
+        // 原厂扩展：Perodua / Toyota 的有些东西不在标准里。这几句也都是只读；车子不认就回 NO DATA / 7F，记下来也是答案
+        sb.append("\n【原厂扩展试探（只读）】\n");
+        for (String c : new String[]{"2100", "2101", "2102", "2103", "2104", "2105", "22F190", "22F187", "22F18A"}) {
+            sb.append(c).append(" → ").append(ask(c, 3000)).append('\n');
+        }
+        return sb.toString();
+    }
+
     /** 读 / 清故障码 */
     private void runJob(String job) {
         try {
@@ -365,6 +457,8 @@ public class CarLink {
             } else if ("clear".equals(job)) {
                 String r = cmd("04", 6000);
                 o.put("cleared", r.replace(" ", "").contains("44"));
+            } else if ("scan".equals(job)) {
+                o.put("scan", scan());
             }
             out.js("onObdJob", o.toString());
         } catch (Throwable t) {

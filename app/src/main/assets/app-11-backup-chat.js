@@ -413,6 +413,7 @@ const Settings = {
       + sl('obdHotC', '水温警告线', [['100', '100°C'], ['105', '105°C（建议）'], ['110', '110°C']])
       + sw('obdWarnCharge', '电压 / 充电异常警告', '熄火、发动那一下、引擎开着分开判断，持续一段时间才算，也会记住你车子平常的电压。数字在「仪表」页长按电压卡片改')
       + '<div class="sline"><div class="lb">故障码<small id="obdDtc">按「读取」看引擎故障灯为什么亮</small></div><div class="row"><button class="pbtn" id="obdRead">读取</button><button class="pbtn" id="obdClear">清除</button></div></div>'
+      + '<div class="sline"><div class="lb">OBD 体检<small id="obdScanInfo">把车子肯回答的数据全问一遍，生成一份报告（只读，不改车子）。车子要发动着；约半分钟到一分钟，这期间转速表等会暂停</small></div><div class="row"><button class="pbtn" id="obdScan">开始体检</button><button class="pbtn" id="obdScanLast">上次报告</button></div></div>'
       + '<p class="note">油量和排挡（P/R/N/D）不是每台车都会给，接上后上面灰色的就是你的车没提供。电压是插头自己量的（没熄火 13.5–14.5 V 正常）。</p>'
       + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>胎压传感器（蓝牙）</h3>'
@@ -577,6 +578,8 @@ const Settings = {
     $('obdPick').addEventListener('click', () => Obd.pick());
     $('obdBt').addEventListener('click', () => { const b = BRIDGE(); if (b && b.btSettings) b.btSettings(); else toast('只有安装 APK 后才能用'); });
     $('obdRead').addEventListener('click', () => Obd.job('dtc'));
+    $('obdScan').addEventListener('click', () => Obd.scan());
+    $('obdScanLast').addEventListener('click', () => Obd.scanLast());
     $('obdClear').addEventListener('click', () => { if (confirm('清除故障码会把引擎故障灯关掉，但问题没修好的话还会再亮。确定清除？')) Obd.job('clear'); });
     $('tpmsDiag').addEventListener('click', () => Tpms.toggleDiag());
     $('tpmsList').addEventListener('click', e => { const b = e.target.closest('[data-tw]'); if (b) Tpms.assign(b.dataset.id, b.dataset.tw); });
