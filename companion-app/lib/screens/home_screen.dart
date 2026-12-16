@@ -9,6 +9,7 @@ import '../models/fuel_stats.dart';
 import '../models/maintenance_status.dart';
 import '../models/range_status.dart';
 import '../models/tire_pressure.dart';
+import '../services/car_bt.dart';
 import '../services/car_location.dart';
 import '../services/firestore_service.dart';
 import '../services/maintenance_service.dart';
@@ -39,10 +40,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final FirestoreService _fs;
   final _subs = <StreamSubscription<dynamic>>[];
   Timer? _clock;
+  Timer? _btClock;
 
   CarProfile _profile = const CarProfile();
   RangeStatus? _range;
   CarLocation? _car;
+  CarBtState _bt = const CarBtState();
+
+  /// 手机自己的上车蓝牙已经断开 → 马上显示已停车（见 [CarLocation.withBtOff]）。
+  CarLocation? get _carEff => _car?.withBtOff(_bt, DateTime.now());
+
+  Future<void> _refreshBt() async {
+    final s = await CarBt.state();
+    if (!mounted) return;
+    final changed = s.on != _bt.on || s.offAt != _bt.offAt || s.known != _bt.known || s.addr != _bt.addr;
+    // 刚断开的 1 分钟里每次都重画一下：满 20 秒那一刻就显示「已停车」
+    final justOff = !s.on && s.offAt > 0 && DateTime.now().millisecondsSinceEpoch - s.offAt < 60000;
+    if (changed || justOff) setState(() => _bt = s);
+  }
   TirePressureSnapshot? _tire;
   MaintenanceStatus? _maint;
   List<FuelRecord>? _fuel;
@@ -75,12 +90,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (mounted) setState(() {});
     });
 
+    _refreshBt();
+    _btClock = Timer.periodic(const Duration(seconds: 3), (_) => _refreshBt());
+
     ReminderService.checkStatus(_fs.vehicleId); // 打开 app 时也查一次状态类提醒
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _refreshBt();
       ReminderService.checkStatus(_fs.vehicleId);
     }
   }
@@ -89,6 +108,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
+    _btClock?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -141,7 +161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// 车机连接状态：续航文件够新，或者位置在实时更新。
   (String, HomeTone, String?) _connection(DateTime now) {
     final r = _range;
-    final c = _car;
+    final c = _carEff;
     if (r == null && c == null) return ('未连接', HomeTone.muted, '还没连接车机');
     final live = (r != null && !r.isOffline(now)) || (c != null && c.statusAt(now) == CarStatus.driving);
     if (live) return ('车机在线', HomeTone.good, null);
@@ -150,7 +170,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   (String, HomeTone) _locationInfo(DateTime now) {
-    final c = _car;
+    final c = _carEff;
     if (c == null) return ('还没有位置', HomeTone.muted);
     switch (c.statusAt(now)) {
       case CarStatus.parked:

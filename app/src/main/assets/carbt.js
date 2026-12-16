@@ -67,8 +67,18 @@ var CarBt = (function () {
     };
     playT.push(setTimeout(go, 3000), setTimeout(go, 12000));
   }
+  /* 断开 8 秒就先告诉手机「已停车」（不等 45 秒的防抖）：手机主页不会再长时间显示「驾驶中」。
+     45 秒内连回来就撤销（Phone.carBack）。结束行程 / 导航仍然等 45 秒。 */
+  const EARLY = 8000;
+  function early() {
+    if (!active() || !st.known || st.on || !st.offAt || st.offAt <= store.get('carBtEarly', 0) || Date.now() - st.offAt < EARLY) return;
+    store.set('carBtEarly', st.offAt);
+    try { if (typeof Phone !== 'undefined' && Phone.carLeft) Phone.carLeft(st.offAt); } catch (e) {}
+  }
   function watchOn() {
     if (!active() || !st.known) return;
+    if (st.on && prevOn === false) { try { if (typeof Phone !== 'undefined' && Phone.carBack) Phone.carBack(); } catch (e) {} }
+    early();
     if (st.on && prevOn !== true) autoPlay();
     if (!st.on) { playT.forEach(clearTimeout); playT = []; }
     prevOn = !!st.on;
