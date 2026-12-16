@@ -18,7 +18,7 @@ public class BezzaRouter {
       rc.localFunction = profile.getAbsolutePath();
       rc.turnInstructionMode = 2;
       Map<String, String> kv = new HashMap<>();
-      kv.put("avoid_toll", avoidToll ? "true" : "false");
+      kv.put("avoid_toll", avoidToll ? "1" : "0");   // BRouter 的参数要写数字（写 true/false 会解析失败）
       kv.put("vmax", "100");
       rc.keyValues = kv;
       List<OsmNodeNamed> wps = new ArrayList<>();

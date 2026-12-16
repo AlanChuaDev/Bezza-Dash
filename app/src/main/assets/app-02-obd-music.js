@@ -217,6 +217,56 @@ var Obd = {
     $('obdDtc').textContent = what === 'dtc' ? '正在读取…' : '正在清除…';
     b.obdJob(what);
   },
+  /* OBD 体检：APK 把车子肯回答的全问一遍（CarLink.scan），这里加个报告头、存起来、弹出来看（可复制） */
+  scanning: false,
+  scan() {
+    const b = BRIDGE();
+    if (CFG.demo && CFG.obdOn) { this.scanDone('（演示模式没有真的车）'); return; }
+    if (!b || !b.obdJob || this.st !== 'on') { toast('OBD 还没连上（车要发动着）', 2600); return; }
+    if (this.scanning) { toast('正在体检，等一下', 1800); return; }
+    this.scanning = true;
+    const i = $('obdScanInfo'); if (i) i.textContent = '体检中…约半分钟到一分钟，先别熄火';
+    toast('开始 OBD 体检，约一分钟', 3000);
+    b.obdJob('scan');
+    clearTimeout(this._scanT); this._scanT = setTimeout(() => { if (this.scanning) { this.scanning = false; if (i) i.textContent = '体检超时：插头没回应，再试一次'; } }, 180000);
+  },
+  scanDone(txt) {
+    this.scanning = false; clearTimeout(this._scanT);
+    const d = new Date(), p2 = n => String(n).padStart(2, '0'), at = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+    const head = 'Bezza Dash · OBD 体检报告\n时间：' + at + '\n插头：' + (CFG.obdName || '') + ' ' + (CFG.obdAddr || '') + '\n连线时车子报的支持项：' + (this.pids.length ? this.pids.map(x => x.toString(16).toUpperCase().padStart(2, '0')).join(' ') : '—') + '\n\n';
+    const rep = head + txt;
+    try { store.set('obdScan', { at, txt: rep }); } catch (e) {}
+    const i = $('obdScanInfo'); if (i) i.textContent = '上次体检：' + at + '（点「上次报告」可再看、复制）';
+    this.scanShow(rep);
+  },
+  scanLast() {
+    let r = null; try { r = store.get('obdScan', null); } catch (e) {}
+    if (!r || !r.txt) { toast('还没有体检过', 2000); return; }
+    this.scanShow(r.txt);
+  },
+  scanShow(txt) {
+    let bg = $('obdScanBg');
+    if (!bg) {
+      bg = document.createElement('div'); bg.id = 'obdScanBg';
+      bg.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center';
+      bg.innerHTML = '<div class="glass" style="width:min(150vh,94vw);max-height:88vh;display:flex;flex-direction:column;border-radius:2vh;padding:2vh">'
+        + '<b style="font-size:2.2vh;font-weight:500">OBD 体检报告</b>'
+        + '<small style="color:var(--dim);font-size:1.4vh;margin:.4vh 0 1vh">点「复制」，到车机上的 WhatsApp 等 app 贴给自己，再转给 Claude；也可以直接截图（往下滑还有）</small>'
+        + '<pre id="obdScanTxt" style="flex:1;min-height:0;overflow:auto;margin:0;padding:1.2vh;border-radius:1.2vh;background:var(--card2);color:var(--txt);font-size:1.5vh;line-height:1.5;white-space:pre-wrap;word-break:break-all;user-select:text"></pre>'
+        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1vh;margin-top:1.2vh"><button class="pbtn" id="obdScanCopy">复制</button><button class="pbtn" id="obdScanX">关闭</button></div></div>';
+      document.body.appendChild(bg);
+      $('obdScanX').addEventListener('click', () => { bg.style.display = 'none'; });
+      $('obdScanCopy').addEventListener('click', () => {
+        const t = $('obdScanTxt').textContent;
+        try { navigator.clipboard.writeText(t).then(() => toast('已复制', 2000), () => this.scanCopyOld(t)); } catch (e) { this.scanCopyOld(t); }
+      });
+    }
+    $('obdScanTxt').textContent = txt; bg.style.display = 'flex'; $('obdScanTxt').scrollTop = 0;
+  },
+  scanCopyOld(t) {
+    try { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;left:-999px'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('已复制', 2000); }
+    catch (e) { toast('这里复制不了，请直接截图', 3000); }
+  },
   DTC: { P0100: '进气量传感器（MAF）线路', P0101: '进气量传感器读数不对', P0110: '进气温度传感器线路', P0115: '水温传感器线路', P0116: '水温传感器读数不对', P0118: '水温传感器讯号过高', P0120: '油门位置传感器线路',
     P0128: '引擎一直热不起来（节温器可能卡开）', P0130: '前含氧传感器线路', P0133: '前含氧传感器反应慢', P0135: '前含氧传感器加热器', P0136: '后含氧传感器线路', P0141: '后含氧传感器加热器', P0171: '混合气太稀（漏气、喷油嘴或进气量传感器）', P0172: '混合气太浓',
     P0300: '多缸失火（火花塞、点火线圈）', P0301: '第 1 缸失火', P0302: '第 2 缸失火', P0303: '第 3 缸失火', P0304: '第 4 缸失火', P0325: '爆震传感器', P0335: '曲轴位置传感器', P0340: '凸轮轴位置传感器', P0420: '三元催化器效率低',
@@ -227,6 +277,8 @@ var Obd = {
     return sys + (c[1] === '1' ? '（原厂专用码，要查 Perodua 资料）' : '');
   },
   onJob(o) {
+    if (o.scan != null) { this.scanDone(o.scan); return; }
+    if (o.err && this.scanning) { this.scanning = false; clearTimeout(this._scanT); const i = $('obdScanInfo'); if (i) i.textContent = '体检失败：' + o.err; toast('体检失败：' + o.err, 4000); return; }
     if (o.err) this.dtcTxt = '失败：' + o.err;
     if (o.dtc) try { Drives.dtc(o.dtc); } catch (e) {}
     else if (o.dtc) this.dtcTxt = o.dtc.length ? o.dtc.map(c => c + ' ' + this.dtcName(c)).join('；') : '没有故障码 ✓';

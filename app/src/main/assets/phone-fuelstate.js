@@ -4,6 +4,8 @@
       CFG.fuelRefAt   = 起点时间（毫秒）              CFG.fuelBy / CFG.fuelUpAt = 谁改的 / 什么时候改的
       CFG.fuelWarn1 / fuelWarn2 = 两次低油提醒的续航阈值（km，默认 100 / 50）
       现在剩余升数 = max(0, 起点升数 − (现在里程 − 起点里程)/1000 × 油耗/100)；续航 = 剩余升数 / 油耗 × 100
+      ⑥ 怠速扣油：引擎开着、车速 < 3 km/h（OBD 说了算）的时候，里程不增加，所以另外扣：每小时 OBD 实测油耗（没有就用 CFG.idleLph，默认 0.8）。
+         直接从 CFG.fuelLitres 里减掉，累计扣了多少记在 CFG.fuelIdleL（对准仪表板学比例时要扣掉，不然算两遍）。CFG.fuelIdle === false 关掉。没接 OBD 不扣（没法知道引擎开没开）
       老版本只有 CFG.fillGps（点过「刚加满油」）：第一次启动时当成「满箱起点」迁移过来。
    ② 云端 vehicles/{手机账号}/status/…（用 Phone.api，配对好了才会执行）：
       status/fuel   {tankL, consL100, litres, refAt(ms), refOdoM, warn1Km, warn2Km, by, updatedAt, setRangeKm?, setAt?}
@@ -59,6 +61,33 @@
     return Math.min(tankL(), Math.max(0, +CFG.fuelLitres - used));
   }
   function rangeKm(odo) { const l = litresNow(odo); return l == null ? null : l / consL() * 100; }
+
+  /* ---------- ⑥ 怠速扣油 ---------- */
+  const IDLE_KMH = 3, IDLE_MIN_L = 0.02, IDLE_MAX_DT = 15000, IDLE_DEF_LPH = 0.8, IDLE_QUIET_MS = 120000, IDLE_TICK_MS = 5000;
+  let idleAt = 0, idleAcc = 0;
+  // 引擎开着、车不动的时候每小时烧多少升；不是这种状态（或没接 OBD）= null
+  function idleLph() {
+    if (CFG.fuelIdle === false || typeof Obd === 'undefined' || !Obd.fresh || !Obd.fresh()) return null;
+    const d = Obd.d || {};
+    if (!(d.rpm > 300)) return null;                                   // 引擎没开
+    let v = d.speed;
+    if (v == null && typeof currentSpeed === 'function') { try { v = (currentSpeed() || {}).v; } catch (e) {} }
+    if (!(v < IDLE_KMH)) return null;                                  // 在开：按里程算，不在这里扣
+    const m = +d.lph;
+    if (m > 0 && m < 5) return m;                                      // OBD 实测
+    return +CFG.idleLph > 0 ? +CFG.idleLph : IDLE_DEF_LPH;
+  }
+  function idleTick() {
+    const t = now(), dt = idleAt ? Math.min(t - idleAt, IDLE_MAX_DT) : 0; idleAt = t;
+    if (!has() || dt <= 0) return;
+    const lph = idleLph(); if (lph == null) return;
+    if (t - (+CFG.fuelRefAt || 0) < IDLE_QUIET_MS) return;             // 刚加油 / 重设后两分钟不扣（免得影响「手机和车机同一次加油」的去重）
+    idleAcc += lph * dt / 3600000;
+    if (idleAcc < IDLE_MIN_L) return;                                  // 攒够 0.02 升再动，不要每几秒就写一次存档和云端
+    const used = Math.min(idleAcc, Math.max(0, +CFG.fuelLitres)); idleAcc = 0;
+    CFG.fuelLitres = round(+CFG.fuelLitres - used, 3); CFG.fuelIdleL = round((+CFG.fuelIdleL || 0) + used, 3);
+    st.dirty = 1; save(); saveCfg();
+  }
 
   function refresh() { try { if (typeof document !== 'undefined' && document.getElementById('svcState') && typeof Settings !== 'undefined') Settings.refresh(); } catch (e) {} }
 
@@ -301,7 +330,8 @@
   // 仪表板现在显示 n km：跟上一次对准比，够格就记一个样本、重算比例。要在 setRange 之前调（setRange 会清掉基准）
   function calibrate(n) {
     const a = calAt(); if (!a) return null;
-    const km = (odoNow() - (+a.odo)) / 1000, drop = (+a.km) - n;
+    const km = (odoNow() - (+a.odo)) / 1000, idleKm = Math.max(0, (+CFG.fuelIdleL || 0) - (+a.idle || 0)) / consL() * 100;
+    const drop = (+a.km) - n - idleKm;                       // 仪表板少的里面，怠速那份已经单独扣过了，只拿开车那份学比例
     if (!(km >= CAL_KM) || drop / km < R_MIN || drop / km > R_MAX) return null;   // 开得太少 / 读数不合理（输错了）：不学
     const got = { km: round(km, 2), drop: round(drop, 2) }, list = cal().concat([got]).slice(-CAL_KEEP);
     const sk = list.reduce((t, x) => t + (+x.km), 0), sd = list.reduce((t, x) => t + (+x.drop), 0);
@@ -334,7 +364,7 @@
     if (n == null) { toast('请输入 0–1000 之间的公里数', 2400); return false; }
     const full = tankL() / consL() * 100, got = calibrate(n);
     setRange(n, 'car');                                     // commit 会清掉旧基准
-    CFG.fuelCalAt = { odo: Math.round(odoNow()), km: n, at: now() }; CFG.fuelCalN = (+CFG.fuelCalN || 0) + 1; saveCfg(); refresh();
+    CFG.fuelCalAt = { odo: Math.round(odoNow()), km: n, at: now(), idle: +CFG.fuelIdleL || 0 }; CFG.fuelCalN = (+CFG.fuelCalN || 0) + 1; saveCfg(); refresh();
     toast('已对准：现在还能跑 ' + Math.round(Math.min(n, full)) + ' 公里' + (n > full ? '（满箱最多 ' + Math.round(full) + '）' : '') + (got ? '（比例 ' + ratio().toFixed(2) + '）' : ''), 2600);
     return true;
   }
@@ -406,6 +436,7 @@
   migrate(); armSilentlyIfNew();
   function armSilentlyIfNew() { if (!st.al) armSilently(); }
   setInterval(() => { try { checkAlarm(); } catch (e) { console.error('FuelState', e); } }, ALERT_MS);
+  setInterval(() => { try { idleTick(); } catch (e) { console.error('FuelState', e); } }, IDLE_TICK_MS);
 
-  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, ratio, calInfo, ratioLabel, clearRatio, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch, _bell: bell };
+  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, ratio, calInfo, ratioLabel, clearRatio, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch, _bell: bell, _idle: idleTick };
 })();

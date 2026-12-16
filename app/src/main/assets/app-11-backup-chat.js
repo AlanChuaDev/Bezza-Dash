@@ -413,6 +413,7 @@ const Settings = {
       + sl('obdHotC', '水温警告线', [['100', '100°C'], ['105', '105°C（建议）'], ['110', '110°C']])
       + sw('obdWarnCharge', '电压 / 充电异常警告', '熄火、发动那一下、引擎开着分开判断，持续一段时间才算，也会记住你车子平常的电压。数字在「仪表」页长按电压卡片改')
       + '<div class="sline"><div class="lb">故障码<small id="obdDtc">按「读取」看引擎故障灯为什么亮</small></div><div class="row"><button class="pbtn" id="obdRead">读取</button><button class="pbtn" id="obdClear">清除</button></div></div>'
+      + '<div class="sline"><div class="lb">OBD 体检<small id="obdScanInfo">把车子肯回答的数据全问一遍，生成一份报告（只读，不改车子）。车子要发动着；约半分钟到一分钟，这期间转速表等会暂停</small></div><div class="row"><button class="pbtn" id="obdScan">开始体检</button><button class="pbtn" id="obdScanLast">上次报告</button></div></div>'
       + '<p class="note">油量和排挡（P/R/N/D）不是每台车都会给，接上后上面灰色的就是你的车没提供。电压是插头自己量的（没熄火 13.5–14.5 V 正常）。</p>'
       + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>胎压传感器（蓝牙）</h3>'
@@ -454,6 +455,8 @@ const Settings = {
       + sw('fuelAuto', '油耗用 OBD 自动算', '接了 OBD 插头：按引擎实际用的油，算最近约 300 公里的平均，自动更新下面的油耗（开满 30 公里后才开始更新）')
       + '<div class="sline"><div class="lb">OBD 算出来的平均油耗<small id="fuelAvgInfo">—</small></div></div>'
       + nm('fuelCons', '油耗（升 / 100 公里）', '仪表板 AVG 是 km/L 的话：100 ÷ 那个数字 = 这里的数字；开了「自动算」会自己更新', 0.1)
+      + sw('fuelIdle', '停着开引擎也扣油', '接了 OBD、引擎开着但车不动（红灯、等人）时，也从剩余油量里扣，不然只有开动了才扣。没接 OBD 不扣')
+      + nm('idleLph', '怠速每小时烧多少升', 'OBD 没读到实际油耗时用这个数；Bezza 1.3 大约 0.6–1，开冷气偏高。默认 0.8', 0.1)
       + nm('tankL', '油箱多少升', 'Bezza 36', 1)
       + '<div class="sline"><div class="lb">对准仪表板（现在还能跑多少公里）<small id="fillState">看仪表板上的 RANGE，填进来按「对准」</small></div><div class="row"><input type="number" id="fsRange" inputmode="numeric" min="0" max="1000" step="1" placeholder="公里" style="width:14vh"><button class="pbtn" id="fsSet">对准</button></div></div>'
       + '<div class="sline"><div class="lb">学到的比例<small id="fsRatio">每次对准后，车机自己学仪表板续航减少的速度</small></div><div class="row"><button class="pbtn" id="fsRatioClr">清除</button></div></div>'
@@ -575,6 +578,8 @@ const Settings = {
     $('obdPick').addEventListener('click', () => Obd.pick());
     $('obdBt').addEventListener('click', () => { const b = BRIDGE(); if (b && b.btSettings) b.btSettings(); else toast('只有安装 APK 后才能用'); });
     $('obdRead').addEventListener('click', () => Obd.job('dtc'));
+    $('obdScan').addEventListener('click', () => Obd.scan());
+    $('obdScanLast').addEventListener('click', () => Obd.scanLast());
     $('obdClear').addEventListener('click', () => { if (confirm('清除故障码会把引擎故障灯关掉，但问题没修好的话还会再亮。确定清除？')) Obd.job('clear'); });
     $('tpmsDiag').addEventListener('click', () => Tpms.toggleDiag());
     $('tpmsList').addEventListener('click', e => { const b = e.target.closest('[data-tw]'); if (b) Tpms.assign(b.dataset.id, b.dataset.tw); });
