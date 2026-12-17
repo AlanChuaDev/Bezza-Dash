@@ -76,6 +76,11 @@ class CarBtChannel(private val activity: Activity, messenger: BinaryMessenger) {
                 }
                 result.success(null)
             }
+            "canOverlay" -> result.success(CarBt.canOverlay(activity))
+            "openOverlay" -> {
+                open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
+                result.success(null)
+            }
             "testNotify" -> {
                 // delayMs > 0：过几秒再弹（先去锁屏，才能试全屏弹窗；app 在前台亮屏时系统只给顶部横幅）
                 val delay = (call.argument<Number>("delayMs")?.toLong() ?: 0L).coerceIn(0L, 60_000L)

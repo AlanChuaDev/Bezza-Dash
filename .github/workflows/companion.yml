@@ -110,15 +110,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Bezza Companion 构建 ${{ github.run_number }}
           make_latest: false   # 车机 App 内更新读「最新正式版」，不能被手机版占掉
-          body: |
-            ## 下载 · Download
-
-            | 文件 | 说明 |
-            |------|------|
-            | **BezzaCompanion.apk** | 手机伴侣 app（Android 5.0+） |
-            | **BezzaDash.apk** | 车机 app（装在车内平板上） |
-
-            > 手机装 BezzaCompanion，平板装 BezzaDash，两者通过 Firebase 同步。
+          body_path: release-notes/phone.txt     # 更新说明：手机 App 内的更新窗口直接显示这份
           files: |
             BezzaCompanion.apk
             BezzaDash.apk
@@ -136,7 +128,7 @@ jobs:
             if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$TAG" $FILES --clobber -R "$GITHUB_REPOSITORY" && exit 0
             else
-              gh release create "$TAG" $FILES -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Bezza Companion 构建 ${{ github.run_number }}" --latest=false && exit 0
+              gh release create "$TAG" $FILES -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Bezza Companion 构建 ${{ github.run_number }}" --notes-file release-notes/phone.txt --latest=false && exit 0
             fi
           done
           exit 1

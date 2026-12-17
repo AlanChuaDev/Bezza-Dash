@@ -10,6 +10,7 @@
 - NEVER commit secrets, credentials, or .env files
 - NEVER add a `Co-Authored-By` trailer to user commits unless this project's `.claude/settings.json` has `attribution.commit` set (#2078). The Claude Code Bash tool may suggest one in its default commit-message template — ignore it. `Co-Authored-By` is semantic authorship attribution under git/GitHub convention; the tool is the facilitator, not a co-author.
 - Keep files under 500 lines
+- 每次改动车机或手机 app，都要同步改 `release-notes/car.txt`（车机）/ `release-notes/phone.txt`（手机）：这是 App 内「软件更新」窗口显示的更新内容。用简体中文白话，一行一条，「新：」「修：」开头，写清楚用户看得到的变化；车机 ≤ 700 字、手机 ≤ 500 字（窗口会截断）；写成「自上一个正式版以来」的全部变化，不要写成流水账或乱写
 - Validate input at system boundaries
 
 ## Ruflo Capability Brain & Implementation Loop

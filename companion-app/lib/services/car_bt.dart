@@ -152,6 +152,11 @@ class CarBt {
   static Future<bool> canFullScreen() async =>
       await _call<bool>('canFullScreen') ?? true;
 
+  /// 能不能在别的 app（Grab）上层弹窗（系统里的「显示在其他应用上层」）。
+  static Future<bool> canOverlay() async => await _call<bool>('canOverlay') ?? true;
+
+  static Future<void> openOverlaySettings() => _call<void>('openOverlay');
+
   static Future<void> openFullScreenSettings() => _call<void>('openFullScreen');
 
   static Future<void> openBatterySettings() => _call<void>('openBattery');

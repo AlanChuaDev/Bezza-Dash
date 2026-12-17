@@ -67,7 +67,7 @@
   let idleAt = 0, idleAcc = 0;
   // 引擎开着、车不动的时候每小时烧多少升；不是这种状态（或没接 OBD）= null
   function idleLph() {
-    if (CFG.fuelIdle === false || typeof Obd === 'undefined' || !Obd.fresh || !Obd.fresh()) return null;
+    if (CFG.fuelIdle === false || CFG.demo || typeof Obd === 'undefined' || !Obd.fresh || !Obd.fresh() || Obd.st === 'demo') return null;   // 演示模式的假数据不算
     const d = Obd.d || {};
     if (!(d.rpm > 300)) return null;                                   // 引擎没开
     let v = d.speed;

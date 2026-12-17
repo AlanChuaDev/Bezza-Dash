@@ -432,6 +432,8 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     obd(t, { rpm: 800, speed: 0 }, false); idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);     // OBD 数据过期
     obd(t, { rpm: 800, speed: 0 }); t.cfg().fuelIdle = false; idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);
     delete t.sb.Obd; t.cfg().fuelIdle = true; idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);   // 没接 OBD
+    t.sb.Obd = { fresh: () => true, st: 'demo', d: { rpm: 800, speed: 0, lph: 0.9 } }; idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);   // 演示模式的假数据
+    obd(t, { rpm: 800, speed: 0 }); t.cfg().demo = true; idleFor(t, 600); assert.strictEqual(t.F.litres(), l1); t.cfg().demo = false;
   });
 
   await test('怠速：刚加油 / 重设后两分钟不扣；油量不会扣成负数；扣完会推给云端', async () => {

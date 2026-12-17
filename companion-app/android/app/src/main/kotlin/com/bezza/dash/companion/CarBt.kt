@@ -216,6 +216,8 @@ object CarBt {
                 b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
             }
             nm.notify(NOTIFY_ID, b.build())
+            // 亮着屏在用别的 app（Grab）时系统只给横幅：有「显示在其他应用上层」权限就自己盖一个全屏的上去
+            if (ParkOverlay.wanted(c)) ParkOverlay.show(c, sp.getLong("offAt", 0L))
             return true
         } catch (_: Throwable) {
             return false
@@ -229,6 +231,9 @@ object CarBt {
     } catch (_: Throwable) {
         true
     }
+
+    /** 能不能在别的 app 上层弹（「显示在其他应用上层」）。 */
+    fun canOverlay(c: Context): Boolean = ParkOverlay.canDraw(c)
 
     fun adapter(c: Context): BluetoothAdapter? = try {
         (c.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter

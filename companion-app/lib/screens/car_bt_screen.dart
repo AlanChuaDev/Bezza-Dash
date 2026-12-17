@@ -25,6 +25,7 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
   CarBtState _state = const CarBtState();
   bool _notifyOk = true;
   bool _fullOk = true;
+  bool _overlayOk = true;
   bool _batteryOk = false;
   bool _busy = false;
 
@@ -54,10 +55,12 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
     final n = await NotificationService.instance.enabled();
     final b = await CarBt.batteryUnrestricted();
     final f = await CarBt.canFullScreen();
+    final o = await CarBt.canOverlay();
     if (!mounted) return;
     setState(() {
       _state = s;
       _fullOk = f;
+      _overlayOk = o;
       _notifyOk = n;
       _batteryOk = b;
     });
@@ -220,7 +223,7 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
           const SizedBox(height: 12),
           Text(
             '手机和车上的蓝牙一断开，几秒后手机会弹「$parkingNotifyTitle$parkingNotifyBody」，'
-            '锁屏时会整屏弹出，点「拍照 / 记楼层」就能记停车位。几秒内又连上就不弹。',
+            '锁屏时会整屏弹出（亮屏时要允许「显示在其他应用上层」才会整屏），点「拍照 / 记楼层」就能记停车位。几秒内又连上就不弹。',
             style: TextStyle(color: c.muted, fontSize: 13, height: 1.5),
           ),
           if (!_notifyOk) ...[
@@ -232,6 +235,16 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
             const SizedBox(height: 12),
             _hint(Icons.fullscreen, '没开「全屏通知」，锁屏时只有一条小通知，不会整屏弹出', '去打开', CarBt.openFullScreenSettings),
           ],
+          const SizedBox(height: 12),
+          _hint(
+            _overlayOk ? Icons.layers : Icons.layers_outlined,
+            _overlayOk
+                ? '已允许「显示在其他应用上层」：亮着屏在用 Grab 时，也会整屏弹出'
+                : '亮着屏在用 Grab 等别的 app 时，系统只给顶部横幅。允许「显示在其他应用上层」后，会整屏盖上来',
+            '去允许',
+            CarBt.openOverlaySettings,
+            ok: _overlayOk,
+          ),
           const SizedBox(height: 12),
           _hint(
             _batteryOk ? Icons.battery_full : Icons.battery_alert,
@@ -250,7 +263,7 @@ class _CarBtScreenState extends State<CarBtScreen> with WidgetsBindingObserver {
           OutlinedButton.icon(
             onPressed: _testLater,
             icon: const Icon(Icons.lock_clock_outlined),
-            label: const Text('8 秒后试（先锁屏，试全屏弹窗）'),
+            label: const Text('8 秒后试（锁屏试全屏；或留在 Grab 里试盖上来）'),
           ),
         ],
       ),

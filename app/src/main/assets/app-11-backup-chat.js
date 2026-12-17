@@ -120,7 +120,7 @@ const Settings = {
     nav: ['开车助手', '出门提醒'],
     apps: ['嵌入应用'],
     msg: ['朋友发地点', '手机分享到平板'],
-    car: ['OBD 引擎资料', '胎压传感器', 'ESP32 连接', '摄像头', '警告阈值'],
+    car: ['胎压传感器', 'ESP32 连接', '摄像头', '警告阈值'],
     log: ['问车子'],
     sys: ['错误记录', '关于']
   },
@@ -391,6 +391,37 @@ const Settings = {
       + '<div class="sline"><div class="lb">系统支持<small>快捷应用里打开「嵌入」的应用会盖在地图上（系统支持时），不支持就左右分屏</small></div><span class="badge" id="embedSup"></span></div>'
       + sl('embedShare', '左侧应用宽度', [['40', '40%'], ['50', '50%'], ['60', '60%']])
       + '</div>'
+      + '<div class="cardx card" data-tab="car"><h3>OBD 引擎资料（蓝牙插头）</h3>'
+      + '<div class="sgh">① 连接</div>'
+      + sw('obdOn', '使用 OBD 蓝牙插头', '插在司机座仪表台下方的 OBD 口（例如 Vgate iCar 2 蓝牙版）。经典蓝牙的插头要先在平板蓝牙设置里配对，密码 1234 或 0000')
+      + '<div class="sline"><div class="lb">插头<small id="obdDev">还没选</small></div><div class="row"><button class="pbtn" id="obdPick">选择插头</button><button class="pbtn" id="obdBt">蓝牙设置</button></div></div>'
+      + '<div class="sline"><div class="lb">状态<small id="obdWhy"></small></div><span class="badge" id="obdState">--</span></div>'
+      + '<div class="obdlive" id="obdLive"></div>'
+      + '<div class="sgh">② 用在哪里</div>'
+      + sw('obdSpeed', '车速用 OBD 的', '比 GPS 准，隧道和高楼旁边也有')
+      + sw('obdShowCar', '车辆页显示引擎资料', '转速、水温、油耗、引擎负荷')
+      + sw('ecoLight', '显示 ECO 灯', '首页限速牌下面的 ECO 灯是按车速和转速模拟的，不是读车上真实的灯：15–110 km/h 亮，转速超过下面的上限就灭；没接 OBD 只看车速')
+      + nm('ecoRpm', 'ECO 灯转速上限（rpm）', '模拟用：转速高过这个就当 ECO 灯灭，照你车上仪表 ECO 灯实际熄灭的转速改（默认 3000）', 100)
+      + sw('obdPedal', '用油门踏板算「大力踩油门」', '车子给了踏板读数就用它（比油门开度更准）：踩得深又踩得快才算一次，行程记录里也会画踏板曲线。读数 D / E 上面的实时数据里看，自己会学「松脚 = 0、踩到底 = 100」')
+      + '<div class="sline"><div class="lb">重新学踏板<small>踏板读数怪怪的（一直 0 或一直 100）时按一下，然后松脚一次、再踩到底一次</small></div><button class="pbtn" id="obdPedReset">重新学</button></div>'
+      + '<div class="sgh">③ 警告（只提醒，不会替你做什么）</div>'
+      + sw('obdWarnHot', '水温过高警告', '超过下面的温度就大字 + 语音提醒，要马上靠边熄火')
+      + sl('obdHotC', '水温警告线', [['100', '100°C'], ['105', '105°C（建议）'], ['110', '110°C']])
+      + sw('obdWarnCharge', '电压 / 充电异常警告', '熄火、发动那一下、引擎开着分开判断，持续一段时间才算，也会记住你车子平常的电压。数字在「仪表」页长按电压卡片改')
+      + sw('obdWarnTrim', '长期燃油修正提醒', '热车后平均超过 +10% 或低于 −10%（持续几分钟）就提醒：电脑一直在多喷 / 少喷油，可能进气漏气、喷油嘴脏、空气流量计脏。每小时最多弹一次')
+      + sw('obdWarnCat', '催化器过热提醒', '催化器温度太高就提醒（要车子有给这个数据）。常常超过多半是点火或喷油有问题')
+      + sl('obdCatC', '催化器提醒温度', [['850', '850°C'], ['900', '900°C（建议）'], ['950', '950°C']])
+      + '<div class="sgh">④ 油耗（OBD 相关）</div>'
+      + sw('fuelAuto', '油耗用 OBD 自动算', '接了 OBD 插头：按引擎实际用的油，算最近约 300 公里的平均，自动更新下面的油耗（开满 30 公里后才开始更新）')
+      + '<div class="sline"><div class="lb">OBD 算出来的平均油耗<small id="fuelAvgInfo">—</small></div></div>'
+      + sw('fuelIdle', '停着开引擎也扣油', '接了 OBD、引擎开着但车不动（红灯、等人）时，也从剩余油量里扣，不然只有开动了才扣。没接 OBD 不扣')
+      + nm('idleLph', '怠速每小时烧多少升', 'OBD 没读到实际油耗时用这个数；Bezza 1.3 大约 0.6–1，开冷气偏高。默认 0.8', 0.1)
+      + '<div class="sgh">⑤ 故障码和体检</div>'
+      + '<div class="sline"><div class="lb">故障码<small id="obdDtc">按「读取」看引擎故障灯为什么亮</small></div><div class="row"><button class="pbtn" id="obdRead">读取</button><button class="pbtn" id="obdClear">清除</button></div></div>'
+      + '<div class="sline"><div class="lb">清除故障码之后<small id="obdSince">接上 OBD、引擎开着才看得到（跑了多少公里、热车几次）。刚清过码、公里数很少，就是故障灯可能刚被清掉</small></div></div>'
+      + '<div class="sline"><div class="lb">OBD 体检<small id="obdScanInfo">把车子肯回答的数据全问一遍，生成一份报告（只读，不改车子）。车子要发动着；约半分钟到一分钟，这期间转速表等会暂停</small></div><div class="row"><button class="pbtn" id="obdScan">开始体检</button><button class="pbtn" id="obdScanLast">上次报告</button></div></div>'
+      + '<p class="note">油量和排挡（P/R/N/D）不是每台车都会给，接上后上面灰色的就是你的车没提供。电压是插头自己量的（没熄火 13.5–14.5 V 正常）。</p>'
+      + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>后台记录行程</h3>'
       + sw('keepBg', '被别的 app 盖住也继续记录', '开 Grab 全屏、锁屏时，行程、里程、油耗照样记，不会断。通知栏会常驻一条「正在后台记录行程」，平板也不会打盹（接着车上电源才建议开）。关掉的话，退到后台就暂停')
       + '</div>'
@@ -402,22 +433,6 @@ const Settings = {
       + sw('carBtPlay', '蓝牙连上自动播放音乐', '车机一开机、蓝牙一连上，就自动按播放（手点常常点不到）。播过之后你自己按暂停就不会再动')
       + '<div class="sline"><div class="lb">蓝牙设备<small id="cbDev">还没选</small></div><div class="row"><button class="pbtn" id="cbPick">选择</button><button class="pbtn" id="cbClr">清除</button></div></div>'
       + '<div class="sline"><div class="lb">现在<small id="cbWhy"></small></div><span class="badge" id="cbState">--</span></div>'
-      + '</div>'
-      + '<div class="cardx card" data-tab="car"><h3>OBD 引擎资料（蓝牙插头）</h3>'
-      + sw('obdOn', '使用 OBD 蓝牙插头', '插在司机座仪表台下方的 OBD 口（例如 Vgate iCar 2 蓝牙版）。经典蓝牙的插头要先在平板蓝牙设置里配对，密码 1234 或 0000')
-      + '<div class="sline"><div class="lb">插头<small id="obdDev">还没选</small></div><div class="row"><button class="pbtn" id="obdPick">选择插头</button><button class="pbtn" id="obdBt">蓝牙设置</button></div></div>'
-      + '<div class="sline"><div class="lb">状态<small id="obdWhy"></small></div><span class="badge" id="obdState">--</span></div>'
-      + '<div class="obdlive" id="obdLive"></div>'
-      + sw('obdSpeed', '车速用 OBD 的', '比 GPS 准，隧道和高楼旁边也有')
-      + sw('obdShowCar', '车辆页显示引擎资料', '转速、水温、油耗、引擎负荷')
-      + sw('ecoLight', '显示 ECO 灯', '首页限速牌下面的 ECO 灯是按车速和转速模拟的，不是读车上真实的灯：15–110 km/h 亮，转速超过下面的上限就灭；没接 OBD 只看车速')
-      + nm('ecoRpm', 'ECO 灯转速上限（rpm）', '模拟用：转速高过这个就当 ECO 灯灭，照你车上仪表 ECO 灯实际熄灭的转速改（默认 3000）', 100)
-      + sw('obdWarnHot', '水温过高警告', '超过下面的温度就大字 + 语音提醒，要马上靠边熄火')
-      + sl('obdHotC', '水温警告线', [['100', '100°C'], ['105', '105°C（建议）'], ['110', '110°C']])
-      + sw('obdWarnCharge', '电压 / 充电异常警告', '熄火、发动那一下、引擎开着分开判断，持续一段时间才算，也会记住你车子平常的电压。数字在「仪表」页长按电压卡片改')
-      + '<div class="sline"><div class="lb">故障码<small id="obdDtc">按「读取」看引擎故障灯为什么亮</small></div><div class="row"><button class="pbtn" id="obdRead">读取</button><button class="pbtn" id="obdClear">清除</button></div></div>'
-      + '<div class="sline"><div class="lb">OBD 体检<small id="obdScanInfo">把车子肯回答的数据全问一遍，生成一份报告（只读，不改车子）。车子要发动着；约半分钟到一分钟，这期间转速表等会暂停</small></div><div class="row"><button class="pbtn" id="obdScan">开始体检</button><button class="pbtn" id="obdScanLast">上次报告</button></div></div>'
-      + '<p class="note">油量和排挡（P/R/N/D）不是每台车都会给，接上后上面灰色的就是你的车没提供。电压是插头自己量的（没熄火 13.5–14.5 V 正常）。</p>'
       + '</div>'
       + '<div class="cardx card" data-tab="car"><h3>胎压传感器（蓝牙）</h3>'
       + sw('tpmsOn', '接收蓝牙胎压传感器', '气嘴帽式蓝牙传感器（配 TPMSII / SYTPMS app 那种），不用配对，平板直接收。显示在音乐卡第 3 页')
@@ -455,11 +470,8 @@ const Settings = {
       + '<div class="cardx card" data-tab="log"><h3>油耗和油钱</h3>'
       + '<div class="sline"><div class="lb">油价<small id="fpState">—</small></div><div class="seg" data-seg="fuelType"><button data-v="ron95">RON95</button><button data-v="ron97">RON97</button><button data-v="diesel">柴油</button></div></div>'
       + nm('fuelPrice', '自己的油价（RM / 升）', '填 0 = 用官方价；有补贴（例如 BUDI95）就填你付的价钱', 0.01)
-      + sw('fuelAuto', '油耗用 OBD 自动算', '接了 OBD 插头：按引擎实际用的油，算最近约 300 公里的平均，自动更新下面的油耗（开满 30 公里后才开始更新）')
-      + '<div class="sline"><div class="lb">OBD 算出来的平均油耗<small id="fuelAvgInfo">—</small></div></div>'
       + nm('fuelCons', '油耗（升 / 100 公里）', '仪表板 AVG 是 km/L 的话：100 ÷ 那个数字 = 这里的数字；开了「自动算」会自己更新', 0.1)
-      + sw('fuelIdle', '停着开引擎也扣油', '接了 OBD、引擎开着但车不动（红灯、等人）时，也从剩余油量里扣，不然只有开动了才扣。没接 OBD 不扣')
-      + nm('idleLph', '怠速每小时烧多少升', 'OBD 没读到实际油耗时用这个数；Bezza 1.3 大约 0.6–1，开冷气偏高。默认 0.8', 0.1)
+      + '<p class="note">油耗相关的 OBD 设置（自动算油耗、停着扣油）已经放到「车辆连接 → OBD」里了。</p>'
       + nm('tankL', '油箱多少升', 'Bezza 36', 1)
       + '<div class="sline"><div class="lb">对准仪表板（现在还能跑多少公里）<small id="fillState">看仪表板上的 RANGE，填进来按「对准」</small></div><div class="row"><input type="number" id="fsRange" inputmode="numeric" min="0" max="1000" step="1" placeholder="公里" style="width:14vh"><button class="pbtn" id="fsSet">对准</button></div></div>'
       + '<div class="sline"><div class="lb">学到的比例<small id="fsRatio">每次对准后，车机自己学仪表板续航减少的速度</small></div><div class="row"><button class="pbtn" id="fsRatioClr">清除</button></div></div>'
@@ -582,6 +594,7 @@ const Settings = {
     $('obdBt').addEventListener('click', () => { const b = BRIDGE(); if (b && b.btSettings) b.btSettings(); else toast('只有安装 APK 后才能用'); });
     $('obdRead').addEventListener('click', () => Obd.job('dtc'));
     $('obdScan').addEventListener('click', () => Obd.scan());
+    $('obdPedReset').addEventListener('click', () => Obd.pedReset());
     $('obdScanLast').addEventListener('click', () => Obd.scanLast());
     $('obdClear').addEventListener('click', () => { if (confirm('清除故障码会把引擎故障灯关掉，但问题没修好的话还会再亮。确定清除？')) Obd.job('clear'); });
     $('tpmsDiag').addEventListener('click', () => Tpms.toggleDiag());
