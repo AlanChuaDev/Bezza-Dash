@@ -291,16 +291,24 @@ public class CarLink {
         return null;
     }
 
-    private static final int[] SLOW = {0x05, 0x0F, 0x11, 0x04, 0x10, 0x0B, 0x42, 0x2F, 0x0E, 0x06, 0x07, 0x1F};
+    private static final int[] SLOW = {0x05, 0x0F, 0x11, 0x04, 0x10, 0x0B, 0x42, 0x2F, 0x0E, 0x06, 0x07, 0x1F, 0x3C};
+    /** 几乎不变的（清码后的里程 / 时间 / 热车次数）：每隔几十轮才问一项 */
+    private static final int[] RARE = {0x31, 0x4E, 0x30};
 
     private void pollLoop() throws IOException {
-        int slow = 0, cycle = 0, quiet = 0;
+        int slow = 0, cycle = 0, quiet = 0, rare = 0;
         JSONObject d = new JSONObject();
         while (obdWant) {
             String job; while ((job = jobs.poll()) != null) runJob(job);
             try {
                 boolean any = false;
                 any |= read(0x0C, d); any |= read(0x0D, d);
+                if (has(0x49)) any |= read(0x49, d);                       // 油门踏板位置 D / E：每轮都问，才抓得到「一脚踩下去」
+                if (has(0x4A)) any |= read(0x4A, d);
+                if (cycle % 40 == 5) {                                    // 清码后里程等：很久才变，慢慢问
+                    int pid = RARE[(rare++) % RARE.length];
+                    if (has(pid)) any |= read(pid, d);
+                }
                 for (int k = 0; k < SLOW.length; k++) {                  // 每轮多问一项比较慢变化的
                     int pid = SLOW[(slow++) % SLOW.length];
                     if (has(pid)) { any |= read(pid, d); break; }
@@ -318,7 +326,7 @@ public class CarLink {
     }
 
     private boolean read(int pid, JSONObject d) throws IOException, org.json.JSONException {
-        int n = (pid == 0x0C || pid == 0x10 || pid == 0x42 || pid == 0x1F) ? 2 : 1;
+        int n = (pid == 0x0C || pid == 0x10 || pid == 0x42 || pid == 0x1F || pid == 0x3C || pid == 0x31 || pid == 0x4E) ? 2 : 1;
         int[] b = bytesFor(cmd(String.format(Locale.US, "01%02X", pid), 1500), 0x41, pid, n);
         if (b == null) return false;
         switch (pid) {
@@ -336,6 +344,12 @@ public class CarLink {
             case 0x06: d.put("stft", Math.round((b[0] - 128) * 1000 / 128.0) / 10.0); break;
             case 0x07: d.put("ltft", Math.round((b[0] - 128) * 1000 / 128.0) / 10.0); break;
             case 0x1F: d.put("runtime", (b[0] << 8) + b[1]); break;
+            case 0x49: d.put("pedD", Math.round(b[0] * 1000 / 255.0) / 10.0); break;      // 油门踏板位置 D（%）
+            case 0x4A: d.put("pedE", Math.round(b[0] * 1000 / 255.0) / 10.0); break;      // 油门踏板位置 E（%）
+            case 0x3C: d.put("cat", Math.round(((b[0] << 8) + b[1]) / 10.0 - 40)); break; // 催化器温度 1 号（°C）
+            case 0x31: d.put("sinceKm", (b[0] << 8) + b[1]); break;                       // 清除故障码后跑了多少 km
+            case 0x4E: d.put("sinceMin", (b[0] << 8) + b[1]); break;                      // 清除故障码后引擎运转了多少分钟
+            case 0x30: d.put("warmups", b[0]); break;                                     // 清除故障码后热车次数
         }
         return true;
     }

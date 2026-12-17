@@ -362,7 +362,7 @@ var Drives = {
      · 状态：停车（熄火）/ 怠速（引擎开、车不动）/ 停着（没接 OBD 分不出）/ 市区 / 高速（> 80）
      · 急刹 / 急加速（GPS 车速一秒变很多）、大力踩油门、水温过高、电压异常、收费站
      --------------------------------------------------------------- */
-  GK: ['coolant', 'iat', 'volt', 'rpm', 'spd', 'fuel', 'throttle', 'load'],
+  GK: ['coolant', 'iat', 'volt', 'rpm', 'spd', 'fuel', 'throttle', 'load', 'pedal'],
   rec(c, v, ll, now, f) {
     if (v == null) return;
     const t = c._t ? Math.min(5, Math.max(0, (now - c._t) / 1000)) : 0; c._t = now;
@@ -388,12 +388,14 @@ var Drives = {
     };
     gs('spd', Math.round(v));
     if (o) {
-      gs('coolant', o.coolant); gs('iat', o.iat); gs('volt', o.volt); if (eng) gs('rpm', o.rpm); gs('fuel', o.fuel); gs('throttle', o.throttle); gs('load', o.load);
+      gs('coolant', o.coolant); gs('iat', o.iat); gs('volt', o.volt); if (eng) gs('rpm', o.rpm); gs('fuel', o.fuel); gs('throttle', o.throttle); gs('load', o.load); gs('pedal', o.pedN);
       if (o.fuel != null) { if (c.f0 == null) c.f0 = o.fuel; c.f1 = o.fuel; }
       if (o.lph != null && isFinite(o.lph)) { c.L = (c.L || 0) + o.lph * t / 3600; c.Ls = (c.Ls || 0) + t; }
       const hot = +CFG.obdHotC || 105;
       if (o.coolant != null) { if (o.coolant >= hot && !c._hot) { c._hot = 1; this.ev(c, 'hot', '水温过高 ' + o.coolant + '°C' + (st === 'I' ? '（怠速中）' : ''), L, v); } else if (o.coolant < hot - 3) c._hot = 0; }
-      if (o.throttle != null) { if (o.throttle >= 75 && !c._th) { c._th = 1; c.hardT = (c.hardT || 0) + 1; } else if (o.throttle < 50) c._th = 0; }
+      // 大力踩油门：有踏板读数就看「踩得深 + 踩得快」（一脚算一次）；没有就退回用油门开度 ≥ 75%
+      if (o.pedN != null && window.ObdX) { const n = Obd.hardN || 0; if (c._hn == null || c._hn > n) c._hn = n; if (n > c._hn) { c.hardT = (c.hardT || 0) + n - c._hn; c._hn = n; } c._pm = Math.max(c._pm || 0, Obd.pmax || 0); Obd.pmax = 0; }   // 踩得多快在 Obd.pedal() 里看（OBD 每秒来好几次，GPS 一秒才一次）
+      else if (o.throttle != null) { if (o.throttle >= 75 && !c._th) { c._th = 1; c.hardT = (c.hardT || 0) + 1; } else if (o.throttle < 50) c._th = 0; }
       if (eng && o.rpm >= (+CFG.limRpm || 5700) && now - (c._rpmAt || 0) > 60000) { c._rpmAt = now; this.ev(c, 'rpm', '转速 ' + Math.round(o.rpm) + '，接近红线', L, v); }
     }
     const vs = typeof Limits !== 'undefined' ? Limits.vState : '';
@@ -421,7 +423,7 @@ var Drives = {
     // 曲线：每 c.serI 秒（一开始 20 秒，太多就加倍）记一点：车速、水温
     c.serI = c.serI || 20;
     if (!c.ser.length || sec - c.ser[c.ser.length - 1][0] >= c.serI) {
-      c.ser.push([sec, Math.round(v), o && o.coolant != null ? Math.round(o.coolant) : null]);
+      c.ser.push([sec, Math.round(v), o && o.coolant != null ? Math.round(o.coolant) : null, c._pm != null ? Math.round(c._pm) : null]); c._pm = null;   // 第 4 项：这一段里踏板踩得最深的
       if (c.ser.length > 360) { c.ser = c.ser.filter((p, i) => i % 2 === 0); c.serI *= 2; }
     }
   },
@@ -609,7 +611,7 @@ var Drives = {
     const hot = +CFG.obdHotC || 105, R = [
       ['coolant', '🌡 水温', '°C', 0, x => x >= hot], ['iat', '💨 进气温度', '°C', 0, x => x >= (+CFG.limIat || 60)], ['volt', '🔋 电压', ' V', 1, null, x => x < 11.5],
       ['rpm', '⚙ 转速', '', 0, x => x >= (+CFG.limRpm || 5700)], ['spd', '🚗 车速 (GPS)', ' km/h', 0, x => c.speeding && c.speeding.length && x >= Math.min(...c.speeding.map(s => s.kmh))],
-      ['fuel', '⛽ 油量', '%', 0], ['throttle', '🦶 油门', '%', 0], ['load', '🔧 引擎负荷', '%', 0]];
+      ['fuel', '⛽ 油量', '%', 0], ['pedal', '🦶 油门踏板', '%', 0], ['throttle', '🦶 油门开度', '%', 0], ['load', '🔧 引擎负荷', '%', 0]];
     const NMs = { P: '熄火', S: '停着', I: '怠速', C: '', H: '' }, at = (t, L, v, s) => fmtClock(new Date(t)) + ' · ' + (v < 3 ? '车速 0' + (NMs[s] ? ' · ' + NMs[s] : '') : '车速 ' + v + ' km/h') + (L ? '<small>📍 ' + esc(this.placeOf(L) || L[0].toFixed(3) + ', ' + L[1].toFixed(3)) + '</small>' : '');
     const f = (x, dg) => dg ? (+x).toFixed(dg) : Math.round(x).toLocaleString();
     const rows = R.filter(r => g[r[0]]).map(([key, n, u, dg, bad, badLo]) => {
@@ -626,13 +628,14 @@ var Drives = {
     h += this.events(c, true);
     return h;
   },
-  /* 车速（蓝）+ 水温（红虚线）曲线 */
+  /* 车速（蓝）+ 水温（红虚线）+ 油门踏板（绿，每段踩得最深的）曲线 */
   chart(c, tot) {
     const s = c.ser || []; if (s.length < 2) return '';
     const W = 600, H = 60, vm = Math.max(60, ...s.map(p => p[1])), X = t => (t / tot * W).toFixed(1);
     const sp = s.map(p => X(p[0]) + ',' + (H - 2 - p[1] / vm * (H - 6)).toFixed(1)).join(' ');
+    const ps = s.filter(p => p[3] != null), pl = ps.length > 1 ? '<polyline fill="none" stroke="#3ddc84" stroke-width="1.4" points="' + ps.map(p => X(p[0]) + ',' + (H - 2 - Math.max(0, Math.min(100, p[3])) / 100 * (H - 6)).toFixed(1)).join(' ') + '"/>' : '';   // 绿：油门踏板（这一段里踩得最深的）
     const cs = s.filter(p => p[2] != null), cl = cs.length > 1 ? '<polyline fill="none" stroke="#ff5a5f" stroke-width="1.6" stroke-dasharray="4 3" points="' + cs.map(p => X(p[0]) + ',' + (H - 2 - Math.max(0, Math.min(1, (p[2] - 30) / 90)) * (H - 6)).toFixed(1)).join(' ') + '"/>' : '';
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" style="display:block;width:100%;height:6vh;margin-bottom:.4vh"><polyline fill="none" stroke="#4aa3ff" stroke-width="2" points="' + sp + '"/>' + cl + '</svg>';
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" style="display:block;width:100%;height:6vh;margin-bottom:.4vh"><polyline fill="none" stroke="#4aa3ff" stroke-width="2" points="' + sp + '"/>' + cl + pl + '</svg>';
   },
   /* ---------- 看路线 / 返回 ---------- */
   view(id) {

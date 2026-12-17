@@ -103,6 +103,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           name: Bezza Dash 构建 ${{ github.run_number }}
+          body_path: release-notes/car.txt       # 更新说明：App 内「软件更新」直接显示这份
           files: BezzaDash.apk
           # 只有 main 分支的构建算「正式版」；其他分支标成预发布，App 内更新只看正式版
           prerelease: ${{ github.ref != 'refs/heads/main' }}
@@ -118,7 +119,7 @@ jobs:
             if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$TAG" BezzaDash.apk --clobber -R "$GITHUB_REPOSITORY" && exit 0
             else
-              gh release create "$TAG" BezzaDash.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Bezza Dash 构建 ${{ github.run_number }}" $PRE && exit 0
+              gh release create "$TAG" BezzaDash.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Bezza Dash 构建 ${{ github.run_number }}" --notes-file release-notes/car.txt $PRE && exit 0
             fi
           done
           exit 1

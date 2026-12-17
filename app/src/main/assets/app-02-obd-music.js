@@ -141,15 +141,47 @@ var Obd = {
     }
     d.lph = maf != null ? maf * 3600 / (14.7 * 745) : null;            // 汽油：空燃比 14.7、密度 745 g/L
     d.l100 = d.lph != null && d.speed > 5 ? d.lph / d.speed * 100 : null;
+    this.pedal(d);
     if (!ESP.connected && d.volt != null) S.volt = d.volt;
     try { FuelAvg.tick(d); } catch (e) {}
     this.alerts();
+  },
+  /* 油门踏板：D / E 两个读数自己学成 0–100（d.pedN）；车子没给踏板就没有 d.pedN，别处退回用油门开度 */
+  pedCal: null,
+  pedal(d) {
+    if (!window.ObdX || CFG.obdPedal === false) { d.pedN = null; return; }
+    const key = CFG.pedSrc === 'E' ? 'pedE' : 'pedD', raw = d[key];
+    if (raw == null) { d.pedN = null; return; }
+    if (!this.pedCal) this.pedCal = Object.assign({ pedD: {}, pedE: {} }, CFG.pedCal || {});
+    const c = this.pedCal[key] = this.pedCal[key] || {}, lo = c.lo, hi = c.hi;
+    d.pedN = ObdX.pedNorm(c, raw);
+    if (d.pedN != null) { this.hs = this.hs || { h: [], on: false }; if (ObdX.hardStep(this.hs, d.pedN, Date.now())) this.hardN = (this.hardN || 0) + 1; this.pmax = Math.max(this.pmax || 0, d.pedN); }
+    if (c.lo !== lo || c.hi !== hi) { CFG.pedCal = this.pedCal; if (!this._pcs || Date.now() - this._pcs > 30000) { this._pcs = Date.now(); saveCfg(); } }
+  },
+  pedReset() { this.pedCal = null; CFG.pedCal = null; saveCfg(); toast('踏板读数会重新学：松脚一次、再踩到底一次', 3200); },
+  /* 长期燃油修正 / 催化器 / 清码后里程 */
+  trim: { v: [] }, trimR: null,
+  extra(d) {
+    if (!window.ObdX) return;
+    this.trimR = ObdX.ltftStep(this.trim, d, Date.now());
+  },
+  extraWarn() {
+    const w = [];
+    if (!window.ObdX || !this.fresh()) return w;
+    if (CFG.obdWarnTrim !== false) { const t = ObdX.ltftText(this.trimR); if (t) w.push({ lvl: 'warn', text: t }); }
+    if (CFG.obdWarnCat !== false) { const t = ObdX.catText(this.d.cat, +CFG.obdCatC || 900); if (t) w.push({ lvl: 'warn', text: t }); }
+    return w;
   },
   /* 严重的（水温、充电）大字 + 语音，每种 10 分钟最多说一次 */
   alerts() {
     const d = this.d, say = (k, t) => { if (Date.now() - (this.lastSay[k] || 0) < 600e3) return; this.lastSay[k] = Date.now(); try { chime('over'); } catch (e) {} toast('⚠ ' + t, 6000); sayNow(t); };
     if (CFG.obdWarnHot !== false && d.coolant != null && d.coolant >= (+CFG.obdHotC || 105)) { if (Date.now() - (this.lastSay.hot || 0) >= 600e3) Alert.show({ title: '水温过高 ' + d.coolant + '°C', sub: '请马上靠边停车熄火', kind: 'danger', ms: 15000 }); say('hot', '水温过高，' + d.coolant + ' 度，请马上靠边停车熄火'); }
     try { Limits.obd(d, say); } catch (e) {}
+    try {
+      this.extra(d);
+      const tw = (k, t) => { if (Date.now() - (this.lastSay[k] || 0) < 3600e3) return; this.lastSay[k] = Date.now(); toast('⚠ ' + t, 7000, 'warn'); };      // 只提醒：每种 1 小时最多弹一次
+      this.extraWarn().forEach((x, i) => tw('x' + (x.text.slice(0, 4)) + i, x.text));
+    } catch (e) {}
     if (false) say('chg', d.volt < 13 ? '充电异常，电压只有 ' + d.volt.toFixed(1) + ' 伏，发电机或皮带可能有问题' : '电压过高 ' + d.volt.toFixed(1) + ' 伏');
   },
   warnings(w) {
@@ -157,13 +189,16 @@ var Obd = {
     const d = this.d;
     if (CFG.obdWarnHot !== false && d.coolant != null && d.coolant >= (+CFG.obdHotC || 105)) w.push({ lvl: 'bad', text: '水温过高 ' + d.coolant + '°C，马上靠边停车熄火' });
     if (CFG.obdWarnCharge !== false && Limits.vState) w.push({ lvl: 'bad', text: Limits.vState });
+    this.extraWarn().forEach(x => w.push(x));
   },
   label() {
     return { off: CFG.obdOn ? '还没选插头' : '已关闭', connecting: '连接中…', on: this.fresh() ? '已连接' : '已连接，等资料', idle: '插头连着，引擎没开', noecu: '车子电脑没回应（引擎开了吗？）', err: '连不上，5 秒后再试', perm: '要蓝牙权限', noapk: '只有平板 APK 能用', demo: '演示资料' }[this.st] || this.st;
   },
   ITEMS: [['rpm', 0x0C, '转速', 'rpm', 0], ['speed', 0x0D, '车速', 'km/h', 0], ['coolant', 0x05, '水温', '°C', 0], ['iat', 0x0F, '进气温度', '°C', 0],
     ['throttle', 0x11, '油门', '%', 0], ['load', 0x04, '引擎负荷', '%', 0], ['volt', 0x42, '电压', 'V', 1], ['fuel', 0x2F, '油量', '%', 0],
-    ['l100', 0, '即时油耗', 'L/100km', 1], ['lph', 0, '油耗（每小时）', 'L/h', 1], ['maf', 0x10, '进气量', 'g/s', 1], ['map', 0x0B, '进气压力', 'kPa', 0]],
+    ['l100', 0, '即时油耗', 'L/100km', 1], ['lph', 0, '油耗（每小时）', 'L/h', 1], ['maf', 0x10, '进气量', 'g/s', 1], ['map', 0x0B, '进气压力', 'kPa', 0],
+    ['pedN', 0, '油门踏板（算好的）', '%', 0], ['pedD', 0x49, '踏板读数 D', '%', 1], ['pedE', 0x4A, '踏板读数 E', '%', 1],
+    ['ltft', 0x07, '长期燃油修正', '%', 1], ['stft', 0x06, '短期燃油修正', '%', 1], ['cat', 0x3C, '催化器温度', '°C', 0]],
   paint() {
     // 车辆页的引擎资料
     const show = CFG.obdOn && CFG.obdShowCar !== false;
@@ -177,6 +212,16 @@ var Obd = {
       setStat('s-fuelc', useL100 ? d.l100 : d.lph != null ? d.lph : null, 1, v => v / (useL100 ? 15 : 3));
       setStat('s-load', d.load != null ? d.load : null, 0, v => v / 100);
     }
+    // 车辆页：引擎资料下面一行小字（有的才显示）
+    const ex = $('obdExtra');
+    if (ex) {
+      const f = this.fresh(), d = f ? this.d : {}, bits = [];
+      if (show && d.pedN != null) bits.push('油门踏板 ' + Math.round(d.pedN) + '%');
+      if (show && this.trimR && this.trimR.mean != null && this.trimR.n >= 5) bits.push('长期燃油修正 ' + (this.trimR.mean > 0 ? '+' : '') + this.trimR.mean.toFixed(1) + '%');
+      if (show && d.cat != null) bits.push('催化器 ' + Math.round(d.cat) + '°C');
+      const sc = window.ObdX ? ObdX.sinceText(this.d) : ''; if (show && sc) bits.push(sc);
+      ex.style.display = bits.length ? '' : 'none'; ex.textContent = bits.join(' · ');
+    }
     // 设置页
     const st = $('obdState'); if (!st) return;
     st.textContent = this.label();
@@ -188,6 +233,7 @@ var Obd = {
       return '<div class="' + (na ? 'na' : '') + '"><b>' + (v == null ? '--' : (+v).toFixed(dg)) + '</b><small>' + n + ' · ' + u + (na ? '（车子没提供）' : '') + '</small></div>';
     }).join('');
     if (this.dtcTxt) $('obdDtc').textContent = this.dtcTxt;
+    if ($('obdSince') && window.ObdX) { const t = ObdX.sinceText(this.d); if (t && f) $('obdSince').textContent = t + (this.d.sinceMin != null ? ' · 引擎运转 ' + Math.round(this.d.sinceMin / 60) + ' 小时' : ''); }
   },
   /* 选插头：已配对的 + 附近扫到的，像 OBD 的排前面 */
   pick() {
