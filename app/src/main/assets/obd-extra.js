@@ -65,7 +65,16 @@
     return '清除故障码后跑了 ' + d.sinceKm + ' km' + (d.warmups != null ? ' · 热车 ' + d.warmups + ' 次' : '');
   }
 
-  var api = { pedNorm: pedNorm, hardStep: hardStep, ltftStep: ltftStep, ltftText: ltftText, catText: catText, sinceText: sinceText, P: P, L: L };
+  /* 试验续航：OBD 原厂扩展 2101 里的疑似油量字节 → 估计还能跑多少 km。
+     只是用三次体检（字节 64 / 58 / 55 对应仪表板 RANGE 约 135 / 109 / 80 km）拉的一条直线，加油后要重新对。仅供对照，不参与任何计算 */
+  var TR = { A: 5.86, B: -238 };
+  function testRange(f) {
+    if (f == null || !isFinite(f)) return null;
+    var km = TR.A * +f + TR.B;
+    return km < 0 ? 0 : Math.round(km / 5) * 5;
+  }
+
+  var api = { testRange: testRange, pedNorm: pedNorm, hardStep: hardStep, ltftStep: ltftStep, ltftText: ltftText, catText: catText, sinceText: sinceText, P: P, L: L };
   if (typeof window !== 'undefined') window.ObdX = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -55,4 +55,7 @@ ok(X.catText(940, 0) === '', '提醒线 0 = 不提醒');
 ok(X.sinceText({}) === '' && X.sinceText(null) === '', '没数据不显示');
 ok(X.sinceText({ sinceKm: 4497, warmups: 114 }) === '清除故障码后跑了 4497 km · 热车 114 次', '清码后里程');
 ok(X.sinceText({ sinceKm: 12 }) === '清除故障码后跑了 12 km', '没有热车次数也行');
+// 试验续航
+ok(X.testRange(55) === 85 && X.testRange(64) === 135 && X.testRange(58) === 100, '三个体检点');
+ok(X.testRange(10) === 0 && X.testRange(null) === null, '太低 = 0，没数据 = null');
 console.log('obd-extra: ' + n + ' checks ok');
