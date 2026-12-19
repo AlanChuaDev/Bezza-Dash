@@ -220,7 +220,7 @@ var Obd = {
       if (show && this.trimR && this.trimR.mean != null && this.trimR.n >= 5) bits.push('长期燃油修正 ' + (this.trimR.mean > 0 ? '+' : '') + this.trimR.mean.toFixed(1) + '%');
       if (show && d.cat != null) bits.push('催化器 ' + Math.round(d.cat) + '°C');
       const sc = window.ObdX ? ObdX.sinceText(this.d) : ''; if (show && sc) bits.push(sc);
-      if (show && d.f21 != null && window.ObdX && CFG.obdTestRange === true) bits.push('试验续航约 ' + ObdX.testRange(d.f21) + ' km（油量字节 ' + d.f21 + '，只供对照仪表板）');
+      if (show && d.f21 != null && window.ObdX && CFG.obdTestRange !== false) bits.push('试验续航约 ' + ObdX.testRange(d.f21) + ' km（油量字节 ' + d.f21 + '，只供对照仪表板）');
       ex.style.display = bits.length ? '' : 'none'; ex.textContent = bits.join(' · ');
     }
     // 设置页
