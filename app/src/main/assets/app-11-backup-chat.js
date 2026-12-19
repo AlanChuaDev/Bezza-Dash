@@ -416,7 +416,6 @@ const Settings = {
       + '<div class="sline"><div class="lb">OBD 算出来的平均油耗<small id="fuelAvgInfo">—</small></div></div>'
       + sw('fuelIdle', '停着开引擎也扣油', '接了 OBD、引擎开着但车不动（红灯、等人）时，也从剩余油量里扣，不然只有开动了才扣。没接 OBD 不扣')
       + nm('idleLph', '怠速每小时烧多少升', 'OBD 没读到实际油耗时用这个数；Bezza 1.3 大约 0.6–1，开冷气偏高。默认 0.8', 0.1)
-      + sw('obdTestRange', '试验续航（对照仪表板用）', '车辆页引擎资料下面多一行「试验续航」：用 OBD 里疑似油量的数据估的，只拿来跟仪表板 RANGE 对照，看准不准。不影响上面的续航和任何提醒。加油后数字会变，要重新对')
       + '<div class="sgh">⑤ 故障码和体检</div>'
       + '<div class="sline"><div class="lb">故障码<small id="obdDtc">按「读取」看引擎故障灯为什么亮</small></div><div class="row"><button class="pbtn" id="obdRead">读取</button><button class="pbtn" id="obdClear">清除</button></div></div>'
       + '<div class="sline"><div class="lb">清除故障码之后<small id="obdSince">接上 OBD、引擎开着才看得到（跑了多少公里、热车几次）。刚清过码、公里数很少，就是故障灯可能刚被清掉</small></div></div>'

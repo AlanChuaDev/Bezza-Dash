@@ -296,7 +296,7 @@ public class CarLink {
     private static final int[] RARE = {0x31, 0x4E, 0x30};
 
     private void pollLoop() throws IOException {
-        int slow = 0, cycle = 0, quiet = 0, rare = 0, f21Fail = 0;
+        int slow = 0, cycle = 0, quiet = 0, rare = 0;
         JSONObject d = new JSONObject();
         while (obdWant) {
             String job; while ((job = jobs.poll()) != null) runJob(job);
@@ -305,9 +305,6 @@ public class CarLink {
                 any |= read(0x0C, d); any |= read(0x0D, d);
                 if (has(0x49)) any |= read(0x49, d);                       // 油门踏板位置 D / E：每轮都问，才抓得到「一脚踩下去」
                 if (has(0x4A)) any |= read(0x4A, d);
-                if (cycle % 40 == 20 && f21Fail < 3) {                    // 试验：Mode 21 的「疑似油量」字节（只读），问不到 3 次就不再问
-                    if (read21(d)) f21Fail = 0; else f21Fail++;
-                }
                 if (cycle % 40 == 5) {                                    // 清码后里程等：很久才变，慢慢问
                     int pid = RARE[(rare++) % RARE.length];
                     if (has(pid)) any |= read(pid, d);
@@ -326,17 +323,6 @@ public class CarLink {
                 out.js("onObd", d.toString());
             } catch (org.json.JSONException ignored) { }
         }
-    }
-
-    /** 试验：原厂扩展 2101 回应里，6101 后面的第 3 个字节（疑似油量，车机端用来估一个「试验续航」）。只读 */
-    private boolean read21(JSONObject d) throws IOException, org.json.JSONException {
-        String r = cmd("2101", 3000);
-        for (String line : r.split("\n")) {
-            String h = line.replaceAll("[^0-9A-Fa-f]", "").toUpperCase(Locale.US);
-            int k = h.indexOf("6101");
-            if (k >= 0 && h.length() >= k + 10) { d.put("f21", Integer.parseInt(h.substring(k + 8, k + 10), 16)); return true; }
-        }
-        return false;
     }
 
     private boolean read(int pid, JSONObject d) throws IOException, org.json.JSONException {

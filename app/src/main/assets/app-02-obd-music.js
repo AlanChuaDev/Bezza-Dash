@@ -198,7 +198,7 @@ var Obd = {
     ['throttle', 0x11, '油门', '%', 0], ['load', 0x04, '引擎负荷', '%', 0], ['volt', 0x42, '电压', 'V', 1], ['fuel', 0x2F, '油量', '%', 0],
     ['l100', 0, '即时油耗', 'L/100km', 1], ['lph', 0, '油耗（每小时）', 'L/h', 1], ['maf', 0x10, '进气量', 'g/s', 1], ['map', 0x0B, '进气压力', 'kPa', 0],
     ['pedN', 0, '油门踏板（算好的）', '%', 0], ['pedD', 0x49, '踏板读数 D', '%', 1], ['pedE', 0x4A, '踏板读数 E', '%', 1],
-    ['ltft', 0x07, '长期燃油修正', '%', 1], ['stft', 0x06, '短期燃油修正', '%', 1], ['cat', 0x3C, '催化器温度', '°C', 0], ['f21', 0, '疑似油量字节（试验）', '', 0]],
+    ['ltft', 0x07, '长期燃油修正', '%', 1], ['stft', 0x06, '短期燃油修正', '%', 1], ['cat', 0x3C, '催化器温度', '°C', 0]],
   paint() {
     // 车辆页的引擎资料
     const show = CFG.obdOn && CFG.obdShowCar !== false;
@@ -220,7 +220,6 @@ var Obd = {
       if (show && this.trimR && this.trimR.mean != null && this.trimR.n >= 5) bits.push('长期燃油修正 ' + (this.trimR.mean > 0 ? '+' : '') + this.trimR.mean.toFixed(1) + '%');
       if (show && d.cat != null) bits.push('催化器 ' + Math.round(d.cat) + '°C');
       const sc = window.ObdX ? ObdX.sinceText(this.d) : ''; if (show && sc) bits.push(sc);
-      if (show && d.f21 != null && window.ObdX && CFG.obdTestRange !== false) bits.push('试验续航约 ' + ObdX.testRange(d.f21) + ' km（油量字节 ' + d.f21 + '，只供对照仪表板）');
       ex.style.display = bits.length ? '' : 'none'; ex.textContent = bits.join(' · ');
     }
     // 设置页
