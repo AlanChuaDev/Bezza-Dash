@@ -1603,6 +1603,18 @@ body.dvview #dvBack{display:block}
 .teo{display:flex;gap:1vh;align-items:flex-start;font-size:1.5vh;margin:.9vh 0;line-height:1.35}
 .teo input{width:2.2vh;height:2.2vh;flex:none;accent-color:var(--accent);margin-top:.1vh}
 .tebt{display:flex;justify-content:flex-end;gap:1vh;margin-top:1.6vh}
+/* ---- 统一按键反馈（:where 优先级为 0，各处原来自己写的 :active 照旧生效；只用 scale / filter，不动布局） ---- */
+html,body{touch-action:manipulation}
+:where(button,.pbtn,.btn,.di,.chip,.tog,[role=button],.it,.pit,.a,.ap,.nm-b,.stfav-t){transition:scale .12s ease-out,filter .12s ease-out,background-color .15s,opacity .15s}
+:where(button,.pbtn,.btn,.di,.chip,.tog,[role=button]):active{scale:.96;filter:brightness(1.25)}
+:where(.it,.pit,.a,.ap,.nm-b,.stfav-t):active{filter:brightness(1.2)}
+:where(button,.pbtn):disabled:active{scale:1;filter:none}
+.btn:active,.di:active,.micbtn:active,#puckPick button:active,#sub-set .stfav-t:active{scale:1}   /* 这几个自己已经有缩放 */
+/* ---- 切页、切设置分页：短淡入 ---- */
+@keyframes viewIn{from{opacity:0;translate:0 .8vh}to{opacity:1;translate:0 0}}
+.sub.on{animation:viewIn .16s ease-out}
+#sub-set .cardx:not([hidden]){animation:viewIn .18s ease-out both}
+body.heatsave .sub.on,body.heatsave #sub-set .cardx{animation:none}
 </style>
 </head>
 <body>
@@ -1998,6 +2010,7 @@ body.dvview #dvBack{display:block}
 <script src="voice-music.js" defer></script>
 <script src="tt-usage.js"></script>
 <script src="app-01-core.js"></script>
+<script src="jank-log.js"></script>
 <script src="app-02-obd-music.js"></script>
 <script src="app-03-lyrics-map-gps.js"></script>
 <script src="app-04-nav-routing.js"></script>

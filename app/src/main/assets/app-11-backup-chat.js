@@ -122,7 +122,7 @@ const Settings = {
     msg: ['朋友发地点', '手机分享到平板'],
     car: ['胎压传感器', 'ESP32 连接', '摄像头', '警告阈值'],
     log: ['问车子'],
-    sys: ['错误记录', '关于']
+    sys: ['错误记录', '卡顿记录', '关于']
   },
   open: {},                                                // 这次打开期间，哪些分页的折叠区是展开的
   norm(s) { return String(s || '').replace(/[（(].*$/, '').replace(/\s+/g, ''); },
@@ -496,6 +496,7 @@ const Settings = {
       + '<div class="cardx card" data-tab="sys"><h3>错误记录</h3>'
       + ErrLogUI.settingsHtml()
       + '</div>'
+      + '<div class="cardx card" data-tab="sys"><h3>卡顿记录</h3>' + JankLog.settingsHtml() + '</div>'
       + '<div class="cardx card" data-tab="sys"><h3>关于</h3>'
       + '<div class="sline"><div class="lb">版本</div><span class="badge">Bezza Dash ' + VERSION + '</span></div>'
       + '<div class="sline"><div class="lb">APK 桥接</div><span class="badge" id="aboutBridge"></span></div>'
@@ -526,6 +527,9 @@ const Settings = {
       else if (id === 'bakLoad') Backup.load();
       else if (id === 'errRef') ErrLogUI.paint();
       else if (id === 'errClr') ErrLogUI.clear();
+      else if (id === 'jankRef') JankLog.paint();
+      else if (id === 'jankCopy') JankLog.copy();
+      else if (id === 'jankClr') { JankLog.clear(); JankLog.paint(); }
     });
     el.addEventListener('change', e => {
       const d = e.target.closest('[data-dep]'); if (!d) return;
@@ -636,6 +640,7 @@ const Settings = {
     else if (k === 'bootStyle') BootFx.preview(CFG.bootStyle);
     else if (['heatSave', 'heatRes', 'heatMapLite', 'heatAt', 'heatAtC', 'heatBack', 'heatBackC', 'heatThermal'].includes(k)) { if (Heat.on) { if (CFG.heatSave === false) Heat.exit(); else { Heat.res(true); Heat.lite(true); } } if (Battery.temp != null) Heat.onTemp(Battery.temp); }
     else if (k === 'tileCache' || k === 'tileCacheMb') OfflineTiles.sync();
+    else if (k === 'jankLog') { saveCfg(); JankLog.start(); JankLog.paint(); }
     else if (k === 'keepBg') { const b = BRIDGE(); if (b && b.keepBgSet) try { b.keepBgSet(CFG.keepBg !== false); } catch (e) {} }
     else if (k === 'msgCards') ChatMsg.sync();
     else if (k === 'mapBase') { if (CFG.mapBase === 'tomtom' && !CFG.tomtomKey) { toast('要先在上面填 TomTom 密钥', 3000); CFG.mapBase = 'ofm'; } saveCfg();
@@ -670,7 +675,7 @@ const Settings = {
     if ($('cnN')) $('cnN').textContent = Object.keys(CnName.learnt).length ? '已记住 ' + Object.keys(CnName.learnt).length + ' 个' : '还没有';
     const el = $('sub-set'); if (!el.firstChild) return;
     this.chatDbg();
-    if (window.Obd) Obd.paint(); if (window.Tpms) Tpms.paint();
+    if (window.Obd) Obd.paint(); if (window.Tpms) Tpms.paint(); if (window.JankLog) JankLog.paint();
     if ($('hidN')) $('hidN').textContent = Hidden.list.length ? '已隐藏 ' + Hidden.list.length + ' 笔；按「查看」可以还原' : '搜索结果按 ✕ 隐藏已经没了的地方，这里可以还原';
     { const b = BRIDGE(), w = $('warmSt'); if (w) { let t = '没有 APK 桥接'; try { if (b && b.musicWarmState) t = b.musicWarmState(); } catch (e) {} w.textContent = t; } }
     BackGuard.paint(); if ($('hzN') && window.Hazards) $('hzN').textContent = Hazards.label();
