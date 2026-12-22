@@ -341,6 +341,16 @@ public class MainActivity extends Activity {
 
     /* ---- WhatsApp / 微信 发来的地点（MediaListener 读到通知后叫这里） ---- */
     private static volatile MainActivity live = null;
+
+    /** 彻底退出：关界面、停后台记录、结束进程（通知上的「退出」按钮用；平板「清理后台」没真的关掉时也靠它） */
+    static void quit(android.content.Context c) {
+        final android.content.Context app = c.getApplicationContext();
+        try { app.stopService(new Intent(app, TrackService.class)); } catch (Throwable ignored) { }
+        MainActivity a = live;
+        if (a != null) { try { a.runOnUiThread(a::finishAndRemoveTask); } catch (Throwable ignored) { } }
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> android.os.Process.killProcess(android.os.Process.myPid()), 800);
+    }
     private static volatile String pendingChat = null;
     private static volatile long pendingChatAt = 0;
     /* ---- 聊天消息卡片：WhatsApp / 微信 收到消息（不是地点）交给网页弹卡片，先问要不要念 ---- */
@@ -1613,6 +1623,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (live == this) live = null;
+        if (isFinishing()) { try { stopService(new Intent(this, TrackService.class)); } catch (Throwable ignored) { } }   // 界面退出了，后台记录也一起停
         if (car != null) car.shutdown();
         vizStop();
         dropWarm();
