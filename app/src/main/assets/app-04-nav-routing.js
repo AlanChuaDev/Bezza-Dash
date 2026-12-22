@@ -743,7 +743,7 @@ const Nav = {
     PlaceCard.show(this.dest);
     $('rpName').textContent = name; $('rpSum').textContent = '正在规划路线…'; $('rpGo').classList.add('dis');
     $('pvName').textContent = name; $('pvHead').textContent = this.fromShare ? '手机发来的目的地' : '路线预览';
-    MapView.setDest(ll); MapView.setRoutes([], 0); this.routes = []; $('rpOpts').innerHTML = '';
+    MapView.setDest(ll); MapView.setRoutes([], 0); try { AltRoutes.clear(); } catch (e) {} this.routes = []; $('rpOpts').innerHTML = '';
     await this.plan(true);
   },
   /* 规划（或按「避开收费」重新规划）：最多 3 条，地图上灰色是备选，点一下切换 */
@@ -771,6 +771,7 @@ const Nav = {
     const rt = this.routes[i]; if (!rt) return;
     this.sel = i; this.setRoute(rt);
     MapView.setRoutes(this.routes.map(r => r.pts), i, k => { this.choose(k); RouteCam.fit(); });   // 点地图上的灰色备选：换过去，镜头跟着对准
+    try { AltRoutes.paint(this.routes, i, null, k => { this.choose(k); RouteCam.fit(); }); } catch (e) {}
     const fastest = Math.min(...this.routes.map(r => r.duration)), shortest = Math.min(...this.routes.map(r => r.distance));
     const tags = r => [r.shortcut ? '你的捷径 · 走过 ' + r.shortcut.n + ' 次' : '', r.duration === fastest && this.routes.length > 1 ? '最快' : '', r.distance === shortest && this.routes.length > 1 ? '最短' : '', !r.toll ? '无收费' : ''].filter(Boolean);
     // 三条路线并排：分钟（大字）、公里 · 塞车、过路费；「最快 / 最短 / 捷径」是顶上的小标签
@@ -819,8 +820,8 @@ const Nav = {
       return;
     }
     if (typeof Nearby !== 'undefined' && Nearby.cat) Nearby.clear();
-    MapView.setRoutes([this.pts], 0);                                                             // 开始导航：只留选中的那条
-    this.setState('active'); MapView.setNavTilt(true, CFG.navTilt !== false); MapView.follow(true); MapView.setHeadingUp(CFG.headingUp);
+    MapView.setRoutes([this.pts], 0); try { MapView.setAltLabels && MapView.setAltLabels([]); } catch (e) {}      // 开始导航：先只留选中的那条（备选 25 秒后从现在的位置重新算）
+    this.setState('active'); try { AltRoutes.begin(true); } catch (e) {} MapView.setNavTilt(true, CFG.navTilt !== false); MapView.follow(true); MapView.setHeadingUp(CFG.headingUp);
     { const pts = this.pts; setTimeout(() => { try { OfflineTiles.prefetchRoute(pts); } catch (e) {} }, 4000); }   // 沿路地图先抓下来（没网也有）
     if (document.body.dataset.page === 'map') Pages.go('home');                                 // 开始导航回主页，和 Tesla 一样
     this._prevSplit = null;
@@ -839,6 +840,7 @@ const Nav = {
     try { if (this.state === 'active') NavLog.end(quiet ? '到达 / 自动结束' : '手动结束'); } catch (e) {}
     if (window.NavTest && NavTest.on) setTimeout(() => NavTest.finish(), 50);
     if (this.state === 'active' && this._prevSplit != null) { Split.temp(this._prevSplit); this._prevSplit = null; }   // 导航结束：地图恢复导航前的样子
+    try { AltRoutes.clear(); } catch (e) {}
     this.setState('idle'); this.dest = null; this.route = null; this.pts = null; this.steps = []; MapView.setNavTilt(false);
     if (window.NavMenu) NavMenu.close(); if (GPS.driving()) GPS.drive(false);
     this.via = null; this.next = null; this.legBusy = false; this.paintStops(); Park.hide(); try { ArrivePhoto.hide(); Highway.hide(); $('turnSign').classList.remove('show'); $('destSide').className = 'ds'; $('destSide').dataset.s = ''; } catch (e) {} Rain.clear(); NavSheet.close(); MapView.setPois(null); setTimeout(() => { FuelMap.key = null; FuelMap.lastQ = 0; FuelMap.refresh(true); Incidents.refresh(true); }, 500);
@@ -1036,7 +1038,7 @@ const Nav = {
       const list = await Routing.plan([f.lat, f.lng], ll, { avoidToll: !!CFG.avoidToll, via: this.via ? this.via.ll : null });
       if (this.state !== 'active' || !list.length) return;
       this.rerouteFail = 0; try { NavLog.add('reroute', '成功 · ' + (list[0].distance / 1000).toFixed(1) + ' 公里'); } catch (e) {}
-      this.setRoute(list[0]); MapView.setRoutes([this.pts], 0); if (!quiet) this.say('已重新规划路线');
+      this.setRoute(list[0]); MapView.setRoutes([this.pts], 0); try { AltRoutes.alts = []; MapView.setAltLabels && MapView.setAltLabels([]); AltRoutes.begin(); } catch (e) {} if (!quiet) this.say('已重新规划路线');
       Rain.check(true);
     } catch (e) {
       // 没网（或路线服务器连不上）：不要每 15 秒弹一次；2 分钟提醒一次，转弯卡改成引导你回到原路线；有网马上自动重算

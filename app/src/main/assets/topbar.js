@@ -23,19 +23,22 @@ var TopBar = (function () {
     drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z', bolt: 'M13 3 5 14h6l-1 7 8-11h-6z', temp: 'M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z',
     tab: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2', rpm: 'M4.5 18a9 9 0 1 1 15 0M12 13l4-5'
   };
+  /* 天气图标：跟着真实天气走（晴 / 夜 / 多云 / 雨 / 雷雨…），正在下雨就是雨 */
+  const WIC = { sun: '#ffd166', moon: '#c9d6ff', pcloud: '#ffd166', rain: '#4aa3ff', storm: '#ffb454' };
+  const wic = D => { const IC = typeof ICONS !== 'undefined' ? ICONS : {}, n = typeof Weather !== 'undefined' ? Weather.icon(D.wcode, D.wday, D.wpr) : 'cloud'; return '<svg class="tbi" viewBox="0 0 24 24" style="color:' + (WIC[n] || 'var(--dim)') + '">' + (IC[n] || '') + '</svg>'; };
   const ic = (n, c) => '<svg class="tbi" viewBox="0 0 24 24"' + (c ? ' style="color:' + c + '"' : '') + '><path d="' + P[n] + '"/></svg>';
 
   /* ---------- 数据（每秒取一次） ---------- */
   const NA = '--';
   const pad = n => (n < 10 ? '0' : '') + n;
-  const WD = c => c == null ? '' : c <= 1 ? '晴' : c === 2 ? '多云' : c === 3 ? '阴' : c < 50 ? '雾' : c < 60 ? '毛毛雨' : c < 70 ? '雨' : c < 80 ? '雪' : c < 90 ? '阵雨' : '雷雨';
+  const WD = (c, pr) => c == null ? '' : pr > 0.1 && c < 60 ? '下雨' : c <= 1 ? '晴' : c === 2 ? '多云' : c === 3 ? '阴' : c < 50 ? '雾' : c < 60 ? '毛毛雨' : c < 70 ? '雨' : c < 80 ? '雪' : c < 90 ? '阵雨' : '雷雨';
   let RD = Object.assign({ name: '', area: '', at: 0, ll: null, busy: false }, store.get('tbRoad', {}));
   function data() {
     const d = new Date(), D = { now: d };
     D.hm = pad(d.getHours()) + ':' + pad(d.getMinutes()); D.h12 = (d.getHours() % 12 || 12) + ':' + pad(d.getMinutes()); D.ap = d.getHours() < 12 ? 'AM' : 'PM';
     D.date = d.getDate() + ' ' + MON[d.getMonth()] + ' · 周' + '日一二三四五六'[d.getDay()];
     const w = typeof Weather !== 'undefined' && Weather.last, wf = w && Date.now() - w.at < 3 * 3600e3;
-    D.temp = wf ? Math.round(w.t) : null; D.fl = wf && w.fl != null ? Math.round(w.fl) : null; D.wd = wf ? WD(w.code) : '';
+    D.temp = wf ? Math.round(w.t) : null; D.fl = wf && w.fl != null ? Math.round(w.fl) : null; D.wd = wf ? WD(w.code, w.pr) : ''; D.wcode = wf ? w.code : null; D.wday = wf ? w.day : 1; D.wpr = wf ? w.pr : null;
     try { const s = currentSpeed().v; D.speed = s == null ? null : Math.round(s); } catch (e) { D.speed = null; }
     const navOn = Nav.state === 'active';
     D.limit = (navOn && Nav.routeLimit) || (typeof SpeedLimit !== 'undefined' && SpeedLimit.cur) || null;
@@ -84,10 +87,10 @@ var TopBar = (function () {
     clock3: { n: '12 小时', r: D => '<div class="tbv"><span class="t">' + D.h12 + '</span><span class="d">' + D.ap + '</span></div>' },
     clock4: { n: '圆形表盘', r: D => { const h = D.now.getHours() % 12 * 30 + D.now.getMinutes() / 2, m = D.now.getMinutes() * 6; return '<div class="tbv"><svg class="tbana" viewBox="0 0 46 46"><circle cx="23" cy="23" r="21" fill="none" stroke="var(--edge)" stroke-width="2"/><path d="M23 23V10" stroke="var(--txt)" stroke-width="3" stroke-linecap="round" transform="rotate(' + h + ' 23 23)"/><path d="M23 23V6" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" transform="rotate(' + m + ' 23 23)"/><circle cx="23" cy="23" r="2.5" fill="var(--txt)"/></svg><span class="t">' + D.hm + '</span></div>'; } },
     date: { n: '日期 + 星期', r: D => two(D.hm, D.date) },
-    weather: { n: '图标 + 温度', r: D => '<div class="tbv">' + ic('cloud') + '<span class="t">' + v(D.temp, '°C') + '</span></div>' },
-    weather2: { n: '只有温度', r: D => big(v(D.temp), '°C') },
-    weather3: { n: '带天气文字', r: D => '<div class="tbv">' + ic('cloud') + two(v(D.temp, '°C'), D.wd || NA) + '</div>' },
-    weather4: { n: '带体感温度', r: D => '<div class="tbv">' + ic('cloud') + two(v(D.temp, '°C'), D.fl == null ? D.wd : '体感 ' + D.fl + '°') + '</div>' },
+    weather: { n: '图标 + 温度', r: D => '<div class="tbv" data-wx="1">' + wic(D) + '<span class="t">' + v(D.temp, '°C') + '</span></div>' },
+    weather2: { n: '只有温度', r: D => '<div data-wx="1">' + big(v(D.temp), '°C') + '</div>' },
+    weather3: { n: '带天气文字', r: D => '<div class="tbv" data-wx="1">' + wic(D) + two(v(D.temp, '°C'), D.wd || NA) + '</div>' },
+    weather4: { n: '带体感温度', r: D => '<div class="tbv" data-wx="1">' + wic(D) + two(v(D.temp, '°C'), D.fl == null ? D.wd : '体感 ' + D.fl + '°') + '</div>' },
     road: { n: '两行', r: D => '<div class="tbv road">' + ic('pin', 'var(--accent)') + '<div class="tbtwo"><b>' + rn + '</b><small data-f="rs"></small></div></div>' },
     road2: { n: '一行', r: D => '<div class="tbv road">' + ic('pin', 'var(--accent)') + '<b class="tbline">' + rn + '</b></div>' },
     road3: { n: '胶囊', r: D => '<div class="tbpill">' + ic('pin', 'var(--accent)') + rn + '</div>' },
@@ -340,6 +343,7 @@ var TopBar = (function () {
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => top.addEventListener(n, up));
     top.addEventListener('pointermove', e => { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 14) up(); });
     top.addEventListener('click', e => { if (swallow) { e.stopPropagation(); e.preventDefault(); swallow = false; } }, true);
+    top.addEventListener('click', e => { const w = e.target.closest('[data-wx]'); if (w && typeof WxPop !== 'undefined') { e.stopPropagation(); WxPop.toggle(); } });   // 天气的几种样子，点一下都打开当天的天气报告
     top.addEventListener('contextmenu', e => { if (e.target.closest('.tbs')) e.preventDefault(); });
   }
 

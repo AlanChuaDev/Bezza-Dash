@@ -1716,6 +1716,8 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        private long navSpeakUntil = 0, otherSpeakUntil = 0;   // 估算导航 / 其它语音念到几点（语音优先级用）
+
         /** 歌词自动对拍：开 / 关「听声音的响度」。结果用 window.onAudioEnv 回传 */
         @JavascriptInterface
         public void audioEnv(boolean on) { runOnUiThread(() -> { if (on) vizStart(); else vizStop(); }); }
@@ -2049,7 +2051,15 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void speak(String text) {
-            if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_ADD, null, "nav"); }   // 导航提示排队念，不切掉正在念的那句
+            if (ttsReady && text != null) {
+                duckFor(15000);
+                long now = System.currentTimeMillis();
+                // 导航提示优先级最高：别的话还在念（语音提醒、AI 回答）就切掉它先念导航；导航自己的话排队
+                boolean other = now < otherSpeakUntil;
+                navSpeakUntil = Math.max(now, navSpeakUntil) + 500 + text.length() * 260L;
+                if (other) { otherSpeakUntil = 0; tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav"); }
+                else tts.speak(text, TextToSpeech.QUEUE_ADD, null, "nav");
+            }
         }
 
         /* 防全屏（无障碍服务）：开关、状态、去系统设置打开 */
@@ -2405,11 +2415,18 @@ public class MainActivity extends Activity {
         public void speakMsg(String text) { if (ttsReady && text != null) { duckFor(30000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "msg"); } }
 
         @JavascriptInterface
-        public void speakNow(String text) { if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "test"); } }
+        public void speakNow(String text) {
+            if (!ttsReady || text == null) return;
+            duckFor(15000);
+            long now = System.currentTimeMillis();
+            otherSpeakUntil = Math.max(now, otherSpeakUntil) + 500 + text.length() * 260L;
+            // 导航提示正在念：别的话排在后面，不打断；没有导航在念才像以前一样切掉重念
+            tts.speak(text, now < navSpeakUntil ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH, null, "test");
+        }
 
         /* 接在正在念的话后面念（AI 回答边收边念，一句一句排队） */
         @JavascriptInterface
-        public void speakAdd(String text) { if (ttsReady && text != null) { duckFor(15000); tts.speak(text, TextToSpeech.QUEUE_ADD, null, "aiq" + System.nanoTime()); } }
+        public void speakAdd(String text) { if (ttsReady && text != null) { duckFor(15000); otherSpeakUntil = Math.max(System.currentTimeMillis(), otherSpeakUntil) + 500 + text.length() * 260L; tts.speak(text, TextToSpeech.QUEUE_ADD, null, "aiq" + System.nanoTime()); } }
 
         /* 马上停掉正在念的话（早安卡按「知道了」、按麦克风时），音乐马上恢复音量 */
         @JavascriptInterface

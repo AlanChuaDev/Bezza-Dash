@@ -287,6 +287,13 @@ var Phone = (function () {
     if ((sig !== lastTires && now - lastTiresAt > 60000) || now - lastTiresAt > 600000) { tiresTry = now; sendTires(snap, sig); }   // 有变化最快 1 分钟一次；没变化也每 10 分钟刷新 recordedAt
   }
 
+  /* 手机发来的地点：路线预览一出来，「开始导航」按钮里倒数 5 秒自动出发（点取消 / 碰预览上别的东西 = 不去，和语音导航一样） */
+  const autoGo = () => {
+    let n = 0; const t = setInterval(() => {
+      if (++n > 80 || typeof GoCount === 'undefined') { clearInterval(t); return; }
+      if (n > 2 && Nav.state === 'preview') { clearInterval(t); GoCount.arm(5); }
+    }, 250);
+  };
   const poll = synced(async () => {
     const d = await docs('GET', status('destinationQueue'));
     if (!d || !d.fields) return;
@@ -300,15 +307,15 @@ var Phone = (function () {
     const rawText = (f.text || {}).stringValue;
     if (rawText && !isFinite(dest.lat)) {                                          // 手机直接转来的分享文字 / 链接：交给分享解析（和 ntfy 一样）
       if (typeof Share === 'undefined') return;
-      const run = () => { toast('手机发来地点', 1800); Share.fromText(rawText); };
+      const run = () => { toast('手机发来地点', 1800); Share.fromText(rawText); autoGo(); };
       if (Nav.state === 'active') Ask.show('手机发来目的地', (dest.name !== '手机发来的目的地' ? dest.name : '新的地点') + '\n正在导航中，要改去这里吗？', [{ t: '继续现在的导航', pri: true }, { t: '改去这里', run }]);
       else run();
       return;
     }
     if (!isFinite(dest.lat) || !isFinite(dest.lng)) return;
-    const go = () => Nav.preview(dest.name, [dest.lat, dest.lng], '', null);
+    const go = () => { if (Pages.cur !== 'map') Pages.go('map'); Nav.preview(dest.name, [dest.lat, dest.lng], '', null); autoGo(); };
     if (Nav.state === 'active') Ask.show('手机发来目的地', dest.name + '\n正在导航中，要改去这里吗？', [{ t: '继续现在的导航', pri: true }, { t: '改去这里', run: go }]);
-    else Ask.show('手机发来目的地', dest.name, [{ t: '导航', pri: true, run: go }, { t: '忽略' }]);
+    else { toast('手机发来：' + dest.name, 2200); go(); }
   });
 
 

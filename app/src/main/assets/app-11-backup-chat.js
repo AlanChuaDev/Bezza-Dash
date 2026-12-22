@@ -242,6 +242,7 @@ const Settings = {
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>地图</h3>'
       + '<div class="sline"><div class="lb">地图引擎<small>3D 更清楚、能倾斜；有问题可换回旧地图</small></div><div class="seg" data-seg="mapEngine"><button data-v="gl">3D 矢量地图</button><button data-v="classic">旧地图</button></div></div>'
+      + sw('altRoutes', '地图上显示备选路线', '导航中地图上也留着灰色的另一条路线，标出快 / 慢几分钟、几公里，点一下就换（每 4 分钟从现在的位置重新算一次）')
       + sw('followDrive', '开车时地图跟着车', '不导航时也让车固定在下方、地图跟着转；拖开、放大或缩小地图 5 秒后自动回到跟车和原本的远近（只对 3D 地图有效）')
       + sw('autoZoom', '自动调远近', '开得快时拉远、快到路口时拉近；用手指缩放后 5 秒没碰就回到这个远近')
       + sl('mapFps', '地图流畅度', [['auto', '自动（卡了自动降到 30 帧）'], ['60', '60 帧'], ['30', '30 帧（省电、少发热）']])
