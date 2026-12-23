@@ -771,7 +771,7 @@ const Nav = {
     const rt = this.routes[i]; if (!rt) return;
     this.sel = i; this.setRoute(rt);
     MapView.setRoutes(this.routes.map(r => r.pts), i, k => { this.choose(k); RouteCam.fit(); });   // 点地图上的灰色备选：换过去，镜头跟着对准
-    try { AltRoutes.paint(this.routes, i, null, k => { this.choose(k); RouteCam.fit(); }); } catch (e) {}
+    try { AltRoutes.paint(this.routes, i, null, k => { this.choose(k); RouteCam.fit(); }, true); } catch (e) {}
     const fastest = Math.min(...this.routes.map(r => r.duration)), shortest = Math.min(...this.routes.map(r => r.distance));
     const tags = r => [r.shortcut ? '你的捷径 · 走过 ' + r.shortcut.n + ' 次' : '', r.duration === fastest && this.routes.length > 1 ? '最快' : '', r.distance === shortest && this.routes.length > 1 ? '最短' : '', !r.toll ? '无收费' : ''].filter(Boolean);
     // 三条路线并排：分钟（大字）、公里 · 塞车、过路费；「最快 / 最短 / 捷径」是顶上的小标签

@@ -377,7 +377,8 @@
       if (!map.getSource('bz-route')) map.addSource('bz-route', { type: 'geojson', data: empty });
       if (!map.getSource('bz-trail')) map.addSource('bz-trail', { type: 'geojson', data: empty });
       if (!map.getLayer('bz-trail')) map.addLayer({ id: 'bz-trail', type: 'line', source: 'bz-trail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffb020', 'line-width': 4, 'line-opacity': 0.9 } });
-      if (!map.getLayer('bz-alt')) map.addLayer({ id: 'bz-alt', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? '#5d6875' : '#9aa5b3', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 15, 5.5, 18, 10], 'line-opacity': 0.85 } });
+      if (!map.getLayer('bz-alt-case')) map.addLayer({ id: 'bz-alt-case', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? '#0b1020' : '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4.5, 15, 8, 18, 13], 'line-opacity': 0.25 } });   // 备选路线：加一圈深 / 白边，压在底图上才看得清
+      if (!map.getLayer('bz-alt')) map.addLayer({ id: 'bz-alt', type: 'line', source: 'bz-route', filter: ['==', ['get', 'sel'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': curDark ? '#b7a6ff' : '#7a5cff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 6.5, 18, 11], 'line-opacity': 0.5 } });
       if (!map.getSource('bz-done')) map.addSource('bz-done', { type: 'geojson', data: empty });
       ensureDoneImage();
       if (!map.getLayer('bz-done')) map.addLayer({ id: 'bz-done', type: 'line', source: 'bz-done', layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-pattern': curDark ? 'bz-done-n' : 'bz-done-d', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 6, 18, 11], 'line-opacity': 0.95 } });
@@ -769,13 +770,24 @@
       setRoute(pts) { st.routes = pts ? [pts] : []; st.sel = 0; pushRoute(); },
       setRoutes(list, sel, onSelect) { st.routes = list || []; st.sel = sel || 0; st.onSelect = onSelect || null; pushRoute(); if (st.navTilt) setTrackRoute(st.routes[st.sel] || null); },
       /* 备选路线上的小标签（比现在这条快 / 慢多少、多少公里），点一下 = 换过去 */
+      /* 把一个点按在「看得见的范围」里（留白 pad = {top,left,right,bottom}，像素）：点在范围外就拉到边上，标签才不会躲在卡片后面 / 屏幕外 */
+      /* 镜头自由 ms 毫秒：这段时间内不自动回到导航跟车（备选路线「看全部」用） */
+      hold(ms) { st.follow = false; st.userMoved = Date.now() + (ms || 0) - 5000; onButtons(st); },
+      clampLL(ll, pad) {
+        try {
+          const c = map.getContainer(), W = c.clientWidth, H = c.clientHeight, P = Object.assign({ top: 0, left: 0, right: 0, bottom: 0 }, pad || {}), q = map.project([ll[1], ll[0]]);
+          const x = Math.max(P.left, Math.min(W - P.right, q.x)), y = Math.max(P.top, Math.min(H - P.bottom, q.y));
+          if (x === q.x && y === q.y) return ll;
+          const u = map.unproject([x, y]); return [u.lat, u.lng];
+        } catch (e) { return ll; }
+      },
       setAltLabels(list, onTap) {
         dropMks(st.altMks || []); st.altMks = [];
         (list || []).forEach(a => {
           const el = document.createElement('div'); el.className = 'alt-mk gl-poi';
           el.innerHTML = '<button class="' + (a.cls || '') + '"><b>' + a.t + '</b><small>' + a.s + '</small></button>';
           el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(a.idx); });
-          st.altMks.push(new ml.Marker({ element: el }).setLngLat([a.ll[1], a.ll[0]]).addTo(map));
+          st.altMks.push(new ml.Marker({ element: el, offset: [0, a.dy || 0] }).setLngLat([a.ll[1], a.ll[0]]).addTo(map));
         });
       },
       setTrail(pts) { st.trail = pts; pushTrail(); },
