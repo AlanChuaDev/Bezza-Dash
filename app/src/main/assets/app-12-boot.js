@@ -68,8 +68,9 @@ setInterval(() => { renderGpsPill(); if (!CFG.demo) { if (ESP.connected && Date.
    ===================================================================== */
 const Weather = {
   last: store.get('wx', null), busy: false,
-  icon(code, day) {
+  icon(code, day, pr) {
     if (code == null) return 'cloud';
+    if (pr > 0.1 && code < 95) return 'rain';                       // 正在下雨（降水量 > 0.1 mm）：天气代码有时慢半拍，以降水量为准
     if (code <= 1) return day ? 'sun' : 'moon';
     if (code === 2) return 'pcloud';
     if (code >= 95) return 'storm';
@@ -79,19 +80,20 @@ const Weather = {
   render() {
     const w = this.last, fresh = w && Date.now() - w.at < 3 * 3600e3;
     $('wxT').textContent = fresh ? Math.round(w.t) + '°C' : '--°C';
-    $('wxIc').innerHTML = ICONS[this.icon(fresh ? w.code : null, fresh ? w.day : 1)];
+    const ic = this.icon(fresh ? w.code : null, fresh ? w.day : 1, fresh ? w.pr : null);
+    $('wxIc').innerHTML = ICONS[ic]; $('wxIc').style.color = { sun: '#ffd166', moon: '#c9d6ff', pcloud: '#ffd166', rain: '#4aa3ff', storm: '#ffb454' }[ic] || '';   // 晴黄、雨蓝、雷雨橙
   },
   async update(force) {
     const f = GPSS.fix; if (!f || this.busy) return;
     const w = this.last, moved = w && w.ll ? haversine(w.ll, [f.lat, f.lng]) : 1e9;
-    if (!force && w && Date.now() - w.at < 15 * 60e3 && moved < 10000) return;      // 15 分钟或移动 10 公里才更新
+    if (!force && w && Date.now() - w.at < (w.pr > 0 ? 5 : 10) * 60e3 && moved < 10000) return;      // 10 分钟（下雨时 5 分钟）或移动 10 公里才更新
     this.busy = true;
     try {
-      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + f.lat.toFixed(3) + '&longitude=' + f.lng.toFixed(3) + '&current=temperature_2m,apparent_temperature,weather_code,is_day&timezone=auto';
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + f.lat.toFixed(3) + '&longitude=' + f.lng.toFixed(3) + '&current=temperature_2m,apparent_temperature,weather_code,is_day,precipitation&timezone=auto';
       const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
       const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
       const j = await r.json(), c = j && j.current;
-      if (c && isFinite(c.temperature_2m)) { this.last = { t: c.temperature_2m, fl: c.apparent_temperature, code: c.weather_code, day: c.is_day, at: Date.now(), ll: [f.lat, f.lng] }; store.set('wx', this.last); }
+      if (c && isFinite(c.temperature_2m)) { this.last = { t: c.temperature_2m, fl: c.apparent_temperature, code: c.weather_code, day: c.is_day, pr: c.precipitation, at: Date.now(), ll: [f.lat, f.lng] }; store.set('wx', this.last); }
     } catch (e) { /* 没网就保留上次的 */ }
     this.busy = false; this.render();
   }
@@ -120,12 +122,12 @@ var WxPop = {
     if (this.busy) return; this.busy = true;
     try {
       const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + f.lat.toFixed(3) + '&longitude=' + f.lng.toFixed(3)
-        + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day'
+        + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day,precipitation'
         + '&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunset&timezone=auto&forecast_days=7';
       const j = await TT.get(url, 12000);
       if (j && j.current && j.daily) {
         this.data = { j, at: Date.now() }; store.set('wxPop', this.data);
-        const c = j.current; Weather.last = { t: c.temperature_2m, fl: c.apparent_temperature, code: c.weather_code, day: c.is_day, at: Date.now(), ll: [f.lat, f.lng] }; store.set('wx', Weather.last); Weather.render();
+        const c = j.current; Weather.last = { t: c.temperature_2m, fl: c.apparent_temperature, code: c.weather_code, day: c.is_day, pr: c.precipitation, at: Date.now(), ll: [f.lat, f.lng] }; store.set('wx', Weather.last); Weather.render();
       }
     } catch (e) { if (!this.data) $('wxPop').innerHTML = '<div class="msg">拿不到天气：' + (navigator.onLine === false ? '没有网络' : '服务器没回应，稍后再试') + '</div>'; }
     this.busy = false;
@@ -140,7 +142,7 @@ var WxPop = {
       if (this.isOpen()) this.render();
     } catch (e) {}
   },
-  ico(code, day) { return ICONS[Weather.icon(code, day)] || ICONS.cloud; },
+  ico(code, day, pr) { return ICONS[Weather.icon(code, day, pr)] || ICONS.cloud; },
   render() {
     const box = $('wxPop'), D = this.data && this.data.j;
     if (!D) { if (!box.innerHTML) box.innerHTML = '<div class="msg">正在载入天气…</div>'; return; }
@@ -165,8 +167,8 @@ var WxPop = {
     const pct = v => ((v - lo) / span * 100).toFixed(1) + '%';
     const dayName = (t, k) => k === 0 ? '今天' : k === 1 ? '明天' : '周' + '日一二三四五六'[new Date(t + 'T12:00').getDay()];
     const R = Math.round, sun = d.sunset && d.sunset[0] ? fmtClock(new Date(d.sunset[0])) : '';
-    box.innerHTML = '<div class="hd"><svg viewBox="0 0 24 24">' + this.ico(c.weather_code, c.is_day) + '</svg><div class="t">' + R(c.temperature_2m) + '°</div>'
-      + '<div class="m"><b>' + esc((this.TXT[c.weather_code] || '') + (this.place ? ' · ' + this.place : '')) + '</b>'
+    box.innerHTML = '<div class="hd"><svg viewBox="0 0 24 24">' + this.ico(c.weather_code, c.is_day, c.precipitation) + '</svg><div class="t">' + R(c.temperature_2m) + '°</div>'
+      + '<div class="m"><b>' + esc((c.precipitation > 0.1 && c.weather_code < 60 ? '正在下雨' : this.TXT[c.weather_code] || '') + (this.place ? ' · ' + this.place : '')) + '</b>'
       + '<span>体感 ' + R(c.apparent_temperature) + '° · 湿度 ' + R(c.relative_humidity_2m) + '% · 风 ' + R(c.wind_speed_10m) + ' km/h</span>'
       + '<span>今天 ' + R(d.temperature_2m_min[0]) + '° / ' + R(d.temperature_2m_max[0]) + '°' + (sun ? ' · 日落 ' + sun : '') + '</span></div>'
       + '<button class="rd" id="wxRadar"><svg viewBox="0 0 24 24">' + ICONS.rain + '</svg>雨云雷达</button></div>'
@@ -192,7 +194,7 @@ $('wxPop').addEventListener('click', e => {
   e.stopPropagation();
   if (e.target.closest('#wxRadar')) { WxPop.close(); Pages.go('map'); setTimeout(() => Radar.toggle(true), 350); }
 });
-document.addEventListener('pointerdown', e => { if (WxPop.isOpen() && !e.target.closest('#wxPop') && !e.target.closest('#wx')) WxPop.close(); }, true);
+document.addEventListener('pointerdown', e => { if (WxPop.isOpen() && !e.target.closest('#wxPop') && !e.target.closest('#wx') && !e.target.closest('[data-wx]')) WxPop.close(); }, true);
 setInterval(() => { Weather.update(); Weather.render(); }, 60000);
 
 const Battery = {

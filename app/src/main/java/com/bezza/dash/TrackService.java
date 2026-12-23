@@ -16,11 +16,12 @@ import android.os.PowerManager;
  * 做法就是一个「前台服务」（类型：定位）：系统看到有它在，就不会把本 app 当成后台 app 掐掉定位。
  * · 通知栏会常驻一条「Bezza Dash 正在后台记录行程」（系统要求前台服务必须有）
  * · 只在被盖住（退到后台）时持有「部分唤醒锁」，平板息屏打盹时也不会停；回到前台就放掉（平板接着车上电源；不想要就在设置里关掉「后台继续记录」）
- * · 由 MainActivity 的 keepBgSet 开关；设置里关掉、或从最近任务划掉本 app，就自己停
+ * · 由 MainActivity 的 keepBgSet 开关；设置里关掉、通知上点「退出」、或从最近任务划掉本 app，就彻底停（进程一起结束）
  */
 public class TrackService extends Service {
     private static final String CHANNEL = "track";
     private static final int NOTIFY_ID = 4701;
+    static final String ACTION_EXIT = "com.bezza.dash.TRACK_EXIT";
     private PowerManager.WakeLock wl;
     private static volatile TrackService inst;
 
@@ -45,6 +46,12 @@ public class TrackService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_EXIT.equals(intent.getAction())) {       // 通知上的「退出」：彻底关掉
+            stopForeground(true);
+            stopSelf();
+            MainActivity.quit(this);
+            return START_NOT_STICKY;
+        }
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (Build.VERSION.SDK_INT >= 26) {
@@ -61,6 +68,9 @@ public class TrackService extends Service {
                     .setContentTitle("Bezza Dash 正在后台记录行程")
                     .setContentText("点这里回到 Bezza Dash")
                     .setContentIntent(pi)
+                    .addAction(new Notification.Action.Builder(null, "退出",
+                            PendingIntent.getService(this, 1, new Intent(this, TrackService.class).setAction(ACTION_EXIT),
+                                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build())
                     .setOngoing(true)
                     .setShowWhen(false);
             Notification n = b.build();
@@ -74,8 +84,10 @@ public class TrackService extends Service {
     }
 
     @Override
-    public void onTaskRemoved(Intent root) {            // 从最近任务划掉本 app：不再记，免得白白耗电
+    public void onTaskRemoved(Intent root) {            // 从最近任务划掉本 app：不再记，免得白白耗电；进程也一起结束，不留声音和耗电
         stopSelf();
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> android.os.Process.killProcess(android.os.Process.myPid()), 1500);   // 等音乐看门（ExitWatch）先把音乐暂停
         super.onTaskRemoved(root);
     }
 

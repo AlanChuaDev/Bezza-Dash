@@ -768,6 +768,16 @@
       setDest(ll) { st.dest = ll; if (ll) destMk.setLngLat([ll[1], ll[0]]).addTo(map); else destMk.remove(); },
       setRoute(pts) { st.routes = pts ? [pts] : []; st.sel = 0; pushRoute(); },
       setRoutes(list, sel, onSelect) { st.routes = list || []; st.sel = sel || 0; st.onSelect = onSelect || null; pushRoute(); if (st.navTilt) setTrackRoute(st.routes[st.sel] || null); },
+      /* 备选路线上的小标签（比现在这条快 / 慢多少、多少公里），点一下 = 换过去 */
+      setAltLabels(list, onTap) {
+        dropMks(st.altMks || []); st.altMks = [];
+        (list || []).forEach(a => {
+          const el = document.createElement('div'); el.className = 'alt-mk gl-poi';
+          el.innerHTML = '<button class="' + (a.cls || '') + '"><b>' + a.t + '</b><small>' + a.s + '</small></button>';
+          el.firstChild.addEventListener('click', ev => { ev.stopPropagation(); if (onTap) onTap(a.idx); });
+          st.altMks.push(new ml.Marker({ element: el }).setLngLat([a.ll[1], a.ll[0]]).addTo(map));
+        });
+      },
       setTrail(pts) { st.trail = pts; pushTrail(); },
       fit(pts, pad, mz) {                                       // mz：最多放大到几级（不给 = 17）
         if (!pts || !pts.length) return;
