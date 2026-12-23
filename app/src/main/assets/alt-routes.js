@@ -24,6 +24,7 @@ var AltRoutes = {
   },
   _draw(list, sel, refDur, onTap, far, pad) {
     if (typeof MapView === "undefined" || !MapView || !MapView.setAltLabels) return;
+    if (window.Peek && Peek.on) { MapView.setAltLabels([]); return; }                // 主页左上角的小地图太小：不放时间标签
     if (!this.on() || !list || list.length < 2) { MapView.setAltLabels([]); return; }
     const base = list[sel].pts, ref = refDur != null ? refDur : list[sel].duration;
     let k = 0;
