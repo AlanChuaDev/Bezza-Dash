@@ -106,7 +106,9 @@
   }
   function setRange(km, by, quiet) {                       // 现在还能跑 km 公里
     km = +km; if (!isFinite(km) || km < 0 || km > 1000) return false;
-    commit(km * consL() / 100, by || 'car', quiet); return true;
+    const l = km * consL() / 100;
+    if (l > tankL() + 0.05) CFG.tankL = round(l, 1);      // 填的比满箱还多 → 这就是新的满油（油箱只升不降），不再被旧的满箱上限压住
+    commit(l, by || 'car', quiet); return true;
   }
   function refuel(liters, full, quiet, id) {               // 加油记录：加油后 = 之前剩余 + 加的升数；比以前最高的还高 = 这次就是新的「满油」（油箱大小跟着更新）
     const before = has() ? litresNow() : null;
@@ -363,9 +365,9 @@
     const n = validKm(v);
     if (n == null) { toast('请输入 0–1000 之间的公里数', 2400); return false; }
     const full = tankL() / consL() * 100, got = calibrate(n);
-    setRange(n, 'car');                                     // commit 会清掉旧基准
+    setRange(n, 'car');                                     // commit 会清掉旧基准；比满箱多会把满箱抬高
     CFG.fuelCalAt = { odo: Math.round(odoNow()), km: n, at: now(), idle: +CFG.fuelIdleL || 0 }; CFG.fuelCalN = (+CFG.fuelCalN || 0) + 1; saveCfg(); refresh();
-    toast('已对准：现在还能跑 ' + Math.round(Math.min(n, full)) + ' 公里' + (n > full ? '（满箱最多 ' + Math.round(full) + '）' : '') + (got ? '（比例 ' + ratio().toFixed(2) + '）' : ''), 2600);
+    toast('已对准：现在还能跑 ' + Math.round(n) + ' 公里' + (n > full + 0.5 ? '（满油更新为 ' + Math.round(n) + ' 公里）' : '') + (got ? '（比例 ' + ratio().toFixed(2) + '）' : ''), 2600);
     return true;
   }
   let box = null;
