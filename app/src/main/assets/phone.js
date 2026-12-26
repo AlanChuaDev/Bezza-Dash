@@ -109,13 +109,15 @@ var Phone = (function () {
   /* ---------- 同步：位置、胎压、手机发来的目的地 ---------- */
   const status = name => 'vehicles/' + link.owner + '/status/' + name;
 
+  const OFF_MS = 30000;   // 连续失败而且超过 30 秒没有任何一次成功才算离线（塞车时信号差，偶尔失败不要一直跳「离线」）
+  function failed(e) { failN++; err = friendly(e); if (failN >= 3 && Date.now() - lastOk > OFF_MS) mode = 'off'; }
   function synced(fn) {
     let busy = false;
     return async function () {
       if (!linked() || busy) return;
       busy = true;
       try { await fn.apply(null, arguments); lastOk = Date.now(); failN = 0; err = ''; mode = 'on'; }
-      catch (e) { failN++; err = friendly(e); if (failN >= 3) mode = 'off'; }
+      catch (e) { failed(e); }
       finally { busy = false; paint(); }
     };
   }
@@ -138,7 +140,7 @@ var Phone = (function () {
       lastOk = Date.now(); failN = 0; err = ''; mode = 'on';
       return true;
     } catch (e) {
-      failN++; err = friendly(e); if (failN >= 3) mode = 'off';
+      failed(e);
       return false;
     }
   }
@@ -148,7 +150,8 @@ var Phone = (function () {
     const KMH = 1 / 3.6, V_STILL = 3 * KMH, V_FAST = 10 * KMH;
     const T_STILL = 180000, T_GEAR = 60000, T_ARRIVE = 20000, T_RESUME = 20000, ACC = 50;
     let P = env.load() || {};
-    let last = null, lastAt = 0, good = null, stillGood = null, stillAny = null, stillSince = 0, gearSince = 0, fastSince = 0;
+    const CREEP_M = 60;   // 塞车慢慢挪：离开开始停的地方超过 60 米就不算停着
+    let last = null, lastAt = 0, good = null, stillGood = null, stillAny = null, stillFrom = null, stillSince = 0, gearSince = 0, fastSince = 0;
     let navWas = false, lastDest = null, arrivedAt = 0, busy = false, retryAt = 0;
     if (P.parked && !P.parkedAt) P.parkedAt = env.now();
     const dist = (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 111000 * Math.cos(a.lat * Math.PI / 180));
@@ -162,8 +165,9 @@ var Phone = (function () {
       const x = { lat: f.lat, lng: f.lng, acc: f.accuracy != null && isFinite(f.accuracy) ? +f.accuracy : null, speed: v, heading: f.heading || 0, at: now };
       last = x; lastAt = now;
       if (okAcc(x)) good = x;                                       // bestFix：最近一次精度 ≤ 50 米的定位
-      if (v < V_STILL) { stillAny = x; if (okAcc(x)) stillGood = x; if (!stillSince) stillSince = now; }
-      else if (v >= V_FAST) { stillSince = 0; stillGood = null; stillAny = null; }   // 3–10 km/h（走路速度）不重置：拿着平板走开也算车停在原地
+      if (stillSince && stillFrom && okAcc(x) && dist(stillFrom, x) > CREEP_M) { stillSince = 0; stillGood = null; stillAny = null; stillFrom = null; }
+      if (v < V_STILL) { stillAny = x; if (okAcc(x)) stillGood = x; if (!stillSince) { stillSince = now; stillFrom = okAcc(x) ? x : null; } else if (!stillFrom && okAcc(x)) stillFrom = x; }
+      else if (v >= V_FAST) { stillSince = 0; stillGood = null; stillAny = null; stillFrom = null; }   // 3–10 km/h（走路速度）不重置：拿着平板走开也算车停在原地
       tick(true);
     }
 
@@ -218,7 +222,8 @@ var Phone = (function () {
         if (env.gear() === 'P' && v < V_STILL) gearSince = gearSince || now; else gearSince = 0;
         const nearDest = !!lastDest && dist(last, lastDest) < 200;
         let at = 0;
-        if (stillSince && (!navOn || nearDest) && now - stillSince >= T_STILL) at = stillSince;           // 停满 3 分钟（导航中堵车不算，除非已在目的地旁）
+        const engine = !!(env.engine && env.engine());                                                   // OBD 说引擎开着（塞车、等红灯）= 还没停好车
+        if (stillSince && !engine && (!navOn || nearDest) && now - stillSince >= T_STILL) at = stillSince;  // 停满 3 分钟（导航中堵车、引擎开着都不算，除非已在目的地旁）
         else if (gearSince && now - gearSince >= T_GEAR) at = gearSince;                                   // P 挡满 1 分钟
         else if (arrivedAt && stillSince && now - stillSince >= T_ARRIVE) at = stillSince;                // 导航到达后停稳
         if (at) { park(now, at); return; }
@@ -245,7 +250,8 @@ var Phone = (function () {
     save: o => store.set('phonePark', o),
     acct: () => (link && link.owner) || '',                 // 配对的手机账号：换了账号就重传一次停车位置
     lastAt: () => lastLocAt, lastLL: () => lastLoc,
-    write: writeLoc
+    write: writeLoc,
+    engine: () => { try { return typeof Obd !== 'undefined' && Obd.fresh && Obd.fresh() && Obd.st !== 'demo' && !!Obd.d && Obd.d.rpm > 300; } catch (e) { return false; } }
   });
 
   function onFix(f) { if (linked()) parking.onFix(f); }
