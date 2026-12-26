@@ -74,10 +74,11 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     t.drive(50); near(t.F.rangeKm(), 200); assert.strictEqual(t.cfg().fuelLitres, 15);
   });
 
-  await test('设定续航：超过满箱按满箱；校验 0–1000，不合理的不接受', async () => {
-    const t = boot({ link: false }); t.F.setRange(900); near(t.F.rangeKm(), 600);
+  await test('设定续航：超过满箱 → 当成新满油（油箱跟着升高）；校验 0–1000，不合理的不接受', async () => {
+    const t = boot({ link: false }); t.F.setRange(900); near(t.F.rangeKm(), 900); near(t.cfg().tankL, 54);
+    t.F.setRange(300); near(t.F.rangeKm(), 300); near(t.cfg().tankL, 54);
     assert.strictEqual(t.F.setRange(-1), false); assert.strictEqual(t.F.setRange(1001), false); assert.strictEqual(t.F.setRange('abc'), false);
-    near(t.F.rangeKm(), 600);
+    near(t.F.rangeKm(), 300);
     assert.strictEqual(t.F.validKm('0'), 0); assert.strictEqual(t.F.validKm('1000'), 1000); assert.strictEqual(t.F.validKm('1000.5'), null);
     assert.strictEqual(t.F.validKm(''), null); assert.strictEqual(t.F.validKm('12a'), null);
     assert.strictEqual(t.F.submit('2000'), false); assert(/0–1000/.test(t.toasts[t.toasts.length - 1]));
