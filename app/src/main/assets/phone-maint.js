@@ -7,7 +7,7 @@
    单纯刷新「已开公里」只写 oilSinceKm + carSyncedAt，不动 updatedBy/updatedAt，所以不会盖掉手机刚改的内容。 */
 (function () {
   if (typeof Phone === 'undefined' || !Phone.api) return;
-  const PATH = 'status/maintenance', PULL_MS = 30000, PUSH_MS = 600000, WATCH_MS = 5000;
+  const PATH = 'status/maintenance', PUSH_MS = 600000, WATCH_MS = 5000;
   const ISO = /^\d{4}-\d{2}-\d{2}$/;
   let st = store.get('phoneMaint', null) || {};   // { applied 已套用的手机修改时间(ms), oil 已见过的 oilChangedAt(ms), sig 上次同步的设置, pushAt 上次上传(ms) }
   let kicked = 0, booted = false;
@@ -94,9 +94,9 @@
       // ③ 没变：至少每 10 分钟上传一次已开公里
       if (now - (st.pushAt || 0) >= PUSH_MS) { await beat(); st.pushAt = now; save(); }
     });
-    tick();
-    setInterval(() => tick(), PULL_MS);
-    // 车机上一改设置就尽快同步，不用等 30 秒（只比较本地数据，不连网）
+    // 不再定时读云端：手机改保养按「保养」门铃、手机打开 app、开机 / 上车 / 网络恢复（Phone.syncAll）才对一次
+    if (Phone.onBell) Phone.onBell(['maint', 'open'], () => tick()); else tick();
+    // 车机上一改设置就马上同步（只比较本地数据，不连网）
     setInterval(() => { try { if (st.sig != null && sigOf(mine()) !== st.sig && Date.now() - kicked > 20000) { kicked = Date.now(); tick(); } } catch (e) {} }, WATCH_MS);
   }
 

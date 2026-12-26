@@ -17,8 +17,8 @@ await t('开着车（有定位、在动）→ 蓝牙断开 → 马上标记已�
   x.P.onFix({ lat: 3.1, lng: 101.6, speed: 15, accuracy: 5 }); x.adv(8000);
   const off = x.now() - 8000; x.P.leave(off);
   assert.strictEqual(x.P.state().parked, true); assert.strictEqual(x.P.state().parkedAt, off);
-  await new Promise(r => setImmediate(r)); x.adv(25000); x.P.tick(false);              // 前一个上传（live）完了，5 秒检查会把 park 传上去
-  await new Promise(r => setImmediate(r)); assert.deepStrictEqual(x.writes.map(w => w.kind), ['live', 'park']); assert.strictEqual(x.writes[1].at, off);
+  await new Promise(r => setImmediate(r)); x.adv(25000); x.P.tick(false);              // 不再定时传位置（live），只传 park
+  await new Promise(r => setImmediate(r)); assert.deepStrictEqual(x.writes.map(w => w.kind), ['park']); assert.strictEqual(x.writes[0].at, off);
 });
 await t('很快连回来：撤销已停车，等待把「行驶」传上去', () => {
   const x = boot();
