@@ -337,7 +337,7 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     assert.strictEqual(t.F.submit('89', 'top'), true); near(t.F.rangeKm(), 89); near(t.F.litres(), 89 * 6 / 100);
     t.drive(10); near(t.F.rangeKm(), 79); assert.strictEqual(t.F.ratio(), 1);
     assert.strictEqual(t.toasts[t.toasts.length - 1], '已对准：现在还能跑 89 公里');
-    assert.deepStrictEqual(JSON.parse(JSON.stringify(t.cfg().fuelCalAt)), { odo: 100000000, km: 89, at: t.clock.now, idle: 0 }); assert.strictEqual(t.cfg().fuelCalN, 1);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(t.cfg().fuelCalAt)), { odo: 100000000, km: 89, at: t.clock.now, idle: 0, okm: 0 }); assert.strictEqual(t.cfg().fuelCalN, 1);
     assert(!t.F.calInfo().learned); assert(/还没学到/.test(t.F.calInfo().head)); assert(/还没学到/.test(t.F.ratioLabel()));
   });
 
@@ -423,12 +423,13 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     near(before - t.F.litres(), 0.15, 0.03); near(t.cfg().fuelIdleL, before - t.F.litres(), 0.001);
   });
 
-  await test('怠速：OBD 没给油耗就用设置里的（默认 0.8 L/h）；开着的车、熄火的车、OBD 断线、关掉开关都不扣', async () => {
+  await test('怠速：OBD 没给油耗就用设置里的（默认 0.8 L/h）；开着有油耗按实际扣；熄火的车、OBD 断线、关掉开关都不扣', async () => {
     const t = boot({ link: false }); t.F.setRange(100); t.clock.now += 130000; t.F._idle();
     const l0 = t.F.litres();
     obd(t, { rpm: 800, speed: 0 }); idleFor(t, 900); near(l0 - t.F.litres(), 0.2, 0.03);          // 15 分钟 × 0.8
+    obd(t, { rpm: 2000, speed: 50 }); const l9 = t.F.litres(); idleFor(t, 600); assert.strictEqual(t.F.litres(), l9);   // 在开又没 OBD 油耗：靠里程
+    obd(t, { rpm: 2000, speed: 50, lph: 3 }); idleFor(t, 600); near(l9 - t.F.litres(), 0.5, 0.03);      // 在开有 OBD 油耗：按实际扣（3 L/h × 10 分钟）
     const l1 = t.F.litres();
-    obd(t, { rpm: 2000, speed: 50, lph: 3 }); idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);   // 在开：靠里程
     obd(t, { rpm: 0, speed: 0 }); idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);              // 熄火
     obd(t, { rpm: 800, speed: 0 }, false); idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);     // OBD 数据过期
     obd(t, { rpm: 800, speed: 0 }); t.cfg().fuelIdle = false; idleFor(t, 600); assert.strictEqual(t.F.litres(), l1);
@@ -452,6 +453,43 @@ const M = 'status/fuel', R = 'status/range', D = 'status/docs';
     const idleKm = t.cfg().fuelIdleL / 6 * 100; assert(idleKm > 15 && idleKm < 25, idleKm);
     t.drive(20); const dash = 300 - idleKm - 20 * 0.8;                                                 // 仪表板：怠速那份 + 开了 20 公里每公里少 0.8
     t.F.submit(String(dash), 'top'); near(t.F.ratio(), 0.8, 0.02);
+  });
+
+  /* ---------- OBD 实际耗油 + 最近油耗 + 加油学系数 ---------- */
+  await test('OBD 开车：按实际耗油扣，开过的公里不再按油耗重复扣', async () => {
+    const t = boot({ link: false }); t.F.setRange(300); t.clock.now += 130000; obd(t, { rpm: 2000, speed: 60, lph: 3 }); t.F._idle();
+    const l0 = t.F.litres();
+    for (let i = 0; i < 120; i++) { t.clock.now += 5000; t.drive(60 / 720); t.F._idle(); }       // 10 分钟、60 km/h = 10 km、3 L/h = 0.5 L
+    near(l0 - t.F.litres(), 0.5, 0.03); near(t.cfg().fuelObdKm, 10, 0.1);
+    delete t.sb.Obd; t.drive(10); near(l0 - t.F.litres(), 0.5 + 0.6, 0.04);                         // 断了 OBD 再开 10 km：按 6 L/100km
+  });
+  await test('续航用最近 50 公里的 OBD 平均油耗（× OBD 系数）换算；没有资料用设置里的', async () => {
+    const t = boot({ link: false }); t.F.setRange(300); near(t.F.rangeKm(), 300);
+    let up = null; t.sb.FuelAvg = { recentAvg: (u, m) => { up = [u, m]; return 8; } };
+    near(t.F.rangeKm(), 300 * 6 / 8, 0.5); assert.deepStrictEqual(up, [50, 20]);
+    t.cfg().fuelMafK = 1.25; near(t.F.rangeKm(), 18 / 10 * 100, 0.5);                              // 18 L ÷ (8 × 1.25)
+    t.sb.FuelAvg = { recentAvg: () => null }; near(t.F.rangeKm(), 300);
+  });
+  await test('加满到加满：手机记的升数 ÷ OBD 原始耗油 = OBD 系数（按钮前后到的记录都算）', async () => {
+    const t = boot({ link: false }); t.F.fill(); t.clock.now += 130000; obd(t, { rpm: 2000, speed: 60, lph: 4 }); t.F._idle();
+    for (let i = 0; i < 7200; i++) { t.clock.now += 5000; t.F._idle(); }                           // 10 小时 × 4 L/h = 40 L 原始
+    near(t.cfg().fuelObdRaw, 40, 0.1); delete t.sb.Obd;
+    t.F.refuel(44, false, true, 'r1'); t.clock.now += 60000; t.F.fill();                            // 先记录、再按按钮
+    near(t.cfg().fuelMafK, 1.1, 0.01);
+    t.clock.now += 130000; obd(t, { rpm: 2000, speed: 60, lph: 4 }); t.F._idle();
+    for (let i = 0; i < 3600; i++) { t.clock.now += 5000; t.F._idle(); }                           // 20 L 原始
+    delete t.sb.Obd; t.F.fill(); t.clock.now += 60000; t.F.refuel(20, false, true, 'r2');           // 先按按钮、再记录
+    near(t.cfg().fuelMafK, 64 / 60, 0.01);
+  });
+  await test('加油学系数：差太多（输错）不学；没 OBD 也不学', async () => {
+    const t = boot({ link: false }); t.F.fill(); t.drive(300); t.F.refuel(30, false, true, 'a'); t.F.fill();
+    assert.strictEqual(t.cfg().fuelMafK, undefined);
+  });
+  await test('对准仪表板（全程 OBD）：拿车机算的续航少了多少跟仪表板比，学比例', async () => {
+    const t = boot({ link: false }); t.F.submit('300'); t.clock.now += 130000; obd(t, { rpm: 2000, speed: 60, lph: 3 }); t.F._idle();
+    for (let i = 0; i < 720; i++) { t.clock.now += 5000; t.drive(60 / 720); t.F._idle(); }       // 1 小时 60 km、3 L = 车机少 50 km
+    const ours = 300 - t.F.rangeKm(); near(ours, 50, 1);
+    t.F.submit(String(Math.round(300 - 55)), 'top'); near(t.F.ratio(), 1.1, 0.03);
   });
 
   console.log('\n' + n + ' 项通过');
