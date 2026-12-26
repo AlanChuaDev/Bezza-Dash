@@ -148,11 +148,10 @@ var Phone = (function () {
   /* PARK-BEGIN（纯逻辑：时间、档位、导航、存储、上传都从 env 进来，方便单元测试） */
   function makeParking(env) {
     const KMH = 1 / 3.6, V_STILL = 3 * KMH, V_FAST = 10 * KMH;
-    const T_STILL = 180000, T_GEAR = 60000, T_ARRIVE = 20000, T_RESUME = 20000, ACC = 50;
+    const T_RESUME = 20000, ACC = 50;
     let P = env.load() || {};
-    const CREEP_M = 60;   // 塞车慢慢挪：离开开始停的地方超过 60 米就不算停着
-    let last = null, lastAt = 0, good = null, stillGood = null, stillAny = null, stillFrom = null, stillSince = 0, gearSince = 0, fastSince = 0;
-    let navWas = false, lastDest = null, arrivedAt = 0, busy = false, retryAt = 0;
+    let last = null, lastAt = 0, good = null, stillGood = null, stillAny = null, stillSince = 0, fastSince = 0;
+    let navWas = false, busy = false, retryAt = 0;
     if (P.parked && !P.parkedAt) P.parkedAt = env.now();
     const dist = (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 111000 * Math.cos(a.lat * Math.PI / 180));
     const okAcc = x => x.acc == null || x.acc <= ACC;
@@ -165,9 +164,8 @@ var Phone = (function () {
       const x = { lat: f.lat, lng: f.lng, acc: f.accuracy != null && isFinite(f.accuracy) ? +f.accuracy : null, speed: v, heading: f.heading || 0, at: now };
       last = x; lastAt = now;
       if (okAcc(x)) good = x;                                       // bestFix：最近一次精度 ≤ 50 米的定位
-      if (stillSince && stillFrom && okAcc(x) && dist(stillFrom, x) > CREEP_M) { stillSince = 0; stillGood = null; stillAny = null; stillFrom = null; }
-      if (v < V_STILL) { stillAny = x; if (okAcc(x)) stillGood = x; if (!stillSince) { stillSince = now; stillFrom = okAcc(x) ? x : null; } else if (!stillFrom && okAcc(x)) stillFrom = x; }
-      else if (v >= V_FAST) { stillSince = 0; stillGood = null; stillAny = null; stillFrom = null; }   // 3–10 km/h（走路速度）不重置：拿着平板走开也算车停在原地
+      if (v < V_STILL) { stillAny = x; if (okAcc(x)) stillGood = x; if (!stillSince) stillSince = now; }
+      else if (v >= V_FAST) { stillSince = 0; stillGood = null; stillAny = null; }   // 3–10 km/h（走路速度）不重置：拿着平板走开也算车停在原地
       tick(true);
     }
 
@@ -188,25 +186,22 @@ var Phone = (function () {
       const p = stillGood || (good && now - good.at < 600000 ? good : null) || stillAny || last;
       P = { parked: true, parkedAt: at, lat: p.lat, lng: p.lng, acc: p.acc, hdg: p.heading, sent: false, resume: false, acct: env.acct() };
       env.save(P);
-      stillSince = gearSince = fastSince = arrivedAt = 0;
+      stillSince = fastSince = 0;
       send('park');
     }
 
     function resume() {
       P = { parked: false, resume: true, acct: env.acct() };
       env.save(P);
-      stillSince = gearSince = fastSince = arrivedAt = 0; stillGood = stillAny = null;
+      stillSince = fastSince = 0; stillGood = stillAny = null;
     }
 
     function tick(fromFix) {
       const now = env.now();
       if (!last) return;
       const nv = env.nav() || {}, navOn = !!nv.active;
-      if (navOn && nv.dest) lastDest = { lat: nv.dest[0], lng: nv.dest[1] };
-      const navStart = navOn && !navWas, navEnd = !navOn && navWas;
+      const navStart = navOn && !navWas;
       navWas = navOn;
-      if (navEnd && lastDest && dist(last, lastDest) < 150) arrivedAt = now;    // 导航结束时人在目的地旁边 = 到达
-      if (arrivedAt && now - arrivedAt > 600000) arrivedAt = 0;
       const stale = now - lastAt > 15000;
       const v = stale && last.speed < V_FAST ? 0 : last.speed;                    // GPS 断了（地下停车场）而且断之前很慢：当作没动
       if (v < V_STILL && !stillSince) { stillSince = Math.min(now, lastAt + 15000); stillAny = stillAny || last; }
@@ -219,14 +214,7 @@ var Phone = (function () {
       }
 
       if (!P.parked) {
-        if (env.gear() === 'P' && v < V_STILL) gearSince = gearSince || now; else gearSince = 0;
-        const nearDest = !!lastDest && dist(last, lastDest) < 200;
-        let at = 0;
-        const engine = !!(env.engine && env.engine());                                                   // OBD 说引擎开着（塞车、等红灯）= 还没停好车
-        if (stillSince && !engine && (!navOn || nearDest) && now - stillSince >= T_STILL) at = stillSince;  // 停满 3 分钟（导航中堵车、引擎开着都不算，除非已在目的地旁）
-        else if (gearSince && now - gearSince >= T_GEAR) at = gearSince;                                   // P 挡满 1 分钟
-        else if (arrivedAt && stillSince && now - stillSince >= T_ARRIVE) at = stillSince;                // 导航到达后停稳
-        if (at) { park(now, at); return; }
+        // 只有「车子蓝牙断开」（leave）才算停车；停着不动、P 挡、导航到达都不算（塞车会误报）
         if (!fromFix || stale) return;
         if (P.resume) { send('resume'); return; }
         const moving = last.speed > 1, lastLL = env.lastLL(), since = now - env.lastAt();
@@ -244,14 +232,12 @@ var Phone = (function () {
 
   const parking = makeParking({
     now: () => Date.now(),
-    gear: () => (typeof S !== 'undefined' ? S.gear : null),
     nav: () => (typeof Nav !== 'undefined' ? { active: Nav.state === 'active', dest: Nav.dest && Nav.dest.ll } : null),
     load: () => store.get('phonePark', null),
     save: o => store.set('phonePark', o),
     acct: () => (link && link.owner) || '',                 // 配对的手机账号：换了账号就重传一次停车位置
     lastAt: () => lastLocAt, lastLL: () => lastLoc,
-    write: writeLoc,
-    engine: () => { try { return typeof Obd !== 'undefined' && Obd.fresh && Obd.fresh() && Obd.st !== 'demo' && !!Obd.d && Obd.d.rpm > 300; } catch (e) { return false; } }
+    write: writeLoc
   });
 
   function onFix(f) { if (linked()) parking.onFix(f); }
