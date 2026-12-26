@@ -151,7 +151,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
           icon: Icons.receipt_long,
           date: s.roadTax,
           report: dateReport(s.roadTax, now),
-          onSave: (d) => _run(() => _svc.saveExpiry('roadTax', d), '已保存路税，车机会在 30 秒内同步'),
+          onSave: (d) => _run(() => _svc.saveExpiry('roadTax', d), '已保存路税，车机开着会马上同步'),
         ),
         const SizedBox(height: 12),
         _dateCard(
@@ -159,7 +159,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
           icon: Icons.shield_outlined,
           date: s.insurance,
           report: dateReport(s.insurance, now),
-          onSave: (d) => _run(() => _svc.saveExpiry('insurance', d), '已保存保险，车机会在 30 秒内同步'),
+          onSave: (d) => _run(() => _svc.saveExpiry('insurance', d), '已保存保险，车机开着会马上同步'),
         ),
         const SizedBox(height: 24),
       ],
@@ -247,7 +247,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
         ],
       ),
     );
-    if (ok == true) await _run(_svc.oilChangedNow, '已记下：今天换了机油，车机会在 30 秒内同步');
+    if (ok == true) await _run(_svc.oilChangedNow, '已记下：今天换了机油，车机开着会马上同步');
   }
 
   void _editOil(MaintenanceStatus s) {
@@ -260,7 +260,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
         status: s,
         onSave: (km, mon, date) => _run(
           () => _svc.saveOil(everyKm: km, everyMon: mon, oilDate: date),
-          '已保存机油设置，车机会在 30 秒内同步',
+          '已保存机油设置，车机开着会马上同步',
         ),
       ),
     );

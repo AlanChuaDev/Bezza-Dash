@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/fuel_record.dart';
 import 'cache_status.dart';
+import 'car_bell.dart';
 
 /// The shared fuel price document: vehicles/{id}/status/vehicleSettings.
 class FuelPriceInfo {
@@ -36,13 +37,9 @@ class FuelService {
   DocumentReference<Map<String, dynamic>> get _settings =>
       _vehicle.collection('status').doc('vehicleSettings');
 
-  /// A tiny "doorbell" document: every fuel write also touches it, so the car
-  /// can poll this one document every few seconds instead of the whole list.
-  DocumentReference<Map<String, dynamic>> get _ping =>
-      _vehicle.collection('status').doc('fuelPing');
-
-  Map<String, dynamic> get _pingFields =>
-      {'at': FieldValue.serverTimestamp(), 'by': 'phone'};
+  /// 写完按「加油」门铃（ntfy），车机收到才读加油记录和油价（以前是车机每几秒读 status/fuelPing）
+  Future<void> _commit(WriteBatch batch) =>
+      batch.commit().timeout(writeWait).then((_) => CarBell.fire(vehicleId, 'fuel'));
 
   Stream<List<FuelRecord>> recordsStream() =>
       _records
@@ -84,12 +81,11 @@ class FuelService {
         'fuelPriceBy': 'phone',
       };
 
-  /// Set the shared price. The car picks it up within about 30 seconds.
+  /// Set the shared price. The car picks it up when the doorbell rings.
   Future<void> setPrice(double price) {
     final batch = _db.batch();
     batch.set(_settings, _priceFields(price), SetOptions(merge: true));
-    batch.set(_ping, _pingFields);
-    return batch.commit().timeout(writeWait);
+    return _commit(batch);
   }
 
   /// Add a record; when [newPrice] is given (the user changed the price in the
@@ -97,11 +93,10 @@ class FuelService {
   Future<void> addRecord(FuelRecord record, {double? newPrice}) {
     final batch = _db.batch();
     batch.set(_records.doc(), record.toFirestore());
-    batch.set(_ping, _pingFields);
     if (newPrice != null) {
       batch.set(_settings, _priceFields(newPrice), SetOptions(merge: true));
     }
-    return batch.commit().timeout(writeWait);
+    return _commit(batch);
   }
 
   /// Edit an existing record; the car picks the change up and re-applies it when
@@ -109,17 +104,15 @@ class FuelService {
   Future<void> updateRecord(FuelRecord record, {double? newPrice}) {
     final batch = _db.batch();
     batch.update(_records.doc(record.id), record.toUpdate());
-    batch.set(_ping, _pingFields);
     if (newPrice != null) {
       batch.set(_settings, _priceFields(newPrice), SetOptions(merge: true));
     }
-    return batch.commit().timeout(writeWait);
+    return _commit(batch);
   }
 
   Future<void> deleteRecord(String id) {
     final batch = _db.batch();
     batch.delete(_records.doc(id));
-    batch.set(_ping, _pingFields);
-    return batch.commit().timeout(writeWait);
+    return _commit(batch);
   }
 }

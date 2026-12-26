@@ -7,6 +7,7 @@ import '../models/car_profile.dart';
 import '../models/range_status.dart';
 import '../models/vehicle_docs.dart';
 import 'cache_status.dart';
+import 'car_bell.dart';
 
 /// FirestoreService — single access point for all Firestore read/write operations.
 /// The head unit and companion app share the same document structure under
@@ -30,6 +31,9 @@ class FirestoreService {
 
   final String vehicleId;
   final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  /// 写完按门铃：车机收到才读那一项（不再定时读）
+  Future<void> _rang(Future<void> f, String kind) => f.then((_) => CarBell.fire(vehicleId, kind));
 
   // ---- Collection / Document references ----
 
@@ -99,6 +103,7 @@ class FirestoreService {
       'sentAt': FieldValue.serverTimestamp(),
       'status': 'pending',
     });
+    CarBell.fire(vehicleId, 'dest');
   }
 
   /// 把别的 app 分享来的原始文字 / 链接直接交给车机，车机自己解析
@@ -116,6 +121,7 @@ class FirestoreService {
       'sentAt': FieldValue.serverTimestamp(),
       'status': 'pending',
     });
+    CarBell.fire(vehicleId, 'dest');
   }
 
   // ---- Trips ----
@@ -206,24 +212,24 @@ class FirestoreService {
   }
 
   /// 「搜索的国家」，手机和车机共用；updatedAt 是毫秒，谁晚听谁的。
-  Future<void> saveSearchCountry(String country, int at) => _statusDoc('search')
+  Future<void> saveSearchCountry(String country, int at) => _rang(_statusDoc('search')
       .set({'country': country, 'updatedAt': at}, SetOptions(merge: true))
-      .timeout(writeWait);
+      .timeout(writeWait), 'shared');
 
   /// 搜索密钥（TomTom、HERE）和 HERE 的用量，手机和车机共用。
-  Future<void> saveSearchKeys(Map<String, dynamic> data) => _statusDoc('searchkeys')
+  Future<void> saveSearchKeys(Map<String, dynamic> data) => _rang(_statusDoc('searchkeys')
       .set(data, SetOptions(merge: true))
-      .timeout(writeWait);
+      .timeout(writeWait), 'shared');
 
   /// 常去的地方（自动记的），手机和车机合并后共用。
   Future<void> saveFrequent(Map<String, dynamic> data) =>
-      _statusDoc('freq').set(data).timeout(writeWait);
+      _rang(_statusDoc('freq').set(data).timeout(writeWait), 'shared');
 
   Stream<CarProfile> profileStream() =>
       _statusDoc('profile').snapshots().map((s) => CarProfile.fromMap(s.data()));
 
   /// 手机写、车机读。内置头像时把旧的 avatarImg 清掉。
-  Future<void> saveProfile(CarProfile p) => _statusDoc('profile')
+  Future<void> saveProfile(CarProfile p) => _rang(_statusDoc('profile')
       .set(
         {
           ...p.toMap(),
@@ -232,9 +238,9 @@ class FirestoreService {
         },
         SetOptions(merge: true),
       )
-      .timeout(writeWait);
+      .timeout(writeWait), 'profile');
 
-  /// 车机约每分钟写一次的续航；还没写过回 null。
+  /// 车机写的续航（手机打开 app 时车机传一次）；还没写过回 null。
   Stream<RangeStatus?> rangeStream() => _statusDoc('range')
       .snapshots()
       .map((s) => s.exists ? RangeStatus.fromMap(s.data()) : null);
@@ -243,7 +249,7 @@ class FirestoreService {
       _statusDoc('fuel').snapshots().map((s) => FuelState.fromMap(s.data()));
 
   /// 「现在还能跑多少公里」：只发请求，由车机自己换算（不覆盖别的栏位）。
-  Future<void> setRangeKm(double km) => _statusDoc('fuel')
+  Future<void> setRangeKm(double km) => _rang(_statusDoc('fuel')
       .set(
         {
           'setRangeKm': km,
@@ -253,11 +259,11 @@ class FirestoreService {
         },
         SetOptions(merge: true),
       )
-      .timeout(writeWait);
+      .timeout(writeWait), 'fuel');
 
   /// 提醒阈值 / 油箱容量 / 平均油耗：只写传进来的栏位。
   Future<void> saveFuelSettings({double? warn1Km, double? warn2Km, double? tankL, double? consL100}) =>
-      _statusDoc('fuel')
+      _rang(_statusDoc('fuel')
           .set(
             {
               if (warn1Km != null) 'warn1Km': warn1Km,
@@ -269,13 +275,13 @@ class FirestoreService {
             },
             SetOptions(merge: true),
           )
-          .timeout(writeWait);
+          .timeout(writeWait), 'fuel');
 
   Stream<VehicleDocs> docsStream() =>
       _statusDoc('docs').snapshots().map((s) => VehicleDocs.fromMap(s.data()));
 
   /// field = 'roadTaxDate' | 'insuranceDate' | 'licenseDate'；date 为 null 表示清除。
-  Future<void> saveDocDate(String field, DateTime? date) => _statusDoc('docs')
+  Future<void> saveDocDate(String field, DateTime? date) => _rang(_statusDoc('docs')
       .set(
         {
           ...VehicleDocs.fieldMap(field, date),
@@ -283,5 +289,5 @@ class FirestoreService {
         },
         SetOptions(merge: true),
       )
-      .timeout(writeWait);
+      .timeout(writeWait), 'docs');
 }
