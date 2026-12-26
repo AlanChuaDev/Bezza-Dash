@@ -415,7 +415,7 @@ const Settings = {
       + '<div class="sgh">④ 油耗（OBD 相关）</div>'
       + sw('fuelAuto', '油耗用 OBD 自动算', '接了 OBD 插头：按引擎实际用的油，算最近约 300 公里的平均，自动更新下面的油耗（开满 30 公里后才开始更新）')
       + '<div class="sline"><div class="lb">OBD 算出来的平均油耗<small id="fuelAvgInfo">—</small></div></div>'
-      + sw('fuelIdle', '停着开引擎也扣油', '接了 OBD、引擎开着但车不动（红灯、等人）时，也从剩余油量里扣，不然只有开动了才扣。没接 OBD 不扣')
+      + sw('fuelIdle', '按 OBD 实际耗油扣油', '接了 OBD、引擎开着时，按进气量算出的实际耗油扣（塞车、怠速、开冷气都算进去）；加满油时自动校正。关掉或没接 OBD 就按公里 × 油耗扣')
       + nm('idleLph', '怠速每小时烧多少升', 'OBD 没读到实际油耗时用这个数；Bezza 1.3 大约 0.6–1，开冷气偏高。默认 0.8', 0.1)
       + '<div class="sgh">⑤ 故障码和体检</div>'
       + '<div class="sline"><div class="lb">故障码<small id="obdDtc">按「读取」看引擎故障灯为什么亮</small></div><div class="row"><button class="pbtn" id="obdRead">读取</button><button class="pbtn" id="obdClear">清除</button></div></div>'

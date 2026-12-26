@@ -6,6 +6,7 @@ import 'services/cache_status.dart';
 import 'services/firestore_service.dart';
 import 'services/reminder_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/car_sync_banner.dart';
 import 'widgets/launch_handler.dart';
 import 'widgets/offline_badge.dart';
 import 'widgets/state_views.dart';
@@ -46,7 +47,7 @@ class BezzaCompanionApp extends StatelessWidget {
       darkTheme: buildDarkTheme(),
       // 「夜空极光」是深色风格：不跟系统的浅色模式走
       themeMode: ThemeMode.dark,
-      builder: (context, child) => OfflineBadge(child: child),
+      builder: (context, child) => CarSyncBanner(child: OfflineBadge(child: child)),
       home: !_firebaseReady
           ? _ErrorScreen(message: _firebaseError ?? 'Firebase 初始化失败')
           : StreamBuilder<User?>(
@@ -63,7 +64,8 @@ class BezzaCompanionApp extends StatelessWidget {
                     create: (_) =>
                         FirestoreService(vehicleId: snapshot.data!.uid),
                     child: const UpdatePrompt(
-                        child: LaunchHandler(child: HomeScreen())),
+                        child: LaunchHandler(
+                            child: CarSyncOnOpen(child: HomeScreen()))),
                   );
                 }
                 return const LoginScreen();

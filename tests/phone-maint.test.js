@@ -27,11 +27,12 @@ function boot(opts) {
     },
     ready(fn) { fn(api); }
   };
-  sb.Phone = { api };
+  const bells = []; sb.Phone = { api, onBell: (k, fn) => bells.push(fn) };          // 门铃：手机改保养 / 打开 app / 开机读一次全部（Phone.syncAll）
   class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.now); } static now() { return clock.now; } }
   sb.Date = FakeDate; sb.window = sb;
   vm.createContext(sb); vm.runInContext(SRC, sb);
-  const pull = intervals.find(i => i.ms === 30000), watch = intervals.find(i => i.ms === 5000);
+  const pull = { fn: () => bells.forEach(f => f()) }, watch = intervals.find(i => i.ms === 5000);
+  assert(!intervals.some(i => i.ms === 30000), '不再每 30 秒读云端'); pull.fn();   // 开机：读一次全部
   const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
   const run = async sec => { for (let t = 0; t < sec; t += 5) { clock.now += 5000; watch.fn(); if (Math.round((clock.now / 1000)) % 30 < 5) pull.fn(); await flush(); } };
   return { sb, writes, errs, run, flush, cloud: () => cloud, setCloud: d => { cloud = d; }, clock };

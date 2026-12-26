@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/maintenance_status.dart';
 import 'cache_status.dart';
+import 'car_bell.dart';
 
 /// 车机「保养和路税」⇄ 手机：vehicles/{id}/status/maintenance
 /// 一律用栏位遮罩（mergeFields）写入，不会整份覆盖；手机写的都带 updatedBy:'phone'。
@@ -40,7 +41,7 @@ class MaintenanceService {
         'updatedBy': 'phone',
       },
       SetOptions(mergeFields: fields),
-    );
+    ).then((_) => CarBell.fire(vehicleId, 'maint'));   // 按「保养」门铃，车机收到才读
   }
 
   /// 机油设置：每多少公里、每几个月、上次换机油的日期（可空）。

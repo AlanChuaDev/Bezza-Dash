@@ -564,13 +564,14 @@ var FuelAvg = {
     this.apply();
   },
   tripAvg() { const t = this.trip; return t && t.km >= 1 ? t.L / t.km * 100 : null; },
-  recent() {
-    let L = 0, km = 0; const all = this.hist.slice().reverse();
+  recent(upto) {
+    let L = 0, km = 0; const all = this.hist.slice().reverse(), lim = upto || 300;
     if (this.trip && this.trip.km >= 1) { L += this.trip.L; km += this.trip.km; }
-    for (const h of all) { if (km >= 300) break; L += h.L; km += h.km; }
+    for (const h of all) { if (km >= lim) break; L += h.L; km += h.km; }
     return { L, km };
   },
-  recentAvg() { const r = this.recent(); return r.km >= 5 ? r.L / r.km * 100 : null; },
+  // 最近 upto 公里（默认 300）的平均 L/100km；资料不到 min 公里（默认 5）= null。续航用最近 50 公里（像仪表板）
+  recentAvg(upto, min) { const r = this.recent(upto); return r.km >= (min || 5) ? r.L / r.km * 100 : null; },
   /* 自动更新设置里的油耗（至少有 30 公里的资料、而且数字合理才用） */
   apply() {
     if (CFG.fuelAuto === false) return;
