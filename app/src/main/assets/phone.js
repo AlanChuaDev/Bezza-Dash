@@ -9,7 +9,7 @@ var Phone = (function () {
   const SIGNUP = 'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + encodeURIComponent(KEY);
   const REFRESH = 'https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(KEY);
   const DOCS = 'https://firestore.googleapis.com/v1/projects/' + PROJ + '/databases/(default)/documents/';
-  const POLL_MS = 8000, CODE_TTL = 300000;
+  const CODE_TTL = 300000;
 
   let link = store.get('phoneLink', null);        // { refresh, uid（车机自己）, owner（手机账号 uid，配对后才有）}
   let sess = null, mode = link && link.owner ? 'connecting' : 'out';
@@ -109,13 +109,15 @@ var Phone = (function () {
   /* ---------- 同步：位置、胎压、手机发来的目的地 ---------- */
   const status = name => 'vehicles/' + link.owner + '/status/' + name;
 
+  const OFF_MS = 30000;   // 连续失败而且超过 30 秒没有任何一次成功才算离线（塞车时信号差，偶尔失败不要一直跳「离线」）
+  function failed(e) { failN++; err = friendly(e); if (failN >= 3 && Date.now() - lastOk > OFF_MS) mode = 'off'; }
   function synced(fn) {
     let busy = false;
     return async function () {
       if (!linked() || busy) return;
       busy = true;
       try { await fn.apply(null, arguments); lastOk = Date.now(); failN = 0; err = ''; mode = 'on'; }
-      catch (e) { failN++; err = friendly(e); if (failN >= 3) mode = 'off'; }
+      catch (e) { failed(e); }
       finally { busy = false; paint(); }
     };
   }
@@ -138,7 +140,7 @@ var Phone = (function () {
       lastOk = Date.now(); failN = 0; err = ''; mode = 'on';
       return true;
     } catch (e) {
-      failN++; err = friendly(e); if (failN >= 3) mode = 'off';
+      failed(e);
       return false;
     }
   }
@@ -146,10 +148,10 @@ var Phone = (function () {
   /* PARK-BEGIN（纯逻辑：时间、档位、导航、存储、上传都从 env 进来，方便单元测试） */
   function makeParking(env) {
     const KMH = 1 / 3.6, V_STILL = 3 * KMH, V_FAST = 10 * KMH;
-    const T_STILL = 180000, T_GEAR = 60000, T_ARRIVE = 20000, T_RESUME = 20000, ACC = 50;
+    const T_RESUME = 20000, ACC = 50;
     let P = env.load() || {};
-    let last = null, lastAt = 0, good = null, stillGood = null, stillAny = null, stillSince = 0, gearSince = 0, fastSince = 0;
-    let navWas = false, lastDest = null, arrivedAt = 0, busy = false, retryAt = 0;
+    let last = null, lastAt = 0, good = null, stillGood = null, stillAny = null, stillSince = 0, fastSince = 0;
+    let navWas = false, busy = false, retryAt = 0;
     if (P.parked && !P.parkedAt) P.parkedAt = env.now();
     const dist = (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 111000 * Math.cos(a.lat * Math.PI / 180));
     const okAcc = x => x.acc == null || x.acc <= ACC;
@@ -184,25 +186,22 @@ var Phone = (function () {
       const p = stillGood || (good && now - good.at < 600000 ? good : null) || stillAny || last;
       P = { parked: true, parkedAt: at, lat: p.lat, lng: p.lng, acc: p.acc, hdg: p.heading, sent: false, resume: false, acct: env.acct() };
       env.save(P);
-      stillSince = gearSince = fastSince = arrivedAt = 0;
+      stillSince = fastSince = 0;
       send('park');
     }
 
     function resume() {
       P = { parked: false, resume: true, acct: env.acct() };
       env.save(P);
-      stillSince = gearSince = fastSince = arrivedAt = 0; stillGood = stillAny = null;
+      stillSince = fastSince = 0; stillGood = stillAny = null;
     }
 
     function tick(fromFix) {
       const now = env.now();
       if (!last) return;
       const nv = env.nav() || {}, navOn = !!nv.active;
-      if (navOn && nv.dest) lastDest = { lat: nv.dest[0], lng: nv.dest[1] };
-      const navStart = navOn && !navWas, navEnd = !navOn && navWas;
+      const navStart = navOn && !navWas;
       navWas = navOn;
-      if (navEnd && lastDest && dist(last, lastDest) < 150) arrivedAt = now;    // 导航结束时人在目的地旁边 = 到达
-      if (arrivedAt && now - arrivedAt > 600000) arrivedAt = 0;
       const stale = now - lastAt > 15000;
       const v = stale && last.speed < V_FAST ? 0 : last.speed;                    // GPS 断了（地下停车场）而且断之前很慢：当作没动
       if (v < V_STILL && !stillSince) { stillSince = Math.min(now, lastAt + 15000); stillAny = stillAny || last; }
@@ -215,31 +214,22 @@ var Phone = (function () {
       }
 
       if (!P.parked) {
-        if (env.gear() === 'P' && v < V_STILL) gearSince = gearSince || now; else gearSince = 0;
-        const nearDest = !!lastDest && dist(last, lastDest) < 200;
-        let at = 0;
-        if (stillSince && (!navOn || nearDest) && now - stillSince >= T_STILL) at = stillSince;           // 停满 3 分钟（导航中堵车不算，除非已在目的地旁）
-        else if (gearSince && now - gearSince >= T_GEAR) at = gearSince;                                   // P 挡满 1 分钟
-        else if (arrivedAt && stillSince && now - stillSince >= T_ARRIVE) at = stillSince;                // 导航到达后停稳
-        if (at) { park(now, at); return; }
+        // 只有「车子蓝牙断开」（leave）才算停车；停着不动、P 挡、导航到达都不算（塞车会误报）
         if (!fromFix || stale) return;
         if (P.resume) { send('resume'); return; }
-        const moving = last.speed > 1, lastLL = env.lastLL(), since = now - env.lastAt();
-        const moved = lastLL ? dist(last, lastLL) : 1e9;
-        if (since >= (moving ? 15000 : 300000) && (moving || moved > 30 || since >= 300000)) send('live');
+        // 不再定时上传位置（省 Firebase）：手机 app 打开时按门铃，车机才传一次（Phone.onBell('open')）
       }
     }
     /* 下车（蓝牙断开）：马上按停车处理，位置用最近一次好的定位；还没有任何定位就算了 */
     function leave(at) { if (P.parked || !last) return; park(env.now(), at || env.now()); }
     /* 蓝牙很快又连回来了（抖了一下）：撤销刚才的「已停车」，回到行驶中；下一次定位 / 5 秒检查会把「行驶中」传上去 */
     function back() { if (!P.parked) return false; resume(); return true; }
-    return { onFix, tick, leave, back, state: () => ({ parked: !!P.parked, sent: !!P.sent, resume: !!P.resume, parkedAt: P.parkedAt, lat: P.lat, lng: P.lng, acc: P.acc }) };
+    return { onFix, tick, leave, back, fix: () => last, state: () => ({ parked: !!P.parked, sent: !!P.sent, resume: !!P.resume, parkedAt: P.parkedAt, lat: P.lat, lng: P.lng, acc: P.acc }) };
   }
   /* PARK-END */
 
   const parking = makeParking({
     now: () => Date.now(),
-    gear: () => (typeof S !== 'undefined' ? S.gear : null),
     nav: () => (typeof Nav !== 'undefined' ? { active: Nav.state === 'active', dest: Nav.dest && Nav.dest.ll } : null),
     load: () => store.get('phonePark', null),
     save: o => store.set('phonePark', o),
@@ -278,13 +268,10 @@ var Phone = (function () {
     lastTires = sig; lastTiresAt = Date.now();                                    // 成功才记；失败的话下一轮会再试
   });
 
-  let tiresTry = 0;
+  // 胎压：手机打开 app（'open' 门铃）才传一次，不再定时上传
   function tiresTick() {
     if (!linked()) return;
-    const snap = tireSnap(); if (!snap) return;
-    const sig = JSON.stringify(snap), now = Date.now();
-    if (now - tiresTry < 30000) return;                                            // 失败后不要每 8 秒重试
-    if ((sig !== lastTires && now - lastTiresAt > 60000) || now - lastTiresAt > 600000) { tiresTry = now; sendTires(snap, sig); }   // 有变化最快 1 分钟一次；没变化也每 10 分钟刷新 recordedAt
+    const snap = tireSnap(); if (snap) sendTires(snap, JSON.stringify(snap));
   }
 
   /* 手机发来的地点：路线预览一出来，「开始导航」按钮里倒数 5 秒自动出发（点取消 / 碰预览上别的东西 = 不去，和语音导航一样） */
@@ -552,16 +539,26 @@ var Phone = (function () {
     btn.addEventListener('click', onBtn);
     document.addEventListener('click', onClick);
     if (typeof GPS !== 'undefined') GPS.onFix(onFix);
-    /* 平板连着车子的蓝牙（人在车上、用得到）时，每 2 秒看一次手机有没有发地点来，发了很快就弹出来；
-       没连着（停在家里、闲置）还是每 8 秒一次，省 Firebase 的免费读取额度（一天约 5 万次） */
-    const carOn = () => { try { const c = typeof CarBt !== 'undefined' && CarBt.state && CarBt.state(); return !!(c && c.known && c.on); } catch (e) { return false; } };
-    setInterval(() => { if (linked() && carOn()) poll(); }, 2000);
-    setInterval(() => { if (linked()) { if (!carOn()) poll(); tiresTick(); } }, POLL_MS);
+    /* 不再定时读云端（省 Firebase）：手机改了东西 / 打开 app 时经 ntfy 按「门铃」（phone-bell.js），车机才读那一项；
+       平板开机、车子蓝牙连上、网络恢复时各读一次全部（Phone.syncAll） */
+    onBell('dest', poll); onBell('profile', loadProfile); onBell('shared', syncShared);
+    onBell('open', async () => {                            // 手机打开 app：马上传一次现在的位置、胎压
+      const f = parking.fix(), ps = parking.state();
+      if (f && !ps.parked) await writeLoc('live', { lat: f.lat, lng: f.lng, accuracy: f.acc, heading: f.heading, speed: f.speed });
+      tiresTick();
+    });
     setInterval(paint, 20000);
-    setInterval(loadProfile, 60000);
-    setInterval(syncShared, 60000);
     paint();
-    if (linked()) { fireReady(); loadProfile(); syncShared(); }
+    if (linked()) fireReady();
+  }
+
+  /* ---------- 门铃：kind → 要做的事（读那一项 / 传一次）。phone-bell.js 收到 ntfy 的门铃就 ring(kind) ---------- */
+  const bellH = {};
+  function onBell(kinds, fn) { [].concat(kinds).forEach(k => { (bellH[k] = bellH[k] || []).push(fn); }); }
+  async function ring(kind) {
+    const fns = kind === 'all' ? [...new Set(Object.keys(bellH).filter(k => k !== 'open').reduce((a, k) => a.concat(bellH[k]), []))] : (bellH[kind] || []);
+    for (const fn of fns) { try { await fn(kind); } catch (e) { console.error('Phone.ring', kind, e); } }
+    return fns.length;
   }
 
   /* 车机已经用 ntfy 推过「已停好车？」（at = 那次蓝牙断开的时间，毫秒）：记在 location 的 parkPromptAt，
@@ -572,6 +569,6 @@ var Phone = (function () {
       .then(() => true, () => false);
   }
 
-  return { start, api, sync: syncShared, carLeft: at => { if (linked()) parking.leave(at); }, carBack: () => { if (linked()) return parking.back(); return false; }, parkPrompted };
+  return { start, api, sync: syncShared, onBell, ring, syncAll: () => linked() ? ring('all') : Promise.resolve(0), carLeft: at => { if (linked()) parking.leave(at); }, carBack: () => { if (linked()) return parking.back(); return false; }, parkPrompted };
 })();
 Phone.start();

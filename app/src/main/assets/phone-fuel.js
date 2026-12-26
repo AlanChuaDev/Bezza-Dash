@@ -6,7 +6,7 @@ Phone.api.ready(function (api) {
   window.__phoneFuelOn = true;
 
   const SETTINGS = 'status/vehicleSettings', PX_KEYS = ['fuelPrice', 'fuelPriceAt', 'fuelPriceBy'];
-  const PULL_MS = 30000, WATCH_MS = 3000, FRESH_MS = 24 * 3600e3;
+  const WATCH_MS = 3000, FRESH_MS = 24 * 3600e3;
   const px = v => { v = +v; return v > 0 && isFinite(v) ? Math.round(v * 100) / 100 : 0; };   // 油价：2 位小数，0 = 没设
   const cur = () => px(CFG.fuelPrice);
   const atMs = v => (v instanceof Date ? v.getTime() : +v) || 0;
@@ -71,9 +71,10 @@ Phone.api.ready(function (api) {
     } finally { pulling = false; }
   });
 
-  /* ---------- 定时 ---------- */
-  function tick() { pullPrice().then(() => pullFuel()); }
-  tick(); window.PhoneFuelTick = tick;                  // phone-fuelstate.js 的「门铃」响了就直接调
-  setInterval(tick, PULL_MS);
+  /* ---------- 什么时候读云端 ----------
+     不再定时读（省 Firebase）：phone-fuelstate.js 收到「加油」门铃、或开机 / 上车 / 网络恢复（Phone.syncAll）时调 PhoneFuelTick。
+     车机这边改了油价：watch 只看本地，改了才推 */
+  function tick() { return pullPrice().then(() => pullFuel()); }
+  window.PhoneFuelTick = tick;
   setInterval(watch, WATCH_MS);
 });

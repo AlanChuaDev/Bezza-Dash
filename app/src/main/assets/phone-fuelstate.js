@@ -3,9 +3,7 @@
       CFG.fuelLitres  = 起点时油箱里有多少升        CFG.fuelRefOdo = 起点时的里程（Drives.odo，米）
       CFG.fuelRefAt   = 起点时间（毫秒）              CFG.fuelBy / CFG.fuelUpAt = 谁改的 / 什么时候改的
       CFG.fuelWarn1 / fuelWarn2 = 两次低油提醒的续航阈值（km，默认 100 / 50）
-      现在剩余升数 = max(0, 起点升数 − (现在里程 − 起点里程)/1000 × 油耗/100)；续航 = 剩余升数 / 油耗 × 100
-      ⑥ 怠速扣油：引擎开着、车速 < 3 km/h（OBD 说了算）的时候，里程不增加，所以另外扣：每小时 OBD 实测油耗（没有就用 CFG.idleLph，默认 0.8）。
-         直接从 CFG.fuelLitres 里减掉，累计扣了多少记在 CFG.fuelIdleL（对准仪表板学比例时要扣掉，不然算两遍）。CFG.fuelIdle === false 关掉。没接 OBD 不扣（没法知道引擎开没开）
+      现在剩余升数 = 起点升数 − OBD 实测扣掉的（见 ⑥）− 没有 OBD 那段的公里 × 油耗/100 × 比例；续航 = 剩余升数 ÷ 最近油耗 × 100
       老版本只有 CFG.fillGps（点过「刚加满油」）：第一次启动时当成「满箱起点」迁移过来。
    ② 云端 vehicles/{手机账号}/status/…（用 Phone.api，配对好了才会执行）：
       status/fuel   {tankL, consL100, litres, refAt(ms), refOdoM, warn1Km, warn2Km, by, updatedAt, setRangeKm?, setAt?}
@@ -26,8 +24,7 @@
   if (typeof window === 'undefined' || window.FuelState) return;
 
   const PATH = 'status/fuel', RANGE_PATH = 'status/range', DOCS_PATH = 'status/docs', REC = 'fuelRecords';
-  const PING_PATH = 'status/fuelPing';
-  const PULL_MS = 60000, WATCH_MS = 10000, ALERT_MS = 5000, RANGE_MS = 60000, FRESH_MS = 24 * 3600e3, KEEP_IDS = 400;
+  const WATCH_MS = 10000, ALERT_MS = 5000, RANGE_MS = 60000, FRESH_MS = 24 * 3600e3, KEEP_IDS = 400;
   const ISO = /^\d{4}-\d{2}-\d{2}$/;
   const DOC_CFG = { roadTaxDate: 'roadTax', insuranceDate: 'insurance', licenseDate: 'license' };
 
@@ -55,38 +52,86 @@
     saveCfg();
   }
 
+  // 开车那段（没有 OBD 实测的公里）按「公里 × 油耗 × 学到的比例」扣；OBD 实测的那段已经直接从 CFG.fuelLitres 扣掉了
   function litresNow(odo) {
     if (!has()) return null;
-    const used = Math.max(0, ((odo == null ? odoNow() : odo) - (+CFG.fuelRefOdo)) / 1000 * consL() / 100 * ratio());
+    const km = ((odo == null ? odoNow() : odo) - (+CFG.fuelRefOdo)) / 1000 - (+CFG.fuelObdKm || 0);
+    const used = Math.max(0, km * consL() / 100 * ratio());
     return Math.min(tankL(), Math.max(0, +CFG.fuelLitres - used));
   }
-  function rangeKm(odo) { const l = litresNow(odo); return l == null ? null : l / consL() * 100; }
+  // 换算续航用的油耗：像仪表板一样看「最近的油耗」——OBD 最近约 50 公里的平均 × 学到的 OBD 系数；不够资料就用设置里的油耗
+  function consR() {
+    try {
+      if (typeof FuelAvg !== 'undefined' && FuelAvg.recentAvg) { const a = FuelAvg.recentAvg(RECENT_KM, 20); if (a > 0) return Math.min(15, Math.max(3, a * mafK())); }
+    } catch (e) {}
+    return consL();
+  }
+  function rangeKm(odo) { const l = litresNow(odo); return l == null ? null : l / consR() * 100; }
 
-  /* ---------- ⑥ 怠速扣油 ---------- */
+  /* ---------- ⑥ OBD 实际耗油 ----------
+     接了 OBD、引擎开着：每 5 秒用 OBD 的进气量算出的每小时耗油（d.lph）× 燃油修正 × 学到的系数，直接从 CFG.fuelLitres 扣。
+     这段时间开过的公里记在 CFG.fuelObdKm（litresNow 不再按公里重复扣）。没有 lph 但车停着 = 怠速，用 CFG.idleLph。
+     实际扣的 = 算出的升数 × 学到的比例（和按公里扣一样，让续航跟着仪表板走）。CFG.fuelIdle === false 关掉
+     累计：CFG.fuelIdleL（算出的升数，含系数不含比例）、CFG.fuelObdRaw（OBD 原始升数）、CFG.fuelObdKmT（OBD 覆盖的公里）
+     对准仪表板时几乎全程有 OBD：样本 {km: 车机算的续航少了多少, drop: 仪表板少了多少}，和按公里的样本一起学比例
+     OBD 系数 CFG.fuelMafK 只从加油学（真的升数）：两次「刚加满油」之间手机记的加油升数 = 真的用掉的升数；
+       样本 {L 真的升数, B OBD 原始升数}（最近 8 个，CFG.fuelMafCal），K = ΣL ÷ ΣB */
   const IDLE_KMH = 3, IDLE_MIN_L = 0.02, IDLE_MAX_DT = 15000, IDLE_DEF_LPH = 0.8, IDLE_QUIET_MS = 120000, IDLE_TICK_MS = 5000;
-  let idleAt = 0, idleAcc = 0;
-  // 引擎开着、车不动的时候每小时烧多少升；不是这种状态（或没接 OBD）= null
+  const K_MIN = 0.6, K_MAX = 1.5, RECENT_KM = 50, PEND_MS = 1800000;
+  const mafK = () => { const k = +CFG.fuelMafK; return isFinite(k) && k >= K_MIN && k <= K_MAX ? k : 1; };
+  let idleAt = 0, idleAcc = 0, obdOdo = null;
+  // 引擎开着时每小时烧多少升；不是这种状态（或没接 OBD）= null
   function idleLph() {
     if (CFG.fuelIdle === false || CFG.demo || typeof Obd === 'undefined' || !Obd.fresh || !Obd.fresh() || Obd.st === 'demo') return null;   // 演示模式的假数据不算
     const d = Obd.d || {};
     if (!(d.rpm > 300)) return null;                                   // 引擎没开
+    const m = +d.lph;
+    if (m > 0 && m < 40) {                                             // OBD 实测（进气量算的）
+      const tr = (isFinite(+d.stft) ? +d.stft : 0) + (isFinite(+d.ltft) ? +d.ltft : 0);
+      return m * Math.min(1.25, Math.max(0.75, 1 + tr / 100));
+    }
     let v = d.speed;
     if (v == null && typeof currentSpeed === 'function') { try { v = (currentSpeed() || {}).v; } catch (e) {} }
-    if (!(v < IDLE_KMH)) return null;                                  // 在开：按里程算，不在这里扣
-    const m = +d.lph;
-    if (m > 0 && m < 5) return m;                                      // OBD 实测
-    return +CFG.idleLph > 0 ? +CFG.idleLph : IDLE_DEF_LPH;
+    if (!(v < IDLE_KMH)) return null;                                  // 在开又没实测：按里程算
+    return (+CFG.idleLph > 0 ? +CFG.idleLph : IDLE_DEF_LPH) / mafK();  // 手填的怠速是真的升数，不再乘系数
   }
   function idleTick() {
     const t = now(), dt = idleAt ? Math.min(t - idleAt, IDLE_MAX_DT) : 0; idleAt = t;
+    const odo = odoNow(), dOdo = obdOdo == null ? 0 : odo - obdOdo; obdOdo = odo;
     if (!has() || dt <= 0) return;
     const lph = idleLph(); if (lph == null) return;
     if (t - (+CFG.fuelRefAt || 0) < IDLE_QUIET_MS) return;             // 刚加油 / 重设后两分钟不扣（免得影响「手机和车机同一次加油」的去重）
-    idleAcc += lph * dt / 3600000;
-    if (idleAcc < IDLE_MIN_L) return;                                  // 攒够 0.02 升再动，不要每几秒就写一次存档和云端
-    const used = Math.min(idleAcc, Math.max(0, +CFG.fuelLitres)); idleAcc = 0;
-    CFG.fuelLitres = round(+CFG.fuelLitres - used, 3); CFG.fuelIdleL = round((+CFG.fuelIdleL || 0) + used, 3);
-    st.dirty = 1; save(); saveCfg();
+    if (dOdo > 0 && dOdo < 1000) { const k = dOdo / 1000; CFG.fuelObdKm = round((+CFG.fuelObdKm || 0) + k, 4); CFG.fuelObdKmT = round((+CFG.fuelObdKmT || 0) + k, 4); }
+    idleAcc += lph * dt / 3600000;                                     // OBD 原始升数
+    if (idleAcc * mafK() < IDLE_MIN_L) return;                         // 攒够 0.02 升再动，不要每几秒就写一次存档和云端
+    const raw = idleAcc, b = raw * mafK(), used = Math.min(b * ratio(), Math.max(0, +CFG.fuelLitres)); idleAcc = 0;
+    CFG.fuelLitres = round(+CFG.fuelLitres - used, 5); CFG.fuelIdleL = round((+CFG.fuelIdleL || 0) + b, 5); CFG.fuelObdRaw = round((+CFG.fuelObdRaw || 0) + raw, 5);   // 5 位小数：每次只扣 0.02 升，进位误差不会累积
+    saveCfg();                                                         // 不标 dirty：不用每扣一点就推云端，手机打开 app 时才传（'open' 门铃）
+  }
+  // 学 OBD 系数：加一个样本，重算 K
+  function learnK(L, B) {
+    if (!(B >= 0.5) || !(L > 0) || L / B < K_MIN * 0.7 || L / B > K_MAX / 0.7) return false;   // 差太多 = 读数或输入有问题，不学
+    const list = (Array.isArray(CFG.fuelMafCal) ? CFG.fuelMafCal : []).concat([{ L: round(L, 2), B: round(B, 2) }]).slice(-CAL_KEEP);
+    const sl = list.reduce((t, x) => t + (+x.L || 0), 0), sb = list.reduce((t, x) => t + (+x.B || 0), 0);
+    CFG.fuelMafCal = list; CFG.fuelMafK = round(Math.min(K_MAX, Math.max(K_MIN, sl / sb)), 3); saveCfg(); return true;
+  }
+  // 加满到加满之间：手机记的加油升数 = 真的用掉的升数。seg = 这一段从哪里开始（上一次「刚加满油」）
+  const snap = () => ({ odo: Math.round(odoNow()), okm: +CFG.fuelObdKmT || 0, ol: +CFG.fuelObdRaw || 0, P: 0, at: now() });
+  function segClose() {                                     // 「刚加满油」：结束上一段、开新的一段
+    const g = st.seg; st.seg = snap(); st.pend = null;
+    if (g) {
+      const km = (odoNow() - g.odo) / 1000, okm = (+CFG.fuelObdKmT || 0) - g.okm, B = (+CFG.fuelObdRaw || 0) - g.ol;
+      const kmL = Math.max(0, km - okm) * consL() / 100;                     // 没有 OBD 那段按公里估的真升数
+      st.pend = { kmL, B, P: g.P, at: now() };
+      if (g.P > 0) segLearn();                              // 加油记录在按钮之前就到了
+    }
+    save();
+  }
+  function segLearn() { const p = st.pend; if (!p) return; st.pend = null; save(); if (p.B >= 3 && learnK(p.P - p.kmL, p.B)) { try { toast('加满油：车机学到 OBD 系数 ' + mafK().toFixed(2) + '，续航更准', 3200); } catch (e) {} } }
+  function segPump(liters) {                                // 手机记了一笔加油
+    const p = st.pend;
+    if (p && now() - p.at < PEND_MS) { p.P += liters; segLearn(); return; }   // 刚按过「刚加满油」：这笔是那次加满的
+    if (st.seg) { st.seg.P += liters; save(); }
   }
 
   function refresh() { try { if (typeof document !== 'undefined' && document.getElementById('svcState') && typeof Settings !== 'undefined') Settings.refresh(); } catch (e) {} }
@@ -94,24 +139,25 @@
   // 改了油量状态之后：存起来、重新算提醒记号（不响）、通知云端；对准的基准清掉（对准自己会在之后重新记）
   function commit(litres, by, quiet) {
     CFG.fuelCalAt = null;
-    CFG.fuelLitres = round(Math.min(tankL(), Math.max(0, litres)), 3); CFG.fuelRefOdo = Math.round(odoNow()); CFG.fuelRefAt = now();
+    CFG.fuelLitres = round(Math.min(tankL(), Math.max(0, litres)), 3); CFG.fuelRefOdo = Math.round(odoNow()); CFG.fuelRefAt = now(); CFG.fuelObdKm = 0;
     CFG.fuelBy = by || 'car'; CFG.fuelUpAt = now(); saveCfg();
     armSilently(); st.dirty = 1; save();
     if (!quiet) { refresh(); kick(); }
   }
   function fill(quiet) {                                    // 加满了
     const t = now();   // 刚加满（手机记录和「刚加满油」按钮几乎同时到）不重复处理
-    if (has() && +CFG.fuelLitres >= tankL() - 0.01 && CFG.fuelBy === 'car' && t - (+CFG.fuelRefAt || 0) < 90000 && Math.abs(odoNow() - CFG.fuelRefOdo) < 100) return false;
-    commit(tankL(), 'car', quiet); return true;
+    if (has() && +CFG.fuelLitres >= tankL() - 0.01 && CFG.fuelBy === 'car' && t - (+CFG.fuelRefAt || 0) < 90000 && Math.abs(odoNow() - CFG.fuelRefOdo) < 100) { if (st.seg && st.seg.P > 0) segClose(); return false; }   // 手机记录刚把油加满：照样结束这一段（学系数）
+    segClose(); commit(tankL(), 'car', quiet); return true;
   }
   function setRange(km, by, quiet) {                       // 现在还能跑 km 公里
     km = +km; if (!isFinite(km) || km < 0 || km > 1000) return false;
-    const l = km * consL() / 100;
+    const l = km * consR() / 100;
     if (l > tankL() + 0.05) CFG.tankL = round(l, 1);      // 填的比满箱还多 → 这就是新的满油（油箱只升不降），不再被旧的满箱上限压住
     commit(l, by || 'car', quiet); return true;
   }
   function refuel(liters, full, quiet, id) {               // 加油记录：加油后 = 之前剩余 + 加的升数；比以前最高的还高 = 这次就是新的「满油」（油箱大小跟着更新）
     const before = has() ? litresNow() : null;
+    if (!full && +liters > 0 && isFinite(+liters)) segPump(+liters);
     if (full) { const ok = fill(quiet); if (ok && id) { st.lr = { id, before, after: tankL() }; save(); } return ok; }   // 只有车机上手按「刚加满油」才走这里
     liters = +liters; if (!isFinite(liters) || liters <= 0 || !has()) return false;   // 还不知道油箱里原来有多少：算不出来
     if (id && +CFG.fuelLitres >= tankL() - 0.01 && CFG.fuelBy === 'car' && now() - (+CFG.fuelRefAt || 0) < 90000 && Math.abs(odoNow() - CFG.fuelRefOdo) < 100) return false;   // 车机刚按过「刚加满油」，手机记的是同一次：不重复
@@ -119,7 +165,7 @@
     if (learned) CFG.tankL = round(raw, 1);                  // 新的满油
     commit(raw, 'car', quiet);
     if (id) { st.lr = { id, before, after: Math.min(tankL(), raw), prevTank: learned ? prev : null }; save(); }
-    if (learned) { try { toast('满油更新：油箱约 ' + round(raw, 1) + ' 升，满油约 ' + Math.round(raw / consL() * 100) + ' 公里', 4200); } catch (e) {} }
+    if (learned) { try { toast('满油更新：油箱约 ' + round(raw, 1) + ' 升，满油约 ' + Math.round(raw / consR() * 100) + ' 公里', 4200); } catch (e) {} }
     return true;
   }
   /* 手机上改了最近那一笔加油（升数）：把那一笔造成的油量差换成新的，开过的路照扣；这一笔抬高过的油箱大小也跟着改（最多退回这笔之前）。
@@ -291,40 +337,28 @@
   let gFuel, gRecs, gDocs, gRange;
   function kick() { if (gFuel) gFuel(); }                   // 车机这边刚改了：马上推上去
   function tickAll() { return gFuel().then(() => gRecs()).then(() => gDocs()).then(() => gRange(true)); }
-  function watch() {
+  function watch() {                                        // 只看车机本地有没有改（不读云端）；改了才推
     if (!api) return;
     noteLocal();
     const needFuel = st.dirty || sigOf(settingsNow()) !== st.sig, needDocs = st.docInit && docSig(docsNow()) !== st.docSig;
-    if (needFuel) gFuel(); if (needDocs) gDocs(); gRange(false);
+    if (needFuel) gFuel(); if (needDocs) gDocs();
+  }
+  // 手机按了「加油」门铃（记 / 改 / 删加油、改油箱油耗、手机设续航）：油价、加油记录、油量设置各读一次，再传续航
+  async function onFuelBell() {
+    if (!api) return;
+    if (typeof window !== 'undefined' && window.PhoneFuelTick) { try { window.PhoneFuelTick(); } catch (e) {} }
+    await gFuel(); await gRecs(); await gRange(true);
   }
 
   if (typeof Phone !== 'undefined' && Phone.api) Phone.api.ready(function (a) {
     if (api) return; api = a;                                // 配对多次也只启动一次
     gFuel = a.guard(() => syncFuel()); gRecs = a.guard(() => syncRecords()); gDocs = a.guard(() => syncDocs()); gRange = a.guard(f => writeRange(f));
-    tickAll(); setInterval(tickAll, PULL_MS); setInterval(watch, WATCH_MS);
-    startBell();
+    setInterval(watch, WATCH_MS);
+    if (Phone.onBell) {                                      // 不再定时读云端：门铃 / 开机 / 上车 / 网络恢复才读（Phone.syncAll 会叫 'fuel' 和 'docs'）
+      Phone.onBell('fuel', onFuelBell); Phone.onBell('docs', () => gDocs());
+      Phone.onBell('open', async () => { await gFuel(); await gRange(true); });   // 手机打开 app：传一次油量和续航
+    } else tickAll();
   });
-
-  /* ---- 「门铃」：手机每次记 / 改 / 删加油都碰一下 status/fuelPing，车机只轮询这一小份文档（蓝牙连着约 3 秒一次，没连约 15 秒一次）；
-         一变就马上重对加油记录和价格，不用等 60 秒的整表轮询 ---- */
-  const BELL_ON_MS = 3000, BELL_OFF_MS = 15000;
-  let bellAt = null, bellBusy = false, bellLast = 0;
-  const carOn = () => { try { const c = typeof CarBt !== 'undefined' && CarBt.state && CarBt.state(); return !!(c && c.known && c.on); } catch (e) { return false; } };
-  async function bell() {
-    if (bellBusy || !api) return; bellBusy = true;
-    try {
-      const d = await api.get(PING_PATH), at = d ? ms(d.at) : 0;
-      if (!at) return;
-      if (bellAt == null) { bellAt = at; return; }          // 第一次只记下：开机时的 tickAll 已经对过了
-      if (at === bellAt) return;
-      bellAt = at;
-      if (typeof window !== 'undefined' && window.PhoneFuelTick) { try { window.PhoneFuelTick(); } catch (e) {} }
-      await gRecs();
-    } catch (e) {} finally { bellBusy = false; }
-  }
-  function startBell() {
-    setInterval(() => { const t = now(); if (t - bellLast >= (carOn() ? BELL_ON_MS : BELL_OFF_MS) - 200) { bellLast = t; bell(); } }, 1000);
-  }
 
   /* ---------- ⑤ 对准仪表板：自动学比例 ---------- */
   const cal = () => Array.isArray(CFG.fuelCal) ? CFG.fuelCal.filter(x => x && +x.km > 0 && isFinite(+x.drop)) : [];
@@ -332,8 +366,10 @@
   // 仪表板现在显示 n km：跟上一次对准比，够格就记一个样本、重算比例。要在 setRange 之前调（setRange 会清掉基准）
   function calibrate(n) {
     const a = calAt(); if (!a) return null;
-    const km = (odoNow() - (+a.odo)) / 1000, idleKm = Math.max(0, (+CFG.fuelIdleL || 0) - (+a.idle || 0)) / consL() * 100;
-    const drop = (+a.km) - n - idleKm;                       // 仪表板少的里面，怠速那份已经单独扣过了，只拿开车那份学比例
+    let km = (odoNow() - (+a.odo)) / 1000; const B = Math.max(0, (+CFG.fuelIdleL || 0) - (+a.idle || 0)), okm = Math.max(0, (+CFG.fuelObdKmT || 0) - (+a.okm || 0));
+    let drop = (+a.km) - n; const obd = km >= CAL_KM && okm >= km * 0.8;
+    if (obd) km = B / consR() * 100;                          // 几乎全程有 OBD：拿「车机算的续航少了多少」跟仪表板比
+    else { drop -= B / consR() * 100; km -= okm; }            // 混着：OBD 那份单独扣掉，只拿按公里算的那份学
     if (!(km >= CAL_KM) || drop / km < R_MIN || drop / km > R_MAX) return null;   // 开得太少 / 读数不合理（输错了）：不学
     const got = { km: round(km, 2), drop: round(drop, 2) }, list = cal().concat([got]).slice(-CAL_KEEP);
     const sk = list.reduce((t, x) => t + (+x.km), 0), sd = list.reduce((t, x) => t + (+x.drop), 0);
@@ -342,7 +378,7 @@
   }
   // 清除学到的比例：续航不跳（从现在的剩余升数起，用原来的算法），样本清空，对准的基准留着
   function clearRatio() {
-    if (has() && ratio() !== 1) { CFG.fuelLitres = round(litresNow(), 3); CFG.fuelRefOdo = Math.round(odoNow()); st.dirty = 1; save(); }
+    if (has() && ratio() !== 1) { CFG.fuelLitres = round(litresNow(), 3); CFG.fuelRefOdo = Math.round(odoNow()); CFG.fuelObdKm = 0; st.dirty = 1; save(); }
     CFG.fuelRatio = 1; CFG.fuelCal = []; CFG.fuelCalN = calAt() ? 1 : 0; saveCfg();
     armSilently(); refresh(); kick();
     toast('已清除学到的比例，恢复原来的算法', 2400); return true;
@@ -351,6 +387,7 @@
     const c = cal(), a = calAt(), r = ratio(), n = +CFG.fuelCalN || 0, learned = c.length > 0 || r !== 1;
     const since = a ? Math.max(0, (odoNow() - (+a.odo)) / 1000) : null, parts = [];
     if (n) parts.push('已对准 ' + n + ' 次');
+    const mk = Array.isArray(CFG.fuelMafCal) ? CFG.fuelMafCal.length : 0; if (mk) parts.push('OBD 系数 ' + mafK().toFixed(2) + '（加满学了 ' + mk + ' 次）');
     if (since != null) parts.push(since < 0.5 ? '刚对准过' : '上次对准 ' + Math.round(since) + ' 公里前');
     else parts.push(n ? '加过油 / 重设过，再对准一次重新开始算' : '先对准一次，开 ' + CAL_KM + ' 公里以上再对准');
     if (learned) parts.push('开始用学到的比例算续航');
@@ -364,9 +401,9 @@
   function submit(v, from) {                               // 设置页和顶栏共用的「对准」
     const n = validKm(v);
     if (n == null) { toast('请输入 0–1000 之间的公里数', 2400); return false; }
-    const full = tankL() / consL() * 100, got = calibrate(n);
+    const full = tankL() / consR() * 100, got = calibrate(n);
     setRange(n, 'car');                                     // commit 会清掉旧基准；比满箱多会把满箱抬高
-    CFG.fuelCalAt = { odo: Math.round(odoNow()), km: n, at: now(), idle: +CFG.fuelIdleL || 0 }; CFG.fuelCalN = (+CFG.fuelCalN || 0) + 1; saveCfg(); refresh();
+    CFG.fuelCalAt = { odo: Math.round(odoNow()), km: n, at: now(), idle: +CFG.fuelIdleL || 0, okm: +CFG.fuelObdKmT || 0 }; CFG.fuelCalN = (+CFG.fuelCalN || 0) + 1; saveCfg(); refresh();
     toast('已对准：现在还能跑 ' + Math.round(n) + ' 公里' + (n > full + 0.5 ? '（满油更新为 ' + Math.round(n) + ' 公里）' : '') + (got ? '（比例 ' + ratio().toFixed(2) + '）' : ''), 2600);
     return true;
   }
@@ -440,5 +477,5 @@
   setInterval(() => { try { checkAlarm(); } catch (e) { console.error('FuelState', e); } }, ALERT_MS);
   setInterval(() => { try { idleTick(); } catch (e) { console.error('FuelState', e); } }, IDLE_TICK_MS);
 
-  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, ratio, calInfo, ratioLabel, clearRatio, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch, _bell: bell, _idle: idleTick };
+  window.FuelState = { rangeKm, litres: litresNow, has, fill, setRange, refuel, label, submit, prompt, checkAlarm, ratio, calInfo, ratioLabel, clearRatio, validKm, cnNum, _st: () => st, _tick: () => api && tickAll(), _watch: watch, _bell: onFuelBell, _idle: idleTick };
 })();
