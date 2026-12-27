@@ -64,6 +64,7 @@ Phone.api.ready(function (api) {
       const fresh = all.filter(r => seen === null ? now - r._c < FRESH_MS : r._c > seen);   // 第一次不翻旧账，只看最近一天内的
       seen = top; store.set('fuelSeenAt', top);
       if (!fresh.length) return;
+      if (window.OdoFromFuel) try { OdoFromFuel(fresh); } catch (e) {}                     // 填了里程表的：顺便对准总里程（phone-odo.js）
       const fill = fresh.filter(r => r.fullTank && now - atMs(r.date) < FRESH_MS).pop();     // 补记很久以前的不算「刚加满」
       if (fill && window.Service && window.Drives) Service.fillDone();                      // 和「刚加满油」按钮一样：记下里程参考，续航估计重新算
       const last = fresh[fresh.length - 1], f1 = x => (+x || 0).toFixed(1), rm = x => (+x || 0).toFixed(2);

@@ -6,6 +6,7 @@ import '../models/maintenance_item.dart';
 import '../models/car_profile.dart';
 import '../models/range_status.dart';
 import '../models/vehicle_docs.dart';
+import '../models/odo_status.dart';
 import 'cache_status.dart';
 import 'car_bell.dart';
 
@@ -276,6 +277,22 @@ class FirestoreService {
             SetOptions(merge: true),
           )
           .timeout(writeWait), 'fuel');
+
+  /// 总里程（车机算、手机看）；没网时显示上次同步的。
+  Stream<OdoStatus> odoStream() =>
+      _statusDoc('odo').snapshots().map((s) => OdoStatus.fromMap(s.data()));
+
+  /// 「对准总里程」：填仪表上的数字，车机收到门铃就对准（只写这几格，不盖车机的栏位）。
+  Future<void> setOdoKm(double km) => _rang(_statusDoc('odo')
+      .set(
+        {
+          'setKm': km,
+          'setAt': DateTime.now().millisecondsSinceEpoch,
+          'setBy': 'phone',
+        },
+        SetOptions(merge: true),
+      )
+      .timeout(writeWait), 'odo');
 
   Stream<VehicleDocs> docsStream() =>
       _statusDoc('docs').snapshots().map((s) => VehicleDocs.fromMap(s.data()));

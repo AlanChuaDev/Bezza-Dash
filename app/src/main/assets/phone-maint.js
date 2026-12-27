@@ -24,6 +24,7 @@
       oilEveryMon: +CFG.oilEveryMon || 6,
       oilDate: ISO.test(CFG.oilDate || '') ? CFG.oilDate : '',
       oilSinceKm: km == null || !isFinite(km) ? null : Math.round(Math.max(0, km) * 10) / 10,
+      oilNextKm: typeof Service !== 'undefined' && Service.oilNextKm ? Service.oilNextKm() : null,   // 下次换机油的总里程（对准过总里程才有）
       roadTax: ISO.test(CFG.roadTax || '') ? CFG.roadTax : '',
       insurance: ISO.test(CFG.insurance || '') ? CFG.insurance : ''
     };
@@ -58,8 +59,8 @@
 
   // 只刷新已开公里 + 心跳（不动 updatedBy / updatedAt）
   function beat(extra) {
-    const m = mine(), o = { oilSinceKm: m.oilSinceKm, carSyncedAt: new Date() };
-    const keys = ['oilSinceKm', 'carSyncedAt'];
+    const m = mine(), o = { oilSinceKm: m.oilSinceKm, oilNextKm: m.oilNextKm, carSyncedAt: new Date() };
+    const keys = ['oilSinceKm', 'oilNextKm', 'carSyncedAt'];
     if (extra) Object.keys(extra).forEach(k => { o[k] = extra[k]; keys.push(k); });
     return Phone.api.set(PATH, o, keys);
   }
@@ -67,7 +68,7 @@
   // 车机自己改了设置：把全部栏位写上去，标记 updatedBy:'car'
   function pushAll(oilChanged) {
     const m = mine(), now = new Date(), o = Object.assign({}, m, { updatedAt: now, updatedBy: 'car', carSyncedAt: now });
-    const keys = ['oilEveryKm', 'oilEveryMon', 'oilDate', 'oilSinceKm', 'roadTax', 'insurance', 'updatedAt', 'updatedBy', 'carSyncedAt'];
+    const keys = ['oilEveryKm', 'oilEveryMon', 'oilDate', 'oilSinceKm', 'oilNextKm', 'roadTax', 'insurance', 'updatedAt', 'updatedBy', 'carSyncedAt'];
     if (oilChanged) { o.oilChangedAt = now; keys.push('oilChangedAt'); st.oil = now.getTime(); }
     return Phone.api.set(PATH, o, keys).then(() => { st.init = 1; st.sig = sigOf(m); st.oilGps = CFG.oilGps == null ? null : Math.round(CFG.oilGps); st.pushAt = now.getTime(); save(); });
   }
