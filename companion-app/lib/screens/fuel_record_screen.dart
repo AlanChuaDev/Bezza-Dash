@@ -26,6 +26,12 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
   late DateTime _month;
   final Set<String> _deleted = {};
 
+  /// 读多少：null = 最近 30 笔；否则读这天以后的全部。_all = 全部。
+  DateTime? _since;
+  bool _all = false;
+  String _rangeKey = '30';
+  DateTime? _oldestLoaded;
+
   AppColors get ac => context.appColors;
 
   @override
@@ -44,11 +50,41 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
   void _connect() {
     final id = context.read<FirestoreService>().vehicleId;
     _service = FuelService(id);
-    _records = _service!.recordsStream();
+    _records = _service!.recordsStream(since: _all ? null : _since, limit: _all ? 0 : 30);
     _price = _service!.priceStream();
   }
 
   void _retry() => setState(_connect);
+
+  /// 「查看更多」：按了才去云端读那段时间的记录。
+  void _setRange(String key) {
+    final now = DateTime.now();
+    final since = switch (key) {
+      '7d' => now.subtract(const Duration(days: 7)),
+      '1m' => DateTime(now.year, now.month - 1, now.day),
+      '3m' => DateTime(now.year, now.month - 3, now.day),
+      '1y' => DateTime(now.year - 1, now.month, now.day),
+      _ => null,
+    };
+    setState(() {
+      _rangeKey = key;
+      _all = key == 'all';
+      _since = since;
+      _connect();
+    });
+  }
+
+  /// 月份往前翻到还没读的月份：自动多读到那个月（不用先按「查看更多」）。
+  void _ensureMonthLoaded(DateTime month) {
+    if (_all) return;
+    final covered = _since != null
+        ? !_since!.isAfter(month)
+        : (_oldestLoaded != null && !_oldestLoaded!.isAfter(month));
+    if (covered) return;
+    _rangeKey = 'month';
+    _since = month;
+    _connect();
+  }
 
   void _toast(String msg) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
@@ -182,6 +218,11 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
             final records = (snap.data ?? const <FuelRecord>[])
                 .where((r) => !_deleted.contains(r.id))
                 .toList();
+            if (snap.hasData) {
+              _oldestLoaded = records.isEmpty
+                  ? null
+                  : records.map((r) => r.date).reduce((a, b) => a.isBefore(b) ? a : b);
+            }
             return AuroraScaffold(
               appBar: AppBar(title: const Text('加油记录')),
               floatingActionButton: FloatingActionButton.extended(
@@ -249,6 +290,7 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
                 style: TextStyle(color: ac.muted, fontSize: 13)),
           ),
           for (final r in sorted) _historyItem(r, consumption[r.id]),
+          _moreBar(sorted.length),
         ],
       ],
     );
@@ -316,7 +358,10 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
                 IconButton(
                   icon: const Icon(Icons.chevron_left),
                   onPressed: () => setState(
-                      () => _month = DateTime(_month.year, _month.month - 1)),
+                      () {
+                        _month = DateTime(_month.year, _month.month - 1);
+                        _ensureMonthLoaded(_month);
+                      }),
                 ),
                 Text(isCurrent ? '本月 · ${_month.year}年${_month.month}月'
                     : '${_month.year}年${_month.month}月',
@@ -346,6 +391,39 @@ class _FuelRecordScreenState extends State<FuelRecordScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// 列表最下面：现在显示多少 + 「最近一周 / 一个月 / 三个月 / 一年 / 全部」。
+  Widget _moreBar(int count) {
+    final shown = _all
+        ? '全部 $count 笔'
+        : _since == null
+            ? '最近 $count 笔'
+            : '${_dateText(_since!)} 以后的 $count 笔';
+    const opts = [('30', '最近 30 笔'), ('7d', '一周'), ('1m', '一个月'), ('3m', '三个月'), ('1y', '一年'), ('all', '全部')];
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        children: [
+          Text('显示$shown · 要看更早的？',
+              style: TextStyle(color: ac.muted, fontSize: 13)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final o in opts)
+                ChoiceChip(
+                  label: Text(o.$2),
+                  selected: _rangeKey == o.$1,
+                  onSelected: (_) => _setRange(o.$1),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

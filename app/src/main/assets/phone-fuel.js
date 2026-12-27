@@ -58,7 +58,7 @@ Phone.api.ready(function (api) {
     if (pulling) return;
     pulling = true;
     try {
-      const all = (await api.list('fuelRecords', 300)).filter(r => r && r.source === 'phone').map(r => Object.assign(r, { _c: atMs(r.createdAt) || atMs(r.date) })).sort((a, b) => a._c - b._c);
+      const all = (await (api.recent ? api.recent('fuelRecords', 30) : api.list('fuelRecords', 300))).filter(r => r && r.source === 'phone').map(r => Object.assign(r, { _c: atMs(r.createdAt) || atMs(r.date) })).sort((a, b) => a._c - b._c);
       if (!all.length) { if (seen === null) { seen = 0; store.set('fuelSeenAt', 0); } return; }
       const top = all[all.length - 1]._c, now = Date.now();
       const fresh = all.filter(r => seen === null ? now - r._c < FRESH_MS : r._c > seen);   // 第一次不翻旧账，只看最近一天内的

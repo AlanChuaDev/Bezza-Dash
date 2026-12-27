@@ -41,14 +41,21 @@ class FuelService {
   Future<void> _commit(WriteBatch batch) =>
       batch.commit().timeout(writeWait).then((_) => CarBell.fire(vehicleId, 'fuel'));
 
-  Stream<List<FuelRecord>> recordsStream() =>
-      _records
-          .orderBy('date', descending: true)
+  /// 平时只读最近 [limit] 笔（默认 30，以前是全部）；[since] 给了就读那天以后的全部；limit 0 = 全部。
+  Stream<List<FuelRecord>> recordsStream({DateTime? since, int limit = 30}) {
+    Query<Map<String, dynamic>> q = _records.orderBy('date', descending: true);
+    if (since != null) {
+      q = q.where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(since));
+    } else if (limit > 0) {
+      q = q.limit(limit);
+    }
+    return q
           .snapshots(includeMetadataChanges: true)
           .trackCache('fuelRecords')
           .map(
             (snap) => snap.docs.map(FuelRecord.fromFirestore).toList(),
           );
+  }
 
   /// One-off read of every record (server, or the cache when offline).
   Future<List<FuelRecord>> fetchAll() async {
