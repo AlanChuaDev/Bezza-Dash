@@ -102,32 +102,38 @@ const SetTiles = {
   const fold = Settings.fold;
   Settings.fold = function () { fold.call(this); try { SetTiles.apply(); } catch (e) { console.warn('tiles', e); } };
   const css = `
-#sub-set .cardx.st-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.2vh;background:none;border:0;padding:0;margin-bottom:2.2vh;align-items:stretch}
+#sub-set .cardx.st-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:row dense;gap:1.2vh;background:none;border:0;padding:0;margin-bottom:2.6vh}
 #sub-set .st-tiles>*{grid-column:1/-1}
 #sub-set .st-tiles>h3{margin:0 .4vh -.2vh}
-#sub-set .st-tiles>.st-t{position:relative;background:var(--card);border:1px solid var(--edge);border-radius:1.8vh;padding:1.6vh 1.8vh;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:.8vh;min-height:14vh;transition:border-color .15s,background .15s,transform .08s}
+#sub-set .st-tiles>.st-t{position:relative;background:var(--card);border:1px solid var(--edge);border-radius:1.8vh;padding:1.5vh 1.7vh;transition:border-color .15s,background .15s,transform .08s}
+/* 每张小卡片一样高、一样的排法：左上图标，旁边名称和一行说明；开关在右上，其它控件在下面 */
+.st-tiles>.st-t.st-sw,.st-tiles>.st-t.st-w1,.st-tiles>.st-t.st-w2{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto 1fr;column-gap:1.2vh;row-gap:1vh;align-items:start;min-height:12.5vh}
 #sub-set .st-tiles>.st-sw,#sub-set .st-tiles>.st-w1{grid-column:span 1}
 #sub-set .st-tiles>.st-w2{grid-column:span 2}
 #sub-set .st-tiles>.st-full{min-height:0;flex-direction:row;align-items:center;justify-content:space-between}
-#sub-set .st-ic{flex:none;align-self:flex-start;width:4.8vh;height:4.8vh;border-radius:1.4vh;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 .5vh 1.4vh rgba(0,0,0,.22)}
-#sub-set .st-ic svg{width:2.7vh;height:2.7vh;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#sub-set .st-t:not(.st-full)>.lb{flex:none;font-weight:500}
-#sub-set .st-sw>.lb{margin-top:auto}
+#sub-set .st-ic{grid-column:1;grid-row:1;width:4.2vh;height:4.2vh;border-radius:1.2vh;display:flex;align-items:center;justify-content:center;color:#fff}
+#sub-set .st-ic svg{width:2.4vh;height:2.4vh;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#sub-set .st-t:not(.st-full)>.lb{grid-column:2/4;grid-row:1;font-weight:500;line-height:1.3;align-self:center;min-width:0}
+#sub-set .st-tiles>.st-sw>.lb{grid-column:2;grid-row:1/3;align-self:start}
+#sub-set .st-tiles>.st-sw>.lb small:not([id]){-webkit-line-clamp:2}
+#sub-set .st-tiles>.st-sw>.lb.cut{padding-right:0}
+#sub-set .st-tiles>.st-sw>.lb.cut::after{display:none}
+#sub-set .st-t:not(.st-full)>.lb.cut{padding-right:3vh}
+#sub-set .st-t:not(.st-full)>*:not(.st-ic):not(.lb){grid-column:1/-1;grid-row:2;align-self:end}
+#sub-set .st-sw>.tog,#sub-set .st-sw>.sndr{grid-column:3!important;grid-row:1!important;align-self:start!important}
 #sub-set .st-sw{cursor:pointer;-webkit-user-select:none;user-select:none}
 #sub-set .st-sw:active{transform:scale(.98)}
-#sub-set .st-sw:has(.tog.on){border-color:var(--accent)}
-#sub-set .st-sw>.tog,#sub-set .st-sw>.sndr{position:absolute;right:1.6vh;top:1.6vh}
+#sub-set .st-sw:has(.tog.on){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--card))}
 #sub-set .st-sw .tog{width:5.6vh;height:3.2vh}
 #sub-set .st-sw .tog::after{width:2.4vh;height:2.4vh}
 #sub-set .st-sw .tog.on::after{left:2.8vh}
 #sub-set .st-sw .sndr{gap:1vh}
-#sub-set .st-sw .play{width:3.6vh;height:3.6vh}
-#sub-set .st-w1>select,#sub-set .st-w1>input,#sub-set .st-w2>select,#sub-set .st-w2>input{width:100%;margin-top:auto}
-#sub-set .st-w1>.badge{align-self:flex-start;margin-top:auto}
-#sub-set .st-w1>.pbtn,#sub-set .st-w1>.row,#sub-set .st-w1>.sndr{margin-top:auto;align-self:flex-start}
-#sub-set .st-w2>.seg{display:flex;width:100%;margin-top:auto}
+#sub-set .st-sw .play{width:3.4vh;height:3.4vh}
+#sub-set .st-w1>select,#sub-set .st-w1>input,#sub-set .st-w2>select,#sub-set .st-w2>input{width:100%}
+#sub-set .st-w1>.badge,#sub-set .st-w1>.pbtn,#sub-set .st-w1>.row,#sub-set .st-w1>.sndr{justify-self:start}
+#sub-set .st-w2>.seg{display:flex;width:100%}
 #sub-set .st-w2>.seg button{flex:1;padding-left:.4vh;padding-right:.4vh}
-#sub-set .st-w2>.row,#sub-set .st-w2>.sndr{width:100%;margin-top:auto;flex-wrap:nowrap}
+#sub-set .st-w2>.row,#sub-set .st-w2>.sndr{width:100%;flex-wrap:nowrap}
 #sub-set .st-w2>.row input[type=range]{flex:1;width:auto!important}
 #sub-set .st-full>.st-ic{display:none}`;
   document.head.insertAdjacentHTML('beforeend', '<style id="stTilesCss">' + css + '</style>');
