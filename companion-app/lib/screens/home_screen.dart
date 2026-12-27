@@ -7,6 +7,7 @@ import '../models/car_profile.dart';
 import '../models/fuel_record.dart';
 import '../models/fuel_stats.dart';
 import '../models/maintenance_status.dart';
+import '../models/odo_status.dart';
 import '../models/range_status.dart';
 import '../models/tire_pressure.dart';
 import '../services/car_bt.dart';
@@ -61,6 +62,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   TirePressureSnapshot? _tire;
   MaintenanceStatus? _maint;
   List<FuelRecord>? _fuel;
+  OdoStatus? _odo;
 
   @override
   void initState() {
@@ -83,6 +85,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ReminderService.rescheduleDates(maintenance: v);
     });
     listen(FuelService(_fs.vehicleId).recordsStream(), (v) => _fuel = v);
+    listen(_fs.odoStream(), (v) => _odo = v);
     listen(_fs.docsStream(), (v) => ReminderService.rescheduleDates(docs: v));
 
     // 相对时间（「停了 2 小时」「3 分钟前」）每半分钟刷新一次
@@ -257,6 +260,78 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return HomeTile(value: 'RM ${m.spent.round()}', sub: '${m.fills} 次 · ${m.liters.toStringAsFixed(1)} L');
   }
 
+  /// 总里程：车机按 OBD / GPS 往上加，加油填里程表或手动对准时校正。
+  HomeTile _odoTile(DateTime now) {
+    final o = _odo;
+    if (o == null || o.km == null) {
+      return HomeTile(
+          value: '--',
+          sub: o?.pending == true ? '已发给车机，等车机对准' : '点这里填一次仪表上的总里程',
+          tone: HomeTone.muted);
+    }
+    String n(double v) => v.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',');
+    final cal = o.calAt;
+    final days = cal == null ? null : now.difference(cal).inDays;
+    final calText = days == null ? '' : days <= 0 ? '今天对准' : '$days 天前对准';
+    final old = o.at != null && now.difference(o.at!).inHours >= 12;
+    final sub = [
+      if (calText.isNotEmpty) calText,
+      if (old) '数据是 ${formatSpan(now.difference(o.at!))}前的',
+      if (o.pending) '等车机对准',
+    ].join(' · ');
+    return HomeTile(
+      value: '${n(o.km!)} km',
+      sub: sub.isEmpty ? '点这里对准' : sub,
+      tone: old ? HomeTone.muted : HomeTone.normal,
+      subTone: days != null && days > 60 ? HomeTone.warn : HomeTone.muted,
+    );
+  }
+
+  /// 「对准总里程」：填仪表上的数字，发给车机。
+  Future<void> _setOdo() async {
+    final ctl = TextEditingController(text: _odo?.km == null ? '' : _odo!.km!.round().toString());
+    final km = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('对准总里程'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('填仪表板上的 ODO 总里程。车机会从这个数字继续往上加，并自动学习误差。\n记加油时填「里程表」也会自动对准。'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctl,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(suffixText: 'km', hintText: '例如 48230'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () {
+              final v = double.tryParse(ctl.text.trim().replaceAll(',', ''));
+              if (v == null || v <= 0 || v > 2000000) return;
+              Navigator.pop(ctx, v);
+            },
+            child: const Text('发给车机'),
+          ),
+        ],
+      ),
+    );
+    if (km == null || !mounted) return;
+    String msg;
+    try {
+      await _fs.setOdoKm(km);
+      msg = '已发给车机，车机开着会马上对准';
+    } catch (_) {
+      msg = '没网络：连上网后会自动发给车机';
+    }
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
   // ---------------------------------------------------------------- 界面
 
   void _onNav(HomeNav nav) {
@@ -294,6 +369,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         maintenance: _maintTile(now),
         tire: _tireTile(now),
         fuel: _fuelTile(now),
+        odo: _odoTile(now),
       ),
       onProfile: () => _open(const ProfileScreen()),
       onReminders: () => _open(const NotificationSettingsScreen()),
@@ -303,6 +379,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onTire: () => _open(const TirePressureScreen()),
       onFuel: () => _open(const FuelRecordScreen()),
       onAddFuel: _addFuel,
+      onOdo: _setOdo,
       onNav: _onNav,
     );
   }

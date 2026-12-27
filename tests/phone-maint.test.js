@@ -53,7 +53,7 @@ let n = 0; const test = async (name, fn) => { await fn(); n++; console.log('ok  
     const t = boot(); await t.flush(); t.sb.Drives.odo += 12000;
     await t.run(9 * 60); assert.strictEqual(t.writes.length, 1);
     await t.run(90); assert.strictEqual(t.writes.length, 2);
-    const w = t.writes[1]; assert.strictEqual(w.keys.join(), 'oilSinceKm,carSyncedAt'); assert.strictEqual(w.obj.oilSinceKm, 4212);
+    const w = t.writes[1]; assert.strictEqual(w.keys.join(), 'oilSinceKm,oilNextKm,carSyncedAt'); assert.strictEqual(w.obj.oilSinceKm, 4212);
     assert.strictEqual(t.cloud().updatedBy, 'car');
   });
 
@@ -70,7 +70,7 @@ let n = 0; const test = async (name, fn) => { await fn(); n++; console.log('ok  
     t.clock.now += 61000; await t.run(30);
     const C = t.sb.CFG; assert.strictEqual(C.oilEveryKm, 8000); assert.strictEqual(C.oilEveryMon, 4); assert.strictEqual(C.oilDate, '2026-02-01'); assert.strictEqual(C.roadTax, '2026-12-31'); assert.strictEqual(C.insurance, '2026-11-01');
     assert(t.sb.__saved >= 1 && t.sb.__refresh >= 1); assert.strictEqual(t.sb.__oil, 0, '没按换机油就不能重置机油');
-    const ack = t.writes[t.writes.length - 1]; assert.strictEqual(ack.keys.slice().sort().join(), 'appliedPhoneAt,carSyncedAt,oilSinceKm'); assert.strictEqual(+ack.obj.appliedPhoneAt, +at);
+    const ack = t.writes[t.writes.length - 1]; assert.strictEqual(ack.keys.slice().sort().join(), 'appliedPhoneAt,carSyncedAt,oilNextKm,oilSinceKm'); assert.strictEqual(+ack.obj.appliedPhoneAt, +at);
     assert.strictEqual(t.cloud().updatedBy, 'phone', '不能把 updatedBy 盖回 car');
     const count = t.writes.length; await t.run(120); assert.strictEqual(t.writes.length, count, '没有来回覆盖'); assert.strictEqual(t.sb.__saved, 1);
   });

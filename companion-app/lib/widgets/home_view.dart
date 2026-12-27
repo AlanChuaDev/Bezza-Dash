@@ -51,6 +51,7 @@ class HomeData {
     required this.maintenance,
     required this.tire,
     required this.fuel,
+    this.odo,
   });
 
   final String greeting;
@@ -71,6 +72,9 @@ class HomeData {
   final HomeTile maintenance;
   final HomeTile tire;
   final HomeTile fuel;
+
+  /// 总里程（跟仪表对得上）；null = 不显示这一格。
+  final HomeTile? odo;
 }
 
 /// 悬浮导航条上的 5 个位置。
@@ -106,6 +110,7 @@ class HomeView extends StatelessWidget {
     required this.onFuel,
     required this.onNav,
     this.onAddFuel,
+    this.onOdo,
   });
 
   final HomeData data;
@@ -120,6 +125,9 @@ class HomeView extends StatelessWidget {
 
   /// 「本月加油」格子右上角的 +：直接打开「记一笔加油」。
   final VoidCallback? onAddFuel;
+
+  /// 点「总里程」那格：对准总里程。
+  final VoidCallback? onOdo;
 
   static const _navItems = [
     FloatingNavItem(icon: Icons.home_rounded, label: '首页'),
@@ -162,6 +170,11 @@ class HomeView extends StatelessWidget {
                   _tile(context, '本月加油', Icons.receipt_long, data.fuel, onFuel,
                       onAdd: onAddFuel),
                 ),
+                if (data.odo != null) ...[
+                  const SizedBox(height: 10),
+                  _tile(context, '总里程（仪表 ODO）', Icons.speed, data.odo!,
+                      onOdo ?? () {}),
+                ],
               ],
             ),
             Positioned(

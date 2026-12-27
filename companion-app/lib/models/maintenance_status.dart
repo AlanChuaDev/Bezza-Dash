@@ -31,6 +31,7 @@ class MaintenanceStatus {
     this.oilEveryMon = 6,
     this.oilDate,
     this.oilSinceKm,
+    this.oilNextKm,
     this.roadTax,
     this.insurance,
     this.oilChangedAt,
@@ -43,7 +44,8 @@ class MaintenanceStatus {
   final double oilEveryKm;
   final int oilEveryMon;
   final DateTime? oilDate;
-  final double? oilSinceKm; // 换机油后已开多少公里（车机用 GPS 里程算出来）
+  final double? oilSinceKm; // 换机油后已开多少公里（车机算出来；对准过总里程就按总里程）
+  final double? oilNextKm; // 下次换机油时仪表的总里程（车机对准过总里程才有）
   final DateTime? roadTax;
   final DateTime? insurance;
   final DateTime? oilChangedAt;
@@ -73,6 +75,7 @@ class MaintenanceStatus {
       oilEveryMon: mon != null && mon >= 1 ? mon.round() : 6,
       oilDate: parseDay(m['oilDate']),
       oilSinceKm: _num(m['oilSinceKm']),
+      oilNextKm: _num(m['oilNextKm']),
       roadTax: parseDay(m['roadTax']),
       insurance: parseDay(m['insurance']),
       oilChangedAt: _ts(m['oilChangedAt']),

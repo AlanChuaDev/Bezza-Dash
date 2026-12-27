@@ -202,7 +202,8 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
           color: color,
           text: r.kmSince == null
               ? '车机还没算出已开公里（换完机油点「刚换了机油」）'
-              : '已开 ${_num(r.kmSince!)} / ${_num(r.everyKm)} 公里 · ${r.kmLeft! <= 0 ? '超过 ${_num(-r.kmLeft!)}' : '还剩 ${_num(r.kmLeft!)}'} 公里',
+              : '已开 ${_num(r.kmSince!)} / ${_num(r.everyKm)} 公里 · ${r.kmLeft! <= 0 ? '超过 ${_num(-r.kmLeft!)}' : '还剩 ${_num(r.kmLeft!)}'} 公里'
+                  '${s.oilNextKm == null ? '' : '\n仪表总里程到 ${_num(s.oilNextKm!)} km 换'}',
         ),
         const SizedBox(height: 12),
         _meter(

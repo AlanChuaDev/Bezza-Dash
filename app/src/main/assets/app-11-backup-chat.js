@@ -628,7 +628,7 @@ const Settings = {
     else if (k === 'showFuel') FuelMap.refresh(true);
     else if (k === 'showTolls') { Tolls.lastQ = 0; Tolls.at = null; Tolls.paint(); Tolls.refresh(); }
     else if (k === 'arrivePhotoM') { CFG.arrivePhotoM = +CFG.arrivePhotoM || 300; saveCfg(); }
-    else if (k === 'oilSince') { CFG.oilGps = Math.round(Drives.odo - (+CFG.oilSince || 0) * 1000); if (!CFG.oilDate) CFG.oilDate = Drives.dayKey(Date.now()); CFG.oilSince = null; saveCfg(); this.refresh(); }
+    else if (k === 'oilSince') { CFG.oilGps = Math.round(Drives.odo - (+CFG.oilSince || 0) * 1000); { const T = window.Odo ? Odo.total() : null; CFG.oilOdoKm = T == null ? null : Math.round((T - (+CFG.oilSince || 0)) * 10) / 10; } if (!CFG.oilDate) CFG.oilDate = Drives.dayKey(Date.now()); CFG.oilSince = null; saveCfg(); this.refresh(); }
     else if (k === 'speedVolAmtS') { CFG.speedVolAmt = +CFG.speedVolAmtS || 2; saveCfg(); }
     else if (k === 'fuelType' || k === 'fuelPrice' || k === 'fuelCons') { if (k === 'fuelPrice' && !(CFG.fuelPrice > 0)) { CFG.fuelPrice = null; saveCfg(); } this.refresh(); }
     else if (k === 'clock12') { tick(); if (Nav.state === 'active') Nav.update(); if (WxPop.isOpen()) WxPop.render(); }

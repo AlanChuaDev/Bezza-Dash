@@ -43,7 +43,7 @@
       try { await api.set(ACK, { id: String(m[2] || ''), at: new Date() }); } catch (e) {}
       return;
     }
-    if (/^(dest|fuel|docs|maint|profile|shared|all)$/.test(kind)) await Phone.ring(kind);
+    if (/^(dest|fuel|docs|maint|profile|shared|odo|all)$/.test(kind)) await Phone.ring(kind);
   }
 
   function connect() {

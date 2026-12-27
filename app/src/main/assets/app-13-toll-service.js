@@ -48,7 +48,13 @@ $('teIn').addEventListener('input', () => { const d = $('teIn').value.replace(/\
    保养和路税：机油按里程（GPS 累计）和月份；路税、保险按到期日；每天最多提醒一次，开车时不弹
    ===================================================================== */
 var Service = {
-  kmSinceOil() { return CFG.oilGps != null ? (Drives.odo - CFG.oilGps) / 1000 : null; },
+  kmSinceOil() {                                   // 对准过总里程就用总里程算（跟仪表对得上），不然用 GPS 累计
+    const T = window.Odo ? Odo.total() : null;
+    if (T != null && CFG.oilOdoKm != null) return Math.max(0, T - CFG.oilOdoKm);
+    return CFG.oilGps != null ? (Drives.odo - CFG.oilGps) / 1000 : null;
+  },
+  /* 下次换机油的总里程（没对准过总里程回 null） */
+  oilNextKm() { return window.Odo && Odo.total() != null && CFG.oilOdoKm != null ? Math.round(CFG.oilOdoKm + (+CFG.oilEveryKm || 10000)) : null; },
   daysTo(iso) { if (!iso) return null; const t = new Date(iso + 'T00:00'); return isFinite(t) ? Math.ceil((t - new Date(Drives.dayKey(Date.now()) + 'T00:00')) / 864e5) : null; },
   oilDaysLeft() { if (!CFG.oilDate) return null; const t = new Date(CFG.oilDate + 'T00:00'); t.setMonth(t.getMonth() + (+CFG.oilEveryMon || 6)); return this.daysTo(Drives.dayKey(t)); },
   items() {
@@ -62,7 +68,7 @@ var Service = {
   },
   status() {
     const km = this.kmSinceOil(), every = +CFG.oilEveryKm || 10000, od = this.oilDaysLeft(), parts = [];
-    parts.push(km == null ? '机油：还没设置（换完机油点「刚换了机油」）' : '机油：还可以开 ' + Math.max(0, Math.round(every - km)).toLocaleString() + ' 公里' + (od != null ? ' / ' + Math.max(0, od) + ' 天' : ''));
+    parts.push(km == null ? '机油：还没设置（换完机油点「刚换了机油」）' : '机油：还可以开 ' + Math.max(0, Math.round(every - km)).toLocaleString() + ' 公里' + (od != null ? ' / ' + Math.max(0, od) + ' 天' : '') + (this.oilNextKm() != null ? '（下次 ' + this.oilNextKm().toLocaleString() + ' km 换）' : ''));
     const r = this.daysTo(CFG.roadTax), i = this.daysTo(CFG.insurance);
     parts.push('路税：' + (r == null ? '没填' : r < 0 ? '已过期' : '还有 ' + r + ' 天')); parts.push('保险：' + (i == null ? '没填' : i < 0 ? '已过期' : '还有 ' + i + ' 天'));
     return parts.join(' · ');
@@ -79,7 +85,7 @@ var Service = {
     $('askS').style.whiteSpace = 'pre-line';
   },
   openPage() { Pages.go('hub', 'set'); Settings.goCard('保养和路税'); },
-  oilDone() { CFG.oilGps = Math.round(Drives.odo); CFG.oilDate = Drives.dayKey(Date.now()); saveCfg(); toast('已记下：今天换了机油', 2500); if ($('svcState')) Settings.refresh(); },
+  oilDone() { CFG.oilGps = Math.round(Drives.odo); const T = window.Odo ? Odo.total() : null; CFG.oilOdoKm = T == null ? null : Math.round(T * 10) / 10; CFG.oilDate = Drives.dayKey(Date.now()); saveCfg(); toast('已记下：今天换了机油', 2500); if ($('svcState')) Settings.refresh(); },
   fillDone() { if (window.FuelState) { if (FuelState.fill()) toast('已记下：刚加满油', 2000); return; } CFG.fillGps = Math.round(Drives.odo); saveCfg(); toast('已记下：刚加满油', 2000); if ($('svcState')) Settings.refresh(); },
   rangeLeft() { if (window.FuelState) return FuelState.rangeKm(); if (CFG.fillGps == null) return null; return (+CFG.tankL || 36) * 100 / (+CFG.fuelCons || 5.5) - (Drives.odo - CFG.fillGps) / 1000; }
 };

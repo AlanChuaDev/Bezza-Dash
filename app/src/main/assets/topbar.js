@@ -21,7 +21,7 @@ var TopBar = (function () {
     cloud: 'M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.8 4.8 0 0 1 0 9.5z', pin: 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
     turn: 'M8 21v-9a4 4 0 0 1 4-4h7M15 4l4 4-4 4', flag: 'M5 21V4M5 4h11l-2 4 2 4H5', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
     drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z', bolt: 'M13 3 5 14h6l-1 7 8-11h-6z', temp: 'M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z',
-    tab: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2', rpm: 'M4.5 18a9 9 0 1 1 15 0M12 13l4-5'
+    tab: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2', rpm: 'M4.5 18a9 9 0 1 1 15 0M12 13l4-5', car2: 'M5 17H3v-5l2-5h14l2 5v5h-2M5 12h14M9.5 17h5M7.5 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM16.5 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'
   };
   /* 天气图标：跟着真实天气走（晴 / 夜 / 多云 / 雨 / 雷雨…），正在下雨就是雨 */
   const WIC = { sun: '#ffd166', moon: '#c9d6ff', pcloud: '#ffd166', rain: '#4aa3ff', storm: '#ffb454' };
@@ -41,6 +41,7 @@ var TopBar = (function () {
     D.temp = wf ? Math.round(w.t) : null; D.fl = wf && w.fl != null ? Math.round(w.fl) : null; D.wd = wf ? WD(w.code, w.pr) : ''; D.wcode = wf ? w.code : null; D.wday = wf ? w.day : 1; D.wpr = wf ? w.pr : null;
     try { const s = currentSpeed().v; D.speed = s == null ? null : Math.round(s); } catch (e) { D.speed = null; }
     const navOn = Nav.state === 'active';
+    try { const T = window.Odo ? Odo.total() : null; D.odo = T == null ? null : Math.round(T); } catch (e) { D.odo = null; }
     D.limit = (navOn && Nav.routeLimit) || (typeof SpeedLimit !== 'undefined' && SpeedLimit.cur) || null;
     // 油和续航
     let rl = null; try { rl = Service.rangeLeft(); } catch (e) {}
@@ -130,13 +131,15 @@ var TopBar = (function () {
     batt2: { n: '圆环', r: D => ring(D.bat, '<b style="font-size:.7em">' + v(D.bat) + '</b>', D.bat < 20 ? 'var(--bad)' : 'var(--ok)') },
     batt3: { n: '只有数字', r: D => '<div class="tbv"><span class="t">' + v(D.bat, '%') + '</span></div>' },
     tabTemp: { n: '图标 + 数字', r: D => '<div class="tbv">' + ic('tab') + '<span class="t">' + v(D.tabT, '°C') + '</span></div>' },
+    odo: { n: '图标 + 数字', r: D => '<div class="tbv">' + ic('car2') + two(D.odo == null ? NA : D.odo.toLocaleString() + ' km', '总里程') + '</div>' },
+    odo2: { n: '大数字', r: D => big(D.odo == null ? NA : D.odo.toLocaleString(), 'km 总里程') },
     tabTemp2: { n: '只有数字', r: D => '<div class="tbv"><span class="t d">' + v(D.tabT, '°C') + '</span></div>' }
   };
   const CAT = [
     ['time', '时间', ['clock', 'clock2', 'clock3', 'clock4', 'date']], ['wx', '天气', ['weather', 'weather2', 'weather3', 'weather4']],
     ['road', '你在哪里', ['road', 'road2', 'road3', 'road4', 'road5']], ['nav', '导航', ['next', 'next2', 'next3', 'eta', 'eta2', 'eta3', 'limit', 'limit2', 'speed']],
     ['range', '续航', ['rangeA', 'rangeB', 'rangeC', 'rangeD', 'rangeE', 'rangeF', 'rangeG']], ['fuel', '油量', ['fuel', 'fuel2', 'fuel3', 'fuel4', 'fuel5']],
-    ['trip', '这趟行程', ['trip', 'trip2', 'trip3']], ['obd', '车况（接 OBD）', ['coolant', 'coolant2', 'coolant3', 'volt', 'volt2', 'rpm']], ['tab', '平板', ['batt', 'batt2', 'batt3', 'tabTemp', 'tabTemp2']]
+    ['trip', '这趟行程', ['trip', 'trip2', 'trip3']], ['obd', '车况（接 OBD）', ['coolant', 'coolant2', 'coolant3', 'volt', 'volt2', 'rpm']], ['odo', '总里程', ['odo', 'odo2']], ['tab', '平板', ['batt', 'batt2', 'batt3', 'tabTemp', 'tabTemp2']]
   ];
   const catOf = id => CAT.find(c => c[2].indexOf(id) >= 0);
   const isRoad = id => /^road/.test(id);
