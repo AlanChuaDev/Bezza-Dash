@@ -24,7 +24,7 @@ var StopSheet = {
     this.load();
   },
   close() { $('stopSheet').classList.remove('show'); this.abort(); try { $('ssQ').blur(); } catch (e) {} },
-  abort() { if (this.ctl) this.ctl.abort(); this.ctl = null; },
+  abort() { clearTimeout(this._typeT); if (this.ctl) this.ctl.abort(); this.ctl = null; },
   paintHead() {
     const ks = this.KEYS.includes(this.cat) ? this.KEYS : this.KEYS.concat([this.cat]);
     $('ssCats').innerHTML = ks.map(k => this.catOf(k)).filter(Boolean).map(c => '<button data-sc="' + c.k + '" class="' + (this.mode === 'cat' && c.k === this.cat ? 'on' : '') + '">' + EventIcons.or(c.k, c.ico) + c.n + '</button>').join('');
@@ -46,17 +46,29 @@ var StopSheet = {
     this.pending = false; this.render(); this.calc(ctl.signal);
   },
   /* 打字搜店名：路线附近的排前面。TomTom 只问一次（先问「沿路线」，没有才问一般搜索）；OpenStreetMap 两个免费的一起问 */
-  async find(q) {
+  /* 边打边出（像一般导航搜索）：常去 / 收藏的马上出来；停手 0.3 秒再上网查。
+     打字时不问 OpenStreetMap Nominatim（规定每秒最多 1 次），按「搜索」才问；TomTom 3 个字以上才问 */
+  typed(v) {
+    clearTimeout(this._typeT); v = String(v || '').trim();
+    if (!v) { this.abort(); this.q = ''; this.load(); return; }
+    this.abort(); this.mode = 'q'; this.q = v; this.calcN = 0; this.pending = v.length >= 2;
+    this.list = this.prep(rankPlaces(v, mergePlaces([Places.mine(v) || []], null, true)), true);
+    this.paintHead(); this.render();
+    if (v.length >= 2) this._typeT = setTimeout(() => this.find(v, true), 300);
+  },
+  async find(q, live) {
+    clearTimeout(this._typeT);
     q = String(q || '').trim(); if (!q) { this.load(); return; }
     this.abort(); const ctl = this.ctl = new AbortController(), parts = [];
     this.mode = 'q'; this.q = q; this.calcN = 0; this.list = []; this.pending = true;
     this.paintHead(); this.render();
     const add = r => { parts.push(r || []); if (ctl.signal.aborted) return; this.list = this.prep(rankPlaces(q, mergePlaces(parts, null, true)), true); this.render(); };
     const safe = f => { try { return Promise.resolve(f()).then(add, () => add([])); } catch (e) { add([]); return Promise.resolve(); } };
-    const jobs = [safe(() => Places.mine(q)), safe(() => Nav.photonSearch(q)), safe(() => Nav.osmSearch(q))];
-    if (TT.on()) jobs.push(safe(() => this.ttAlong(q, ctl.signal).catch(() => []).then(r => r.length ? r : TT.search(q, { limit: 8, signal: ctl.signal }))));
+    const jobs = [safe(() => Places.mine(q)), safe(() => Nav.photonSearch(q))];
+    if (!live) jobs.push(safe(() => Nav.osmSearch(q)));
+    if (TT.on() && (!live || q.length >= 3)) jobs.push(safe(() => this.ttAlong(q, ctl.signal).catch(() => []).then(r => r.length ? r : TT.search(q, { limit: 8, signal: ctl.signal }))));
     await Promise.all(jobs);
-    if (ctl.signal.aborted) return;
+    if (ctl.signal.aborted || (live && $('ssQ').value.trim() !== q)) return;
     this.pending = false; this.render(); this.calc(ctl.signal);
   },
   ttAlong(q, signal) {                                    // TomTom「沿路线搜索」按名字找（不限类别），结果自带绕路时间
@@ -270,6 +282,7 @@ var StopSheet = {
   b1.addEventListener('click', tog); b2.addEventListener('click', tog);
 
   $('ssClose').addEventListener('click', () => StopSheet.close());
+  $('ssQ').addEventListener('input', () => StopSheet.typed($('ssQ').value));
   $('ssForm').addEventListener('submit', e => { e.preventDefault(); $('ssQ').blur(); StopSheet.find($('ssQ').value); });
   $('ssCats').addEventListener('click', e => { const b = e.target.closest('[data-sc]'); if (!b) return; StopSheet.cat = b.dataset.sc; StopSheet.q = ''; $('ssQ').value = ''; StopSheet.load(); });
   $('ssSort').addEventListener('click', e => { const b = e.target.closest('[data-so]'); if (!b) return; StopSheet.sort = b.dataset.so; StopSheet.paintHead(); StopSheet.render(); if (!StopSheet.pending && StopSheet.ctl) StopSheet.calc(StopSheet.ctl.signal); });

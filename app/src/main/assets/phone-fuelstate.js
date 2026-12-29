@@ -274,7 +274,7 @@
   }
 
   async function syncRecords() {
-    const all = (await api.list(REC, 300)).filter(r => r && r.id), first = !Array.isArray(st.done), t0 = now();
+    const all = (await (api.recent ? api.recent(REC, 30, ['createdAt', 'updatedAt']) : api.list(REC, 300))).filter(r => r && r.id), first = !Array.isArray(st.done), t0 = now();
     const done = new Set(st.done || []);
     // 已处理过的记录被改了（手机写了新的 updatedAt）：第一次对账只记下，之后有变化才处理最近那一笔
     const ed = st.ed || (st.ed = {}), firstEd = st.edInit !== 1; let edited = 0;

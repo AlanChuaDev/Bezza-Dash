@@ -62,7 +62,7 @@ class _StatsScreenState extends State<StatsScreen> {
           (t) => setState(() => _trips = t),
           onError: (Object e) => setState(() => _error = e),
         );
-    _fuelSub = FuelService(_vehicleId!).recordsStream().listen(
+    _fuelSub = FuelService(_vehicleId!).recordsStream(since: from).listen(
           (f) => setState(() => _fuel = f),
           onError: (Object e) => setState(() => _error = e),
         );

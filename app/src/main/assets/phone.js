@@ -350,7 +350,19 @@ var Phone = (function () {
     async add(coll, obj, id) { const r = await docs('POST', rel(coll), { fields: enc(obj).mapValue.fields }, id ? '?documentId=' + encodeURIComponent(id) : ''); return r.name.split('/').pop(); },
     // 列出集合（最多 pageSize 笔，默认 100），回传 [{id, ...栏位}]
     async list(coll, pageSize) { const r = await docs('GET', rel(coll), null, '?pageSize=' + (pageSize || 100)); return (r && r.documents || []).map(d => Object.assign({ id: d.name.split('/').pop() }, decFields(d.fields || {}))); },
-    async del(path) { await docs('DELETE', rel(path)); }
+    async del(path) { await docs('DELETE', rel(path)); },
+    // 最新的 n 笔（按 fields 里每个时间栏位各取最新 n 笔再合并，例如新增的 createdAt + 改过的 updatedAt）。
+    // 以前用 list 一次读 300 笔还不保证是最新的（Firestore 按文件 id 排）；出错就退回 list。
+    async recent(coll, n, fields) {
+      const out = new Map();
+      try {
+        for (const f of fields || ['createdAt']) {
+          const r = await docs('POST', 'vehicles/' + link.owner + ':runQuery', { structuredQuery: { from: [{ collectionId: coll }], orderBy: [{ field: { fieldPath: f }, direction: 'DESCENDING' }], limit: n } });
+          (Array.isArray(r) ? r : []).forEach(x => { const d = x && x.document; if (d) out.set(d.name.split('/').pop(), Object.assign({ id: d.name.split('/').pop() }, decFields(d.fields || {}))); });
+        }
+      } catch (e) { if (/UNAUTH|PERMISSION|401/.test(e.message)) throw e; return api.list(coll, 300); }
+      return [...out.values()];
+    }
   };
 
   /* ---------- 界面：顶栏按钮 / 胶囊、账号卡、登录窗 ---------- */
