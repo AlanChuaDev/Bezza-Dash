@@ -109,7 +109,7 @@ const Cams = {
     const jpj = (window.JPJ_CAMS || []).filter(c => !here || Math.abs(c.ll[0] - here[0]) < 0.6 && Math.abs(c.ll[1] - here[1]) < 0.6).concat(typeof CamData !== 'undefined' ? CamData.list(here) : []);
     const out = mine.slice();
     for (const c of this.osm.concat(jpj)) if (!out.some(o => haversine(o.ll, c.ll) < 80)) out.push(c);
-    return out;
+    return window.CamHide && CamHide.list.length ? out.filter(c => !CamHide.has(c)) : out;   // 按过「不再提醒」的（cam-hide.js）
   },
   onFix(f) {
     if (!CFG.camAlert) { this.show(null); if (this._pinSig) { this._pinSig = ''; try { MapView.setMarks('cam', []); } catch (e) {} } return; }
@@ -142,7 +142,7 @@ const Cams = {
       if (d < bd) { bd = d; best = c; }
     }
     const sure = !!best && this.sure(best);
-    this.show(best ? { d: Math.max(0, bd), max: best.max || (sure ? SpeedLimit.cur : null) || null, id: best.id, approx: best.src === 'jpj', sure, src: best.src } : null);
+    this.show(best ? { d: Math.max(0, bd), max: best.max || (sure ? SpeedLimit.cur : null) || null, id: best.id, approx: best.src === 'jpj', sure, src: best.src, ll: best.ll } : null);
     try { this.pins(here); } catch (e) {}
   },
   /* 确认有的：官方名单（工程部 / JPJ）和自己标记的；OpenStreetMap 上别人标的只算「可能有」 */
@@ -163,7 +163,8 @@ const Cams = {
     if (sig === this._pinSig) return; this._pinSig = sig;
     MapView.setMarks('cam', list.map(c => ({ ll: c.ll, evi: 'camera', icon: ICONS.camera, label: this.sure(c) ? '测速' : '可能有测速', cls: this.sure(c) ? 'cam-sure' : 'cam-maybe' })), i => {
       const c = list[i]; if (!c) return;
-      toast(this.sure(c) ? '测速照相' + (c.max ? ' · 限速 ' + c.max : '') + (c.src === 'jpj' ? ' · 官方名单' : c.src === 'mine' ? ' · 你标记的' : '') : '可能有测速（OpenStreetMap 上有人标，还没确认）', 3500);
+      const t = this.sure(c) ? '测速照相' + (c.max ? ' · 限速 ' + c.max : '') : '可能有测速', s = this.sure(c) ? (c.src === 'jpj' ? '官方名单' : c.src === 'mine' ? '你标记的' : '') : 'OpenStreetMap 上有人标，还没确认';
+      Ask.show(t, s, [{ t: '不再提醒', row: true, run: () => CamHide.hide(c) }, { t: '知道了', pri: true, row: true }]);
     });
   },
   /* 提醒卡的字：距离一路倒数 */
@@ -188,7 +189,7 @@ const Cams = {
       try { NavLog.add('cam', say); } catch (e) {}
       setTimeout(() => sayAdd(say), CFG.camSound !== false ? 700 : 0);   // 排在导航语音后面，不切掉正在念的
       this.liveId = c.id;
-      Alert.show({ title: this.title(c), sub: this.subtitle(c), icon: ICONS.camera, evi: 'camera', kind: 'warn', ms: 15000, owner: 'cam', breathe: true });
+      Alert.show({ title: this.title(c), sub: this.subtitle(c), icon: ICONS.camera, evi: 'camera', kind: 'warn', ms: 15000, owner: 'cam', breathe: true, btn: c.ll && window.CamHide ? { t: '不再提醒这个', run: () => CamHide.hide(c) } : null });
     } else if (!w.s2 && near) {                                                        // 第二次：快到了
       w.s2 = true;
       if (CFG.camSound !== false) chime('cam2');
