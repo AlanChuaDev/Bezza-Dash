@@ -50,13 +50,13 @@ var MusicBig = (function () {
 @keyframes mbIn{from{opacity:0;transform:translateY(3vh)}to{opacity:1;transform:none}}
 #musBig .mb-bg{position:absolute;inset:-12%;background:var(--mbart,none) center/cover;filter:blur(36px) saturate(1.4) brightness(.55);opacity:.9;z-index:-1;transition:opacity .4s}
 #musBig.p2 .mb-bg{opacity:.5}
-#musBig .mb-top{height:16vh;flex:none;padding:1.6vh 1.6vh 0}
+#musBig .mb-top{height:14vh;flex:none;padding:1.6vh 1.6vh 0}
 #musBig .mb-x{display:inline-flex;align-items:center;gap:.6vh;height:4.2vh;padding:0 1.6vh 0 1.2vh;border-radius:99px;background:#ffffff1f;border:1px solid #ffffff2a;color:#fff;font-size:1.7vh}
 #musBig .mb-x svg{width:2vh;height:2vh;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#musBig .mb-stage{flex:1 1 0;min-height:0;position:relative;overflow:hidden}
+#musBig .mb-stage{flex:1 1 0;min-height:0;position:relative;overflow:visible}
 #musBig .mb-pages{display:flex;height:100%;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
 #musBig .mb-pg{flex:0 0 100%;height:100%;position:relative;display:flex;align-items:center;justify-content:center}
-#musBig .mb-vin{position:relative;height:94%;aspect-ratio:1;max-width:76%}
+#musBig .mb-vin{position:relative;height:100%;aspect-ratio:1;max-width:92%;margin-top:1vh}
 #musBig .mb-disc{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#0000 20.5%,#111 21%,#0b0b0d 23%,#0000 23.5%),repeating-radial-gradient(circle,#0c0c0e 0 .18vh,#1b1b1f .18vh .3vh);box-shadow:0 2.4vh 5vh #000c,inset 0 0 0 .3vh #2a2a2e;animation:mbspin 10s linear infinite;animation-play-state:paused}
 #musBig.play .mb-disc{animation-play-state:running}
 @keyframes mbspin{to{transform:rotate(360deg)}}
@@ -65,33 +65,33 @@ var MusicBig = (function () {
 #musBig.hasart .mb-lbl img,#musBig.hasart .mb-cov img{display:block}
 #musBig .mb-hole{position:absolute;left:50%;top:50%;width:3.5%;height:3.5%;transform:translate(-50%,-50%);border-radius:50%;background:#ddd;box-shadow:0 0 0 .35vh #0009}
 #musBig .mb-shine{position:absolute;inset:0;border-radius:50%;pointer-events:none;background:conic-gradient(from 30deg,#0000 0 6%,#ffffff26 11%,#0000 17%,#0000 50%,#ffffff1c 56%,#0000 62%,#0000)}
-#musBig .mb-arm{position:absolute;right:-9%;top:-4%;width:40%;height:78%;overflow:visible;transform-origin:78% 7%;transform:rotate(-24deg);transition:transform .7s cubic-bezier(.3,.7,.3,1);filter:drop-shadow(0 .8vh .8vh #000a);pointer-events:none}
+#musBig .mb-arm{position:absolute;right:-6%;top:4%;width:36%;height:70%;overflow:visible;transform-origin:78% 7%;transform:rotate(-24deg);transition:transform .7s cubic-bezier(.3,.7,.3,1);filter:drop-shadow(0 .8vh .8vh #000a);pointer-events:none}
 #musBig.play .mb-arm{transform:rotate(0)}
 #musBig .mb-lyr{position:absolute;inset:0 2.6vh;display:flex;flex-direction:column;justify-content:center;gap:1.5vh;overflow:hidden;mask-image:linear-gradient(#0000,#000 18%,#000 82%,#0000)}
 #musBig .mb-lyr p{margin:0;font-size:2.1vh;color:#ffffff66;line-height:1.35;transition:all .3s}
 #musBig .mb-lyr p.on{font-size:3.2vh;color:#5fd4ff;font-weight:700}
 #musBig .mb-lyr .none{text-align:center;color:#ffffff88;font-size:2vh}
 #musBig .mb-cov{position:absolute;inset:0;background:linear-gradient(135deg,var(--accent),#7c5cff);mask-image:linear-gradient(#000 60%,#0000)}
-#musBig .mb-info{flex:none;padding:1.6vh 2.6vh 0}
+#musBig .mb-info{flex:none;padding:1vh 2.6vh 0}
 #musBig .mb-t{font-size:3.4vh;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #musBig .mb-a{font-size:1.9vh;color:#ffffffaa;margin-top:.3vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#musBig .mb-l{font-size:2.4vh;font-weight:600;color:#f5c16c;margin-top:1.2vh;min-height:3.2vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#musBig .mb-l{font-size:2.4vh;font-weight:600;color:#f5c16c;margin-top:.6vh;min-height:3.2vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #musBig.p1 .mb-l{visibility:hidden}
-#musBig .mb-bar{height:.55vh;border-radius:99px;background:#ffffff2e;margin-top:1.8vh;overflow:hidden}
+#musBig .mb-bar{height:.55vh;border-radius:99px;background:#ffffff2e;margin-top:1.2vh;overflow:hidden}
 #musBig .mb-bar i{display:block;height:100%;background:#fff;transform-origin:0 50%;transform:scaleX(0);transition:transform 1s linear}
 #musBig .mb-tm{display:flex;justify-content:space-between;font-size:1.45vh;color:#ffffffaa;margin-top:.7vh}
-#musBig .mb-ctl{display:flex;align-items:center;justify-content:space-between;padding:1vh 1vh 0}
+#musBig .mb-ctl{display:flex;align-items:center;justify-content:space-between;padding:.4vh .4vh 0}
 #musBig .mb-ctl button{width:8vh;height:8vh;display:flex;align-items:center;justify-content:center;color:#fff}
 #musBig .mb-ctl .ico{width:4.4vh;height:4.4vh;fill:currentColor;stroke:none}
 #musBig .mb-ctl .pp{width:9.6vh;height:9.6vh;border-radius:50%;background:#fff;color:#07090e}
-#musBig .mb-sub{display:flex;align-items:center;justify-content:space-between;padding:1.2vh .6vh 0}
+#musBig .mb-sub{display:flex;align-items:center;justify-content:space-between;padding:.4vh 0 0}
 #musBig .mb-sub button{height:4.4vh;min-width:5vh;display:flex;align-items:center;justify-content:center;gap:.5vh;color:#ffffffbb;font-size:1.4vh}
 #musBig .mb-sub .ico{width:2.5vh;height:2.5vh;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #musBig .mb-sub .on{color:#4aa3ff}#musBig .mb-sub .na{opacity:.4}
 #musBig .mb-sub [data-k=like].on{color:#ff4d6d}#musBig .mb-sub [data-k=like].on .ico{fill:currentColor}
 #musBig .mb-sub [data-k=lyr]{border:1px solid #ffffff44;border-radius:99px;padding:0 1.2vh}
 #musBig .mb-sub [data-k=lyr] svg{width:1.9vh;height:1.9vh;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-#musBig .mb-dots{flex:none;display:flex;justify-content:center;gap:.9vh;padding:1.4vh 0 1.6vh}
+#musBig .mb-dots{flex:none;display:flex;justify-content:center;gap:.9vh;padding:.8vh 0 1.2vh}
 #musBig .mb-dots i{width:.8vh;height:.8vh;border-radius:99px;background:#ffffff44;transition:all .25s}
 #musBig .mb-dots i.on{width:2.4vh;background:#fff}
 `;
