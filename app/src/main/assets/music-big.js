@@ -44,6 +44,8 @@ var MusicBig = (function () {
 /* D：大播放画面（盖住车图和卡片；右上角车速那一排 z-index 3 在它上面） */
 #musBig{position:absolute;inset:0;z-index:2;display:none;flex-direction:column;overflow:hidden;color:#fff;background:#07090e;touch-action:none;user-select:none}
 #carPanel.mbon .lyrspot{visibility:hidden}
+#carPanel.mbon .spdrow{padding-right:var(--mbr,0px)}
+#pg-home .carpanel.mbon{margin-left:calc(-1 * var(--mbl,0px));margin-right:calc(-1 * var(--mbr,0px));z-index:2}
 #musBig.show{display:flex;animation:mbIn .28s ease-out}
 @keyframes mbIn{from{opacity:0;transform:translateY(3vh)}to{opacity:1;transform:none}}
 #musBig .mb-bg{position:absolute;inset:-12%;background:var(--mbart,none) center/cover;filter:blur(36px) saturate(1.4) brightness(.55);opacity:.9;z-index:-1;transition:opacity .4s}
@@ -124,11 +126,17 @@ var MusicBig = (function () {
     isMusic(a) { return !!a && (a.pkg === (CFG.musicPkg || YTM_PKG) || a.pkg === YTM_PKG || MUSIC_PKGS.includes(a.pkg) || /music|音乐/i.test(a.name || '')); },
     open() {
       if (!this.max()) return;
-      this.on = true; box.classList.add('show'); cp.classList.add('mbon'); this.go(this.page, true); this.render();
+      this.on = true; this.fill(); box.classList.add('show'); cp.classList.add('mbon'); this.go(this.page, true); this.render();
       clearInterval(this.timer); this.timer = setInterval(() => this.render(), 500);
     },
     close() {
       if (!this.on) return; this.on = false; box.classList.remove('show'); cp.classList.remove('mbon'); clearInterval(this.timer); this.timer = 0;
+    },
+    /* 占满：左边盖到地图卡片边（分隔线把手照样在上面可以拉），右边贴到屏幕边 */
+    fill() {
+      const ms = pg.querySelector('.mapslot'), sp = $('splitter'), r = pg.getBoundingClientRect();
+      const l = ms && sp ? Math.max(0, sp.getBoundingClientRect().right - ms.getBoundingClientRect().right) : 0;
+      cp.style.setProperty('--mbl', Math.round(l) + 'px'); cp.style.setProperty('--mbr', Math.max(0, Math.round(innerWidth - r.right)) + 'px');
     },
     go(i, quiet) {
       this.page = Math.max(0, Math.min(2, i)); if (!quiet) store.set('musBigPage', this.page);
