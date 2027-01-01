@@ -152,6 +152,8 @@ var Alert = {
     if (o.emoji) el.querySelector('i').textContent = o.emoji; el.querySelector('i').classList.toggle('emo', !!o.emoji);
     if (el.querySelector('i').classList.toggle('evb', !!(o.evi && window.EventIcons && EventIcons.has(o.evi)))) { el.querySelector('i').classList.remove('emo'); el.querySelector('i').innerHTML = EventIcons.html(o.evi); }   // 自己画的事件图标
     el.querySelector('b').textContent = o.title || ''; el.querySelector('span').textContent = o.sub || '';
+    const ob = el.querySelector('.abtn'); if (ob) ob.remove();                          // 卡片右边的按钮（例如测速「不再提醒这个」）
+    if (o.btn) { const bt = document.createElement('button'); bt.className = 'abtn'; bt.textContent = o.btn.t; bt.addEventListener('click', ev => { ev.stopPropagation(); this.hide(); o.btn.run(); }); el.appendChild(bt); }
     clearTimeout(this.t); this.t = setTimeout(() => this.hide(), o.ms || 8000);
   },
   /* 同一张卡片原地改字（不重新弹出）：测速的距离倒数用；卡片被点掉了就不动；ms = 之后再留多久 */

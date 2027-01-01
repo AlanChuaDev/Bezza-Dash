@@ -296,6 +296,7 @@ const Settings = {
       + '<div class="cardx card" data-tab="map"><h3>测速相机</h3>'
       + sw('camAlert', '测速摄像头提醒', '前方有测速照相时在车速下面提醒（OpenStreetMap、JPJ 名单和自己标记的）')
       + '<div class="sline"><div class="lb">自己标记的测速<small id="myCamN">经过测速照相时，点地图右边的相机按钮标记</small></div><div class="row"><button class="pbtn" id="myCamList">管理</button></div></div>'
+      + '<div class="sline"><div class="lb">不再提醒的测速<small id="camHidN">—</small></div><div class="row"><button class="pbtn" id="camHidList">管理</button></div></div>'
       + CamData.settingsHtml()
       + '</div>'
       + '<div class="cardx card" data-tab="map"><h3>离线路线（西马）</h3>'
