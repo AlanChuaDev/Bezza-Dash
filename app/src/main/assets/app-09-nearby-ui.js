@@ -590,7 +590,7 @@ const Split = (function () {
   function down(e, fromCar) {
     if (e.button > 0) return;
     if (drag) return;                                               // 已经有一只手指在拉：第二只手指不理（以前会把第一只的记录盖掉，卡在拉动中）
-    if (fromCar && e.target.id !== 'peekTap' && e.target.closest('button,a,.co,.media,.navcard,.trip,.pvc,input')) return;
+    if (fromCar && e.target.id !== 'peekTap' && e.target.closest('button,a,.co,.media,.navcard,.trip,.pvc,input,#musBig')) return;
     if (document.body.classList.contains('overlaid')) {          // YT Music 盖着：往左划 = 只收起 YT（最上面那层），地图保持原样
       drag = { x: e.clientX, y: e.clientY, yt: true, on: false, id: e.pointerId, el: e.currentTarget };
       return;
