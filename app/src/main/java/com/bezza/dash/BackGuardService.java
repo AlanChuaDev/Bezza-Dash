@@ -38,6 +38,50 @@ public class BackGuardService extends AccessibilityService {
         if (sv == null) return false;
         try { return sv.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN); } catch (Throwable t) { return false; }
     }
+    /** 找到某个 app 的小窗口（不是全屏的那个），按它标题栏上的「最小化」。系统标题栏的按钮优先，找不到才看窗口里标明 minimize 的按钮 */
+    private static final java.util.regex.Pattern MIN = java.util.regex.Pattern.compile("(?i)minimi[sz]e|最小化|Kecilkan");
+    /** 返回 ok = 已按最小化；gone = 找不到小窗（已经关了）；fail = 找到但没按到；noa11y = 无障碍服务没开 */
+    static String minimizePopup(String pkg) {
+        BackGuardService sv = running;
+        if (sv == null) return "noa11y";
+        if (pkg == null || pkg.isEmpty()) return "gone";
+        try {
+            DisplayMetrics dm = sv.getResources().getDisplayMetrics();
+            int sw = Math.max(dm.widthPixels, dm.heightPixels);
+            List<AccessibilityWindowInfo> ws = sv.getWindows();
+            if (ws == null) return "fail";
+            Rect r = new Rect(), pop = null;
+            for (AccessibilityWindowInfo w : ws) {
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root == null || root.getPackageName() == null || !pkg.contentEquals(root.getPackageName())) continue;
+                w.getBoundsInScreen(r);
+                if (r.width() < sw * 0.9f) { pop = new Rect(r); break; }
+            }
+            if (pop == null) return "gone";
+            for (int pass = 0; pass < 2; pass++) {                  // 第一轮只看系统（别的包）的按钮，第二轮才看 app 自己的
+                for (AccessibilityWindowInfo w : ws) {
+                    w.getBoundsInScreen(r);
+                    if (!Rect.intersects(r, pop)) continue;
+                    AccessibilityNodeInfo n = findMin(w.getRoot(), pkg, pass == 1, 0);
+                    if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "ok";
+                }
+            }
+        } catch (Throwable ignored) { }
+        return "fail";
+    }
+    private static AccessibilityNodeInfo findMin(AccessibilityNodeInfo n, String pkg, boolean own, int depth) {
+        if (n == null || depth > 40) return null;
+        CharSequence p = n.getPackageName(), d = n.getContentDescription(), t = n.getText();
+        String id = n.getViewIdResourceName();
+        boolean mine = p != null && pkg.contentEquals(p);
+        if (mine == own && ((d != null && MIN.matcher(d).find()) || (t != null && MIN.matcher(t).find()) || (id != null && id.toLowerCase(java.util.Locale.US).contains("minimize")))) {
+            AccessibilityNodeInfo c = n;
+            for (int k = 0; c != null && !c.isClickable() && k < 4; k++) c = c.getParent();
+            if (c != null && c.isClickable()) return c;
+        }
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo f = findMin(n.getChild(i), pkg, own, depth + 1); if (f != null) return f; }
+        return null;
+    }
     @Override public boolean onUnbind(android.content.Intent i) { running = null; return super.onUnbind(i); }
     @Override public void onDestroy() { running = null; super.onDestroy(); }
     @Override public void onInterrupt() { }

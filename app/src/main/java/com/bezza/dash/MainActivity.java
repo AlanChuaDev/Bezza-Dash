@@ -1815,6 +1815,31 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** 把一个 app 开成小窗口（三星弹出窗口 / 自由窗口），位置用屏幕比例 0~1 给（例如 Grab 放在右边车区）。
+         *  系统不让开小窗口就退回分屏。返回 true = 已经请系统用小窗口开。 */
+        @JavascriptInterface
+        public boolean openAppPopup(final String pkg, final float l, final float t, final float r, final float b) {
+            final Intent i = appIntent(pkg);
+            if (i == null) return false;
+            runOnUiThread(() -> {
+                try {
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                    int w = dm.widthPixels, h = dm.heightPixels;
+                    float cl = Math.max(0f, Math.min(1f, l)), ct = Math.max(0f, Math.min(1f, t)), cr = Math.max(cl + 0.1f, Math.min(1f, r)), cb = Math.max(ct + 0.1f, Math.min(1f, b));
+                    android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+                    o.setLaunchBounds(new android.graphics.Rect((int) (w * cl), (int) (h * ct), (int) (w * cr), (int) (h * cb)));
+                    try { android.app.ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(o, 5); } catch (Throwable ignored) { }   // 5 = 自由窗口
+                    startActivity(i, o.toBundle());
+                } catch (Exception e) { launchAdjacent(pkg, null); }
+            });
+            return true;
+        }
+
+        /** 收起用 openAppPopup 开的小窗口：靠无障碍服务按窗口上的「最小化」。按不到就返回 false（网页会提示手动收） */
+        @JavascriptInterface
+        public String closeAppPopup(final String pkg) { return BackGuardService.minimizePopup(pkg); }
+
         /** 嵌在左边打开；不支持时自动退回普通打开。返回 true 表示走了嵌入方式。 */
         @JavascriptInterface
         public boolean openAppEmbedded(final String pkg) {
