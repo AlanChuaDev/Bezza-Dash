@@ -32,15 +32,15 @@ var MusicBig = (function () {
 #pg-home.mapmax .media .bt #mPlay .ico{width:3.4vh;height:3.4vh}
 
 /* 拖音乐图标：跟着手指走的图标 + 车区上的放开框 */
-#dkApps .di.mus,#dkApps .di.grab{touch-action:none}
+#dkApps .di.mus,#dkApps .di.grab,#dkApps .di.gmap{touch-action:none}
 #mbGhost{position:fixed;z-index:9999;pointer-events:none;width:9vh;height:9vh;margin:-4.5vh 0 0 -4.5vh;display:flex;align-items:center;justify-content:center;transform:scale(1.15);filter:drop-shadow(0 1.2vh 2vh #000b);transition:transform .15s}
 #mbGhost .appic{width:7.5vh;height:7.5vh;font-size:3.6vh;border-radius:1.8vh;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;overflow:hidden}
 #mbGhost .appic img{width:100%;height:100%;object-fit:cover}
-#mbDrop{position:absolute;left:1.2vh;right:1.2vh;top:13vh;bottom:1.2vh;z-index:5;border:.35vh dashed rgba(74,163,255,.55);border-radius:2.4vh;background:rgba(74,163,255,.07);display:none;align-items:center;justify-content:center;flex-direction:column;gap:1.2vh;color:#8cc4ff;font-size:2.1vh;font-weight:600;pointer-events:none;transition:background .15s,border-color .15s}
+#mbDrop{position:fixed;z-index:9990;box-sizing:border-box;border:.35vh dashed rgba(74,163,255,.55);border-radius:2.4vh;background:rgba(74,163,255,.07);display:none;align-items:center;justify-content:center;flex-direction:column;gap:1.2vh;color:#8cc4ff;font-size:2.1vh;font-weight:600;pointer-events:none;transition:background .15s,border-color .15s}
 #mbDrop svg{width:6vh;height:6vh;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #mbDrop.show{display:flex}
 #mbDrop.hot{background:rgba(74,163,255,.2);border-color:#4aa3ff;color:#fff}
-#mbDrop.g{top:var(--gtop,13vh);border-color:rgba(61,220,132,.6);background:rgba(61,220,132,.08);color:#8ff0bb}
+#mbDrop.g{border-color:rgba(61,220,132,.6);background:rgba(61,220,132,.08);color:#8ff0bb}
 #mbDrop.g.hot{background:rgba(61,220,132,.22);border-color:#3ddc84;color:#fff}
 
 /* D：大播放画面（盖住车图和卡片；右上角车速那一排 z-index 3 在它上面） */
@@ -120,11 +120,12 @@ var MusicBig = (function () {
   cp.appendChild(box);
   const drop = document.createElement('div'); drop.id = 'mbDrop';
   drop.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg><span id="mbDropT">放开 = 音乐大画面</span>';
-  cp.appendChild(drop);
+  document.body.appendChild(drop);
 
   const M = {
     on: false, page: Math.max(0, Math.min(2, +store.get('musBigPage', 0) || 0)), timer: 0, lyrKey: '',
     max() { return pg.classList.contains('mapmax'); },
+    isGmap(a) { return !!a && (a.pkg === 'com.google.android.apps.maps' || /google\s*maps?|谷歌地图/i.test(a.name || '')); },
     isGrab(a) { return !!a && /grab/i.test((a.pkg || '') + ' ' + (a.name || '')); },
     isMusic(a) { return !!a && (a.pkg === (CFG.musicPkg || YTM_PKG) || a.pkg === YTM_PKG || MUSIC_PKGS.includes(a.pkg) || /music|音乐/i.test(a.name || '')); },
     open() {
@@ -218,37 +219,48 @@ var MusicBig = (function () {
     box.addEventListener('pointerup', end); box.addEventListener('pointercancel', () => { d = null; });
   })();
 
-  /* Grab：拖到右边车区 → 用小窗口开在车区位置（左贴地图、右贴屏幕边、上下跟地图一样高），地图拉小就收起（靠无障碍按小窗的「最小化」） */
+  /* 小窗口（三星弹出窗口）：
+     · Grab：拖到右边车区 → 开在车区位置（左贴地图、右贴屏幕边、上下跟地图一样高）
+     · Google 地图：拖到左边地图 → 开在地图卡片的位置，大小跟地图一样
+     地图拉小就全部收起（靠无障碍按小窗的「最小化」） */
   var GrabPop = {
-    on: false, pkg: '',
-    top() { return cp.getBoundingClientRect().top; },              // 跟地图卡片同高：上到地图顶、下到地图底（照用户在平板上调好的尺寸）
-    open(a) {
-      if (!a) return; const b = BRIDGE(); M.close();
+    open: {},                                                          // 开着的小窗：包名 → 名字
+    rect(kind) {
+      const ms = pg.querySelector('.mapslot').getBoundingClientRect(), c = cp.getBoundingClientRect();
+      return kind === 'gmap' ? { l: ms.left, t: ms.top, r: ms.right, b: ms.bottom } : { l: ms.right + 2, t: c.top, r: innerWidth, b: c.bottom };
+    },
+    top() { return this.rect('grab').t; },
+    show(a, kind) {
+      if (!a) return; const b = BRIDGE(); if (kind !== 'gmap') M.close();
       if (!b || !b.openAppPopup) { openApp(a); return; }
-      const ms = pg.querySelector('.mapslot'), W = innerWidth, H = innerHeight, c = cp.getBoundingClientRect();
-      const l = ms ? ms.getBoundingClientRect().right + 2 : c.left;
-      let ok = false; try { ok = b.openAppPopup(a.pkg, l / W, this.top() / H, 1, c.bottom / H); } catch (e) {}
+      const R = this.rect(kind), W = innerWidth, H = innerHeight;
+      let ok = false; try { ok = b.openAppPopup(a.pkg, R.l / W, R.t / H, R.r / W, R.b / H); } catch (e) {}
       if (!ok) { openApp(a); return; }
-      this.on = true; this.pkg = a.pkg;
+      this.open[a.pkg] = a.name || a.pkg;
     },
     close() {
-      if (!this.on) return; this.on = false; const b = BRIDGE(); let r = '';
-      try { r = b && b.closeAppPopup ? String(b.closeAppPopup(this.pkg)) : ''; } catch (e) {}
-      if (r === 'fail') toast('收不起 Grab 小窗，请按小窗上的「最小化」', 3200);
-      else if (r === 'noa11y') toast('要打开无障碍「Bezza Dash 防全屏」才能自动收起 Grab 小窗', 3600);
+      const b = BRIDGE();
+      Object.keys(this.open).forEach(pk => {
+        const name = this.open[pk]; delete this.open[pk]; let r = '';
+        try { r = b && b.closeAppPopup ? String(b.closeAppPopup(pk)) : ''; } catch (e) {}
+        if (r === 'fail') toast('收不起 ' + name + ' 小窗，请按小窗上的「最小化」', 3200);
+        else if (r === 'noa11y') toast('要打开无障碍「Bezza Dash 防全屏」才能自动收起小窗', 3600);
+      });
     }
   };
   M.grab = GrabPop;
-  /* 底栏音乐图标：拖到右边车区 → 打开 D（只在地图拉满时；平常点一下照样打开 App） */
+  /* 底栏图标拖放（只在地图拉满时；平常点一下照样打开 App）：
+     音乐 → 拖到右边车区开大画面；Grab → 拖到右边车区开小窗；Google 地图 → 拖到左边地图开小窗 */
   (function () {
     const dk = $('dkApps'); let d = null, ghost = null;
-    const mark = () => dk.querySelectorAll('[data-app]').forEach(b => { const a = CFG.apps[+b.dataset.app], g = M.isGrab(a); b.classList.toggle('grab', g); b.classList.toggle('mus', !g && M.isMusic(a)); });
+    const mark = () => dk.querySelectorAll('[data-app]').forEach(b => { const a = CFG.apps[+b.dataset.app], m = M.isGmap(a), g = !m && M.isGrab(a); b.classList.toggle('gmap', m); b.classList.toggle('grab', g); b.classList.toggle('mus', !m && !g && M.isMusic(a)); });
     new MutationObserver(mark).observe(dk, { childList: true }); mark();
-    const over = (x, y) => { const r = cp.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+    const target = k => { if (k !== 'mus') return GrabPop.rect(k); const c = cp.getBoundingClientRect(), p = innerHeight * 0.012; return { l: c.left + p, t: c.top + innerHeight * 0.13, r: c.right - p, b: c.bottom - p }; };
+    const over = (x, y, R) => x >= R.l && x <= R.r && y >= R.t && y <= R.b;
     dk.addEventListener('pointerdown', e => {
-      const b = e.target.closest('[data-app].mus,[data-app].grab'); if (!b || !M.max() || d) return;
-      const g = b.classList.contains('grab'); if (!g && M.on) return;
-      d = { x: e.clientX, y: e.clientY, id: e.pointerId, b, on: false, g, a: CFG.apps[+b.dataset.app] };
+      const b = e.target.closest('[data-app].mus,[data-app].grab,[data-app].gmap'); if (!b || !M.max() || d) return;
+      const k = b.classList.contains('gmap') ? 'gmap' : b.classList.contains('grab') ? 'grab' : 'mus'; if (k === 'mus' && M.on) return;
+      d = { x: e.clientX, y: e.clientY, id: e.pointerId, b, on: false, k, a: CFG.apps[+b.dataset.app] };
       try { b.setPointerCapture(e.pointerId); } catch (_) {}
     });
     document.addEventListener('pointermove', e => {
@@ -257,12 +269,13 @@ var MusicBig = (function () {
         if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 14) return;
         d.on = true; ghost = document.createElement('div'); ghost.id = 'mbGhost';
         const ap = d.b.querySelector('.appic, img, svg'); ghost.innerHTML = ap ? ap.outerHTML : ''; document.body.appendChild(ghost);
-        drop.classList.toggle('g', d.g); $('mbDropT').textContent = d.g ? '放开 = 在这里打开 ' + ((d.a && d.a.name) || 'Grab') : '放开 = 音乐大画面';
-        if (d.g) drop.style.setProperty('--gtop', Math.round(GrabPop.top() - cp.getBoundingClientRect().top + 8) + 'px');
+        const R = d.R = target(d.k), nm = (d.a && d.a.name) || '';
+        drop.classList.toggle('g', d.k !== 'mus'); $('mbDropT').textContent = d.k === 'mus' ? '放开 = 音乐大画面' : '放开 = 在这里打开 ' + nm;
+        Object.assign(drop.style, { left: R.l + 'px', top: R.t + 'px', width: (R.r - R.l) + 'px', height: (R.b - R.t) + 'px' });
         drop.classList.add('show'); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {}
       }
       ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
-      drop.classList.toggle('hot', over(e.clientX, e.clientY));
+      drop.classList.toggle('hot', over(e.clientX, e.clientY, d.R));
       e.preventDefault();
     }, { passive: false });
     const end = e => {
@@ -270,7 +283,7 @@ var MusicBig = (function () {
       if (!s.on) return;
       if (ghost) { ghost.remove(); ghost = null; } drop.classList.remove('show', 'hot');
       if (typeof AppEdit !== 'undefined') AppEdit.justEnded = Date.now();     // 拖完不要再当成「点一下打开 App」
-      if (e.type === 'pointerup' && over(e.clientX, e.clientY)) { if (s.g) GrabPop.open(s.a); else M.open(); }
+      if (e.type === 'pointerup' && over(e.clientX, e.clientY, s.R)) { if (s.k === 'mus') M.open(); else GrabPop.show(s.a, s.k); }
     };
     document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   })();
