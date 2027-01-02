@@ -1824,11 +1824,13 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 try {
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    // 比例是按网页（WebView）的大小算的：用 WebView 在屏幕上的真实位置和大小换成像素，才跟地图卡片对得齐
                     android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-                    int w = dm.widthPixels, h = dm.heightPixels;
+                    int x0 = 0, y0 = 0, w = dm.widthPixels, h = dm.heightPixels;
+                    if (web != null && web.getWidth() > 0 && web.getHeight() > 0) { int[] loc = new int[2]; web.getLocationOnScreen(loc); x0 = loc[0]; y0 = loc[1]; w = web.getWidth(); h = web.getHeight(); }
                     float cl = Math.max(0f, Math.min(1f, l)), ct = Math.max(0f, Math.min(1f, t)), cr = Math.max(cl + 0.1f, Math.min(1f, r)), cb = Math.max(ct + 0.1f, Math.min(1f, b));
                     android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
-                    o.setLaunchBounds(new android.graphics.Rect((int) (w * cl), (int) (h * ct), (int) (w * cr), (int) (h * cb)));
+                    o.setLaunchBounds(new android.graphics.Rect(x0 + Math.round(w * cl), y0 + Math.round(h * ct), x0 + Math.round(w * cr), y0 + Math.round(h * cb)));
                     try { android.app.ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(o, 5); } catch (Throwable ignored) { }   // 5 = 自由窗口
                     startActivity(i, o.toBundle());
                 } catch (Exception e) { launchAdjacent(pkg, null); }

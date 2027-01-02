@@ -285,11 +285,13 @@ $('volDn').addEventListener('click', () => setVol(volume - 10));
 $('sentryTog').addEventListener('click', () => { if ($('sentryTog').classList.contains('dis')) return; sendCommand('sentry', { on: !S.sentry.armed }); });
 /* ---------- 应用 ---------- */
 function appIcon(a, cls) {
+  if (a.combo && window.MusicBig) return MusicBig.comboIcon(a);          // 收藏的小窗组合（左 + 右）
   if (a.icon) return '<div class="appic img"><img src="' + a.icon + '" alt="" draggable="false"></div>';
   return '<div class="appic" style="background:' + esc(a.color || '#555') + '">' + esc((a.name || '?').trim().charAt(0).toUpperCase()) + '</div>';
 }
 function openApp(a, uri) {
   const b = BRIDGE();
+  if (a && a.combo) { if (window.MusicBig) MusicBig.combo(a); return; }   // 小窗组合：一起打开 / 一键收回
   // 音乐 app（和 CoMaps）永远嵌在左边打开：以前它的「嵌入」设定可能被关掉了（例如在「添加应用」里删掉又加回来，新加的没带嵌入），点音乐卡 / 底栏按钮就会变全屏
   if (a && (a.pkg === (CFG.musicPkg || YTM_PKG) || EMBED_DEFAULT_PKGS.includes(a.pkg)) && !a.embed) a = Object.assign({}, a, { embed: true });
   // 其它 app：默认用平板自带的分屏打开（不会整个盖住本 app）；设置里每个 app 可以改成「全屏」
