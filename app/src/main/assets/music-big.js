@@ -218,16 +218,16 @@ var MusicBig = (function () {
     box.addEventListener('pointerup', end); box.addEventListener('pointercancel', () => { d = null; });
   })();
 
-  /* Grab：拖到右边车区 → 用小窗口开在车区位置（车速那排留着），地图拉小就收起（靠无障碍按小窗的「最小化」） */
+  /* Grab：拖到右边车区 → 用小窗口开在车区位置（左贴地图、右贴屏幕边、上下跟地图一样高），地图拉小就收起（靠无障碍按小窗的「最小化」） */
   var GrabPop = {
     on: false, pkg: '',
-    top() { const r = cp.querySelector('.spdrow').getBoundingClientRect(); return r.bottom; },
+    top() { return cp.getBoundingClientRect().top; },              // 跟地图卡片同高：上到地图顶、下到地图底（照用户在平板上调好的尺寸）
     open(a) {
       if (!a) return; const b = BRIDGE(); M.close();
       if (!b || !b.openAppPopup) { openApp(a); return; }
       const ms = pg.querySelector('.mapslot'), W = innerWidth, H = innerHeight, c = cp.getBoundingClientRect();
       const l = ms ? ms.getBoundingClientRect().right + 2 : c.left;
-      let ok = false; try { ok = b.openAppPopup(a.pkg, l / W, (this.top() + 4) / H, 1, c.bottom / H); } catch (e) {}
+      let ok = false; try { ok = b.openAppPopup(a.pkg, l / W, this.top() / H, 1, c.bottom / H); } catch (e) {}
       if (!ok) { openApp(a); return; }
       this.on = true; this.pkg = a.pkg;
     },
@@ -258,7 +258,7 @@ var MusicBig = (function () {
         d.on = true; ghost = document.createElement('div'); ghost.id = 'mbGhost';
         const ap = d.b.querySelector('.appic, img, svg'); ghost.innerHTML = ap ? ap.outerHTML : ''; document.body.appendChild(ghost);
         drop.classList.toggle('g', d.g); $('mbDropT').textContent = d.g ? '放开 = 在这里打开 ' + ((d.a && d.a.name) || 'Grab') : '放开 = 音乐大画面';
-        if (d.g) drop.style.setProperty('--gtop', Math.round(GrabPop.top() - cp.getBoundingClientRect().top + 6) + 'px');
+        if (d.g) drop.style.setProperty('--gtop', Math.round(GrabPop.top() - cp.getBoundingClientRect().top + 8) + 'px');
         drop.classList.add('show'); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {}
       }
       ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
