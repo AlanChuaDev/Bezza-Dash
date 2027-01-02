@@ -234,19 +234,59 @@ body.mapmax #dkApps .di{touch-action:none}
       const R = this.rect(kind), W = innerWidth, H = innerHeight;
       let ok = false; try { ok = b.openAppPopup(a.pkg, R.l / W, R.t / H, R.r / W, R.b / H); } catch (e) {}
       if (!ok) { openApp(a); return; }
-      this.open[a.pkg] = a.name || a.pkg;
+      this.open[a.pkg] = { name: a.name || a.pkg, zone: kind, color: a.color || '', icon: a.icon || '' }; paintSave();
     },
     close() {
       const b = BRIDGE();
       Object.keys(this.open).forEach(pk => {
-        const name = this.open[pk]; delete this.open[pk]; let r = '';
+        const name = this.open[pk].name; delete this.open[pk]; let r = '';
         try { r = b && b.closeAppPopup ? String(b.closeAppPopup(pk)) : ''; } catch (e) {}
         if (r === 'fail') toast('收不起 ' + name + ' 小窗，请按小窗上的「最小化」', 3200);
         else if (r === 'noa11y') toast('要打开无障碍「Bezza Dash 防全屏」才能自动收起小窗', 3600);
       });
+      paintSave();
     }
   };
   M.grab = GrabPop;
+
+  /* 小窗组合：开着小窗时底栏出现「☆ 收藏组合」，收藏后变成「更多」里的一个 App（可以像别的 App 一样拖到底栏）。
+     点组合：地图拉满，照收藏时的位置一起打开；全部开着时再点 = 一键收回，回到打开前的主页面 */
+  const saveBtn = document.createElement('button'); saveBtn.className = 'di'; saveBtn.id = 'dkComboSave'; saveBtn.style.display = 'none';
+  saveBtn.innerHTML = '<div class="appic" style="background:none;border:2px dashed #ffc04d;color:#ffc04d;box-sizing:border-box">☆</div><small style="color:#ffc04d">收藏组合</small>';
+  const more = $('dk-apps'); if (more) more.parentNode.insertBefore(saveBtn, more);
+  function curCombo() { return Object.keys(GrabPop.open).map(pk => { const o = GrabPop.open[pk]; return { pkg: pk, name: o.name, zone: o.zone, color: o.color, icon: o.icon }; }).sort((a, b) => a.zone === 'gmap' ? -1 : 1); }
+  function comboKey(list) { return 'combo:' + list.map(x => x.zone + '=' + x.pkg).join('+'); }
+  function paintSave() {
+    const list = curCombo(), k = comboKey(list);
+    saveBtn.style.display = list.length && !CFG.apps.some(a => a.pkg === k) ? '' : 'none';
+  }
+  saveBtn.addEventListener('click', () => {
+    const list = curCombo(); if (!list.length) return;
+    const k = comboKey(list); if (CFG.apps.some(a => a.pkg === k)) return;
+    const short = n => String(n || '').replace(/\s*(driver|maps?)$/i, '').split(/\s+/)[0] || n;
+    CFG.apps.push({ name: list.map(x => short(x.name)).join('+'), pkg: k, combo: list.map(x => ({ pkg: x.pkg, name: x.name, zone: x.zone, color: x.color, icon: x.icon })) });
+    saveCfg(); renderApps(); paintSave();
+    toast('已收藏到「更多」：长按图标可以拖到底栏', 3200);
+  });
+  M.comboIcon = a => {
+    const cell = (x, f) => x ? '<i style="flex:' + f + ';display:flex;align-items:center;justify-content:center;overflow:hidden;font-style:normal;background:' + esc(x.icon ? '#fff' : (x.color || '#556')) + '">'
+      + (x.icon ? '<img src="' + x.icon + '" alt="" draggable="false" style="width:100%;height:100%;object-fit:cover">' : esc((x.name || '?').trim().charAt(0).toUpperCase())) + '</i>' : '<i style="flex:' + f + ';background:#ffffff22"></i>';
+    const L = a.combo.find(x => x.zone === 'gmap'), Rr = a.combo.find(x => x.zone !== 'gmap');
+    return '<div class="appic" style="display:flex;gap:2px;padding:2px;box-sizing:border-box;background:#4aa3ff;overflow:hidden">' + cell(L, 7) + cell(Rr, 3) + '</div>';
+  };
+  let comboPrev = null;
+  M.combo = a => {
+    const list = a.combo || [];
+    if (list.length && list.every(x => GrabPop.open[x.pkg])) {               // 全部开着 → 一键收回
+      const to = comboPrev == null ? 0 : comboPrev; comboPrev = null;
+      GrabPop.close(); if (Split.get() !== to) Split.set(to);
+      return;
+    }
+    if (Pages.cur !== 'home') Pages.go('home');
+    if (!list.some(x => GrabPop.open[x.pkg])) comboPrev = Split.get() >= 0.69 ? 0 : Split.get();   // 记住打开前的样子（已经拉满的话，收回就是什么都没有的主页面）
+    const go = () => list.forEach((x, i) => setTimeout(() => { if (!GrabPop.open[x.pkg]) GrabPop.show({ pkg: x.pkg, name: x.name, color: x.color, icon: x.icon }, x.zone); }, i * 450));
+    if (!M.max()) { Split.set(Split.MAX || 0.7); setTimeout(go, 500); } else go();
+  };
   /* 底栏图标拖放（只在地图拉满时；平常点一下照样打开 App）：
      任何 App 拖到左边地图 → 小窗开在地图卡片位置、大小一样；拖到右边车区 → 小窗开在车区位置
      音乐 App 拖到右边车区 → 照旧开音乐大画面 */
@@ -258,6 +298,7 @@ body.mapmax #dkApps .di{touch-action:none}
     const place = (el, R, txt, green) => { Object.assign(el.style, { left: R.l + 'px', top: R.t + 'px', width: (R.r - R.l) + 'px', height: (R.b - R.t) + 'px' }); el.lastChild.textContent = txt; el.classList.toggle('g', green); el.classList.add('show'); };
     dk.addEventListener('pointerdown', e => {
       const b = e.target.closest('[data-app]'); if (!b || !M.max() || d) return;
+      if ((CFG.apps[+b.dataset.app] || {}).combo) return;            // 组合不能拖（点一下就是一起打开）
       d = { x: e.clientX, y: e.clientY, id: e.pointerId, b, on: false, a: CFG.apps[+b.dataset.app], mus: b.classList.contains('mus') };
       b.classList.add('drag'); try { b.setPointerCapture(e.pointerId); } catch (_) {}
     });
